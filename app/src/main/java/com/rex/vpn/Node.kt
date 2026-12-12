@@ -92,7 +92,8 @@ class Node {
             if (insecure) q["insecure"] = "1"
             if (hostKey.isNotEmpty()) q["hk"] = hostKey
             val ui = id.split(':', limit = 2).joinToString(":") { enc(it) }
-            return "rexssh://$sshMode/$ui@${hostPart()}:$port" + (if (q.isEmpty()) "" else "?" + q.entries.joinToString("&") { it.key + "=" + enc(it.value) }) + "#$nm"
+            // proxy stays readable as host:port (documented format); the parser URL-decodes either form.
+            return "rexssh://$sshMode/$ui@${hostPart()}:$port" + (if (q.isEmpty()) "" else "?" + q.entries.joinToString("&") { it.key + "=" + if (it.key == "proxy") it.value else enc(it.value) }) + "#$nm"
         }
         if (type == "vmess") {
             val o = JSONObject().put("v", "2").put("ps", name).put("add", addr).put("port", port.toString()).put("id", id).put("aid", "0")
