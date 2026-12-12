@@ -1,16 +1,13 @@
 # ReX VPN — test pre-release
 
-## New in this build: one SSH (WS/TLS/PROXY) entry + tighter locked configs
+## New in this build: payload decides WS (no WS button, no path/Host fields)
 
-- **One SSH entry**: the protocol list now has a single **SSH (WS/TLS/PROXY)**. Inside, injector-style dropdowns pick the combination — **WebSocket** none/ws, **TLS type** none/tls, **Proxy type** none/http (none everywhere = plain SSH). Old saved configs and old `rexssh://` links load and edit with the dropdowns set correctly.
-- **SNI / Host / Payload fully free** for all modes, NetMod / HTTP Custom style. Payload placeholders: `[protocol]` `[method]` `[crlf]` `[cr]` `[lf]` `[host]` `[port]` `[host_port]` `[proxy_host]` `[proxy_port]` `[proxy_host_port]` `[split]`.
-- **Response status / Response position** dropdowns like the injector apps: expected status (101 / 200 Connection established / 200 OK / 302 / Any) is checked against the server response; `pre_request` reads the response between `[split]` payload parts, `post_request` after the whole payload.
-- **Skip TLS verification is ON by default** for new SSH configs (toggle in the editor; existing configs keep their saved value). A warning is logged when verification is skipped.
-- **Locked configs tightened**: a locked/exported config is only decrypted in the original-signature APK — the signing-certificate fingerprint is checked before decrypting, so a re-signed/modded build never sees the server details and connecting is refused. Locked configs also can't be created in a modded build, are never exported in plain form, and their server/credentials/payload are masked in logs. Honest note: client-side checks raise the bar; a skilled reverse engineer can still patch them.
-- **Security pass**: sensitive clipboard flag for copied links, size caps on imported files/subscriptions/update check, update download link restricted to this repo, plus the existing protections (encrypted storage, no backup, cleartext off, protected toggle intents, authenticated proxy tethering, OpenVPN allowlist, IPv6 tunnelled or blocked).
-- **Logo fix**: the side-panel (☰ menu) header logo no longer shows square corners sticking out of its rounded chip.
+- **SSH editor, injector layout**: Remarks, Address + Port, Username, Password, **Payload (HTTP Request Header)**, Response status, Response position, Proxy type (none/http), TLS type (none/tls, SNI field when tls), and **Skip TLS verification at the very end** (ON by default for new configs).
+- **No WS button**: payload likho to WebSocket khud on ho jata hai; payload empty rakho to WS nahi hoga. The payload alone decides WS.
+- **No WS path / Host header fields** anymore — the payload is the visible way to control the WS request. Old saved WS configs and old `rexssh://` links still load and connect; opening an old WS config with no payload shows its saved path/Host folded into a default payload, so it stays WS until you delete the payload.
+- Free SNI/payload, response status/position, locked-config original-signature gate and all previous security stay as in v0.1.11.
 
-Please test the SSH dropdown combinations against a real server and report what works, especially WS framing vs the **raw** option and payload response handling.
+Please test: write a payload and confirm WS connects by itself, clear the payload and confirm plain/TLS/proxy SSH still connects, and open an old WS config to check the default payload appears.
 
 ## Included
 

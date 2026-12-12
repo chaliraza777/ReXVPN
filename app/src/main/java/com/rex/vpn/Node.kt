@@ -420,6 +420,28 @@ class Node {
             Triple(mode in SSH_WS_MODES, mode in SSH_TLS_MODES, mode in SSH_PROXY_MODES)
 
         /**
+         * Payload decides WebSocket (injector style, no WS button): a written payload
+         * means WS is on by itself; an empty payload means no WebSocket.
+         */
+        fun sshWsAuto(payload: String): Boolean = payload.isNotBlank()
+
+        /** Mode key after applying the payload-decides-WS rule to [mode] (TLS/Proxy kept). */
+        fun sshModeWithPayload(mode: String, payload: String): String {
+            val (_, tls, proxy) = sshParts(mode)
+            return sshModeFor(sshWsAuto(payload), tls, proxy)
+        }
+
+        /**
+         * Default WS payload shown in the editor for an old WS config that had no payload
+         * (it used the built-in upgrade request with its saved path/Host). Folding path/Host
+         * into a visible payload keeps its WS behavior under the payload-decides-WS rule —
+         * deleting the payload is how the user turns WS off.
+         */
+        fun sshDefaultPayload(path: String, host: String): String =
+            "GET " + path.ifEmpty { "/" } + " [protocol][crlf]Host: " + host.ifEmpty { "[host]" } +
+                "[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]"
+
+        /**
          * rexssh://<mode>/<user>:<pass>@<host>:<port>?proxy=<phost>:<pport>&path=/&host=&sni=&payload=&raw=1&insecure=1&hk=#name
          * Parsed by hand (no android.net.Uri) so it is unit-testable on the JVM.
          */

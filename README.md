@@ -23,7 +23,7 @@ Everything runs straight to **your own server**. Like NetMod / HTTP Custom, the 
 | UDP | Hysteria2 (port hopping + salamander), WireGuard, UDP Custom |
 | DNS tunnels | SlowDNS (DNSTT), VayDNS, Slipstream, V2Ray + DNS |
 | OpenVPN | Import the `.ovpn` file from your panel and connect (real OpenVPN 2.6 engine; safe directives only — external credential files and scripts are stripped) |
-| SSH | **SSH (WS/TLS/PROXY)** — one entry, injector-style dropdowns (WebSocket none/ws, TLS type none/tls, Proxy type none/http) pick any combination: plain SSH, WS, WS TLS, TLS, Proxy, Proxy TLS, WS Proxy, WS Proxy TLS. Free SNI/Host/payload, response status/position, host-key pinning, `rexssh://` links |
+| SSH | **SSH (WS/TLS/PROXY)** — one entry, injector-style editor (Remarks, Address, Username, Password, Payload, Response status/position, Proxy type none/http, TLS type none/tls, Skip TLS verification at the end). There is no WS button and no WS path/Host fields: **the payload alone decides WebSocket** — write a payload and WS is on by itself, leave it empty and there is no WS. Combinations: plain SSH, WS, WS TLS, TLS, Proxy, Proxy TLS, WS Proxy, WS Proxy TLS. Free SNI/Host/payload, response status/position, host-key pinning, `rexssh://` links |
 
 ## Features
 
@@ -58,7 +58,7 @@ ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel. Locked configs ma
 
 `rexssh://<mode>/<user>:<pass>@<host>:<port>?proxy=<phost>:<pport>&path=/&host=<host-header>&sni=<sni>&payload=<url-encoded>&resp=<status>&rpos=pre_request&raw=1&insecure=1&hk=<SHA256:fingerprint>#<name>`
 
-Modes: `ssh` (plain), `ws`, `wstls`, `tls`, `proxy`, `proxytls`, `wsproxy`, `wsproxytls` — the WS/TLS/Proxy dropdown combinations. Payload placeholders: `[protocol]`, `[method]`, `[crlf]`, `[cr]`, `[lf]`, `[host]`, `[port]`, `[host_port]`, `[proxy_host]`, `[proxy_port]`, `[proxy_host_port]`, `[split]`. `resp=` = expected response status (e.g. `200 Connection established`), `rpos=pre_request` = read the response between `[split]` parts (default `post_request`). `raw=1` = plain SSH after the WebSocket upgrade headers (no WS framing), for servers that work that way. New SSH configs default to skip-TLS-verification ON (`insecure=1`); turn it off in the editor to verify the certificate against the SNI name.
+Modes: `ssh` (plain), `ws`, `wstls`, `tls`, `proxy`, `proxytls`, `wsproxy`, `wsproxytls` — payload (WS) × TLS type × Proxy type combinations. In the editor the payload alone decides WS (written = WS on, empty = no WS); an old WS config with no payload shows its saved path/Host folded into a default payload so it stays WS until the payload is deleted. Payload placeholders: `[protocol]`, `[method]`, `[crlf]`, `[cr]`, `[lf]`, `[host]`, `[port]`, `[host_port]`, `[proxy_host]`, `[proxy_port]`, `[proxy_host_port]`, `[split]`. `resp=` = expected response status (e.g. `200 Connection established`), `rpos=pre_request` = read the response between `[split]` parts (default `post_request`). `raw=1` = plain SSH after the WebSocket upgrade headers (no WS framing), for servers that work that way. New SSH configs default to skip-TLS-verification ON (`insecure=1`); turn it off in the editor to verify the certificate against the SNI name.
 
 ### Roadmap (not yet implemented)
 

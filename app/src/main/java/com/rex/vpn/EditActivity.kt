@@ -1,7 +1,9 @@
 package com.rex.vpn
 
 import android.os.Bundle
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -27,7 +29,7 @@ class EditActivity : Base() {
         val p = pid?.let { id -> Store.profiles(this).firstOrNull { it.id == id } }
         n = p?.node ?: Node().also {
             val t = intent.getStringExtra("type") ?: "vless"
-            if (t == "ssh" || t.startsWith("ssh:")) { it.type = "ssh"; it.sshMode = t.substringAfter(':', "ws").ifEmpty { "ws" }; it.port = Node.sshDefaultPort(it.sshMode); it.path = "/"; it.insecure = true }   // new SSH: skip TLS verification ON by default
+            if (t == "ssh" || t.startsWith("ssh:")) { it.type = "ssh"; it.sshMode = t.substringAfter(':', "ssh").ifEmpty { "ssh" }; it.port = Node.sshDefaultPort(it.sshMode); it.path = "/"; it.insecure = true }   // new SSH: all dropdowns none, empty payload, skip TLS verification ON by default
             else it.type = t
             if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
         }
@@ -184,7 +186,7 @@ class EditActivity : Base() {
             if (n.type == "ssh") "ssh" else n.type) {
             val def = mapOf("wg" to 51820, "udp" to 36712, "socks" to 1080, "http" to 8080)
             if (it == "ssh") {
-                if (n.type != "ssh") { n.sshMode = "ws"; n.insecure = true }   // new SSH config: skip TLS verification ON
+                if (n.type != "ssh") { n.sshMode = "ssh"; n.port = Node.sshDefaultPort("ssh"); n.insecure = true }   // new SSH config: payload empty = no WS, TLS/proxy none, skip TLS verification ON
                 n.type = "ssh"
                 n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
                 if (n.path.isEmpty()) n.path = "/"
@@ -196,7 +198,7 @@ class EditActivity : Base() {
         field("name", "Remarks", n.name, hint = "My server")
         if (n.type in Node.TUNNELS) { drawUdp(); return }   // DNS tunnels: no address / port, the domain is enough
         if (n.type == "udp") { drawUdp(); return }   // UDP Custom: one paste line, no separate server/port
-        field("addr", "Server address", n.addr, hint = "vpn.example.com")
+        field("addr", "Address", n.addr, hint = "vpn.example.com")
         field("port", "Port", n.port.toString(), true)
         if (n.type == "ssh") { drawSsh(); return }
         if (n.type == "hy2" || n.type == "wg") { drawUdp(); return }
@@ -236,45 +238,68 @@ class EditActivity : Base() {
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }
 
-    /** SSH (WS/TLS/PROXY): one entry, injector-style dropdowns pick the combination. */
+    /**
+     * SSH (WS/TLS/PROXY), injector layout: Remarks / Address+Port are drawn above, then
+     * Username, Password, Payload, Response status/position, Proxy type, TLS type, and
+     * Skip TLS verification at the very end. There is NO WS button and no WS path / Host
+     * header fields: the payload alone decides WebSocket — payload written = WS on by
+     * itself, payload empty = no WS. An old WS config with no payload gets its saved
+     * path/Host folded into a visible default payload, so it stays WS until the user
+     * deletes the payload.
+     */
     private fun drawSsh() {
+        // Normalize to the payload-decides-WS rule before drawing.
+        val (wasWs, tls0, proxy0) = Node.sshParts(n.sshMode)
+        if (wasWs && n.payload.isBlank()) n.payload = Node.sshDefaultPayload(n.path, n.host)
+        if (!wasWs && n.payload.isNotBlank()) {
+            val m = Node.sshModeWithPayload(n.sshMode, n.payload)
+            if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
+            n.sshMode = m
+        }
         field("sshuser", "Username", n.id.substringBefore(':'), hint = "username")
         field("sshpass", "Password", n.id.substringAfter(':', ""), hint = "password")
-        val (ws, tls, proxy) = Node.sshParts(n.sshMode)
-        fun setMode(w: Boolean, t: Boolean, px: Boolean) {
-            val m = Node.sshModeFor(w, t, px)
+        field("payload", "Payload (HTTP Request Header)", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]")
+        note("Payload likho to WebSocket khud on ho jata hai; payload empty = no WebSocket. " +
+            "Free payload, NetMod / HTTP Custom style. Placeholders: [protocol] [method] [crlf] [cr] [lf] [host] [port] [host_port] [proxy_host] [proxy_port] [proxy_host_port] [split].")
+        // Typing/clearing the payload flips WS on/off by itself (mode + default port follow).
+        f["payload"]?.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val m = Node.sshModeWithPayload(n.sshMode, s?.toString() ?: "")
+                if (m != n.sshMode) {
+                    if (n.port == Node.sshDefaultPort(n.sshMode)) {
+                        n.port = Node.sshDefaultPort(m)
+                        f["port"]?.setText(n.port.toString())
+                    }
+                    n.sshMode = m
+                }
+            }
+        })
+        choice("Response status", listOf("" to "Any (101 / 200)", "101 Switching Protocols" to "101 Switching Protocols",
+            "200 Connection established" to "200 Connection established", "200 OK" to "200 OK", "302 Found" to "302 Found"), n.respStatus) { n.respStatus = it }
+        choice("Response position", listOf("post_request" to "post_request", "pre_request" to "pre_request"), n.respPos) { n.respPos = it }
+        note("post_request: response is read after the whole payload. pre_request: with [split] in the payload, the response is read between the two parts.")
+        val (_, tls, proxy) = Node.sshParts(n.sshMode)
+        fun setMode(t: Boolean, px: Boolean) {
+            // WS part comes from the payload alone; TLS/Proxy dropdowns never change it.
+            val m = Node.sshModeFor(Node.sshWsAuto(n.payload), t, px)
             if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
             n.sshMode = m
             n.sec = if (t) "tls" else "none"
-            if (n.path.isEmpty()) n.path = "/"
         }
-        choice("WebSocket", listOf("none" to "none", "ws" to "ws"), if (ws) "ws" else "none") { setMode(it == "ws", tls, proxy) }
-        choice("TLS type", listOf("none" to "none", "tls" to "tls"), if (tls) "tls" else "none") { setMode(ws, it == "tls", proxy) }
-        choice("Proxy type", listOf("none" to "none", "http" to "http"), if (proxy) "http" else "none") { setMode(ws, tls, it == "http") }
+        choice("Proxy type", listOf("none" to "none", "http" to "http"), if (proxy) "http" else "none") { setMode(tls, it == "http") }
         if (proxy) {
             field("proxyhost", "Proxy host", n.proxyHost, hint = "proxy.example.com")
             field("proxyport", "Proxy port", n.proxyPort.toString(), true)
             note("The SSH connection is opened through this HTTP proxy (CONNECT).")
         }
-        if (ws) {
-            field("path", "WebSocket path", n.path.ifEmpty { "/" }, hint = "/")
-            field("host", "Host header (any host, empty = address)", n.host)
-        }
-        if (tls) {
-            field("sni", "SNI (any host, empty = address)", n.sni)
-            toggle("Skip TLS verification", "ON by default for new SSH configs. The certificate is then not checked at all — turn off to verify it against the SNI name.", n.insecure) { n.insecure = it }
-        }
-        field("payload", "Payload (HTTP Request Header)", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]")
-        note("Free payload, NetMod / HTTP Custom style — write anything. Placeholders: [protocol] [method] [crlf] [cr] [lf] [host] [port] [host_port] [proxy_host] [proxy_port] [proxy_host_port] [split]. " +
-            "Empty = standard request" + if (ws) " (WebSocket upgrade)." else if (proxy && !tls) " (proxy CONNECT)." else " (plain SSH).")
-        choice("Response status", listOf("" to "Any (101 / 200)", "101 Switching Protocols" to "101 Switching Protocols",
-            "200 Connection established" to "200 Connection established", "200 OK" to "200 OK", "302 Found" to "302 Found"), n.respStatus) { n.respStatus = it }
-        choice("Response position", listOf("post_request" to "post_request", "pre_request" to "pre_request"), n.respPos) { n.respPos = it }
-        note("post_request: response is read after the whole payload. pre_request: with [split] in the payload, the response is read between the two parts.")
-        if (ws)
-            toggle("Raw after upgrade", "Server speaks plain SSH after the upgrade headers (no WebSocket framing). Turn on only if the normal mode fails.", n.wsRaw) { n.wsRaw = it }
+        choice("TLS type", listOf("none" to "none", "tls" to "tls"), if (tls) "tls" else "none") { setMode(it == "tls", proxy) }
+        if (tls) field("sni", "SNI (any host, empty = address)", n.sni)
+        toggle("Raw after upgrade", "Only with a payload: server speaks plain SSH after the payload headers (no WebSocket framing). Turn on only if the normal mode fails.", n.wsRaw) { n.wsRaw = it }
         field("hk", "SSH host-key fingerprint (optional)", n.hostKey, hint = "SHA256:…")
         note("Empty = the first key your server sends is pinned and shown in the log; a different key later is refused.")
+        toggle("Skip TLS verification", "ON by default for new SSH configs. The certificate is then not checked at all — turn off to verify it against the SNI name.", n.insecure) { n.insecure = it }
         msg = label("", 13f, C.red)
         msg.setPadding(dp(4), dp(14), 0, 0)
         pane.addView(msg)
@@ -397,6 +422,10 @@ class EditActivity : Base() {
         if (n.type == "wg" && (n.pbk.isEmpty() || n.wgIp.isEmpty())) { msg.text = "Write the address and the peer public key"; return }
         if ((n.type == "udp" || n.type == "ssh" || n.type in Node.DNS) && !n.id.contains(':')) { msg.text = "Write username:password"; return }
         if (n.type == "ssh" && (n.id.substringBefore(':').isEmpty() || n.id.substringAfter(':', "").isEmpty())) { msg.text = "Write the SSH username and password"; return }
+        if (n.type == "ssh") {   // payload alone decides WS: written = WS on, empty = no WS
+            n.sshMode = Node.sshModeWithPayload(n.sshMode, n.payload)
+            n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
+        }
         if (n.type == "ssh" && n.sshMode in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { msg.text = "Write the proxy host and port"; return }
         if (n.type == "ssh" && n.path.isEmpty()) n.path = "/"
         if (n.type in Node.TUNNELS && n.ns.isEmpty()) { msg.text = "Write the tunnel domain"; return }

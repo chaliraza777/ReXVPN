@@ -434,4 +434,41 @@ class SshLinkTest {
         assertFalse(d.toLink().contains("resp="))
         assertFalse(d.toLink().contains("rpos="))
     }
+
+    @Test
+    fun payloadAloneDecidesWebSocket() {
+        // No WS button: payload written = WS on by itself, payload empty = no WS.
+        assertTrue(Node.sshWsAuto("GET / [protocol][crlf][crlf]"))
+        assertFalse(Node.sshWsAuto(""))
+        assertFalse(Node.sshWsAuto("   "))
+        // TLS / Proxy parts are kept; only the WS part follows the payload.
+        assertEquals("ws", Node.sshModeWithPayload("ssh", "GET / [protocol][crlf][crlf]"))
+        assertEquals("wstls", Node.sshModeWithPayload("tls", "GET / [protocol][crlf][crlf]"))
+        assertEquals("wsproxy", Node.sshModeWithPayload("proxy", "GET / [protocol][crlf][crlf]"))
+        assertEquals("wsproxytls", Node.sshModeWithPayload("proxytls", "GET / [protocol][crlf][crlf]"))
+        assertEquals("ssh", Node.sshModeWithPayload("ws", ""))
+        assertEquals("tls", Node.sshModeWithPayload("wstls", ""))
+        assertEquals("proxy", Node.sshModeWithPayload("wsproxy", ""))
+        assertEquals("proxytls", Node.sshModeWithPayload("wsproxytls", "  "))
+    }
+
+    @Test
+    fun oldWsConfigPathHostFoldIntoDefaultPayload() {
+        // Old WS config, no payload: saved path/Host are preserved in the link and fold
+        // into the visible default payload the editor shows, so it stays WS.
+        val n = Node.parse("rexssh://ws/ali:secret@ssh.example.com:80?path=%2Fabc&host=cdn.example.net#Old")!!
+        assertEquals("/abc", n.path)
+        assertEquals("cdn.example.net", n.host)
+        assertEquals("", n.payload)
+        val payload = Node.sshDefaultPayload(n.path, n.host)
+        assertEquals("GET /abc [protocol][crlf]Host: cdn.example.net[crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]", payload)
+        assertTrue(Node.sshWsAuto(payload))
+        // Defaults: path / and [host] placeholder when nothing was saved.
+        assertEquals("GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]",
+            Node.sshDefaultPayload("", ""))
+        // Path/Host still round-trip in the link itself (backward compat).
+        assertEquals(n.toLink(), Node.parse(n.toLink())!!.toLink())
+        assertTrue(n.toLink().contains("path=%2Fabc"))
+        assertTrue(n.toLink().contains("host=cdn.example.net"))
+    }
 }
