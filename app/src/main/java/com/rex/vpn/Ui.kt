@@ -21,12 +21,12 @@ object C {
         light = l
         deep = 0xFF6D5DF6.toInt()
         if (l) {
-            bg = 0xFFF6F4FC.toInt(); card = 0xFFFFFFFF.toInt(); card2 = 0xFFEFEAFD.toInt(); sel = 0xFFEDE7FF.toInt(); line = 0xFFE2DCF5.toInt()
+            bg = 0xFFF4F1FC.toInt(); card = 0xE6FFFFFF.toInt(); card2 = 0xD9EFEAFD.toInt(); sel = 0xE6EDE7FF.toInt(); line = 0x66B9A8E8
             text = 0xFF1E1537.toInt(); muted = 0xFF6B6385.toInt(); logc = 0xFF4B3F72.toInt(); accent = 0xFF7C3AED.toInt()
             gold = 0xFFB45309.toInt(); green = 0xFF0F9F5F.toInt(); red = 0xFFDC2626.toInt(); amber = 0xFFC27803.toInt(); coral = 0xFFC2410C.toInt(); ripple = 0x1F000000
         } else {
             // neutral dark (grey, not purple); the accent stays violet
-            bg = 0xFF101216.toInt(); card = 0xFF1B1E24.toInt(); card2 = 0xFF252931.toInt(); sel = 0xFF23263A.toInt(); line = 0xFF2E333C.toInt()
+            bg = 0xFF0E1016.toInt(); card = 0xD91D2029.toInt(); card2 = 0xCC272B36.toInt(); sel = 0xE6262A42.toInt(); line = 0x4D8B7CF8
             text = 0xFFECEEF2.toInt(); muted = 0xFF9AA1AC.toInt(); logc = 0xFFC3C9D3.toInt(); accent = 0xFF8B7CF8.toInt()
             gold = 0xFFFAC775.toInt(); green = 0xFF3FD18B.toInt(); red = 0xFFF26B6B.toInt(); amber = 0xFFF0B44C.toInt(); coral = 0xFFF0997B.toInt(); ripple = 0x22FFFFFF
         }
@@ -53,16 +53,44 @@ open class Base : androidx.appcompat.app.AppCompatActivity() {
 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-fun box(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): GradientDrawable {
-    val g = GradientDrawable()
-    g.setColor(color)
+fun box(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): GradientDrawable = glass(color, radius, stroke, strokeW)
+
+/** Light glass: translucent vertical gradient + soft luminous border (fake blur, cheap on lists). */
+fun glass(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): GradientDrawable {
+    fun shift(c: Int, f: Float): Int {
+        val a = (c ushr 24) and 0xFF
+        fun ch(v: Int) = (v + (255 - v) * f).toInt().coerceIn(0, 255)
+        return (a shl 24) or (ch((c shr 16) and 0xFF) shl 16) or (ch((c shr 8) and 0xFF) shl 8) or ch(c and 0xFF)
+    }
+    val g = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(shift(color, if (C.light) 0.05f else 0.10f), color))
     g.cornerRadius = radius
     if (strokeW > 0) g.setStroke(strokeW, stroke)
     return g
 }
 
+/** Page backdrop: soft violet-tinted gradient so glass cards have something to float over. */
+fun pageBg(): GradientDrawable = GradientDrawable(
+    GradientDrawable.Orientation.TL_BR,
+    if (C.light) intArrayOf(0xFFF8F5FF.toInt(), 0xFFECE6FB.toInt(), 0xFFE3F4F7.toInt())
+    else intArrayOf(0xFF12101E.toInt(), 0xFF0E1016.toInt(), 0xFF0C1418.toInt()))
+
 fun Context.press(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): Drawable =
-    android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(C.ripple), box(color, radius, stroke, strokeW), box(-0x1, radius))
+    android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(C.ripple), glass(color, radius, stroke, strokeW), box(-0x1, radius))
+
+/** Gentle entrance: fade + rise, staggered by [index]. Cheap, list-safe. */
+fun View.enterAnim(index: Int = 0) {
+    alpha = 0f; translationY = 14f
+    animate().alpha(1f).translationY(0f).setStartDelay((index.coerceIn(0, 8) * 35).toLong())
+        .setDuration(260).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+}
+
+/** Smooth background colour morph (connect pill state changes). */
+fun View.morphBg(from: Int, to: Int, radius: Float) {
+    val anim = android.animation.ValueAnimator.ofArgb(from, to)
+    anim.duration = 420
+    anim.addUpdateListener { background = glass(it.animatedValue as Int, radius, 0x40FFFFFF, 1) }
+    anim.start()
+}
 
 fun Context.label(text: CharSequence, size: Float, color: Int, bold: Boolean = false): TextView {
     val t = TextView(this)
@@ -88,7 +116,7 @@ fun Context.input(hint: String, value: String = "", type: Int = android.text.Inp
     e.setTextColor(C.text)
     e.setHintTextColor(C.muted)
     e.textSize = 15f
-    e.background = box(C.card, dp(12).toFloat(), C.line, 1)
+    e.background = glass(C.card, dp(14).toFloat(), C.line, 1)
     e.setPadding(dp(14), dp(11), dp(14), dp(11))
     return e
 }
@@ -138,7 +166,7 @@ fun android.app.Activity.sheet(title: String, items: List<Item>) {
     val root = LinearLayout(this)
     root.orientation = LinearLayout.VERTICAL
     val bg = GradientDrawable()
-    bg.setColor(C.card)
+    bg.colors = intArrayOf(C.card, C.card2)
     val r = dp(22).toFloat()
     bg.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
     root.background = bg
@@ -176,6 +204,8 @@ fun android.app.Activity.sheet(title: String, items: List<Item>) {
         w.setLayout(MATCH, WRAP)
     }
     d.show()
+    root.translationY = 60f; root.alpha = 0f
+    root.animate().translationY(0f).alpha(1f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
 }
 
 fun Context.toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
@@ -201,3 +231,18 @@ fun View.safeArea() {
         }
     } else fitsSystemWindows = true
 }
+
+/** Elapsed session time like 01:23:45 (hours grow past 24). */
+fun fmtElapsed(sec: Long): String {
+    val s = maxOf(0L, sec)
+    return String.format(Locale.US, "%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
+}
+
+/** Pill speed line: down first, then up (like the old status line). */
+fun speedLine(rxBps: Long, txBps: Long): String = "↓ " + speed(rxBps.toDouble()) + "   ↑ " + speed(txBps.toDouble())
+
+/** Pill usage line shown under the speed. */
+fun usageLine(sessRx: Long, sessTx: Long): String = "Usage  ↓ " + size(sessRx.toDouble()) + "  ↑ " + size(sessTx.toDouble())
+
+/** Notification / switch title with the server flag in front, globe when unknown. */
+fun flagTitle(code: String?, title: String): String = Geo.flag(code) + "  " + title

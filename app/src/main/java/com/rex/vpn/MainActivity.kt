@@ -48,6 +48,10 @@ class MainActivity : Base() {
     private lateinit var empty: TextView
     private lateinit var fab: TextView
     private lateinit var status: TextView
+    private lateinit var pillSpeed: TextView
+    private lateinit var pillUsage: TextView
+    private lateinit var pill: LinearLayout
+    private var pillColor = 0
     private lateinit var dots: List<View>
     private val ad = CfgAd()
     private val logAd = LogAd()
@@ -79,6 +83,7 @@ class MainActivity : Base() {
         Store.tab = Store.str(this, "tab", "default")   // remember the last subscription tab across restarts
         maybeCheckUpdate()
         val frame = FrameLayout(this)
+        frame.background = pageBg()
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
         frame.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -124,7 +129,7 @@ class MainActivity : Base() {
         cfgList.adapter = ad
         cfgList.divider = null
         cfgList.dividerHeight = 0
-        cfgList.setPadding(dp(12), 0, dp(12), dp(110))
+        cfgList.setPadding(dp(12), 0, dp(12), dp(16))
         cfgList.clipToPadding = false
         cfgList.setSelector(android.R.color.transparent)
         empty = label("", 14f, C.muted)
@@ -156,7 +161,7 @@ class MainActivity : Base() {
         logList = ListView(this)
         logList.adapter = logAd
         logList.divider = null
-        logList.setPadding(dp(14), 0, dp(14), dp(110))
+        logList.setPadding(dp(14), 0, dp(14), dp(16))
         logList.clipToPadding = false
         logList.transcriptMode = ListView.TRANSCRIPT_MODE_ALWAYS_SCROLL
         p2.addView(logList, lp(MATCH, 0, 1f))
@@ -180,28 +185,43 @@ class MainActivity : Base() {
         this.pager = pager
         root.addView(pager, lp(MATCH, 0, 1f))
 
-        // status line
-        status = label("", 12f, C.muted)
-        status.setPadding(dp(16), dp(8), dp(90), dp(14))
-        root.addView(status)
-
-        // play / stop
-        fab = label("▶", 27f, C.onAccent, true)
+        // connect pill: round button inside, status + time, up/down speed, Usage below
+        pill = LinearLayout(this)
+        pill.orientation = LinearLayout.HORIZONTAL
+        pill.gravity = Gravity.CENTER_VERTICAL
+        pillColor = C.accent
+        pill.background = glass(pillColor, dp(40).toFloat(), 0x40FFFFFF, 1)
+        pill.elevation = dp(14).toFloat()
+        pill.setPadding(dp(8), dp(8), dp(20), dp(8))
+        fab = label("⏻", 25f, C.onAccent, true)
         fab.gravity = Gravity.CENTER
-        fab.background = fabBg(C.deep, C.accent)
-        fab.elevation = dp(12).toFloat()
-        fab.setPadding(0, 0, 0, dp(1))
+        fab.contentDescription = "Connect"
+        fab.background = fabBg(0x33FFFFFF, 0x1AFFFFFF)
         fab.setOnClickListener { toggle() }
-        frame.addView(fab, FrameLayout.LayoutParams(dp(66), dp(66), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(20), dp(24)) })
+        pill.addView(fab, lp(dp(58), dp(58)))
+        val pcol = LinearLayout(this)
+        pcol.orientation = LinearLayout.VERTICAL
+        pcol.setPadding(dp(14), 0, 0, 0)
+        status = label("Not connected", 15f, C.onAccent, true)
+        status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
+        pillSpeed = label("Tap to connect", 12.5f, 0xE6FFFFFF.toInt())
+        pillSpeed.maxLines = 1
+        pillUsage = label("", 11.5f, 0xCCFFFFFF.toInt())
+        pillUsage.maxLines = 1
+        pcol.addView(status); pcol.addView(pillSpeed); pcol.addView(pillUsage)
+        pill.addView(pcol, lp(0, WRAP, 1f))
+        pill.setOnClickListener { toggle() }
+        root.addView(pill, lp(MATCH, WRAP).also { it.setMargins(dp(14), dp(4), dp(14), dp(16)) })
+        pill.enterAnim()
 
-        // 🎮 Game mode, above ▶
+        // 🎮 Game mode, floating above the pill's right end
         val gm = label("🎮", 19f, C.text, true)
         gm.gravity = Gravity.CENTER
         gm.elevation = dp(8).toFloat()
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
-        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(31), dp(102)) })
+        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(24), dp(112)) })
         drawGame()
 
         drawerView = buildDrawer(frame)
@@ -302,7 +322,7 @@ class MainActivity : Base() {
     private fun moreMenu(anchor: View) {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.background = box(C.card, dp(16).toFloat(), C.line, 1)
+        col.background = glass(C.card, dp(18).toFloat(), C.line, 1)
         col.elevation = dp(12).toFloat()
         col.setPadding(dp(6), dp(6), dp(6), dp(6))
         val pw = android.widget.PopupWindow(col, dp(250), WRAP, true)
@@ -349,7 +369,7 @@ class MainActivity : Base() {
         over.setOnClickListener { drawer(false) }
         val panel = LinearLayout(this)
         panel.orientation = LinearLayout.VERTICAL
-        val pbg = android.graphics.drawable.GradientDrawable().also { it.setColor(C.bg); val r = dp(22).toFloat(); it.cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) }
+        val pbg = android.graphics.drawable.GradientDrawable().also { it.colors = intArrayOf(C.card, C.bg); val r = dp(22).toFloat(); it.cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) }
         panel.background = pbg
         panel.isClickable = true
         panel.elevation = dp(16).toFloat()
@@ -596,15 +616,38 @@ class MainActivity : Base() {
     }
 
     private fun drawState() {
-        val on = Core.state == Core.ON
-        fab.text = if (Core.state == Core.OFF) "▶" else "■"
-        fab.background = when (Core.state) {
-            Core.ON -> fabBg(0xFF1BAE6B.toInt(), C.green)
-            Core.CONNECTING -> fabBg(0xFFCF8A1E.toInt(), C.amber)
-            else -> fabBg(C.deep, C.accent)
+        val target = when (Core.state) {
+            Core.ON -> 0xFF16A34A.toInt()
+            Core.CONNECTING -> 0xFFD97706.toInt()
+            else -> C.accent
         }
-        if (Core.state == Core.OFF) status.text = "Not connected" + (Store.selected(this)?.node?.let { " · " + it.name } ?: "")
-        else if (Core.state == Core.CONNECTING) status.text = "Connecting · " + Core.name
+        if (::pill.isInitialized && target != pillColor) {
+            pill.morphBg(pillColor, target, dp(40).toFloat())
+            pillColor = target
+            // soft pulse on state change
+            pill.animate().scaleX(1.015f).scaleY(1.03f).setDuration(160)
+                .withEndAction { pill.animate().scaleX(1f).scaleY(1f).setDuration(220).start() }.start()
+        }
+        fab.animate().cancel(); fab.rotation = 0f
+        when (Core.state) {
+            Core.OFF -> {
+                fab.text = "⏻"; fab.contentDescription = "Connect"
+                val n = Store.selected(this)?.node
+                status.text = "Not connected" + (n?.name?.takeIf { it.isNotEmpty() }?.let { " · $it" } ?: "")
+                pillSpeed.text = "Tap to connect"
+                pillUsage.text = if (n != null) n.label else ""
+            }
+            Core.CONNECTING -> {
+                fab.text = "◌"; fab.contentDescription = "Connecting, tap to stop"
+                fab.animate().rotationBy(360f).setDuration(900)
+                    .setInterpolator(android.view.animation.LinearInterpolator())
+                    .withEndAction { if (Core.state == Core.CONNECTING) drawState() }.start()
+                status.text = "Connecting…"
+                pillSpeed.text = Core.name
+                pillUsage.text = ""
+            }
+            else -> { fab.text = "■"; fab.contentDescription = "Disconnect" }
+        }
         ad.notifyDataSetChanged()
         if (drawerView?.visibility == View.VISIBLE) drawHead()
         drawLive()
@@ -614,12 +657,11 @@ class MainActivity : Base() {
         override fun run() {
             if (Core.state == Core.ON) {
                 val s = (System.currentTimeMillis() - Core.since) / 1000
-                val t = String.format("%02d:%02d:%02d", s / 3600, (s % 3600) / 60, s % 60)
-                val sp = "   ↓ " + speed(Core.rxSpeed.toDouble()) + "   ↑ " + speed(Core.txSpeed.toDouble())
                 val pg = if (Core.live || Core.game(this@MainActivity)) "   · " + (if (Core.livePing > 0) "${Core.livePing} ms" else "ping…") else ""
-                status.text = "● Connected · $t$sp   · " + Store.size(Core.sessRx + Core.sessTx) + pg
-                status.setTextColor(C.green)
-            } else { lastRx = -1; status.setTextColor(C.muted) }
+                status.text = "● Connected · " + fmtElapsed(s) + pg
+                pillSpeed.text = speedLine(Core.rxSpeed, Core.txSpeed)
+                pillUsage.text = usageLine(Core.sessRx, Core.sessTx)
+            } else lastRx = -1
             ui.postDelayed(this, 1000)
         }
     }
@@ -1009,7 +1051,7 @@ class MainActivity : Base() {
         val panelUsed = g.up + g.down
         if (panelUsed == 0L && g.total == 0L && g.expire == 0L && cfgUsed == 0L) { subCard.visibility = View.GONE; return }
         subCard.visibility = View.VISIBLE
-        subCard.background = box(C.card, dp(12).toFloat(), C.line, 1)
+        subCard.background = glass(C.card, dp(18).toFloat(), C.line, 1); subCard.elevation = dp(3).toFloat()
         subCard.setPadding(dp(14), dp(10), dp(14), dp(10))
         val top = LinearLayout(this)
         top.gravity = Gravity.CENTER_VERTICAL
@@ -1088,7 +1130,8 @@ class MainActivity : Base() {
                     Store.saveProfiles(c, Store.profiles(c).filter { it.id != p.id }); reload()
                 }.setNegativeButton("Cancel", null).show()
             })
-            card.background = press(if (sel) C.sel else C.card, dp(12).toFloat(), if (sel) C.deep else C.card, 1)
+            card.background = press(if (sel) C.sel else C.card, dp(18).toFloat(), if (sel) C.deep else C.line, 1)
+            card.elevation = dp(2).toFloat()
             card.setOnClickListener {
                 Store.select(c, p.id)
                 if (Core.state != Core.OFF) { toast("Switching to " + (n?.name ?: "")); TunService.stop(c); ui.postDelayed({ TunService.start(c) }, 700) }
@@ -1096,6 +1139,7 @@ class MainActivity : Base() {
             }
             val wrap = FrameLayout(c)
             wrap.setPadding(0, dp(5), 0, dp(5))
+            if (position < 10) wrap.enterAnim(position)
             wrap.addView(card)
             return wrap
         }

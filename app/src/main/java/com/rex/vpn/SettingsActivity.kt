@@ -21,6 +21,7 @@ class SettingsActivity : Base() {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
+        root.background = pageBg()
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(8), dp(12), dp(8), dp(4))
@@ -46,7 +47,8 @@ class SettingsActivity : Base() {
     private fun row(t: String, sub: String, sw: Boolean?, go: () -> Unit) {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.background = press(C.bg, 0f)
+        r.background = press(C.card, dp(16).toFloat(), C.line, 1)
+        r.elevation = dp(1).toFloat()
         r.setPadding(dp(18), dp(11), dp(18), dp(11))
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
@@ -64,7 +66,8 @@ class SettingsActivity : Base() {
             r.addView(s, lp(dp(44), dp(24)))
         }
         r.setOnClickListener { go() }
-        pane.addView(r)
+        pane.addView(r, lp(MATCH, WRAP).also { it.setMargins(dp(14), dp(4), dp(14), dp(4)) })
+        r.enterAnim()
     }
 
     private fun tog(k: String, d: Boolean, t: String, sub: String) = row(t, sub, Store.flag(this, k, d)) { Store.setFlag(this, k, !Store.flag(this, k, d)); draw() }
@@ -209,7 +212,7 @@ class SettingsActivity : Base() {
         if (rulesPage) { drawRules(); return }
         sec("General")
         tog("boot", false, "Connect on start", "Connect the selected config when the phone starts")
-        tog("nspeed", true, "Speed bar in notification", "The progress bar under the live ↓ ↑ speed (the speed text always shows)")
+        tog("nspeed", true, "Speed wave in notification", "Animated wave under the live ↓ ↑ speed (the speed text always shows)")
         tog("autore", true, "Auto reconnect", "Try again every 3 s after an error, reconnect when Wi-Fi / data changes or the server stops answering")
         row("🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping", Store.flag(this, "game", false)) {
             Store.setFlag(this, "game", !Store.flag(this, "game", false)); TunService.restart(this); draw()

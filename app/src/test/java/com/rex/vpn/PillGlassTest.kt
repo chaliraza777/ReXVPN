@@ -1,0 +1,44 @@
+package com.rex.vpn
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Connect pill formatting + flag titles (notification card / Switch popup). */
+class PillGlassTest {
+
+    @Test fun elapsed() {
+        assertEquals("00:00:00", fmtElapsed(0))
+        assertEquals("00:01:05", fmtElapsed(65))
+        assertEquals("01:02:03", fmtElapsed(3723))
+        assertEquals("25:00:00", fmtElapsed(90_000))
+        assertEquals("00:00:00", fmtElapsed(-5))
+    }
+
+    @Test fun speedLineDownThenUp() {
+        val s = speedLine(1_500_000, 250_000)
+        assertTrue(s.startsWith("↓ "))
+        assertTrue(s.contains("   ↑ "))
+        assertTrue(s.endsWith("/s"))
+        assertEquals("↓ 0 B/s   ↑ 0 B/s", speedLine(0, 0))
+    }
+
+    @Test fun usageLineBelowSpeed() {
+        val u = usageLine(10_000_000, 2_000_000)
+        assertTrue(u.startsWith("Usage  ↓ "))
+        assertTrue(u.contains("  ↑ "))
+    }
+
+    @Test fun flagTitleForNotificationAndSwitch() {
+        assertEquals("🇩🇪  Germany", flagTitle("DE", "Germany"))
+        assertEquals("🇩🇪  [Sub] Germany", flagTitle("de", "[Sub] Germany"))
+        assertEquals("🌐  Config", flagTitle(null, "Config"))
+        assertEquals("🌐  Config", flagTitle("XX", "Config"))
+    }
+
+    @Test fun flagFromNameFeedsTitles() {
+        // The same detection the notification card and Switch popup use.
+        assertEquals("🇳🇱  Holland 1", flagTitle(Geo.codeFromName("Holland 1"), "Holland 1"))
+        assertEquals("🌐  My Server", flagTitle(Geo.codeFromName("My Server"), "My Server"))
+    }
+}

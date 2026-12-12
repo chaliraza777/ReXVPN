@@ -68,6 +68,26 @@ class SwitchActivity : Base() {
     private var selectedCard: View? = null
     private var firstDraw = true
     private var tab = ""
+    private val geoCodes = HashMap<String, String?>()
+    private val geoBusy = HashSet<String>()
+
+    /** Same flag rules as the main list: name first, cached lookup next, locked = name only. */
+    private fun flagCode(p: Profile, n: Node?): String? {
+        Geo.codeFromName(n?.name)?.let { return it }
+        if (n == null || n.locked || Lock.isLockedLink(p.link)) return null
+        val host = n.addr.trim(); if (host.isEmpty()) return null
+        synchronized(geoCodes) { if (geoCodes.containsKey(host)) return geoCodes[host] }
+        val cached = Store.geoCache(this, host)
+        if (cached != null && cached.fresh) { synchronized(geoCodes) { geoCodes[host] = cached.code }; return cached.code }
+        val start = synchronized(geoCodes) { geoBusy.add(host) }
+        if (start) Thread {
+            val code = Geo.lookupCode(host)
+            Store.putGeoCache(this, host, code)
+            synchronized(geoCodes) { geoCodes[host] = code; geoBusy.remove(host) }
+            runOnUiThread { if (!isFinishing) draw() }
+        }.start()
+        return cached?.code
+    }
     override val sheet = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -82,7 +102,8 @@ class SwitchActivity : Base() {
         dim.safeArea()
         val panel = SheetLayout(this)
         panel.orientation = LinearLayout.VERTICAL
-        panel.background = box(C.bg, dp(24).toFloat())
+        panel.background = glass(C.card, dp(26).toFloat(), C.line, 1)
+        panel.elevation = dp(18).toFloat()
         panel.isClickable = true   // taps on the sheet itself don't fall through to the dim/dismiss
         panel.setPadding(0, dp(6), 0, dp(4))
         val handle = View(this)
@@ -172,12 +193,13 @@ class SwitchActivity : Base() {
             empty.setPadding(dp(16), dp(28), dp(16), dp(28))
             list.addView(empty, lp(MATCH, WRAP))
         }
-        for (p in mine) {
+        for ((idx, p) in mine.withIndex()) {
             val n = p.node
             val cur = p.id == sel
             val card = LinearLayout(this)
             card.orientation = LinearLayout.VERTICAL
-            card.background = press(if (cur) C.sel else C.card, dp(16).toFloat(), if (cur) (if (on) C.green else C.accent) else C.line, if (cur) dp(2) else 1)
+            card.background = press(if (cur) C.sel else C.card, dp(18).toFloat(), if (cur) (if (on) C.green else C.accent) else C.line, if (cur) dp(2) else 1)
+            card.elevation = dp(2).toFloat()
             card.setPadding(dp(16), dp(12), dp(16), dp(12))
             card.isSelected = cur
             val name = n?.name ?: "Config"
@@ -190,6 +212,10 @@ class SwitchActivity : Base() {
             val r1 = LinearLayout(this)
             r1.orientation = LinearLayout.HORIZONTAL
             r1.gravity = Gravity.CENTER_VERTICAL
+            val code = flagCode(p, n)
+            val fl = label(Geo.flag(code), 19f, C.text)
+            fl.contentDescription = Geo.countryName(code).ifEmpty { "Server country unknown" }
+            r1.addView(fl, lp(WRAP, WRAP).also { it.marginEnd = dp(9) })
             r1.addView(label(name, 15.5f, C.text, true).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }, lp(0, WRAP, 1f))
             if (cur) r1.addView(
                 pill(when { Core.state == Core.ON -> "Connected"; on -> "Connecting…"; else -> "Selected" },
@@ -212,6 +238,7 @@ class SwitchActivity : Base() {
             card.addView(r2, lp(MATCH, WRAP))
             card.setOnClickListener { pick(p) }
             list.addView(card, lp(MATCH, WRAP).also { it.bottomMargin = dp(10) })
+            card.enterAnim(idx)
             if (cur) selectedCard = card
         }
         // On open only: if the selected/connected card is below the fold, align it fully

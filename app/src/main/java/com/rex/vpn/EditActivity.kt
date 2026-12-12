@@ -45,6 +45,7 @@ class EditActivity : Base() {
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
+        root.background = pageBg()
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(8), dp(12), dp(8), dp(8))

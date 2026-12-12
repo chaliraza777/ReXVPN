@@ -12,6 +12,7 @@ import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.widget.RemoteViews
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
 import libv2ray.Libv2ray
@@ -571,6 +572,50 @@ class TunService : VpnService() {
     }
 
     private var peak = 1L
+    @Volatile private var waveFrame = 0
+    @Volatile private var flagCodeCache: String? = null
+    @Volatile private var flagForId = ""
+    @Volatile private var flagBusy = false
+
+    /** Country flag for the notification: name first, cached lookup next, locked = name only. */
+    private fun notifFlag(): String {
+        val prof = Store.selected(this)
+        val n = prof?.node
+        Geo.codeFromName(n?.name)?.let { return Geo.flag(it) }
+        if (prof == null || n == null || n.locked || Lock.isLockedLink(prof.link)) return Geo.GLOBE
+        if (flagForId == prof.id) flagCodeCache?.let { return Geo.flag(it) }
+        val host = n.addr.trim(); if (host.isEmpty()) return Geo.GLOBE
+        val cached = Store.geoCache(this, host)
+        if (cached?.code != null) { flagForId = prof.id; flagCodeCache = cached.code; return Geo.flag(cached.code) }
+        if (!flagBusy) {
+            flagBusy = true
+            Thread {
+                val code = Geo.lookupCode(host)
+                Store.putGeoCache(this, host, code)
+                flagForId = prof.id; flagCodeCache = code; flagBusy = false
+                if (Core.state == Core.ON) notifySpeed()
+            }.start()
+        }
+        return Geo.flag(cached?.code)
+    }
+
+    /** Next wave frame: advances every speed tick, faster when traffic is higher. */
+    private fun nextWave(sp: Long): Int {
+        val step = when { sp > 5_000_000 -> 3; sp > 500_000 -> 2; else -> 1 }
+        waveFrame = (waveFrame + step) % 8
+        return intArrayOf(R.drawable.wave_0, R.drawable.wave_1, R.drawable.wave_2, R.drawable.wave_3,
+            R.drawable.wave_4, R.drawable.wave_5, R.drawable.wave_6, R.drawable.wave_7)[waveFrame]
+    }
+
+    /** Custom notification card: flag title, speed text, animated wave instead of the straight line. */
+    private fun waveViews(title: String, text: String, sub: String, waveRes: Int): RemoteViews {
+        val rv = RemoteViews(packageName, R.layout.notif_wave)
+        rv.setTextViewText(R.id.n_title, title)
+        rv.setTextViewText(R.id.n_text, text)
+        rv.setTextViewText(R.id.n_sub, sub)
+        rv.setImageViewResource(R.id.n_wave, waveRes)
+        return rv
+    }
     @Volatile private var directRx = 0L
     @Volatile private var directTx = 0L
 
@@ -579,7 +624,8 @@ class TunService : VpnService() {
         val p = Store.selected(this)
         val g = p?.group?.let { id -> if (id == "default") null else Store.groups(this).firstOrNull { it.id == id }?.name }
         val n = Core.name.ifEmpty { "ReX VPN" }
-        return if (g.isNullOrEmpty()) n else "[$g] $n"
+        val t = if (g.isNullOrEmpty()) n else "[$g] $n"
+        return notifFlag() + "  " + t
     }
 
     private fun notifySpeed() {
@@ -589,9 +635,19 @@ class TunService : VpnService() {
         val px = "Proxy:  ↑ " + Store.size(up) + "/s   ↓ " + Store.size(dn) + "/s" + if (Core.livePing > 0) "   · " + Core.livePing + " ms" else ""
         val dc = "Direct:  ↑ " + Store.size(directTx) + "/s   ↓ " + Store.size(directRx) + "/s"
         val sub = "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
-        val b = builder(title(), px)
-        b.setStyle(Notification.BigTextStyle().bigText(px + "\n" + dc)).setSubText(sub)
-        if (Store.flag(this, "nspeed", true)) b.setProgress(100, ((sp * 100) / peak).toInt().coerceIn(0, 100), false)
+        val t = title()
+        val b = builder(t, px)
+        b.setSubText(sub)
+        if (Store.flag(this, "nspeed", true)) {
+            // Wave instead of the straight progress line; frame advances each tick (speed-reactive).
+            try {
+                val rv = waveViews(t, px + "\n" + dc, sub, nextWave(sp))
+                b.setStyle(Notification.DecoratedCustomViewStyle())
+                    .setCustomContentView(rv).setCustomBigContentView(rv)
+            } catch (e: Throwable) {
+                b.setStyle(Notification.BigTextStyle().bigText(px + "\n" + dc))   // OEM fallback
+            }
+        } else b.setStyle(Notification.BigTextStyle().bigText(px + "\n" + dc))
         nm.notify(1, b.build())
     }
 
@@ -646,7 +702,13 @@ class TunService : VpnService() {
     }
 
     private fun foreground(text: String) {
-        val n = builder(if (Core.name.isEmpty()) "ReX VPN" else title(), text).build()
+        val t = if (Core.name.isEmpty()) "ReX VPN" else title()
+        val b = builder(t, text)
+        if (Store.flag(this, "nspeed", true)) try {
+            val rv = waveViews(t, text, "", if (Core.state == Core.ON) nextWave(0) else R.drawable.wave_flat)
+            b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv)
+        } catch (e: Throwable) { }
+        val n = b.build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
     }
 }
