@@ -165,10 +165,14 @@ object SshLog {
         return listOf(if (rest) "Sending payload (rest):" else "Sending payload:") + body
     }
 
-    /** "Server message: <line>" per non-empty banner/auth-message line, sanitized + masked. */
+    /** "Server message: <line>" per non-empty banner/auth-message line, sanitized + masked.
+     *  Banner HTML is kept in the stored line (the log UI renders it in colour via
+     *  [BannerHtml]; copy-log strips it back to plain text), so the cap is generous —
+     *  truncating mid-tag would leave raw markup showing. */
     fun serverMessageLines(message: String?, secrets: List<String> = listOf()): List<String> =
-        message.orEmpty().split("\n").map { sanitize(it.trimEnd('\r'), secrets) }
-            .filter { it.isNotEmpty() }.take(8).map { "Server message: " + it }
+        message.orEmpty().split("\n").map { sanitize(it.trimEnd('\r'), secrets, 1200) }
+            .filter { it.isNotEmpty() && BannerHtml.plain(it).isNotEmpty() }.take(8)
+            .map { "Server message: " + it }
 
     /** Honest UDP verdict per config type (SSH/DNS tunnels carry TCP only; see Core.config tcpOnly). */
     fun udpInfo(type: String, net: String = ""): String = when (type) {
@@ -184,6 +188,172 @@ object SshLog {
 }
 
 /**
+ * Safe mini-renderer for SSH server banners, which panels (ReXUI included) send as HTML:
+ * `<br><font size="6"><big><b>🚀 <font color="#0ea5e9">R</font>… Panel 🚀</b></big></font><br>`.
+ * NetMod renders that in colour; we parse a safe subset into plain text + style spans for
+ * the log UI — no WebView, no JS, no external resources, ever. Supported: <br>, <b>/<strong>,
+ * <i>/<em>, <u>, <big>, <small>, <font color/size>, <span style="color:…">. Every other tag
+ * is stripped (script/style content dropped entirely); malformed markup degrades to clean
+ * plain text and never throws. Pure Kotlin, unit-tested in SshLogTest.
+ */
+object BannerHtml {
+    data class Span(val start: Int, val end: Int, val color: Int? = null,
+                    val bold: Boolean = false, val italic: Boolean = false,
+                    val underline: Boolean = false, val scale: Float = 1f)
+    data class Parsed(val text: String, val spans: List<Span>)
+
+    private data class Style(val color: Int? = null, val bold: Boolean = false,
+                             val italic: Boolean = false, val underline: Boolean = false,
+                             val scale: Float = 1f)
+
+    private val TAG = Regex("""<\s*(/?)\s*([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>""")
+    private val ATTR = Regex("""([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
+    private val NAMED = mapOf(
+        "red" to 0xFFE53935.toInt(), "green" to 0xFF43A047.toInt(), "blue" to 0xFF1E88E5.toInt(),
+        "yellow" to 0xFFFDD835.toInt(), "orange" to 0xFFFB8C00.toInt(), "purple" to 0xFF8E24AA.toInt(),
+        "pink" to 0xFFEC407A.toInt(), "cyan" to 0xFF00ACC1.toInt(), "teal" to 0xFF00897B.toInt(),
+        "lime" to 0xFF7CB342.toInt(), "white" to 0xFFFFFFFF.toInt(), "black" to 0xFF000000.toInt(),
+        "gray" to 0xFF757575.toInt(), "grey" to 0xFF757575.toInt(), "gold" to 0xFFFFB300.toInt(),
+        "magenta" to 0xFFD81B60.toInt(), "brown" to 0xFF6D4C41.toInt())
+
+    /** "#rgb" / "#rrggbb" / "#aarrggbb" / a basic colour name -> ARGB int, else null. */
+    fun parseColor(v: String): Int? {
+        val t = v.trim().lowercase()
+        NAMED[t]?.let { return it }
+        if (!t.startsWith("#")) return null
+        val h = t.substring(1)
+        if (h.isEmpty() || h.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
+        return try {
+            when (h.length) {
+                3 -> (0xFF000000.toInt() or
+                    ((h[0].digitToInt(16) * 17) shl 16) or
+                    ((h[1].digitToInt(16) * 17) shl 8) or (h[2].digitToInt(16) * 17))
+                6 -> 0xFF000000.toInt() or h.toInt(16)
+                8 -> h.toLong(16).toInt()
+                else -> null
+            }
+        } catch (e: Exception) { null }
+    }
+
+    private fun decodeEntities(s: String): String {
+        if (!s.contains('&')) return s
+        return Regex("""&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);""").replace(s) { m ->
+            val e = m.groupValues[1]
+            when {
+                e.startsWith("#x", true) -> e.substring(2).toIntOrNull(16)
+                    ?.takeIf { it in 32..0x10FFFF }?.let { String(Character.toChars(it)) } ?: ""
+                e.startsWith("#") -> e.substring(1).toIntOrNull()
+                    ?.takeIf { it in 32..0x10FFFF }?.let { String(Character.toChars(it)) } ?: ""
+                else -> when (e.lowercase()) {
+                    "amp" -> "&"; "lt" -> "<"; "gt" -> ">"; "quot" -> "\""; "apos" -> "'"
+                    "nbsp" -> " "; "copy" -> "©"; "reg" -> "®"; "trade" -> "™"
+                    "hellip" -> "…"; "mdash" -> "—"; "ndash" -> "–"; "bull" -> "•"
+                    else -> m.value
+                }
+            }
+        }
+    }
+
+    fun parse(html: String): Parsed {
+        val out = StringBuilder()
+        val spans = ArrayList<Span>()
+        val stack = ArrayList<Pair<String, Style>>()   // open supported tags, innermost last
+        fun current(): Style {
+            var st = Style()
+            for ((_, d) in stack) st = Style(
+                color = d.color ?: st.color, bold = st.bold || d.bold,
+                italic = st.italic || d.italic, underline = st.underline || d.underline,
+                scale = (st.scale * d.scale).coerceIn(0.6f, 2.2f))
+            return st
+        }
+        fun text(raw: String) {
+            val t = decodeEntities(raw)
+            if (t.isEmpty()) return
+            val start = out.length
+            out.append(t)
+            val st = current()
+            if (st != Style()) spans.add(Span(start, out.length, st.color, st.bold, st.italic, st.underline, st.scale))
+        }
+        var i = 0
+        var skipUntil: String? = null   // inside <script>/<style>: drop everything
+        while (i < html.length) {
+            val lt = html.indexOf('<', i)
+            if (lt < 0) { if (skipUntil == null) text(html.substring(i)); break }
+            if (lt > i && skipUntil == null) text(html.substring(i, lt))
+            val m = TAG.find(html, lt)
+            if (m == null || m.range.first != lt) {   // a lone '<' is just text
+                if (skipUntil == null) text("<")
+                i = lt + 1
+                continue
+            }
+            i = m.range.last + 1
+            val closing = m.groupValues[1] == "/"
+            val tag = m.groupValues[2].lowercase()
+            val attrs = ATTR.findAll(m.groupValues[3]).associate {
+                it.groupValues[1].lowercase() to
+                    it.groupValues[2].ifEmpty { it.groupValues[3].ifEmpty { it.groupValues[4] } }
+            }
+            if (skipUntil != null) {
+                if (closing && tag == skipUntil) skipUntil = null
+                continue
+            }
+            when {
+                !closing && (tag == "script" || tag == "style") -> skipUntil = tag
+                tag == "br" || tag == "hr" -> if (!closing) text("\n")
+                closing -> {   // pop to the matching open tag; stray closers are ignored
+                    val idx = stack.indexOfLast { it.first == tag }
+                    if (idx >= 0) while (stack.size > idx) stack.removeAt(stack.size - 1)
+                }
+                else -> {
+                    val delta = when (tag) {
+                        "b", "strong" -> Style(bold = true)
+                        "i", "em" -> Style(italic = true)
+                        "u" -> Style(underline = true)
+                        "big" -> Style(scale = 1.3f)
+                        "small" -> Style(scale = 0.85f)
+                        "font" -> Style(
+                            color = attrs["color"]?.let { parseColor(it) },
+                            scale = when (attrs["size"]?.trim()?.toIntOrNull()) {
+                                1 -> 0.75f; 2 -> 0.85f; 3 -> 1f; 4 -> 1.15f
+                                5 -> 1.35f; 6 -> 1.6f; 7 -> 1.9f; else -> 1f
+                            })
+                        "span" -> Style(color = attrs["style"]?.let { st ->
+                            Regex("""color\s*:\s*([^;]+)""", RegexOption.IGNORE_CASE)
+                                .find(st)?.groupValues?.get(1)?.let { parseColor(it) }
+                        })
+                        else -> null   // unknown tag: strip it, keep its text
+                    }
+                    if (delta != null && !m.groupValues[3].trimEnd().endsWith("/"))
+                        stack.add(tag to delta)
+                }
+            }
+        }
+        // Trim blank edges (banners love leading/trailing <br>) and shift spans to match.
+        var s = out.toString()
+        val lead = s.length - s.trimStart('\n', ' ', '\t').length
+        s = s.trim('\n', ' ', '\t')
+        if (s.isEmpty()) return Parsed("", listOf())
+        val kept = spans.mapNotNull { sp ->
+            val a = (sp.start - lead).coerceIn(0, s.length)
+            val b = (sp.end - lead).coerceIn(0, s.length)
+            if (b > a) sp.copy(start = a, end = b) else null
+        }
+        return Parsed(s, kept)
+    }
+
+    /** Clean plain text of a banner (tags stripped, <br> -> newline). */
+    fun plain(html: String): String = parse(html).text
+
+    /** A stored log line as it should be copied: server-message HTML becomes plain text. */
+    fun plainLogLine(line: String): String {
+        val marker = "Server message: "
+        val at = line.indexOf(marker)
+        if (at < 0) return line
+        return line.substring(0, at + marker.length) + plain(line.substring(at + marker.length))
+    }
+}
+
+/**
  * Reads the SSH identification string off the transport as JSch consumes it (bytes pass
  * through untouched): pre-banner lines are the server message, the "SSH-…" line is the
  * real server version. Stops sniffing after that line (or 8 KB), so it costs nothing later.
@@ -194,18 +364,19 @@ class SshBannerSniffer(
 ) : InputStream() {
     @Volatile var done = false
         private set
-    private var line = StringBuilder()
+    private var line = java.io.ByteArrayOutputStream()
     private var seen = 0
 
     private fun feed(b: Byte) {
         if (done) return
         if (++seen > 8192) { done = true; return }
-        val ch = (b.toInt() and 0xFF).toChar()
-        if (ch == '\n') {
-            val l = line.toString().trimEnd('\r'); line = StringBuilder()
+        if (b == '\n'.code.toByte()) {
+            // Decode as UTF-8 so banner emoji / non-ASCII panel text survives.
+            val l = String(line.toByteArray(), Charsets.UTF_8).trimEnd('\r')
+            line = java.io.ByteArrayOutputStream()
             if (l.startsWith("SSH-")) done = true
             if (l.isNotEmpty()) try { onLine(l) } catch (e: Exception) {}
-        } else if (line.length < 512) line.append(ch)
+        } else if (line.size() < 2048) line.write(b.toInt())
     }
 
     override fun read(): Int {
@@ -546,8 +717,17 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     override fun getOutputStream(socket: Socket): OutputStream = socket.getOutputStream()
 }
 
-/** Local SOCKS5 (no auth, CONNECT only) where each connection is one SSH direct-tcpip channel. Shared by all SSH engines. */
-class SshSocks(private val session: () -> Session?) {
+/** One opened TCP stream to a destination (SSH channel or SOCKS5 CONNECT). */
+class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit)
+
+/** Local SOCKS5 (no auth) for Xray: CONNECT opens one SSH direct-tcpip channel (or a
+ *  SOCKS5 CONNECT for plain SOCKS configs); UDP ASSOCIATE relays via badvpn-udpgw
+ *  when a [relay] is given, so game/voice UDP works over SSH like NetMod. */
+class SshSocks(
+    private val session: () -> Session?,
+    private val openTcp: ((String, Int) -> TcpConn)? = null,
+    val relay: UdpRelay? = null,
+) {
     private var server: ServerSocket? = null
     @Volatile private var running = false
     var port = 0
@@ -570,6 +750,7 @@ class SshSocks(private val session: () -> Session?) {
         running = false
         try { server?.close() } catch (e: Exception) {}
         server = null
+        try { relay?.stop() } catch (e: Exception) {}
     }
 
     private fun client(s: Socket) {
@@ -592,22 +773,36 @@ class SshSocks(private val session: () -> Session?) {
             if (pHi < 0 || pLo < 0) { s.close(); return }
             val port = (pHi shl 8) or pLo
             fun reply(code: Int) { try { o.write(byteArrayOf(5, code.toByte(), 0, 1, 0, 0, 0, 0, 0, 0)); o.flush() } catch (e: Exception) {} }
+            if (cmd == 3) {   // UDP ASSOCIATE -> badvpn-udpgw relay
+                val assoc = relay?.associate() ?: run { reply(7); s.close(); return }
+                val (udpSock, udpPort) = assoc
+                o.write(byteArrayOf(5, 0, 0, 1, 127, 0, 0, 1,
+                    (udpPort shr 8).toByte(), udpPort.toByte())); o.flush()
+                try { while (i.read() >= 0) {} } catch (e: Exception) {}   // association lives with the control connection
+                try { udpSock.close() } catch (e: Exception) {}
+                s.close(); return
+            }
             if (cmd != 1) { reply(7); s.close(); return }
-            val ses = session() ?: run { reply(1); s.close(); return }
-            val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
-            bigWindow(ch)
-            ch.setHost(host)
-            ch.setPort(port)
-            val ci = ch.inputStream
-            val co = ch.outputStream
-            try { ch.connect(20000) } catch (e: Exception) { reply(5); throw e }
+            val conn = try {
+                openTcp?.invoke(host, port) ?: run {
+                    val ses = session() ?: run { reply(1); s.close(); return }
+                    val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
+                    bigWindow(ch)
+                    ch.setHost(host)
+                    ch.setPort(port)
+                    val ci = ch.inputStream
+                    val co = ch.outputStream
+                    try { ch.connect(20000) } catch (e: Exception) { reply(5); throw e }
+                    TcpConn(ci, co) { try { ch.disconnect() } catch (e: Exception) {} }
+                }
+            } catch (e: Exception) { reply(5); throw e }
             o.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush()
-            val t = Thread { pump(ci, o); try { s.shutdownOutput() } catch (e: Exception) {} }
+            val t = Thread { pump(conn.inp, o); try { s.shutdownOutput() } catch (e: Exception) {} }
             t.start()
-            pump(i, co)
-            try { co.close() } catch (e: Exception) {}
+            pump(i, conn.out)
+            try { conn.out.close() } catch (e: Exception) {}
             t.join(30000)
-            ch.disconnect()
+            conn.close()
         } catch (e: Exception) {
         } finally { try { s.close() } catch (e: Exception) {} }
     }
@@ -677,6 +872,32 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         private set
     override val alive: Boolean get() = running && session?.isConnected == true
 
+    /** UDP via badvpn-udpgw on the server (127.0.0.1:<Settings UDPGW port>, default 7300). */
+    private val relay: UdpRelay by lazy {
+        lateinit var r: UdpRelay
+        r = UdpRelay {
+            val ses = session ?: return@UdpRelay null
+            val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
+            bigWindow(ch)
+            ch.setHost("127.0.0.1")
+            ch.setPort(Core.udpgwPort(c))
+            val ci = ch.inputStream; val co = ch.outputStream
+            ch.connect(15000)
+            UdpGwClient(ci, co, { conid, src, srcPort, payload -> r.onGwPacket(conid, src, srcPort, payload) },
+                { try { ch.disconnect() } catch (e: Exception) {} }).also { it.start() }
+        }
+        r
+    }
+
+    override fun probeUdp(): String? {
+        val port = Core.udpgwPort(c)
+        val dns = Core.dns(c).firstOrNull() ?: "1.1.1.1"
+        return if (relay.probe(dns))
+            "INFO: server support UDP (UDPGW port $port), suitable for connections such as game, voice/video call, etc"
+        else
+            "INFO: UDP not supported: udpgw unreachable on port $port (server needs badvpn-udpgw on 127.0.0.1:$port, or change Settings → UDPGW port); TCP works, games/voice UDP will not pass"
+    }
+
     override fun start() {
         val user = n.id.substringBefore(':')
         val pw = n.id.substringAfter(':', "")
@@ -711,12 +932,22 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
             ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
         if (!quiet) Core.log("SSH login OK · $user ($label)")
-        val ss = SshSocks { session }
+        val ss = SshSocks({ session }, relay = relay)
         ss.start()
         socks = ss
         port = ss.port
         if (!quiet) Core.log("SSH Dynamic SOCKS forwarding listening on 127.0.0.1:" + ss.port)
         running = true
+    }
+
+    private fun bigWindow(ch: com.jcraft.jsch.Channel) {
+        try {
+            val k = com.jcraft.jsch.Channel::class.java
+            fun call(m: String, v: Int) = k.getDeclaredMethod(m, Int::class.javaPrimitiveType).also { it.isAccessible = true }.invoke(ch, v)
+            call("setLocalWindowSizeMax", 4 shl 20)
+            call("setLocalWindowSize", 4 shl 20)
+            call("setLocalPacketSize", 0x8000)
+        } catch (e: Throwable) {}
     }
 
     override fun stop() {

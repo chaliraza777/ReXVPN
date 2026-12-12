@@ -67,6 +67,19 @@ class Node {
     /** All resolvers (the resolver box can hold several, comma separated). */
     val resList: List<String> get() = res.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("1.1.1.1:53") }
 
+    /** Name for logs/UI when remarks are empty: SSH username, else the server address —
+     *  never a bare "config". Locked configs reveal nothing beyond a generic label. */
+    val displayName: String get() {
+        val n = name.trim()
+        if (n.isNotEmpty()) return n
+        if (locked) return "Locked config"
+        if (type == "ssh" || type in DNS) {
+            val user = id.substringBefore(':').trim()
+            if (user.isNotEmpty()) return user + " · " + label.trim('(', ')')
+        }
+        return addr.ifEmpty { label.trim('(', ')') }
+    }
+
     val label: String get() {
         if (type == "hy2") return "(Hysteria2" + (if (hop.isNotEmpty()) " + hop" else "") + ")"
         if (type == "wg") return "(WireGuard)"

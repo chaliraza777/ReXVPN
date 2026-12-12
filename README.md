@@ -56,6 +56,8 @@ The SSH editor looks like the tools you already know: Remarks, Address, Port, Us
 - Payload placeholders: `[protocol]` `[method]` `[crlf]` `[cr]` `[lf]` `[host]` `[port]` `[host_port]` `[proxy_host]` `[proxy_port]` `[proxy_host_port]` `[split]`
 - Response status / position are honoured for real, not faked.
 - SSH host keys are pinned on first use; a changed key is refused.
+- **UDP over SSH / SOCKS (UDPGW)** — game, voice and video UDP is relayed through badvpn-udpgw on your server (`127.0.0.1:7300` by default; change it in **Settings → UDPGW port**, applies to protocol SOCKS and SSH). The log probes it for real on connect: *"INFO: server support UDP…"* only appears when a UDP datagram round-trips.
+- Panel server banners in the log render **in colour** (the HTML panels send is parsed safely — no WebView, no scripts).
 - Share configs as `rexssh://` links.
 
 ## 🧰 Features & tools

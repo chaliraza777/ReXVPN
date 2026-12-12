@@ -269,6 +269,18 @@ class SettingsActivity : Base() {
                 try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) { }
             }
         }
+        sec("UDPGW (UDP over SSH / SOCKS)")
+        row("UDPGW port", Core.udpgwPort(this).toString() +
+            " · Applies to protocol SOCKS and SSH (games, voice, video UDP via badvpn-udpgw on the server)", null) {
+            val e = input("UDPGW port", Core.udpgwPort(this).toString(), InputType.TYPE_CLASS_NUMBER)
+            AlertDialog.Builder(this).setTitle("UDPGW port").setView(e)
+                .setPositiveButton("Save") { _, _ ->
+                    val v = e.text.toString().trim().toIntOrNull()
+                    if (v == null || v !in 1..65535) toast("Port must be 1–65535")
+                    else { Store.setStr(this, "udpgw", v.toString()); TunService.restart(this); draw() }
+                }
+                .setNegativeButton("Cancel", null).show()
+        }
         sec("UDP Custom")
         txt("udp_up", "50", "Upload speed (Mbps)", true)
         txt("udp_down", "10", "Download speed (Mbps)", true)

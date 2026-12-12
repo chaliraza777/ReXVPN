@@ -110,6 +110,9 @@ object Core {
         return a.size + b.size < 8
     }
 
+    /** badvpn-udpgw port on the server for SSH/SOCKS UDP (Settings, default 7300). */
+    fun udpgwPort(c: Context): Int = UdpGw.portOr(Store.str(c, "udpgw", "7300"))
+
     fun dns(c: Context) = cleanDns(listOf(Store.str(c, "dns1", "1.1.1.1"), Store.str(c, "dns2", "1.0.0.1")))
 
     /** Proxy-tethering SOCKS5 settings (pure, unit-tested): password only when required. */
@@ -157,7 +160,7 @@ object Core {
         }
         o.put("inbounds", ins)
         val outs = JSONArray()
-        val tcpOnly = localPort > 0 && n.type in setOf("dnstt", "vay", "slip", "ssh")   // SSH carries TCP only
+        val tcpOnly = localPort > 0 && n.type in setOf("dnstt", "vay", "slip", "ssh", "socks")   // DNS over TCP; other UDP via udpgw relay
         val rules = JSONArray()
         val plain = n.plain && localPort == 0
         // VLESS / Trojan without TLS (your own server, e.g. port 80 / CDN): Xray 26 only allows them to a local address.

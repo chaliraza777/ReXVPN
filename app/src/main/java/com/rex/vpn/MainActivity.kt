@@ -150,7 +150,7 @@ class MainActivity : Base() {
         lv.setOnClickListener { liveTap() }
         liveBtn = lv
         lb.addView(lv, lp(dp(36), dp(36)).also { it.marginEnd = dp(4) })
-        lb.addView(rowIco("copy", C.accent) { copyText(synchronized(Core.logs) { Core.logs.joinToString("\n") }) })
+        lb.addView(rowIco("copy", C.accent) { copyText(synchronized(Core.logs) { Core.logs.joinToString("\n") { BannerHtml.plainLogLine(it) } }) })
         lb.addView(rowIco("trash", C.red) { synchronized(Core.logs) { Core.logs.clear() }; Core.changed() })
         p2.addView(lb)
         logList = ListView(this)
@@ -1110,6 +1110,27 @@ class MainActivity : Base() {
             val s = snap().getOrNull(position) ?: ""
             val col = when { s.contains("Error") || s.contains("failed") -> C.red; s.contains("Connected") -> C.green; s.contains("Disconnected") -> C.coral; else -> C.logc }
             val t = label(s, 12f, col)
+            // Server banner HTML (panels send coloured markup) renders in colour, NetMod-style.
+            val marker = "Server message: "
+            val at = s.indexOf(marker)
+            if (at >= 0) {
+                val parsed = BannerHtml.parse(s.substring(at + marker.length))
+                val prefix = s.substring(0, at + marker.length)
+                val sp = android.text.SpannableString(prefix + parsed.text)
+                for (st in parsed.spans) {
+                    val a = prefix.length + st.start
+                    val b = prefix.length + st.end
+                    st.color?.let { sp.setSpan(android.text.style.ForegroundColorSpan(it), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                    if (st.bold || st.italic) sp.setSpan(
+                        android.text.style.StyleSpan(
+                            (if (st.bold) android.graphics.Typeface.BOLD else 0) or
+                            (if (st.italic) android.graphics.Typeface.ITALIC else 0)),
+                        a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (st.underline) sp.setSpan(android.text.style.UnderlineSpan(), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (st.scale != 1f) sp.setSpan(android.text.style.RelativeSizeSpan(st.scale), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                t.text = sp
+            }
             t.typeface = android.graphics.Typeface.MONOSPACE
             t.setPadding(0, dp(5), 0, dp(5))
             if (s.contains("Proxy tethering ·")) {

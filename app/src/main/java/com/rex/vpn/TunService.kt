@@ -108,7 +108,7 @@ class TunService : VpnService() {
         Core.go(Core.CONNECTING)
         val n = p?.let { Core.pinned(this, it) }
         if (n == null) { Core.log("No config selected"); if (alive(g)) shutdown(null); return }
-        Core.name = n.name
+        Core.name = n.displayName
         Core.quiet = false
         Core.live = Store.flag(this, "live", false)
         Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
@@ -123,10 +123,10 @@ class TunService : VpnService() {
             if (lk.optString("note").isNotEmpty()) Core.log("Note: " + lk.optString("note"))
             Core.quiet = lk.optBoolean("log")
         }
-        if (n.locked) Core.log("Starting · " + n.name + " · locked config " + n.label)
-        else Core.log("Starting · " + n.name + " · " + n.addr + ":" + n.port + " " + n.label)
+        if (n.locked) Core.log("Starting · " + n.displayName + " · locked config " + n.label)
+        else Core.log("Starting · " + n.displayName + " · " + n.addr + ":" + n.port + " " + n.label)
         Core.log("Starting service")
-        Core.log(SshLog.usingConfig(n.name, n.addr, n.port,
+        Core.log(SshLog.usingConfig(n.displayName, n.addr, n.port,
             if (n.type == "ssh") "ssh" else n.type, n.locked))
         if (n.type != "ovpn") Core.log(SshLog.dnsResolution(Core.dns(this)))
         if (Core.game(this)) {
@@ -234,7 +234,15 @@ class TunService : VpnService() {
             }
         }
         Core.log("Checking UDP support...")
-        Core.log(SshLog.udpInfo(n.type, n.net))
+        val h = helper
+        if (h != null && (n.type == "ssh" || n.type == "socks")) {
+            // Real udpgw probe off the connect path: opens 127.0.0.1:<udpgw port> on
+            // the server and round-trips a DNS datagram before claiming UDP works.
+            Thread {
+                val line = try { h.probeUdp() } catch (e: Exception) { null }
+                Core.log(line ?: SshLog.udpInfo(n.type, n.net))
+            }.apply { isDaemon = true }.start()
+        } else Core.log(SshLog.udpInfo(n.type, n.net))
         foreground("Connected")
         QuickTile.refresh(this)
         RexWidget.refresh(this)

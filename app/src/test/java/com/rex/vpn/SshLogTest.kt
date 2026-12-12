@@ -147,6 +147,75 @@ class SshLogTest {
         assertEquals(listOf("SSH-2.0-dropbear_2022.83"), seen)
     }
 
+    // ---- server banner HTML (panels send coloured markup; NetMod renders it) ----
+
+    @Test
+    fun bannerHtmlPanelPatternRendersCleanWithColours() {
+        val html = "<br><font size=\"6\"><big><big><b>🚀 <font color=\"#0ea5e9\">R</font>" +
+            "<font color=\"#14b8a6\">e</font><font color=\"#22c55e\">X</font>" +
+            "<font color=\"#eab308\">U</font><font color=\"#f97316\">I</font> " +
+            "<font color=\"#8b5cf6\">Panel</font> 🚀</b></big></big></font><br>"
+        val p = BannerHtml.parse(html)
+        assertEquals("🚀 ReXUI Panel 🚀", p.text)
+        assertFalse(p.text.contains("<"))
+        // each coloured letter carries its colour + bold + big scale
+        val r = p.spans.first { p.text.substring(it.start, it.end) == "R" }
+        assertEquals(0xFF0EA5E9.toInt(), r.color)
+        assertTrue(r.bold)
+        assertTrue(r.scale > 1.5f)
+        val panel = p.spans.first { p.text.substring(it.start, it.end) == "Panel" }
+        assertEquals(0xFF8B5CF6.toInt(), panel.color)
+        assertEquals("🚀 ReXUI Panel 🚀", BannerHtml.plain(html))
+    }
+
+    @Test
+    fun bannerHtmlPlainUnchangedAndBrBreaks() {
+        assertEquals("Welcome to my server", BannerHtml.plain("Welcome to my server"))
+        assertEquals("line one\nline two", BannerHtml.plain("line one<br>line two"))
+        assertEquals("a\nb", BannerHtml.plain("<br>a<br/>b<br>"))
+        assertTrue(BannerHtml.parse("plain").spans.isEmpty())
+    }
+
+    @Test
+    fun bannerHtmlMalformedAndDangerousDegradeClean() {
+        assertEquals("hello", BannerHtml.plain("<b><font color=\"#fff\">hello"))
+        assertEquals("hello world", BannerHtml.plain("</b>hello <unknown x=\"1\">world</unknown>"))
+        assertEquals("safe", BannerHtml.plain("<script>alert(1)</script>safe"))
+        assertEquals("safe", BannerHtml.plain("<style>body{}</style>safe"))
+        assertEquals("safe", BannerHtml.plain("<img src=\"https://evil.example/x.png\" onerror=\"alert(1)\">safe"))
+        assertEquals("a < b & c", BannerHtml.plain("a &lt; b &amp; c"))
+        assertEquals("", BannerHtml.plain("<br><br>"))
+        assertEquals("x", BannerHtml.plain("<font color=\"not-a-color\">x</font>"))
+    }
+
+    @Test
+    fun bannerHtmlCopyLogLineIsPlain() {
+        val line = "[17:07:01] Server message: <b><font color=\"#0ea5e9\">ReXUI</font> Panel</b>"
+        assertEquals("[17:07:01] Server message: ReXUI Panel", BannerHtml.plainLogLine(line))
+        val other = "[17:07:01] Sending payload: GET / HTTP/1.1"
+        assertEquals(other, BannerHtml.plainLogLine(other))
+    }
+
+    @Test
+    fun serverMessageLinesKeepHtmlForRenderingButSkipTagOnly() {
+        val lines = SshLog.serverMessageLines("<b><font color=\"#0ea5e9\">ReXUI Panel</font></b>")
+        assertEquals(1, lines.size)
+        assertTrue(lines[0].startsWith("Server message: "))
+        assertEquals("ReXUI Panel", BannerHtml.plain(lines[0].substringAfter("Server message: ")))
+        assertTrue(SshLog.serverMessageLines("<br><br>").isEmpty())
+    }
+
+    @Test
+    fun displayNameFallsBackToUsernameNotConfig() {
+        val n = Node(); n.type = "ssh"; n.sshMode = "tls"; n.id = "aliuser:secret"; n.addr = "ssh.example.com"
+        assertEquals("aliuser · SSH TLS", n.displayName)
+        n.name = "Germany"
+        assertEquals("Germany", n.displayName)
+        val v = Node(); v.type = "vless"; v.addr = "de.example.com"
+        assertEquals("de.example.com", v.displayName)
+        assertFalse(SshLog.usingConfig(n.displayName, n.addr, 443, "ssh", false).contains("config config"))
+    }
+
     // ---- UDP verdict ----
 
     @Test
