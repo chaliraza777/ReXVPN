@@ -14,7 +14,7 @@ Get the latest APK from the [**Releases**](https://github.com/chaliraza777/ReXVP
 
 ## Protocols
 
-Everything runs straight to **your own server** — there are no payload, bug-host or custom-SNI tricks.
+Everything runs straight to **your own server**. Like NetMod / HTTP Custom, the Host header, SNI and payload are fully free-form: write any hostname you like, on any domain.
 
 | Group | Types |
 |-------|-------|
@@ -38,7 +38,7 @@ Everything runs straight to **your own server** — there are no payload, bug-ho
 - **Quick Settings toggle** and app-icon shortcuts to connect/stop. **Per-app proxy**, connect on start, proxy tethering.
 - **Locked config export** for providers: hide server details from normal users and optionally lock to a device, set an expiry, or block root / packet sniffers / virtual apps. Honest note: this is obfuscation and access control, not strong secrecy — the key ships inside the APK, so a skilled reverse engineer can open a locked config.
 - **SSH host keys** are pinned on first use (fingerprint shown in the log); a changed key is refused. Self-signed subscription panels ask you to confirm the certificate fingerprint before it is pinned.
-- Edit every field by hand; Host and SNI stay your own server.
+- Edit every field by hand; Host and SNI are free — any hostname on any domain, NetMod / HTTP Custom style.
 
 ## For providers (ReXUI)
 

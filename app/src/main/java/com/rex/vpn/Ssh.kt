@@ -233,7 +233,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                         }), null)
                     }
                 } else SSLContext.getDefault()
-                val tls = ctx.socketFactory.createSocket(raw, n.addr, n.port, true) as SSLSocket
+                // Peer host = the SNI name as entered (free-form, any domain), so the
+                // certificate is verified against the SNI host, NetMod / HTTP Custom style.
+                val tls = ctx.socketFactory.createSocket(raw, sni.ifEmpty { n.addr }, n.port, true) as SSLSocket
                 val params = tls.sslParameters
                 if (sni.isNotEmpty() && !sni.all { it.isDigit() || it == '.' }) params.serverNames = listOf(SNIHostName(sni))
                 if (!n.insecure) params.endpointIdentificationAlgorithm = "HTTPS"

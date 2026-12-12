@@ -274,6 +274,36 @@ class SshLinkTest {
     }
 
     @Test
+    fun freeHostAndSniOnDifferentDomainRoundTrip() {
+        // NetMod / HTTP Custom style: Host and SNI may be any hostname, on a
+        // completely different domain from the SSH server address.
+        for (mode in listOf("ws", "wstls", "tls", "wsproxy", "wsproxytls")) {
+            val n = Node()
+            n.type = "ssh"
+            n.sshMode = mode
+            n.name = "Free SNI"
+            n.addr = "ssh.myserver.example"
+            n.port = 443
+            n.id = "ali:secret"
+            n.host = "bug.some-other-domain.example"
+            n.sni = "cdn.totally-different.example"
+            n.path = "/"
+            if (mode in Node.SSH_PROXY_MODES) { n.proxyHost = "proxy.example.com"; n.proxyPort = 8080 }
+
+            val link = n.toLink()
+            val parsed = Node.parse(link)
+            assertNotNull("parse failed for $mode: $link", parsed)
+            assertEquals("ssh.myserver.example", parsed!!.addr)
+            if (mode in Node.SSH_WS_MODES) assertEquals("bug.some-other-domain.example", parsed.host)
+            if (mode in Node.SSH_TLS_MODES) assertEquals("cdn.totally-different.example", parsed.sni)
+        }
+        // Literal link with a foreign-domain SNI parses as entered.
+        val literal = Node.parse("rexssh://tls/ali:secret@ssh.myserver.example:443?sni=cdn.totally-different.example#SSL")
+        assertNotNull(literal)
+        assertEquals("cdn.totally-different.example", literal!!.sni)
+    }
+
+    @Test
     fun nameFragmentRoundTrips() {
         val n = sample("ws")
         n.name = "My Server #1 (fast)"

@@ -12,13 +12,11 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import java.util.UUID
 
-/** Edit a config (or write a new one by hand). Host / SNI may only be your own server (same domain or IP as the address). */
+/** Edit a config (or write a new one by hand). Host / SNI are free-form, NetMod / HTTP Custom style: any hostname may be entered. */
 class EditActivity : Base() {
     private lateinit var n: Node
     private var pid: String? = null
     private var group = "default"
-    private var origSni = ""
-    private var origHost = ""
     private lateinit var pane: LinearLayout
     private val f = HashMap<String, EditText>()
     private lateinit var msg: TextView
@@ -35,7 +33,6 @@ class EditActivity : Base() {
         }
         if (n.locked) { toast("Locked config: it can't be edited"); finish(); return }
         group = p?.group ?: (intent.getStringExtra("group") ?: "default")
-        origSni = n.sni; origHost = n.host
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -205,7 +202,7 @@ class EditActivity : Base() {
         if (n.type == "hy2" || n.type == "wg") { drawUdp(); return }
         when (n.type) {
             "vless" -> { field("id", "UUID", n.id); field("flow", "Flow (empty or xtls-rprx-vision)", n.flow); field("venc", "Encryption (none, or the VLESS Encryption key from your panel)", n.venc.ifEmpty { "none" }) }
-            "socks", "http" -> { field("id", "Username:password (empty = no login)", n.id, hint = "user:password"); choice("Security", listOf("none" to "None", "tls" to "TLS"), n.sec) { n.sec = it }; if (n.sec == "tls") field("sni", "SNI (your server, empty = address)", n.sni) }
+            "socks", "http" -> { field("id", "Username:password (empty = no login)", n.id, hint = "user:password"); choice("Security", listOf("none" to "None", "tls" to "TLS"), n.sec) { n.sec = it }; if (n.sec == "tls") field("sni", "SNI (any host, empty = address)", n.sni) }
             "vmess" -> { field("id", "UUID", n.id); field("method", "Security (auto, aes-128-gcm, chacha20-poly1305, none)", n.method.ifEmpty { "auto" }) }
             "trojan" -> field("id", "Password", n.id)
             "ss" -> { field("method", "Method", n.method); field("id", "Password", n.id) }
@@ -214,11 +211,11 @@ class EditActivity : Base() {
             choice("Transport", listOf("tcp" to "TCP", "ws" to "WebSocket", "grpc" to "gRPC", "xhttp" to "XHTTP", "httpupgrade" to "HTTPUpgrade"), n.net) { n.net = it }
             if (n.net != "tcp") {
                 field("path", if (n.net == "grpc") "Service name" else "Path", n.path, hint = if (n.net == "grpc") "grpc" else "/")
-                if (n.net != "grpc") field("host", "Host (your server, empty = address)", n.host)
+                if (n.net != "grpc") field("host", "Host (any host, empty = address)", n.host)
             }
             choice("Security", listOf("none" to "None", "tls" to "TLS", "reality" to "Reality"), n.sec) { n.sec = it }
             if (n.sec != "none") {
-                field("sni", "SNI (your server, empty = address)", n.sni)
+                field("sni", "SNI (any host, empty = address)", n.sni)
                 field("fp", "Fingerprint (chrome, firefox, safari…)", n.fp.ifEmpty { "chrome" })
                 if (n.sec == "tls") field("alpn", "ALPN (h2,http/1.1)", n.alpn)
                 if (n.sec == "reality") { field("pbk", "Public key", n.pbk); field("sid", "Short ID", n.sid) }
@@ -249,10 +246,10 @@ class EditActivity : Base() {
         }
         if (n.sshMode in Node.SSH_WS_MODES) {
             field("path", "WebSocket path", n.path.ifEmpty { "/" }, hint = "/")
-            field("host", "Host header (your server, empty = address)", n.host)
+            field("host", "Host header (any host, empty = address)", n.host)
         }
         if (n.sshMode in Node.SSH_TLS_MODES) {
-            field("sni", "SNI (your server, empty = address)", n.sni)
+            field("sni", "SNI (any host, empty = address)", n.sni)
             toggle("Skip TLS verification", "For self-signed servers only. The certificate is then not checked at all.", n.insecure) { n.insecure = it }
         }
         field("payload", "Payload (optional)", n.payload, hint = "GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]")
@@ -281,7 +278,7 @@ class EditActivity : Base() {
     private fun drawUdp() {
         if (n.type == "hy2") {
             field("id", "Password (user:password)", n.id)
-            field("sni", "SNI (your server, empty = address)", n.sni)
+            field("sni", "SNI (any host, empty = address)", n.sni)
             field("hop", "Port hopping (empty = off, e.g. 20000-30000)", n.hop)
             field("obfs", "Obfuscation password (salamander, empty = off)", n.obfs)
             field("pcs", "Certificate pin SHA-256 (self-signed server)", n.pcs)
@@ -339,12 +336,14 @@ class EditActivity : Base() {
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }
 
-    /** Your own server: the same name or IP as the address, or a name under the same domain (vpn2.example.com and cdn.example.com). */
-    private fun own(h: String, addr: String): Boolean {
-        val a = h.lowercase().trim().trimEnd('.'); val b = addr.lowercase().trim()
-        if (a.isEmpty() || a == b) return true
-        fun base(x: String) = if (x.any { it.isLetter() }) x.split('.').takeLast(2).joinToString(".") else x
-        return a.any { it.isLetter() } && b.any { it.isLetter() } && base(a) == base(b)
+    /** Free Host / SNI (NetMod / HTTP Custom style): any hostname is allowed, on any domain.
+     *  Only basic sanity is checked so the value can't break headers or link parsing:
+     *  letters, digits, dots, hyphens, underscores, and an optional :port (or [IPv6]:port). */
+    private fun validHost(h: String): Boolean {
+        val a = h.trim()
+        if (a.isEmpty()) return true
+        return Regex("^\\[[0-9a-fA-F:]+\\](:[0-9]{1,5})?$").matches(a) ||
+            Regex("^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(:[0-9]{1,5})?$").matches(a)
     }
 
     /** HTTP Custom-style paste: a V2Ray link fills the UUID of V2Ray + DNS; any other link loads the whole config. */
@@ -365,8 +364,7 @@ class EditActivity : Base() {
                 val keep = n.name
                 n = m
                 if (n.name.isEmpty()) n.name = keep
-                origSni = n.sni; origHost = n.host
-                toast("Loaded " + n.label); draw()
+                        toast("Loaded " + n.label); draw()
             }
             Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$").matches(t) && n.type in setOf("vless", "vmess", "v2dns") -> { n.id = t; toast("UUID pasted"); draw() }
             Regex("^[0-9a-fA-F]{64}$").matches(t) && n.type in Node.TUNNELS -> { n.pbk = t.lowercase(); toast("Public key pasted"); draw() }
@@ -386,8 +384,9 @@ class EditActivity : Base() {
         if (n.type == "ssh" && n.path.isEmpty()) n.path = "/"
         if (n.type in Node.TUNNELS && n.ns.isEmpty()) { msg.text = "Write the tunnel domain"; return }
         if (n.type in Node.TUNNELS && n.type != "slip" && n.pbk.isEmpty()) { msg.text = "Write the public key"; return }
-        if ((n.sni != origSni && !own(n.sni, n.addr)) || (n.host != origHost && !own(n.host, n.addr))) {
-            msg.text = "Host and SNI can only be your own server (" + n.addr + " or a name under the same domain)"; return
+        n.sni = n.sni.trim(); n.host = n.host.trim()
+        if (!validHost(n.sni) || !validHost(n.host)) {
+            msg.text = "Host and SNI must be a hostname without spaces (any domain is allowed)"; return
         }
         val l = Store.profiles(this)
         val link = n.toLink()
