@@ -132,7 +132,7 @@ class TunService : VpnService() {
         if (Store.onlyModeEmpty(Store.str(this, "apps_mode", "off"), Store.str(this, "apps", ""), packageName)) {
             // Fail safe: tunnelling "only this app" would loop the engines into their own TUN,
             // and tunnelling everything would break the per-app promise. Refuse, with the reason.
-            Core.log("Per-app proxy: "Only selected apps" is on but no apps are selected. Choose apps in Settings, or set per-app proxy to Off.")
+            Core.log("Per-app proxy: 'Only selected apps' is on but no apps are selected. Choose apps in Settings, or set per-app proxy to Off.")
             if (alive(g)) shutdown(null); return
         }
         profId = p?.id ?: ""
