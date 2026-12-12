@@ -125,6 +125,10 @@ class TunService : VpnService() {
         }
         if (n.locked) Core.log("Starting · " + n.name + " · locked config " + n.label)
         else Core.log("Starting · " + n.name + " · " + n.addr + ":" + n.port + " " + n.label)
+        Core.log("Starting service")
+        Core.log(SshLog.usingConfig(n.name, n.addr, n.port,
+            if (n.type == "ssh") "ssh" else n.type, n.locked))
+        if (n.type != "ovpn") Core.log(SshLog.dnsResolution(Core.dns(this)))
         if (Core.game(this)) {
             Core.log("Game mode on: low ping settings")
             if (n.type in Node.DNS) Core.log("Game mode: SSH over DNS can not carry game traffic (UDP). For games use WireGuard, Hysteria2 or UDP Custom.")
@@ -189,9 +193,21 @@ class TunService : VpnService() {
         try { if (c.isRunning) c.stopLoop() } catch (e: Throwable) { }
         var port = 0
         if (Helper.needs(n)) port = helperUp(g, n)
+        else Core.log("Connecting to server " + (if (n.locked) "•••" else SshTransport.hostPort(n.addr, n.port)) + " " + n.label)
         if (!alive(g)) throw Stopped()
+        Core.log(SshLog.customDns(Core.dns(this)))
+        Core.log("Starting DNS forwarder")
         c.startLoop(Core.config(this, n, true, port, helper?.ports?.drop(1) ?: listOf()), fd.fd)
         if (!c.isRunning) throw Exception("Xray did not start")
+        if (Store.flag(this, "share", false)) {
+            // Proxy tethering inbounds (the only local proxy listeners in this architecture;
+            // they bind 0.0.0.0 for hotspot devices, there is no 127.0.0.1 HTTP proxy).
+            val socksPort = Core.portOr(Store.str(this, "socks", "10808"), 10808)
+            var httpPort = Core.portOr(Store.str(this, "http", "10809"), 10809)
+            if (httpPort == socksPort) httpPort = if (socksPort < 65535) socksPort + 1 else socksPort - 1
+            Core.log("HTTP proxy listening on 0.0.0.0:" + httpPort)
+            Core.log("SOCKS proxy listening on 0.0.0.0:" + socksPort)
+        }
         if (!alive(g)) { try { c.stopLoop() } catch (e: Throwable) { }; throw Stopped() }
         Core.running = c
         connected(n)
@@ -199,12 +215,26 @@ class TunService : VpnService() {
 
     private fun connected(n: Node) {
         Core.go(Core.ON)
+        Core.log("VPN service started")
         Core.log("Connected")
         if (Store.flag(this, "share", false) && n.type != "ovpn") {
             val ips = Core.hotspotIps()
             if (ips.isEmpty()) Core.log("Proxy tethering on: turn on the hotspot, then see Settings → Proxy tethering")
-            else for (ip in ips) Core.log("Proxy tethering · HTTP " + ip + ":" + Store.str(this, "http", "10809") + " · SOCKS5 " + ip + ":" + Store.str(this, "socks", "10808") + if (Store.flag(this, "share_auth", false)) " · login " + Store.shareUser(this) + " (password in Settings)" else " · no password (anyone on the hotspot can use it)")
+            else {
+                val socksPort = Core.portOr(Store.str(this, "socks", "10808"), 10808)
+                var httpPort = Core.portOr(Store.str(this, "http", "10809"), 10809)
+                if (httpPort == socksPort) httpPort = if (socksPort < 65535) socksPort + 1 else socksPort - 1
+                Core.log("Proxy tethering enabled")
+                for (ip in ips) {
+                    Core.log("Proxy tethering · Type: HTTP, Address: " + ip + ":" + httpPort)
+                    Core.log("Proxy tethering · Type: SOCKS, Address: " + ip + ":" + socksPort)
+                }
+                Core.log(if (Store.flag(this, "share_auth", false)) "Proxy tethering · login " + Store.shareUser(this) + " (password in Settings)"
+                    else "Proxy tethering · no password (anyone on the hotspot can use it)")
+            }
         }
+        Core.log("Checking UDP support...")
+        Core.log(SshLog.udpInfo(n.type, n.net))
         foreground("Connected")
         QuickTile.refresh(this)
         RexWidget.refresh(this)
@@ -227,6 +257,8 @@ class TunService : VpnService() {
     }
 
     private fun establishXray(n: Node): ParcelFileDescriptor {
+        Core.log("Preparing VPN routes")
+        Core.log("VPN routes: 0.0.0.0/0, ::/0 · MTU " + Core.mtu(this) + " · DNS " + Core.dns(this).joinToString(", "))
         val b = Builder()
         b.setSession(n.name.ifEmpty { "ReX VPN" })
         b.setMtu(Core.mtu(this))
@@ -292,6 +324,8 @@ class TunService : VpnService() {
     private fun openOvpnTun(g: Int, n: Node, s: Ovpn.Spec): ParcelFileDescriptor? = synchronized(lock) {
         if (!alive(g)) return null
         try {
+            Core.log("Preparing VPN routes")
+            Core.log(SshLog.customDns(s.dns.ifEmpty { Core.dns(this) }))
             val b = Builder()
             b.setSession(n.name.ifEmpty { "ReX VPN" })
             b.setMtu(s.mtu.coerceIn(1280, 1500))

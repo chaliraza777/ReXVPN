@@ -92,6 +92,139 @@ object SshTransport {
 }
 
 /**
+ * NetMod-style connection-log lines: pure formatting + masking (unit-tested in SshLogTest).
+ * Every line still goes through Core.log, which adds the [HH:mm:ss] timestamp and, for a
+ * locked config, replaces the locked server/host/SNI/payload/proxy words with •••.
+ * Defence in depth: locked values are never even put into these strings, the payload is
+ * logged only for non-locked configs, and passwords are masked wherever they could appear.
+ */
+object SshLog {
+    /** Replace every secret (passwords, credentials) with •••. Short secrets (<2) are skipped:
+     *  replacing a 1-char "password" would blank half the log; payloads never carry it anyway. */
+    fun maskSecrets(text: String, secrets: List<String>): String {
+        var t = text
+        for (sec in secrets.filter { it.length >= 2 }.distinct().sortedByDescending { it.length })
+            t = t.replace(sec, "•••")
+        return t
+    }
+
+    /** Server-controlled text (banner / auth message): printable only, capped, secrets masked. */
+    fun sanitize(text: String, secrets: List<String> = listOf(), max: Int = 300): String {
+        val clean = text.map { ch -> if (ch == '\t') ' ' else if (ch.code in 32..126 || ch.code > 160) ch else '·' }
+            .joinToString("").trim()
+        val capped = if (clean.length > max) clean.take(max) + "…" else clean
+        return maskSecrets(capped, secrets)
+    }
+
+    /** "Using config <name>, address <host:port>, protocol ssh" (address hidden when locked). */
+    fun usingConfig(name: String, addr: String, port: Int, protocol: String, locked: Boolean): String =
+        "Using config " + name.ifEmpty { "config" } + ", address " +
+            (if (locked) "•••" else SshTransport.hostPort(addr, port)) + ", protocol " + protocol
+
+    fun dnsResolution(servers: List<String>): String =
+        "DNS resolution of outbound connection via (" + servers.joinToString(", ") + ")"
+
+    fun customDns(servers: List<String>): String = "Using custom DNS [" + servers.joinToString(", ") + "]"
+
+    /** SSLSocket session protocol ("TLSv1.3") in NetMod spelling ("TLS 1.3"). */
+    fun sslVersion(protocol: String?): String {
+        val v = protocol?.trim().orEmpty()
+        val pretty = when {
+            v.startsWith("TLSv", true) -> "TLS " + v.substring(4)
+            v.startsWith("SSLv", true) -> "SSL " + v.substring(4)
+            v.isEmpty() -> "unknown"
+            else -> v
+        }
+        return "SSL version: " + pretty
+    }
+
+    /**
+     * The response line expected before the rest of the payload is sent (respPos=pre_request).
+     * A full "HTTP/…" expectation is used as written, a bare status gets the HTTP/1.0 prefix,
+     * and no expectation means the NetMod default.
+     */
+    fun responsePreRequest(respStatus: String): String {
+        val want = respStatus.trim()
+        val line = when {
+            want.isEmpty() -> "HTTP/1.0 200 Connection established"
+            want.startsWith("HTTP/", true) -> want
+            else -> "HTTP/1.0 " + want
+        }
+        return "Sending response pre request: " + line
+    }
+
+    /**
+     * "Sending payload:" + the actual payload sent (placeholders already expanded), one log
+     * line per payload line. Locked configs: nothing at all. Password masked, size capped.
+     */
+    fun payloadLines(expanded: String, locked: Boolean, secrets: List<String> = listOf(), rest: Boolean = false): List<String> {
+        if (locked || expanded.isEmpty()) return listOf()
+        val capped = if (expanded.length > 2000) expanded.take(2000) + "\n… (payload truncated in log)" else expanded
+        val body = capped.split("\n").map { sanitize(it.trimEnd('\r'), secrets, 500) }.dropLastWhile { it.isEmpty() }
+        if (body.isEmpty()) return listOf()
+        return listOf(if (rest) "Sending payload (rest):" else "Sending payload:") + body
+    }
+
+    /** "Server message: <line>" per non-empty banner/auth-message line, sanitized + masked. */
+    fun serverMessageLines(message: String?, secrets: List<String> = listOf()): List<String> =
+        message.orEmpty().split("\n").map { sanitize(it.trimEnd('\r'), secrets) }
+            .filter { it.isNotEmpty() }.take(8).map { "Server message: " + it }
+
+    /** Honest UDP verdict per config type (SSH/DNS tunnels carry TCP only; see Core.config tcpOnly). */
+    fun udpInfo(type: String, net: String = ""): String = when (type) {
+        "ssh", "dnstt", "vay", "slip", "v2dns" ->
+            "INFO: UDP is not supported over this SSH tunnel (TCP only); DNS is forwarded over TCP, other UDP will not pass"
+        "hy2" -> "INFO: server support UDP (Hysteria2 is UDP-based)"
+        "wg" -> "INFO: server support UDP (WireGuard is UDP-based)"
+        "udp" -> "INFO: server support UDP (UDP Custom relays UDP)"
+        "ovpn" -> if (net == "tcp") "INFO: UDP inside the OpenVPN tunnel is carried over its TCP connection"
+                  else "INFO: server support UDP (OpenVPN over UDP)"
+        else -> "INFO: UDP is forwarded through the Xray outbound; whether it passes depends on the server"
+    }
+}
+
+/**
+ * Reads the SSH identification string off the transport as JSch consumes it (bytes pass
+ * through untouched): pre-banner lines are the server message, the "SSH-…" line is the
+ * real server version. Stops sniffing after that line (or 8 KB), so it costs nothing later.
+ */
+class SshBannerSniffer(
+    private val inp: InputStream,
+    private val onLine: (String) -> Unit,
+) : InputStream() {
+    @Volatile var done = false
+        private set
+    private var line = StringBuilder()
+    private var seen = 0
+
+    private fun feed(b: Byte) {
+        if (done) return
+        if (++seen > 8192) { done = true; return }
+        val ch = (b.toInt() and 0xFF).toChar()
+        if (ch == '\n') {
+            val l = line.toString().trimEnd('\r'); line = StringBuilder()
+            if (l.startsWith("SSH-")) done = true
+            if (l.isNotEmpty()) try { onLine(l) } catch (e: Exception) {}
+        } else if (line.length < 512) line.append(ch)
+    }
+
+    override fun read(): Int {
+        val v = inp.read()
+        if (v >= 0) feed(v.toByte())
+        return v
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        val n = inp.read(b, off, len)
+        if (n > 0 && !done) for (i in off until off + n) { feed(b[i]); if (done) break }
+        return n
+    }
+
+    override fun available(): Int = inp.available()
+    override fun close() = inp.close()
+}
+
+/**
  * Host-key pinning: the first key seen for a server is pinned (and its fingerprint logged);
  * a different key later refuses the connection. A fingerprint in the config (hk=) wins over the stored pin.
  */
@@ -104,6 +237,7 @@ class PinningHostKeyRepository(
     override fun check(host: String?, key: ByteArray?): Int {
         if (key == null) return HostKeyRepository.CHANGED
         val fp = SshTransport.fingerprint(key)
+        if (!quiet) Core.log("Fingerprint: $fp")
         val want = SshTransport.normalizeFingerprint(expected.ifEmpty { Store.str(c, "ssh_hk_$id", "") })
         if (want.isEmpty()) {
             Store.setStr(c, "ssh_hk_$id", fp)
@@ -256,6 +390,11 @@ private class WsInputStream(private val inp: InputStream, private val onPing: (B
 
 /** Builds the layered socket for one SSH mode. JSch calls this instead of opening TCP itself. */
 class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = false) : SocketFactory {
+    /** True once the real "SSH-…" identification line was seen (and logged) on the transport. */
+    @Volatile var bannerLogged = false
+        private set
+    private val secrets get() = listOf(n.id.substringAfter(':', ""))
+    private fun log(s: String) { if (!quiet) Core.log(SshLog.maskSecrets(s, secrets)) }
     override fun createSocket(host: String, port: Int): Socket {
         val mode = n.sshMode
         val viaProxy = mode in Node.SSH_PROXY_MODES
@@ -264,6 +403,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         val connectHost = if (viaProxy) n.proxyHost else n.addr
         val connectPort = if (viaProxy) n.proxyPort else n.port
         if (connectHost.isEmpty()) throw IOException(if (viaProxy) "Proxy host is empty" else "Server address is empty")
+        log(if (viaProxy) "Connecting to proxy " + (if (n.locked) "•••" else SshTransport.hostPort(connectHost, connectPort)) +
+                " for server " + (if (n.locked) "•••" else SshTransport.hostPort(n.addr, n.port))
+            else "Connecting to server " + (if (n.locked) "•••" else SshTransport.hostPort(n.addr, n.port)))
         val raw = Socket()
         raw.tcpNoDelay = true
         raw.connect(InetSocketAddress(InetAddress.getByName(connectHost), connectPort), 20000)
@@ -277,8 +419,10 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 } else {
                     val target = SshTransport.hostPort(n.addr, n.port)
                     val req = "CONNECT $target HTTP/1.1\r\nHost: $target\r\nProxy-Connection: Keep-Alive\r\n\r\n"
+                    log("Sending CONNECT request: CONNECT " + (if (n.locked) "•••" else target) + " HTTP/1.1")
                     out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
                     val status = readHeaders(inp)
+                    log("Proxy response: " + SshLog.sanitize(status, secrets, 120))
                     if (!SshTransport.statusMatches(status, "", setOf(200)))
                         throw IOException("Proxy CONNECT failed: " + status.take(80))
                 }
@@ -286,7 +430,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             if (useTls) {
                 val sni = n.sni.ifEmpty { n.host.ifEmpty { n.addr } }
                 val ctx = if (n.insecure) {
-                    if (!quiet) Core.log("SSH TLS: certificate verification OFF (insecure=1) for ${n.addr}")
+                    log("SSH TLS: certificate verification OFF (insecure=1)" + if (n.locked) "" else " for " + n.addr)
                     SSLContext.getInstance("TLS").apply {
                         init(null, arrayOf<TrustManager>(object : X509TrustManager {
                             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
@@ -304,7 +448,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 if (useWs && android.os.Build.VERSION.SDK_INT >= 29) params.applicationProtocols = arrayOf("http/1.1")
                 tls.sslParameters = params
                 tls.soTimeout = 30000
+                log("SSL handshakes" + if (!n.locked && sni.isNotEmpty()) " · SNI " + sni else "")
                 tls.startHandshake()
+                log(SshLog.sslVersion(tls.session.protocol) + " · cipher " + tls.session.cipherSuite)
                 if (n.pcs.isNotEmpty()) {
                     val cert = tls.session.peerCertificates.firstOrNull() as? X509Certificate
                     val sha = cert?.let { MessageDigest.getInstance("SHA-256").digest(it.encoded).joinToString("") { b -> "%02x".format(b) } } ?: ""
@@ -334,8 +480,11 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 val key = java.util.Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
                 val req = "GET $path HTTP/1.1\r\nHost: $hostHeader\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                     "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\nUser-Agent: ReXVPN\r\n\r\n"
+                log("Sending WebSocket upgrade request: GET " + (if (n.locked) "•••" else path) + " HTTP/1.1" +
+                    if (n.locked) "" else " · Host: " + hostHeader)
                 out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
                 val status = readHeaders(inp)
+                log("WebSocket response: " + SshLog.sanitize(status, secrets, 120))
                 if (!SshTransport.statusMatches(status, n.respStatus)) throw IOException("WebSocket upgrade failed: " + status.take(80))
             }
             if (!n.wsRaw) {
@@ -351,6 +500,10 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         }
         raw.soTimeout = 0
         tls?.soTimeout = 0   // disarm the handshake timeout on the TLS layer too
+        if (!quiet) inp = SshBannerSniffer(inp) { line ->
+            if (line.startsWith("SSH-")) { bannerLogged = true; log("Server version: " + SshLog.sanitize(line, secrets, 120)) }
+            else SshLog.serverMessageLines(line, secrets).forEach { log(it) }
+        }
         return LayeredSocket(raw, inp, out, tls ?: raw)
     }
 
@@ -366,15 +519,23 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             if (!SshTransport.statusMatches(status, n.respStatus, defaults))
                 throw IOException(what + " failed: " + status.take(80) +
                     if (n.respStatus.isNotEmpty()) " (expected " + n.respStatus + ")" else "")
-            if (!quiet) Core.log(what + " response: " + status.take(60))
+            log(what + " response: " + SshLog.sanitize(status, secrets, 120))
         }
         if (n.respPos == "pre_request" && n.payload.contains("[split]")) {
             val parts = n.payload.split("[split]")
-            out.write(expand(parts[0]).toByteArray(Charsets.UTF_8)); out.flush()
+            val first = expand(parts[0])
+            SshLog.payloadLines(first, n.locked, secrets).forEach { log(it) }
+            out.write(first.toByteArray(Charsets.UTF_8)); out.flush()
+            log(SshLog.responsePreRequest(n.respStatus))
             check()
-            out.write(expand(parts.drop(1).joinToString("")).toByteArray(Charsets.UTF_8)); out.flush()
+            val rest = expand(parts.drop(1).joinToString(""))
+            SshLog.payloadLines(rest, n.locked, secrets, rest = true).forEach { log(it) }
+            out.write(rest.toByteArray(Charsets.UTF_8)); out.flush()
         } else {
-            out.write(expand(n.payload).toByteArray(Charsets.UTF_8)); out.flush()
+            val whole = expand(n.payload)
+            SshLog.payloadLines(whole, n.locked, secrets).forEach { log(it) }
+            out.write(whole.toByteArray(Charsets.UTF_8)); out.flush()
+            if (n.respPos == "pre_request") log(SshLog.responsePreRequest(n.respStatus))
             check()
         }
     }
@@ -485,17 +646,25 @@ class SshSocks(private val session: () -> Session?) {
  * cannot do keyboard-interactive at all, and servers that offer only that method (PAM-backed
  * OpenSSH, some panels) would reject a correct password.
  */
-class PasswordUserInfo(private val pw: String) : UserInfo, com.jcraft.jsch.UIKeyboardInteractive {
+class PasswordUserInfo(
+    private val pw: String,
+    private val onMessage: (String) -> Unit = {},
+) : UserInfo, com.jcraft.jsch.UIKeyboardInteractive {
     override fun getPassword(): String = pw
     override fun promptPassword(message: String?): Boolean = true
     override fun promptPassphrase(message: String?): Boolean = false
     override fun getPassphrase(): String? = null
     override fun promptYesNo(message: String?): Boolean = false
-    override fun showMessage(message: String?) {}
+    override fun showMessage(message: String?) { if (!message.isNullOrBlank()) try { onMessage(message) } catch (e: Exception) {} }
     override fun promptKeyboardInteractive(
         destination: String?, name: String?, instruction: String?,
         prompt: Array<out String>?, echo: BooleanArray?,
-    ): Array<String> = Array(prompt?.size ?: 0) { pw }
+    ): Array<String> {
+        // The panel's keyboard-interactive name/instruction is its server message.
+        val msg = listOf(name, instruction).filter { !it.isNullOrBlank() }.joinToString("\n")
+        if (msg.isNotEmpty()) try { onMessage(msg) } catch (e: Exception) {}
+        return Array(prompt?.size ?: 0) { pw }
+    }
 }
 
 /** One SSH session over the layered socket, exposed to Xray as a local SOCKS5 port. */
@@ -514,15 +683,20 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         if (user.isEmpty() || pw.isEmpty()) throw Exception("SSH username:password is missing")
         if (n.sshMode in Node.SSH_PROXY_MODES && n.proxyHost.isEmpty()) throw Exception("Proxy host is missing")
         val label = Node.SSH_MODES[n.sshMode] ?: "SSH"
-        if (!quiet) Core.log(label + " · " + n.addr + ":" + n.port +
-            (if (n.sshMode in Node.SSH_PROXY_MODES) " via proxy " + n.proxyHost + ":" + n.proxyPort else "") +
-            (if (n.sshMode in Node.SSH_WS_MODES) " · " + n.path.ifEmpty { "/" } else ""))
+        if (!quiet) Core.log(label + " · " + (if (n.locked) "•••" else n.addr + ":" + n.port) +
+            (if (n.sshMode in Node.SSH_PROXY_MODES) " via proxy " + (if (n.locked) "•••" else n.proxyHost + ":" + n.proxyPort) else "") +
+            (if (n.sshMode in Node.SSH_WS_MODES && !n.locked) " · " + n.path.ifEmpty { "/" } else ""))
         val jsch = JSch()
         jsch.hostKeyRepository = PinningHostKeyRepository(c, n.addr + ":" + n.port + ":" + user, n.hostKey, quiet)
         val ses = jsch.getSession(user, n.addr, n.port)
         ses.setPassword(pw)
-        ses.userInfo = PasswordUserInfo(pw)
-        ses.setSocketFactory(LayeredSocketFactory(n, quiet))
+        val seenMessages = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        ses.userInfo = PasswordUserInfo(pw) { msg ->
+            if (!quiet) for (line in SshLog.serverMessageLines(msg, listOf(pw, user)))
+                if (seenMessages.add(line)) Core.log(line)
+        }
+        val factory = LayeredSocketFactory(n, quiet)
+        ses.setSocketFactory(factory)
         ses.setConfig("StrictHostKeyChecking", "yes")
         ses.setConfig("PreferredAuthentications", "password,keyboard-interactive")
         ses.setConfig("compression.s2c", "none")
@@ -534,11 +708,14 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         session = ses   // before connect, so stop() can interrupt a login still in progress
         try { ses.connect(45000) } catch (e: Exception) { session = null; throw Exception(label + " login: " + (e.message ?: "failed")) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
+        if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
+            ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
         if (!quiet) Core.log("SSH login OK · $user ($label)")
         val ss = SshSocks { session }
         ss.start()
         socks = ss
         port = ss.port
+        if (!quiet) Core.log("SSH Dynamic SOCKS forwarding listening on 127.0.0.1:" + ss.port)
         running = true
     }
 

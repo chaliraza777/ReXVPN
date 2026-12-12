@@ -139,6 +139,44 @@ object Store {
 
     @Synchronized fun saveGroups(c: Context, l: List<Group>) = putSecret(c, "groups", encodeGroups(l))
 
+    /** A subscription link we accept: http(s) with a real host, no spaces. */
+    internal fun validSubUrl(u: String): Boolean {
+        val s = u.trim()
+        if (s.isEmpty() || s.any { it.isWhitespace() }) return false
+        val uri = try { java.net.URI(s) } catch (e: Exception) { return false }
+        if (!uri.scheme.equals("https", true) && !uri.scheme.equals("http", true)) return false
+        if (uri.host.isNullOrEmpty()) return false
+        return uri.port == -1 || uri.port in 1..65535
+    }
+
+    /**
+     * Edit a subscription's name and/or link in place. The group's identity (id, so its
+     * configs and tab stay attached) and its usage figures are preserved; a blank name
+     * keeps the old one. The pinned panel certificate is kept only while the link still
+     * points at the same host — a new host must confirm its own certificate on update.
+     * Returns the edited group, or null (nothing changed) for an unknown id / bad link.
+     */
+    internal fun editGroup(groups: MutableList<Group>, id: String, name: String, url: String): Group? {
+        val g = groups.firstOrNull { it.id == id && it.id != "default" } ?: return null
+        val u = url.trim()
+        if (!validSubUrl(u)) return null
+        val host = { s: String -> try { java.net.URI(s).host?.lowercase() } catch (e: Exception) { null } }
+        if (host(u) != host(g.url)) g.pin = ""
+        g.name = name.trim().ifEmpty { g.name }
+        g.url = u
+        return g
+    }
+
+    /**
+     * Cached server-country lookup for the row flag. The preference key is a hash of the
+     * host, so no server hostname is stored in plaintext; the value is just code + time.
+     */
+    fun geoCache(c: Context, host: String): Geo.Cached? =
+        Geo.parseCache(str(c, "geo_" + Geo.cacheKey(host), ""), System.currentTimeMillis())
+
+    fun putGeoCache(c: Context, host: String, code: String?) =
+        setStr(c, "geo_" + Geo.cacheKey(host), Geo.encodeCache(code, System.currentTimeMillis()))
+
     fun selected(c: Context): Profile? { val id = p(c).getString("sel", "") ?: ""; return profiles(c).firstOrNull { it.id == id } }
     fun select(c: Context, id: String) = p(c).edit().putString("sel", id).apply()
     var tab: String = "default"

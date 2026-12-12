@@ -260,6 +260,8 @@ class MainActivity : Base() {
     private lateinit var swipe: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
     private var drawerView: FrameLayout? = null
     private val errs = HashMap<String, String>()
+    private val geoCodes = HashMap<String, String?>()   // host -> country code (null = asked, unknown)
+    private val geoBusy = HashSet<String>()             // hosts with a lookup already running
 
     private fun ico(kind: String, go: () -> Unit): View {
         val v = Ico(this, kind)
@@ -745,16 +747,44 @@ class MainActivity : Base() {
         }
     }
 
+    /** Edit a subscription's name and link together; configs, usage and the tab stay as they are. */
+    private fun editSub(g0: Group) {
+        val box = LinearLayout(this)
+        box.orientation = LinearLayout.VERTICAL
+        box.setPadding(dp(20), dp(8), dp(20), 0)
+        val nm = input("Name", g0.name)
+        val url = input("Subscription link (https://…/sub/…)", g0.url, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
+        box.addView(nm)
+        box.addView(url, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
+        val dlg = AlertDialog.Builder(this).setTitle("Edit subscription").setView(box)
+            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val u = url.text.toString().trim()
+                if (!Store.validSubUrl(u)) { toast("Write a valid subscription link (https://…)"); return@setOnClickListener }
+                val linkChanged = u != g0.url
+                val gs = Store.groups(this)
+                val g = Store.editGroup(gs, g0.id, nm.text.toString(), u)
+                if (g == null) { toast("Could not save: subscription not found"); dlg.dismiss(); return@setOnClickListener }
+                Store.saveGroups(this, gs)
+                if (linkChanged) Store.setStr(this, "usage_at_" + g.id, "0")   // usage figures belong to the old link; refresh them
+                dlg.dismiss()
+                reload()
+                if (linkChanged) AlertDialog.Builder(this).setTitle("Link changed")
+                    .setMessage("Update " + g.name + " from the new link now? Its configs stay until the update succeeds.")
+                    .setPositiveButton("Update now") { _, _ -> update(g) }
+                    .setNegativeButton("Later", null).show()
+                else toast("Saved")
+            }
+        }
+        dlg.show()
+    }
+
     private fun groupMenu(g: Group) {
         if (g.id == "default") return
         sheet(g.name, listOf(
             Item("refresh", "Update") { update(g) },
-            Item("edit", "Rename") {
-                val e = input("Name", g.name)
-                AlertDialog.Builder(this).setTitle("Rename").setView(e.also { it.setPadding(dp(14), dp(11), dp(14), dp(11)) })
-                    .setPositiveButton("Save") { _, _ -> val gs = Store.groups(this); gs.firstOrNull { it.id == g.id }?.name = e.text.toString().trim().ifEmpty { g.name }; Store.saveGroups(this, gs); reload() }
-                    .setNegativeButton("Cancel", null).show()
-            },
+            Item("edit", "Edit") { editSub(g) },
             Item("copy", "Copy link") { copyText(g.url) },
             Item("trash", "Delete", C.red) {
                 AlertDialog.Builder(this).setMessage("Delete " + g.name + " and its configs?").setPositiveButton("Delete") { _, _ ->
@@ -926,6 +956,42 @@ class MainActivity : Base() {
         }
     }
 
+    /**
+     * Country code for a config row's flag: from its name first; otherwise a cached
+     * host lookup (kicked off async here, the row redraws when it lands). Locked
+     * configs only ever get the name-based flag — their server is never looked up.
+     */
+    private fun flagCode(p: Profile, n: Node?): String? {
+        Geo.codeFromName(n?.name)?.let { return it }
+        if (n == null || n.locked || Lock.isLockedLink(p.link)) return null
+        val host = n.addr.trim()
+        if (host.isEmpty()) return null
+        synchronized(geoCodes) { if (geoCodes.containsKey(host)) return geoCodes[host] }
+        val cached = Store.geoCache(this, host)
+        if (cached != null && cached.fresh) {
+            synchronized(geoCodes) { geoCodes[host] = cached.code }
+            return cached.code
+        }
+        val start = synchronized(geoCodes) { geoBusy.add(host) }
+        if (start) try { pool.execute {
+            val code = Geo.lookupCode(host)
+            Store.putGeoCache(this, host, code)
+            synchronized(geoCodes) { geoCodes[host] = code; geoBusy.remove(host) }
+            runOnUiThread { if (!isFinishing) ad.notifyDataSetChanged() }
+        } } catch (e: Exception) { synchronized(geoCodes) { geoBusy.remove(host) } }
+        return cached?.code   // stale answer beats the globe while the refresh runs
+    }
+
+    /** The flag (or 🌐 while unknown) shown next to the share button; tap says the country. */
+    private fun flagView(code: String?): View {
+        val v = label(Geo.flag(code), 19f, C.text)
+        v.gravity = Gravity.CENTER
+        v.contentDescription = Geo.countryName(code).ifEmpty { "Server country unknown" }
+        v.setOnClickListener { toast(Geo.countryName(code).ifEmpty { "Server country unknown" }) }
+        v.layoutParams = lp(dp(34), dp(40))
+        return v
+    }
+
     private fun rowIco(kind: String, color: Int, go: () -> Unit): View {
         val v = Ico(this, kind)
         v.color = color
@@ -1008,6 +1074,7 @@ class MainActivity : Base() {
             if (used > 0) r3.addView(pill("⇅ " + Store.size(used), C.muted), lp(WRAP, WRAP).also { it.marginStart = dp(6) })
             col.addView(r3)
             card.addView(col, lp(0, WRAP, 1f))
+            card.addView(flagView(flagCode(p, n)))
             if (n?.locked == true) {
                 card.addView(rowIco("lock", C.amber) { lockInfo(n) })   // locked configs can't be shared, only viewed and deleted
             } else if (Lock.isLockedLink(p.link)) {

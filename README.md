@@ -28,7 +28,8 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
 
 - **Every major protocol in one app** — no juggling five different clients
 - **Injector-style SSH** like NetMod / HTTP Custom: free-form payload, SNI and Host — write anything, on any domain
-- **Subscriptions** with data used / limit / days left, pull to refresh
+- **Subscriptions** with data used / limit / days left, pull to refresh; long-press to edit name and link
+- **Country flag** on every config row, and **detailed connection logs** (SSL/TLS, WebSocket payload, server banner, UDP and proxy-tethering info)
 - **Locked configs** for providers, bound to the original app signature and format version
 - **Game mode**, per-app proxy, proxy tethering, rules, widget + Quick Settings tile
 - **Private by default** — configs encrypted on the phone, IPv6 tunnelled or blocked, no trackers
