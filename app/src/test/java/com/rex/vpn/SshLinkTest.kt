@@ -1,0 +1,355 @@
+package com.rex.vpn
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * rexssh:// share links:
+ * rexssh://<mode>/<user>:<pass>@<host>:<port>?proxy=<phost>:<pport>&path=<path>&host=<hostheader>
+ *          &sni=<sni>&payload=<urlencoded>&raw=1&insecure=1&hk=<fingerprint>#<name>
+ *
+ * Query params are only present when non-default / non-empty. These tests run on the JVM,
+ * so the rexssh parse/serialize path must stay free of android.net.Uri / android.util.Base64.
+ */
+class SshLinkTest {
+
+    /** A node with the fields that are representative for [mode] filled in. */
+    private fun sample(mode: String): Node {
+        val n = Node()
+        n.type = "ssh"
+        n.sshMode = mode
+        n.name = "Ali SSH $mode"
+        n.addr = "ssh.example.com"
+        n.port = 22
+        n.id = "ali:secret"
+        n.path = "/"
+        when (mode) {
+            "ws" -> {
+                n.port = 80
+                n.path = "/ssh-ws"
+                n.host = "cdn.example.com"
+            }
+            "wstls" -> {
+                n.port = 443
+                n.path = "/ssh-ws"
+                n.host = "cdn.example.com"
+                n.sni = "sni.example.com"
+                n.insecure = true
+            }
+            "tls" -> {
+                n.port = 443
+                n.sni = "sni.example.com"
+                n.insecure = true
+            }
+            "proxy" -> {
+                n.proxyHost = "proxy.example.com"
+                n.proxyPort = 3128
+                n.payload = "GET http://[host_port]/ HTTP/1.1[crlf]Host: [host][crlf][crlf]"
+            }
+            "wsproxy" -> {
+                n.port = 80
+                n.proxyHost = "proxy.example.com"
+                n.proxyPort = 3128
+                n.path = "/ssh-ws"
+                n.host = "cdn.example.com"
+                n.payload = "GET http://[host_port]/ HTTP/1.1[crlf]Host: [host][crlf][crlf]"
+            }
+            "wsproxytls" -> {
+                n.port = 443
+                n.proxyHost = "proxy.example.com"
+                n.proxyPort = 3128
+                n.path = "/ssh-ws"
+                n.host = "cdn.example.com"
+                n.sni = "sni.example.com"
+                n.payload = "GET http://[host_port]/ HTTP/1.1[crlf]Host: [host][crlf][crlf]"
+                n.wsRaw = true
+                n.insecure = true
+                n.hostKey = "SHA256:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ"
+            }
+        }
+        return n
+    }
+
+    private fun assertSameNode(expected: Node, actual: Node?) {
+        assertNotNull("parse returned null", actual)
+        actual!!
+        assertEquals("type", expected.type, actual.type)
+        assertEquals("sshMode", expected.sshMode, actual.sshMode)
+        assertEquals("name", expected.name, actual.name)
+        assertEquals("addr", expected.addr, actual.addr)
+        assertEquals("port", expected.port, actual.port)
+        assertEquals("id", expected.id, actual.id)
+        assertEquals("path", expected.path, actual.path)
+        assertEquals("host", expected.host, actual.host)
+        assertEquals("sni", expected.sni, actual.sni)
+        assertEquals("insecure", expected.insecure, actual.insecure)
+        assertEquals("proxyHost", expected.proxyHost, actual.proxyHost)
+        assertEquals("proxyPort", expected.proxyPort, actual.proxyPort)
+        assertEquals("payload", expected.payload, actual.payload)
+        assertEquals("wsRaw", expected.wsRaw, actual.wsRaw)
+        assertEquals("hostKey", expected.hostKey, actual.hostKey)
+    }
+
+    @Test
+    fun sshModesMapHasAllSixModesInOrderWithLabels() {
+        assertEquals(
+            listOf("ws", "wstls", "tls", "proxy", "wsproxy", "wsproxytls"),
+            Node.SSH_MODES.keys.toList()
+        )
+        assertEquals("SSH WS", Node.SSH_MODES["ws"])
+        assertEquals("SSH WS TLS", Node.SSH_MODES["wstls"])
+        assertEquals("SSH TLS", Node.SSH_MODES["tls"])
+        assertEquals("SSH Proxy", Node.SSH_MODES["proxy"])
+        assertEquals("SSH WS Proxy", Node.SSH_MODES["wsproxy"])
+        assertEquals("SSH WS Proxy TLS", Node.SSH_MODES["wsproxytls"])
+        assertEquals(6L, (Node.SSH_MODES.size).toLong())
+    }
+
+    @Test
+    fun roundTripAllSixModes() {
+        for (mode in listOf("ws", "wstls", "tls", "proxy", "wsproxy", "wsproxytls")) {
+            val original = sample(mode)
+            val link = original.toLink()
+            assertTrue("$mode link should start with rexssh://$mode/ but was $link",
+                link.startsWith("rexssh://$mode/"))
+
+            val parsed = Node.parse(link)
+            assertSameNode(original, parsed)
+
+            // parse -> toLink -> parse is stable, and serializing is idempotent.
+            val link2 = parsed!!.toLink()
+            assertEquals("$mode link not idempotent", link, link2)
+            assertSameNode(original, Node.parse(link2))
+        }
+    }
+
+    @Test
+    fun parsesLiteralLinkWithEveryParam() {
+        val link = "rexssh://wsproxytls/ali:secret@ssh.example.com:443" +
+            "?proxy=proxy.example.com:3128&path=%2Fssh-ws&host=cdn.example.com&sni=sni.example.com" +
+            "&payload=GET%20http%3A%2F%2F%5Bhost_port%5D%2F%20HTTP%2F1.1%5Bcrlf%5D%5Bcrlf%5D" +
+            "&raw=1&insecure=1&hk=SHA256%3ALPJNul%2Bwow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ#My%20Server"
+        val n = Node.parse(link)
+        assertNotNull(n)
+        n!!
+        assertEquals("ssh", n.type)
+        assertEquals("wsproxytls", n.sshMode)
+        assertEquals("ali:secret", n.id)
+        assertEquals("ssh.example.com", n.addr)
+        assertEquals(443L, (n.port).toLong())
+        assertEquals("proxy.example.com", n.proxyHost)
+        assertEquals(3128L, (n.proxyPort).toLong())
+        assertEquals("/ssh-ws", n.path)
+        assertEquals("cdn.example.com", n.host)
+        assertEquals("sni.example.com", n.sni)
+        assertEquals("GET http://[host_port]/ HTTP/1.1[crlf][crlf]", n.payload)
+        assertTrue(n.wsRaw)
+        assertTrue(n.insecure)
+        assertEquals("SHA256:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ", n.hostKey)
+        assertEquals("My Server", n.name)
+        // And it survives another trip through toLink unchanged.
+        assertSameNode(n, Node.parse(n.toLink()))
+    }
+
+    @Test
+    fun defaultsWhenParamsAbsent() {
+        val n = Node.parse("rexssh://ws/ali:secret@ssh.example.com:80")
+        assertNotNull(n)
+        n!!
+        assertEquals("ssh", n.type)
+        assertEquals("ws", n.sshMode)
+        assertEquals("ali:secret", n.id)
+        assertEquals("ssh.example.com", n.addr)
+        assertEquals(80L, (n.port).toLong())
+        assertEquals("/", n.path)
+        assertEquals(8080L, (n.proxyPort).toLong())
+        assertEquals("", n.proxyHost)
+        assertEquals("", n.host)
+        assertEquals("", n.sni)
+        assertEquals("", n.payload)
+        assertEquals("", n.hostKey)
+        assertFalse(n.wsRaw)
+        assertFalse(n.insecure)
+    }
+
+    @Test
+    fun defaultAndEmptyParamsAreOmittedFromLink() {
+        val n = Node()
+        n.type = "ssh"
+        n.sshMode = "ws"
+        n.name = "Plain"
+        n.addr = "ssh.example.com"
+        n.port = 80
+        n.id = "ali:secret"
+        n.path = "/"
+        // proxyHost empty, proxyPort at its 8080 default, everything else empty/false.
+        val link = n.toLink()
+        for (param in listOf("proxy=", "path=", "host=", "sni=", "payload=", "raw=", "insecure=", "hk=")) {
+            assertFalse("default/empty param $param should be omitted from $link", link.contains(param))
+        }
+        assertSameNode(n, Node.parse(link))
+    }
+
+    @Test
+    fun nonDefaultParamsArePresentInLink() {
+        val link = sample("wsproxytls").toLink()
+        assertTrue(link, link.contains("proxy=proxy.example.com:3128"))
+        assertTrue(link, link.contains("host=cdn.example.com"))
+        assertTrue(link, link.contains("sni=sni.example.com"))
+        assertTrue(link, link.contains("raw=1"))
+        assertTrue(link, link.contains("insecure=1"))
+        assertTrue(link, link.contains("hk="))
+        assertTrue(link, link.contains("payload="))
+        assertTrue(link, link.contains("path="))
+    }
+
+    @Test
+    fun passwordWithSpecialCharsRoundTrips() {
+        val password = "p@ss:w#rd/ x"
+        val n = Node()
+        n.type = "ssh"
+        n.sshMode = "ws"
+        n.name = "Special"
+        n.addr = "ssh.example.com"
+        n.port = 80
+        n.id = "ali:$password"
+        n.path = "/"
+
+        val link = n.toLink()
+        // The raw special chars must not appear unescaped in the userinfo, or the
+        // link would be ambiguous (@ host separator, # fragment, / path, space).
+        val userinfo = link.substringAfter("rexssh://ws/").substringBefore('@')
+        assertFalse(link, userinfo.contains('#'))
+        assertFalse(link, userinfo.contains(' '))
+        assertFalse(link, userinfo.contains('/'))
+
+        val parsed = Node.parse(link)
+        assertNotNull(parsed)
+        assertEquals("ali:$password", parsed!!.id)
+        assertEquals("ssh.example.com", parsed.addr)
+        assertEquals(80L, (parsed.port).toLong())
+        assertSameNode(n, parsed)
+    }
+
+    @Test
+    fun parsesUrlEncodedPassword() {
+        // p@ss:w#rd/ x, URL-encoded
+        val n = Node.parse("rexssh://ws/ali:p%40ss%3Aw%23rd%2F%20x@ssh.example.com:80#Special")
+        assertNotNull(n)
+        assertEquals("ali:p@ss:w#rd/ x", n!!.id)
+        assertEquals("ssh.example.com", n.addr)
+        assertEquals("Special", n.name)
+    }
+
+    @Test
+    fun ipv6HostRoundTripsInBrackets() {
+        val n = Node()
+        n.type = "ssh"
+        n.sshMode = "tls"
+        n.name = "V6"
+        n.addr = "2001:db8::1"
+        n.port = 443
+        n.id = "ali:secret"
+        n.sni = "sni.example.com"
+        n.path = "/"
+
+        val link = n.toLink()
+        assertTrue("IPv6 host must be bracketed in $link", link.contains("@[2001:db8::1]:443"))
+
+        val parsed = Node.parse(link)
+        assertNotNull(parsed)
+        assertEquals("2001:db8::1", parsed!!.addr)
+        assertEquals(443L, (parsed.port).toLong())
+        assertSameNode(n, parsed)
+
+        val literal = Node.parse("rexssh://tls/ali:secret@[2001:db8::1]:443#V6")
+        assertNotNull(literal)
+        assertEquals("2001:db8::1", literal!!.addr)
+        assertEquals(443L, (literal.port).toLong())
+        assertEquals("ali:secret", literal.id)
+    }
+
+    @Test
+    fun nameFragmentRoundTrips() {
+        val n = sample("ws")
+        n.name = "My Server #1 (fast)"
+        val parsed = Node.parse(n.toLink())
+        assertNotNull(parsed)
+        assertEquals("My Server #1 (fast)", parsed!!.name)
+
+        val literal = Node.parse("rexssh://ws/ali:secret@ssh.example.com:80#My%20Server%20%231")
+        assertNotNull(literal)
+        assertEquals("My Server #1", literal!!.name)
+    }
+
+    @Test
+    fun payloadWithCrlfPlaceholdersRoundTrips() {
+        val payload = "GET http://[host_port]/ HTTP/1.1[crlf]Host: [host][crlf]" +
+            "Connection: Upgrade[crlf]Upgrade: websocket[crlf][crlf]"
+        val n = sample("proxy")
+        n.payload = payload
+        val link = n.toLink()
+        // Brackets/spaces/colons of the payload must be encoded inside the query value.
+        assertFalse("payload leaked unencoded into $link", link.contains("[crlf]"))
+        val parsed = Node.parse(link)
+        assertNotNull(parsed)
+        assertEquals(payload, parsed!!.payload)
+        assertSameNode(n, parsed)
+    }
+
+    @Test
+    fun rawInsecureAndHostKeyParams() {
+        val n = Node.parse(
+            "rexssh://wstls/ali:secret@ssh.example.com:443?raw=1&insecure=1" +
+                "&hk=SHA256%3ALPJNul%2Bwow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ#Pinned"
+        )
+        assertNotNull(n)
+        n!!
+        assertTrue(n.wsRaw)
+        assertTrue(n.insecure)
+        assertEquals("SHA256:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ", n.hostKey)
+
+        val link = n.toLink()
+        assertTrue(link, link.contains("raw=1"))
+        assertTrue(link, link.contains("insecure=1"))
+        assertTrue(link, link.contains("hk="))
+        assertSameNode(n, Node.parse(link))
+
+        // Absent flags stay false and are not written back.
+        val plain = Node.parse("rexssh://wstls/ali:secret@ssh.example.com:443#Plain")
+        assertNotNull(plain)
+        assertFalse(plain!!.wsRaw)
+        assertFalse(plain.insecure)
+        assertEquals("", plain.hostKey)
+        assertFalse(plain.toLink().contains("raw="))
+        assertFalse(plain.toLink().contains("insecure="))
+        assertFalse(plain.toLink().contains("hk="))
+    }
+
+    @Test
+    fun invalidModeReturnsNull() {
+        assertNull(Node.parse("rexssh://bogus/ali:secret@ssh.example.com:22#X"))
+        assertNull(Node.parse("rexssh://ws2/ali:secret@ssh.example.com:22#X"))
+        assertNull(Node.parse("rexssh:///ali:secret@ssh.example.com:22#X"))
+        assertNull(Node.parse("rexssh://ali:secret@ssh.example.com:22#X"))
+    }
+
+    @Test
+    fun missingUserOrPasswordReturnsNull() {
+        // No userinfo at all.
+        assertNull(Node.parse("rexssh://ws/ssh.example.com:80#X"))
+        // User without a password (no colon).
+        assertNull(Node.parse("rexssh://ws/ali@ssh.example.com:80#X"))
+        // Empty user.
+        assertNull(Node.parse("rexssh://ws/:secret@ssh.example.com:80#X"))
+        // Empty password.
+        assertNull(Node.parse("rexssh://ws/ali:@ssh.example.com:80#X"))
+        // Empty user and password.
+        assertNull(Node.parse("rexssh://ws/:@ssh.example.com:80#X"))
+        assertNull(Node.parse("rexssh://ws/@ssh.example.com:80#X"))
+    }
+}

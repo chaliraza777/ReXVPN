@@ -1,0 +1,202 @@
+package com.rex.vpn
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * SshTransport pure helpers: HTTP-custom style payload placeholder expansion and
+ * OpenSSH-style SHA256 host-key fingerprints. Both must be JVM-safe (java.util.Base64).
+ */
+class SshTransportTest {
+
+    private fun expand(template: String): String = SshTransport.expandPayload(
+        template,
+        host = "ssh.example.com",
+        port = 443,
+        proxyHost = "proxy.example.com",
+        proxyPort = 8080
+    )
+
+    // ---- expandPayload ----
+
+    @Test
+    fun expandsHostAndPortPlaceholders() {
+        assertEquals("ssh.example.com", expand("[host]"))
+        assertEquals("443", expand("[port]"))
+        assertEquals("ssh.example.com:443", expand("[host_port]"))
+        assertEquals(
+            "CONNECT ssh.example.com:443 HTTP/1.1",
+            expand("CONNECT [host_port] HTTP/1.1")
+        )
+        assertEquals(
+            "Host: ssh.example.com",
+            expand("Host: [host]")
+        )
+    }
+
+    @Test
+    fun expandsProxyPlaceholders() {
+        assertEquals("proxy.example.com", expand("[proxy_host]"))
+        assertEquals("8080", expand("[proxy_port]"))
+        assertEquals("proxy.example.com:8080", expand("[proxy_host_port]"))
+    }
+
+    @Test
+    fun hostAndProxyPlaceholdersDoNotCollide() {
+        // [host_port] must not be mangled by the [host] rule, and [proxy_host] /
+        // [proxy_port] must not be mangled by the [host] / [port] rules.
+        assertEquals(
+            "ssh.example.com:443|ssh.example.com|443|proxy.example.com:8080|proxy.example.com|8080",
+            expand("[host_port]|[host]|[port]|[proxy_host_port]|[proxy_host]|[proxy_port]")
+        )
+    }
+
+    @Test
+    fun expandsLineEndingPlaceholders() {
+        assertEquals("\r\n", expand("[crlf]"))
+        assertEquals("\n", expand("[lf]"))
+        assertEquals("\r", expand("[cr]"))
+        assertEquals("a\r\nb\nc\rd", expand("a[crlf]b[lf]c[cr]d"))
+        // [crlf] is one CRLF, not a CR from [cr] plus a leftover "lf]".
+        assertEquals("x\r\ny", expand("x[crlf]y"))
+    }
+
+    @Test
+    fun expandsTypicalPayload() {
+        val template = "GET http://[host_port]/ HTTP/1.1[crlf]" +
+            "Host: [host][crlf]" +
+            "Connection: Upgrade[crlf]" +
+            "Upgrade: websocket[crlf][crlf]"
+        val expected = "GET http://ssh.example.com:443/ HTTP/1.1\r\n" +
+            "Host: ssh.example.com\r\n" +
+            "Connection: Upgrade\r\n" +
+            "Upgrade: websocket\r\n\r\n"
+        assertEquals(expected, expand(template))
+    }
+
+    @Test
+    fun expandsProxyPayload() {
+        val template = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host][crlf]" +
+            "Proxy-Connection: Keep-Alive[crlf][crlf]"
+        val expected = "CONNECT ssh.example.com:443 HTTP/1.1\r\nHost: ssh.example.com\r\n" +
+            "Proxy-Connection: Keep-Alive\r\n\r\n"
+        assertEquals(expected, expand(template))
+
+        assertEquals(
+            "GET http://proxy.example.com:8080/ HTTP/1.1\r\n\r\n",
+            expand("GET http://[proxy_host_port]/ HTTP/1.1[crlf][crlf]")
+        )
+    }
+
+    @Test
+    fun splitPlaceholderIsRemoved() {
+        assertEquals("ab", expand("a[split]b"))
+        assertEquals("", expand("[split]"))
+        assertEquals(
+            "GET / HTTP/1.1\r\n\r\n",
+            expand("GET / HTTP/1.1[split][crlf][crlf]")
+        )
+    }
+
+    @Test
+    fun repeatedPlaceholdersAllExpand() {
+        assertEquals(
+            "ssh.example.com ssh.example.com:443 ssh.example.com\r\n\r\n",
+            expand("[host] [host_port] [host][crlf][crlf]")
+        )
+    }
+
+    @Test
+    fun templateWithoutPlaceholdersIsUnchanged() {
+        assertEquals("", expand(""))
+        assertEquals("GET / HTTP/1.1", expand("GET / HTTP/1.1"))
+        assertEquals("no placeholders here", expand("no placeholders here"))
+    }
+
+    @Test
+    fun usesTheGivenHostAndPorts() {
+        assertEquals(
+            "10.0.0.1:22 via 192.168.1.1:3128\r\n",
+            SshTransport.expandPayload(
+                "[host_port] via [proxy_host_port][crlf]",
+                host = "10.0.0.1",
+                port = 22,
+                proxyHost = "192.168.1.1",
+                proxyPort = 3128
+            )
+        )
+        // Positional argument order: template, host, port, proxyHost, proxyPort.
+        assertEquals(
+            "h:1 p:2",
+            SshTransport.expandPayload("[host_port] [proxy_host_port]", "h", 1, "p", 2)
+        )
+    }
+
+    @Test
+    fun noPlaceholderTextSurvivesExpansion() {
+        val out = expand(
+            "[host][port][host_port][proxy_host][proxy_port][proxy_host_port][crlf][lf][cr][split]"
+        )
+        for (placeholder in listOf("[host]", "[port]", "[host_port]", "[proxy_host]",
+            "[proxy_port]", "[proxy_host_port]", "[crlf]", "[lf]", "[cr]", "[split]")) {
+            assertFalse("$placeholder survived in expansion", out.contains(placeholder))
+        }
+    }
+
+    // ---- fingerprint ----
+
+    @Test
+    fun fingerprintKnownVectors() {
+        // "SHA256:" + base64(sha256(key)) with padding stripped (OpenSSH style).
+        // Vectors computed independently with python3 hashlib/base64.
+        assertEquals(
+            "SHA256:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ",
+            SshTransport.fingerprint("hello".toByteArray(Charsets.UTF_8))
+        )
+        assertEquals(
+            "SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU",
+            SshTransport.fingerprint(ByteArray(0))
+        )
+        assertEquals(
+            "SHA256:ungWv48Bz+pBQUDeXa4iI7ADYaOWF3qctBD/YfIAFa0",
+            SshTransport.fingerprint("abc".toByteArray(Charsets.UTF_8))
+        )
+        assertEquals(
+            "SHA256:BU7ewdAhH2JP7Qy8qdT5QAsOSRxDdCryxbCr6/DJkNg",
+            SshTransport.fingerprint(byteArrayOf(0, 1, 2, 3))
+        )
+        assertEquals(
+            "SHA256:QK/y6dLYki5Hr9RkjmlnSXFYeF+9Hahw5xECZr+USIA",
+            SshTransport.fingerprint(ByteArray(256) { it.toByte() })
+        )
+    }
+
+    @Test
+    fun fingerprintFormatIsOpenSshStyle() {
+        val fp = SshTransport.fingerprint("hello".toByteArray(Charsets.UTF_8))
+        assertTrue(fp, fp.startsWith("SHA256:"))
+        // No base64 padding.
+        assertFalse(fp, fp.endsWith("="))
+        assertFalse(fp, fp.contains("="))
+        // 7 chars of prefix + 43 chars of unpadded base64 for a 32-byte digest.
+        assertEquals(50L, (fp.length).toLong())
+        assertEquals(43L, fp.removePrefix("SHA256:").length.toLong())
+    }
+
+    @Test
+    fun fingerprintIsDeterministicAndInputSensitive() {
+        val key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5".toByteArray(Charsets.UTF_8)
+        assertEquals(SshTransport.fingerprint(key), SshTransport.fingerprint(key.copyOf()))
+        assertNotEquals(
+            SshTransport.fingerprint("hello".toByteArray(Charsets.UTF_8)),
+            SshTransport.fingerprint("hellp".toByteArray(Charsets.UTF_8))
+        )
+        assertNotEquals(
+            SshTransport.fingerprint(ByteArray(0)),
+            SshTransport.fingerprint(byteArrayOf(0))
+        )
+    }
+}

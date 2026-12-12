@@ -1,1 +1,71 @@
-# ReXVPN
+<h1 align="center">ReX VPN</h1>
+
+<p align="center">A simple, fast, open-source VPN client for <b>your own servers</b> — ReXUI panels and any V2Ray panel.<br>Light &amp; dark theme. Android 10+.</p>
+
+<p align="center">
+<a href="https://github.com/chaliraza777/ReXVPN/releases/latest"><img src="https://img.shields.io/github/v/release/chaliraza777/ReXVPN?label=download" alt="Latest release"></a>
+</p>
+
+---
+
+## Download
+
+Get the latest APK from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. Works on Android 8 (SDK 26) and newer, `arm64-v8a` and `armeabi-v7a`.
+
+## Protocols
+
+Everything runs straight to **your own server** — there are no payload, bug-host or custom-SNI tricks.
+
+| Group | Types |
+|-------|-------|
+| V2Ray | VLESS (TCP / WS / gRPC / XHTTP / HTTPUpgrade / Reality / Vision / Encryption), VMess, Trojan, Shadowsocks |
+| Proxy | SOCKS5, HTTP proxy |
+| UDP | Hysteria2 (port hopping + salamander), WireGuard, UDP Custom |
+| DNS tunnels | SlowDNS (DNSTT), VayDNS, Slipstream, V2Ray + DNS |
+| OpenVPN | Import the `.ovpn` file from your panel and connect (real OpenVPN 2.6 engine; safe directives only — external credential files and scripts are stripped) |
+| SSH | **SSH WS, SSH WS TLS, SSH TLS, SSH Proxy, SSH WS Proxy, SSH WS Proxy TLS** — SSH over WebSocket, TLS and/or an HTTP proxy, with optional payload, host-key pinning and `rexssh://` links |
+
+## Features
+
+- **Add any way** — paste a link, scan a QR, import a file, "Open with", or add a **subscription** (its own tab, pull to refresh). Configs arriving from links or other apps ask for confirmation before they are added.
+- **Subscriptions** show data used / limit / days left; each config shows its own data usage.
+- **Auto reconnect** (on by default): retries every 3 s, reconnects in about a second when Wi-Fi ↔ mobile data changes, and by itself when the server stops answering. **Disconnect always stops every engine.**
+- **Rules**: block ads / torrent, Saudi / Pakistan sites direct, your own site lists (direct, block, always VPN).
+- **Private by default**: local proxy ports are closed unless proxy tethering is on (and then a login is always required). Configs and subscription URLs are encrypted on the phone. IPv6 is tunnelled or blocked, never leaked.
+- **🎮 Game mode**: low-ping settings in one tap (Mux / Fragment off, UDP never blocked, MTU 1400, live ping).
+- **Rex Toggle widget** (looks like an app icon) to connect / stop from the home screen.
+- **Ping** every config, or turn on continuous ping (⚡) in the log. Live **speed + session data** in the notification.
+- **Quick Settings toggle** and app-icon shortcuts to connect/stop. **Per-app proxy**, connect on start, proxy tethering.
+- **Locked config export** for providers: hide server details from normal users and optionally lock to a device, set an expiry, or block root / packet sniffers / virtual apps. Honest note: this is obfuscation and access control, not strong secrecy — the key ships inside the APK, so a skilled reverse engineer can open a locked config.
+- **SSH host keys** are pinned on first use (fingerprint shown in the log); a changed key is refused. Self-signed subscription panels ask you to confirm the certificate fingerprint before it is pinned.
+- Edit every field by hand; Host and SNI stay your own server.
+
+## For providers (ReXUI)
+
+ReXUI panels hand these configs out ready-made — add your subscription link in the app and everything fills in. Works with any standard V2Ray subscription too.
+
+## Build
+
+GitHub Actions builds the APK ([`.github/workflows/build.yml`](.github/workflows/build.yml)): it pulls the Xray core ([AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)) and builds the DNS-tunnel engines (dnstt, VayDNS, Slipstream), the UDP Custom client and OpenVPN (with OpenSSL, Android build) from source. Release builds are obfuscated (R8).
+
+- Every push to `main` → unit tests + APK as a run artifact (debug-signed if no signing secret is set).
+- `[release]` commit → real release, version from the `VERSION` file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexvpn`, added by the repo owner in GitHub → Settings → Secrets) — a debug-signed APK is never published as a release.
+- `[beta]` commit → test pre-release `v0.1.<run>`.
+
+ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel. Locked configs made for ReX Tunnel do not carry over.
+
+### SSH link format
+
+`rexssh://<mode>/<user>:<pass>@<host>:<port>?proxy=<phost>:<pport>&path=/&host=<host-header>&sni=<sni>&payload=<url-encoded>&raw=1&insecure=1&hk=<SHA256:fingerprint>#<name>`
+
+Modes: `ws` (SSH WS), `wstls` (SSH WS TLS), `tls` (SSH TLS), `proxy` (SSH Proxy), `wsproxy` (SSH WS Proxy), `wsproxytls` (SSH WS Proxy TLS). Payload placeholders: `[crlf]`, `[host]`, `[port]`, `[host_port]`, `[proxy_host]`, `[proxy_port]`. `raw=1` = plain SSH after the WebSocket upgrade headers (no WS framing), for servers that work that way.
+
+### Roadmap (not yet implemented)
+
+Smart connect (fastest server), failover to a backup server, kill switch, in-app IP/DNS leak test, Urdu/Arabic languages, encrypted config backup, subscription expiry reminders.
+
+## Credits
+
+Xray core via [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite). [OpenVPN 2.6](https://github.com/OpenVPN/openvpn) with [OpenSSL](https://github.com/openssl/openssl). DNS tunnels: [dnstt](https://www.bamsoftware.com/software/dnstt/), VayDNS, Slipstream. SSH via [JSch (mwiede)](https://github.com/mwiede/jsch).
+
+> ReX VPN is for connecting to servers you own or are allowed to use.
