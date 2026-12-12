@@ -4,6 +4,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,6 +71,45 @@ class EditorLockQaTest {
         assertEquals("", n.addr)
         assertEquals("", n.id)
         assertEquals("rext://AAAAbbbbCCCC", n.toLink())
+    }
+
+    // ---- locked format v2: only current ReX VPN files run ----
+    @Test fun lockedFormatGate() {
+        assertTrue(Lock.formatOk(JSONObject().put("app", "rexvpn").put("v", Lock.FORMAT_V)))
+        assertFalse(Lock.formatOk(JSONObject().put("v", 1)))                                   // old version
+        assertFalse(Lock.formatOk(JSONObject().put("app", "rextunnel").put("v", Lock.FORMAT_V)))
+        assertFalse(Lock.formatOk(JSONObject().put("app", "rexvpn").put("v", Lock.FORMAT_V + 1)))
+        assertFalse(Lock.formatOk(JSONObject()))
+        assertTrue(Lock.isLockedLink("rexv://abc#Name"))
+        assertTrue(Lock.isLockedLink("rext://abc#Name"))
+        assertTrue(Lock.isLegacyLink("rext://abc#Name"))
+        assertFalse(Lock.isLegacyLink("rexv://abc#Name"))
+        assertFalse(Lock.isLockedLink("vless://abc"))
+    }
+
+    @Test fun lockedSealOpenCurrentFormat() {
+        val blob = Lock.seal(JSONObject().put("l", "vless://example"))
+        assertTrue(blob.startsWith("rexv://"))
+        val o = Lock.open(blob)
+        assertNotNull(o)
+        assertEquals("vless://example", o!!.optString("l"))
+        assertEquals(Lock.FORMAT_V, o.optInt("v"))
+        // Same blob under the legacy ReXTunnel scheme: never opened.
+        assertNull(Lock.open("rext://" + blob.removePrefix("rexv://")))
+        // Tampered blob: refused.
+        val mid = blob.length / 2
+        val bad = blob.substring(0, mid) + (if (blob[mid] == 'A') 'B' else 'A') + blob.substring(mid + 1)
+        assertNull(Lock.open(bad))
+        assertNull(Lock.open("rexv://AAAA"))
+        assertNull(Lock.open("vless://example"))
+    }
+
+    @Test fun legacyLockedFileRefusedSealed() {
+        val n = Node.parse("rext://AAAAbbbbCCCC#Old%20File")
+        assertNotNull(n)
+        assertEquals("locked", n!!.type)
+        assertEquals("", n.addr)
+        assertEquals(Lock.LEGACY_WHY, n.lockWhy)
     }
 
     // ---- SSH editor: payload decides WS, mode/port helpers ----

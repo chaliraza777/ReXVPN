@@ -24,7 +24,7 @@ android {
             if (ks != null) {
                 storeFile = file(ks)
                 storePassword = System.getenv("RX_PW")
-                keyAlias = "rexui"
+                keyAlias = "rexvpn"
                 keyPassword = System.getenv("RX_PW")
             }
             enableV1Signing = true
@@ -34,8 +34,10 @@ android {
     }
     buildTypes {
         release {
-            isMinifyEnabled = true
+            isMinifyEnabled = true   // R8 obfuscation on for every release build
             isShrinkResources = true
+            isDebuggable = false
+            isJniDebuggable = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (System.getenv("RX_KS") != null) signingConfigs.getByName("rx") else signingConfigs.getByName("debug")
         }

@@ -312,7 +312,7 @@ class MainActivity : Base() {
         add("link", "Add subscription") { addSub() }
         add("log", "Import from file") { openFile.launch(arrayOf("*/*")) }
         add("share", "Export this tab to file") {
-            val lines = list.filter { it.node?.locked != true && !it.link.trimStart().startsWith("rext://") }.mapNotNull { it.node?.toLink() ?: it.link }   // locked configs are never exported (by node or by raw link)
+            val lines = list.filter { it.node?.locked != true && !Lock.isLockedLink(it.link) }.mapNotNull { it.node?.toLink() ?: it.link }   // locked configs are never exported (by node or by raw link)
             if (lines.isEmpty()) toast("Nothing to export here") else saveText(Store.groups(this).firstOrNull { it.id == Store.tab }?.name ?: "configs", lines.joinToString("\n"))
         }
         add("trash", "Delete configs that failed", C.red) { deleteFailed() }
@@ -777,7 +777,7 @@ class MainActivity : Base() {
                 // Pinging connects to the server, so a locked config's rules gate it exactly like connecting.
                 val lk = p.node
                 val lockedWhy = when {
-                    p.link.trimStart().startsWith("rext://") && lk?.lock == null -> "locked: original app only"
+                    Lock.isLockedLink(p.link) && lk?.lock == null -> "locked: " + (lk?.lockWhy?.ifEmpty { Lock.ORIGINAL_WHY } ?: Lock.ORIGINAL_WHY)
                     lk?.lock != null -> Lock.check(this, lk.lock!!)?.let { "locked: $it" }
                     else -> null
                 }
@@ -810,7 +810,7 @@ class MainActivity : Base() {
     private fun share(p: Profile) {
         val n = p.node
         if (n?.locked == true) { lockInfo(n); return }   // a locked config is never shareable or copyable
-        if (p.link.trimStart().startsWith("rext://")) { toast("Locked config: it can't be shared from this build"); return }   // blob that doesn't open here
+        if (Lock.isLockedLink(p.link)) { toast("Locked config: it can't be shared from this build"); return }   // blob that doesn't open here
         val link = n?.toLink() ?: p.link
         if (n?.type == "ovpn") {   // OpenVPN: the .ovpn file itself
             sheet(n.name, listOf(
@@ -832,7 +832,7 @@ class MainActivity : Base() {
     private fun lockInfo(n: Node) {
         val o = n.lock ?: run {
             AlertDialog.Builder(this).setTitle("🔒 " + n.name.ifEmpty { "Locked config" })
-                .setMessage("This config only runs in the original ReX VPN app (original signature). Its server details stay sealed in this build.")
+                .setMessage(n.lockWhy.ifEmpty { Lock.ORIGINAL_WHY } + ". Its server details stay sealed in this build.")
                 .setPositiveButton("OK", null).show(); return
         }
         val t = Lock.rules(o).joinToString("\n") { "• $it" } + (if (o.optString("note").isNotEmpty()) "\n\nNote: " + o.optString("note") else "")
@@ -883,7 +883,7 @@ class MainActivity : Base() {
                 if (exB.isChecked && (days.text.toString().toIntOrNull() ?: 0) <= 0) { toast("Write the expiry in days (1 or more), or untick Set expiry"); return@setPositiveButton }
                 val n = Node.parse(n0.toLink()) ?: return@setPositiveButton
                 n.name = nm.text.toString().trim().ifEmpty { n0.name }
-                val o = org.json.JSONObject().put("l", n.toLink()).put("v", 1)
+                val o = org.json.JSONObject().put("l", n.toLink())   // Lock.seal stamps app + format version
                 if (root.isChecked) o.put("root", true)
                 if (snf.isChecked) o.put("snf", true)
                 if (vm.isChecked) o.put("vm", true)
@@ -993,7 +993,7 @@ class MainActivity : Base() {
             val nm = label(n?.name?.ifEmpty { "No name" } ?: "Unknown link", 15f, C.gold)
             nm.maxLines = 1; nm.ellipsize = TextUtils.TruncateAt.END
             col.addView(nm)
-            val h = label(if (n?.locked == true || p.link.trimStart().startsWith("rext://")) "🔒 Locked config" else if (n == null) "" else n.addr + ":" + n.port, 14f, C.text)
+            val h = label(if (n?.locked == true || Lock.isLockedLink(p.link)) "🔒 Locked config" else if (n == null) "" else n.addr + ":" + n.port, 14f, C.text)
             h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
             col.addView(h)
             val r3 = LinearLayout(c)
@@ -1010,8 +1010,8 @@ class MainActivity : Base() {
             card.addView(col, lp(0, WRAP, 1f))
             if (n?.locked == true) {
                 card.addView(rowIco("lock", C.amber) { lockInfo(n) })   // locked configs can't be shared, only viewed and deleted
-            } else if (p.link.trimStart().startsWith("rext://")) {
-                card.addView(rowIco("lock", C.amber) { toast("Locked config: it only runs in the original ReX VPN app") })
+            } else if (Lock.isLockedLink(p.link)) {
+                card.addView(rowIco("lock", C.amber) { toast("Locked config: " + (n?.lockWhy?.ifEmpty { Lock.ORIGINAL_WHY } ?: Lock.ORIGINAL_WHY)) })
             } else {
                 card.addView(rowIco("share", C.accent) { share(p) })
                 if (n?.type != "ovpn") card.addView(rowIco("edit", C.accent) { startActivity(Intent(c, EditActivity::class.java).putExtra("id", p.id)) })

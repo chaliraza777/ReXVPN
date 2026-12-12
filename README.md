@@ -31,12 +31,12 @@ Everything runs straight to **your own server**. Like NetMod / HTTP Custom, the 
 - **Subscriptions** show data used / limit / days left; each config shows its own data usage.
 - **Auto reconnect** (on by default): retries every 3 s, reconnects in about a second when Wi-Fi ↔ mobile data changes, and by itself when the server stops answering. **Disconnect always stops every engine.**
 - **Rules**: block ads / torrent, Saudi / Pakistan sites direct, your own site lists (direct, block, always VPN).
-- **Private by default**: local proxy ports are closed unless proxy tethering is on (and then a login is always required). Configs and subscription URLs are encrypted on the phone. IPv6 is tunnelled or blocked, never leaked.
+- **Private by default**: local proxy ports are closed unless proxy tethering is on. Proxy tethering has a **Require password** on/off toggle in Settings (default off — anyone on your hotspot/Wi-Fi can then use the proxy, and the app warns about it; turn it on to require the generated login). Configs and subscription URLs are encrypted on the phone. IPv6 is tunnelled or blocked, never leaked.
 - **🎮 Game mode**: low-ping settings in one tap (Mux / Fragment off, UDP never blocked, MTU 1400, live ping).
 - **Rex Toggle widget** (looks like an app icon) to connect / stop from the home screen.
 - **Ping** every config, or turn on continuous ping (⚡) in the log. Live **speed + session data** in the notification.
 - **Quick Settings toggle** and app-icon shortcuts to connect/stop. **Per-app proxy**, connect on start, proxy tethering.
-- **Locked config export** for providers: hide server details from normal users and optionally lock to a device, set an expiry, or block root / packet sniffers / virtual apps. Locked configs are only decrypted in the original-signature APK (signing-certificate fingerprint checked before decrypting; a re-signed/modded build never sees the server details and connecting is refused). Honest note: this is obfuscation and access control, not strong secrecy — the key ships inside the APK, so a skilled reverse engineer can patch the checks and open a locked config.
+- **Locked config export** for providers: hide server details from normal users and optionally lock to a device, set an expiry, or block root / packet sniffers / virtual apps. Locked configs are version-based (`rexv://`, format v2) and are only decrypted in the original-signature APK (signing-certificate fingerprint checked before decrypting; a re-signed/modded build never sees the server details and connecting is refused). ReXTunnel locked files (`rext://`) and old-version locked files do not run in ReX VPN — re-export them from the new app. Honest note: this is obfuscation and access control, not strong secrecy — the key ships inside the APK, so a skilled reverse engineer can patch the checks and open a locked config.
 - **SSH host keys** are pinned on first use (fingerprint shown in the log); a changed key is refused. Self-signed subscription panels ask you to confirm the certificate fingerprint before it is pinned.
 - Edit every field by hand; Host and SNI are free — any hostname on any domain, NetMod / HTTP Custom style.
 
@@ -49,10 +49,10 @@ ReXUI panels hand these configs out ready-made — add your subscription link in
 GitHub Actions builds the APK ([`.github/workflows/build.yml`](.github/workflows/build.yml)): it pulls the Xray core ([AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)) and builds the DNS-tunnel engines (dnstt, VayDNS, Slipstream), the UDP Custom client and OpenVPN (with OpenSSL, Android build) from source. Release builds are obfuscated (R8).
 
 - Every push to `main` → unit tests + APK as a run artifact (debug-signed if no signing secret is set).
-- `[release]` commit → real release, version from the `VERSION` file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexui`, added by the repo owner in GitHub → Settings → Secrets) — a debug-signed APK is never published as a release.
+- `[release]` commit → real release, version from the `VERSION` file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexvpn` — ReX VPN has its own separate signing key, different from ReX Tunnel's, added by the repo owner in GitHub → Settings → Secrets) — a debug-signed APK is never published as a release.
 - `[beta]` commit → test pre-release `v0.1.<run>`.
 
-ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel. Locked configs made for ReX Tunnel do not carry over.
+ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel and is signed with its own separate key. Note: builds signed with the new key cannot update over builds signed with the old key — uninstall the old-signed build first. Locked configs made for ReX Tunnel or older ReX VPN versions do not run; only current-format (`rexv://` v2) locked files work.
 
 ### SSH link format
 

@@ -5,7 +5,6 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Build
 import android.provider.Settings
-import android.util.Base64
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
@@ -15,30 +14,51 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
- * Locked configs (rext://): the real link is encrypted, server details are hidden in the app,
- * and the owner can add rules (device, expiry, root, sniffers, logs, Wi-Fi).
+ * Locked configs (rexv://, format v2): the real link is encrypted, server details are
+ * hidden in the app, and the owner can add rules (device, expiry, root, sniffers, logs, Wi-Fi).
+ * Only the CURRENT ReX VPN format runs here: ReXTunnel locked files (rext://) and
+ * old-version locked files are refused without decrypting or showing their contents.
  * Note: this stops normal users from copying your server, not a determined reverse engineer.
  */
 object Lock {
-    private fun key(): SecretKeySpec = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(("rxlock|" + BuildConfig.LOCK_KEY).toByteArray()), "AES")
+    const val FORMAT_V = 2
+    const val SCHEME = "rexv://"
+    const val LEGACY_WHY = "This locked file is from an old version / ReXTunnel and does not run in ReX VPN. Ask the owner to export it again from the new ReX VPN app"
+    const val ORIGINAL_WHY = "This config only runs in the original ReX VPN app"
+
+    /** Any locked link, current or legacy (both are treated as sealed, never edited/shared). */
+    fun isLockedLink(link: String): Boolean {
+        val s = link.trimStart().lowercase()
+        return s.startsWith(SCHEME) || s.startsWith("rext://")
+    }
+
+    /** Old-format locked file (ReXTunnel / pre-v2): refused, contents never opened. */
+    fun isLegacyLink(link: String): Boolean = link.trimStart().lowercase().startsWith("rext://")
+
+    /** Pure format gate: only the current ReX VPN locked format is accepted. */
+    fun formatOk(o: JSONObject): Boolean = o.optString("app") == "rexvpn" && o.optInt("v", 0) == FORMAT_V
+
+    private fun key(): SecretKeySpec = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(("rxlock2|rexvpn|" + BuildConfig.LOCK_KEY).toByteArray()), "AES")
 
     fun seal(o: JSONObject): String {
+        o.put("app", "rexvpn").put("v", FORMAT_V)   // version-based file: only this format runs
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(128, iv))
         val ct = c.doFinal(o.toString().toByteArray())
-        return "rext://" + Base64.encodeToString(iv + ct, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        return SCHEME + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(iv + ct)
     }
 
     fun open(link: String): JSONObject? {
         val s = link.trim()
-        if (!s.startsWith("rext://")) return null
+        if (!s.lowercase().startsWith(SCHEME)) return null   // legacy rext:// (ReXTunnel / old version): never opened
         return try {
-            val b = Base64.decode(s.removePrefix("rext://").substringBefore('#'), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            val b = java.util.Base64.getUrlDecoder().decode(s.substring(SCHEME.length).substringBefore('#'))
             if (b.size <= 12 + 16) return null   // IV + GCM tag at the very least; anything shorter is tampered/truncated
             val c = Cipher.getInstance("AES/GCM/NoPadding")
             c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b, 0, 12))
-            JSONObject(String(c.doFinal(b, 12, b.size - 12)))
+            val o = JSONObject(String(c.doFinal(b, 12, b.size - 12)))
+            if (formatOk(o)) o else null   // wrong app / old format version inside: refuse
         } catch (e: Throwable) { null }
     }
 
@@ -150,7 +170,8 @@ object Lock {
 
     /** null = allowed, else why this locked config may not run here. */
     fun check(c: Context, o: JSONObject): String? {
-        if (!original(c)) return "This config only runs in the original ReX VPN app"
+        if (!formatOk(o)) return LEGACY_WHY
+        if (!original(c)) return ORIGINAL_WHY
         if (o.optBoolean("vm")) virtual(c)?.let { return "This config does not run in $it" }
         val exp = o.optLong("exp", 0)
         if (expired(exp, System.currentTimeMillis())) return "This config expired on " + java.text.DateFormat.getDateInstance().format(java.util.Date(exp))

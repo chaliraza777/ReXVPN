@@ -37,9 +37,9 @@ class EditActivity : Base() {
             if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
         }
         sshTouched = n.type == "ssh"
-        // A rext:// profile whose blob does not open here parses to null (p.node == null):
+        // A locked profile whose blob does not open here parses to a sealed placeholder:
         // refuse by the saved link itself, never fall through to a fresh editable config.
-        if (n.locked || p?.link?.trimStart()?.startsWith("rext://") == true) { toast("Locked config: it can't be edited"); finish(); return }
+        if (n.locked || (p != null && Lock.isLockedLink(p.link))) { toast("Locked config: it can't be edited"); finish(); return }
         if (n.type == "ovpn") { toast("OpenVPN configs can't be edited here; delete and re-import the .ovpn file"); finish(); return }
         group = p?.group ?: (intent.getStringExtra("group") ?: "default")
 

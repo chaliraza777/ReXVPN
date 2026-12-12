@@ -11,6 +11,19 @@ class ToolsTest {
 
     // ---- Core.ruleList ----
 
+    // ---- proxy tethering password on/off ----
+    @Test fun tetherPasswordToggle() {
+        val acct = org.json.JSONArray().put(org.json.JSONObject().put("user", "rex").put("pass", "secret"))
+        val on = Core.tetherSocksSettings(true, acct)
+        assertEquals("password", on.optString("auth"))
+        assertTrue(on.has("accounts"))
+        val off = Core.tetherSocksSettings(false, acct)
+        assertEquals("noauth", off.optString("auth"))
+        assertFalse(off.has("accounts"))
+        assertTrue(Core.tetherHttpSettings(true, acct).has("accounts"))
+        assertFalse(Core.tetherHttpSettings(false, acct).has("accounts"))
+    }
+
     @Test fun rulesDomainsAndIps() {
         val (d, i) = Core.ruleList("tiktok.com, Example.ORG 192.168.50.0/24 10.0.0.5", geo = false)
         assertEquals(listOf("domain:tiktok.com", "domain:example.org"), d)

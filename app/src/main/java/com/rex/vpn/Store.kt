@@ -79,7 +79,7 @@ object Store {
         return t
     }
 
-    /** Proxy-tethering login (generated once): the hotspot proxy is never open without it. */
+    /** Proxy-tethering login (generated once): used only when Settings -> Require password is on. */
     fun shareUser(c: Context) = p(c).getString("share_user", "")?.ifEmpty { "rex" } ?: "rex"
     fun sharePass(c: Context): String {
         var t = secret(c, "share_pass", "")

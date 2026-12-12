@@ -237,20 +237,27 @@ class SettingsActivity : Base() {
         tog("quic", false, "Block QUIC (UDP 443)", "Apps fall back to TCP: often faster on SSH / DNS tunnels")
         pick("dstrat", "AsIs", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"))
         sec("Proxy tethering (hotspot)")
-        row("Share the VPN on the hotspot", "Other devices on your Wi-Fi hotspot use this phone's proxy. A login is always required: anyone on the same Wi-Fi could otherwise use it", Store.flag(this, "share", false)) {
+        row("Share the VPN on the hotspot", "Other devices on your Wi-Fi hotspot use this phone's proxy", Store.flag(this, "share", false)) {
             Store.setFlag(this, "share", !Store.flag(this, "share", false)); TunService.restart(this); draw()
+        }
+        row("Require password", if (Store.flag(this, "share_auth", false)) "Other devices must log in with the proxy login below"
+            else "Off: anyone on your hotspot/Wi-Fi can use the proxy without a password. Turn on if you need it", Store.flag(this, "share_auth", false)) {
+            Store.setFlag(this, "share_auth", !Store.flag(this, "share_auth", false)); TunService.restart(this); draw()
         }
         txt("socks", "10808", "SOCKS5 port", true, restart = true)
         txt("http", "10809", "HTTP proxy port", true, restart = true)
         if (Store.flag(this, "share", false)) {
             val ips = myIps()
             if (ips.isEmpty()) row("Turn on the hotspot", "No hotspot / Wi-Fi address found yet (tap to check again)", null) { draw() }
-            row("Proxy login", Store.shareUser(this) + " / " + Store.sharePass(this) + "  (tap to copy)", null) { copy(Store.shareUser(this) + ":" + Store.sharePass(this)) }
+            if (Store.flag(this, "share_auth", false))
+                row("Proxy login", Store.shareUser(this) + " / " + Store.sharePass(this) + "  (tap to copy)", null) { copy(Store.shareUser(this) + ":" + Store.sharePass(this)) }
+            else
+                row("⚠ No password", "Anyone on your hotspot/Wi-Fi can use this proxy. Turn on Require password above to lock it", null) { }
             for (ip in ips) {
                 val h = ip + ":" + Store.str(this, "http", "10809"); val so = ip + ":" + Store.str(this, "socks", "10808")
                 row("HTTP proxy  ·  $h", "Tap to copy", null) { copy(h) }
                 row("SOCKS5  ·  $so", "Tap to copy", null) { copy(so) }
-                row("Copy both", "For sending to the other device", null) { copy("HTTP proxy: $h\nSOCKS5: $so\nLogin: " + Store.shareUser(this) + " / " + Store.sharePass(this)) }
+                row("Copy both", "For sending to the other device", null) { copy("HTTP proxy: $h\nSOCKS5: $so" + if (Store.flag(this, "share_auth", false)) "\nLogin: " + Store.shareUser(this) + " / " + Store.sharePass(this) else "") }
             }
             row("Note", "Changes reconnect the VPN at once. Works while the VPN is connected.", null) { }
         }

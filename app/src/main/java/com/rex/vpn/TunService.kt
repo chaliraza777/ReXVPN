@@ -113,8 +113,8 @@ class TunService : VpnService() {
         Core.live = Store.flag(this, "live", false)
         Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
             .filter { it.length >= 3 }.distinct().sortedByDescending { it.length } else listOf()
-        if (n.locked && n.lock == null) {   // sealed config, but this APK failed the signature gate: never decrypted
-            Core.log("Locked: This config only runs in the original ReX VPN app")
+        if (n.locked && n.lock == null) {   // legacy file, or this APK failed the signature gate: never decrypted
+            Core.log("Locked: " + n.lockWhy.ifEmpty { Lock.ORIGINAL_WHY })
             if (alive(g)) shutdown(null); return
         }
         n.lock?.let { lk ->
@@ -203,7 +203,7 @@ class TunService : VpnService() {
         if (Store.flag(this, "share", false) && n.type != "ovpn") {
             val ips = Core.hotspotIps()
             if (ips.isEmpty()) Core.log("Proxy tethering on: turn on the hotspot, then see Settings → Proxy tethering")
-            else for (ip in ips) Core.log("Proxy tethering · HTTP " + ip + ":" + Store.str(this, "http", "10809") + " · SOCKS5 " + ip + ":" + Store.str(this, "socks", "10808") + " · login " + Store.shareUser(this) + " (password in Settings)")
+            else for (ip in ips) Core.log("Proxy tethering · HTTP " + ip + ":" + Store.str(this, "http", "10809") + " · SOCKS5 " + ip + ":" + Store.str(this, "socks", "10808") + if (Store.flag(this, "share_auth", false)) " · login " + Store.shareUser(this) + " (password in Settings)" else " · no password (anyone on the hotspot can use it)")
         }
         foreground("Connected")
         QuickTile.refresh(this)

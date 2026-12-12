@@ -112,6 +112,16 @@ object Core {
 
     fun dns(c: Context) = cleanDns(listOf(Store.str(c, "dns1", "1.1.1.1"), Store.str(c, "dns2", "1.0.0.1")))
 
+    /** Proxy-tethering SOCKS5 settings (pure, unit-tested): password only when required. */
+    internal fun tetherSocksSettings(requirePassword: Boolean, accounts: JSONArray): JSONObject =
+        if (requirePassword) JSONObject().put("auth", "password").put("accounts", accounts).put("udp", true).put("userLevel", 8)
+        else JSONObject().put("auth", "noauth").put("udp", true).put("userLevel", 8)
+
+    /** Proxy-tethering HTTP settings (pure, unit-tested): accounts only when password required. */
+    internal fun tetherHttpSettings(requirePassword: Boolean, accounts: JSONArray): JSONObject =
+        if (requirePassword) JSONObject().put("accounts", accounts).put("userLevel", 8)
+        else JSONObject().put("userLevel", 8)
+
     /** Full Xray config. tun = with the TUN inbound (VPN), else outbounds only (ping test). */
     fun config(c: Context, n: Node, tun: Boolean, localPort: Int = 0, more: List<Int> = listOf()): String {
         val frag = Store.flag(c, "frag", false) && !game(c)
@@ -129,19 +139,21 @@ object Core {
             val share = Store.flag(c, "share", false)
             // The local SOCKS / HTTP ports are opened only for proxy tethering. Otherwise any app on the phone could
             // find them (VPN detection) or use them to get around the per-app choice.
-            // Tethering proxies always need the login from Settings: anyone on the same Wi-Fi could
-            // otherwise use this phone (and reach the LAN through the bypass rules) without asking.
+            // Tethering login is optional (Settings -> Require password, default off at the
+            // owner's request). When on, SOCKS5/HTTP need the generated login; when off,
+            // anyone on the hotspot/Wi-Fi can use the proxy, so Settings shows a warning.
+            val shareAuth = Store.flag(c, "share_auth", false)
             val acct = JSONArray().put(JSONObject().put("user", Store.shareUser(c)).put("pass", Store.sharePass(c)))
             val socksPort = portOr(Store.str(c, "socks", "10808"), 10808)
             var httpPort = portOr(Store.str(c, "http", "10809"), 10809)
             if (httpPort == socksPort) httpPort = if (socksPort < 65535) socksPort + 1 else socksPort - 1   // same port twice = Xray never starts
             if (share) ins.put(JSONObject().put("tag", "socks").put("listen", "0.0.0.0")
                 .put("port", socksPort).put("protocol", "socks")
-                .put("settings", JSONObject().put("auth", "password").put("accounts", acct).put("udp", true).put("userLevel", 8)).put("sniffing", sniff))
+                .put("settings", tetherSocksSettings(shareAuth, acct)).put("sniffing", sniff))
             // HTTP proxy too (phones and TVs on the hotspot often only have an HTTP proxy setting)
             if (share) ins.put(JSONObject().put("tag", "http").put("listen", "0.0.0.0")
                 .put("port", httpPort).put("protocol", "http")
-                .put("settings", JSONObject().put("accounts", acct).put("userLevel", 8)).put("sniffing", sniff))
+                .put("settings", tetherHttpSettings(shareAuth, acct)).put("sniffing", sniff))
         }
         o.put("inbounds", ins)
         val outs = JSONArray()

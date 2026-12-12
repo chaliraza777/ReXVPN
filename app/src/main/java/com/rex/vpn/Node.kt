@@ -10,7 +10,8 @@ import java.util.Base64
 class Node {
     var type = "vless"          // vless | vmess | trojan | ss | hy2 | wg | udp (UDP Custom) | dnstt | vay | slip (SSH over a DNS tunnel)
     var name = ""
-    var lockBlob = ""           // rext:// locked config: the sealed link (what is saved and shared)
+    var lockBlob = ""           // rexv:// locked config: the sealed link (what is saved and shared)
+    var lockWhy = ""            // why a sealed config may not run here (legacy file / not original signature)
     var lock: org.json.JSONObject? = null
     val locked get() = lockBlob.isNotEmpty()
     var addr = ""
@@ -405,11 +406,13 @@ class Node {
                     low.startsWith("rexdns://") -> rexdns(link)
                     low.startsWith("rexssh://") -> rexssh(link)
                     low.startsWith("ovpn://") -> ovpnConf(b64(link.substringAfter("://").substringBefore('#')) ?: return null, dec(link.substringAfter('#', "")))
-                    low.startsWith("rext://") -> if (Lock.verified != true) {
-                        // Not the original-signature APK (or not checked yet): never decrypt.
-                        // Keep only the sealed blob + display name; connecting is refused.
-                        Node().also { it.type = "locked"; it.lockBlob = link.substringBefore('#'); it.name = dec(link.substringAfter('#', "")) }
+                    Lock.isLockedLink(link) -> if (Lock.isLegacyLink(link) || Lock.verified != true) {
+                        // Legacy ReXTunnel/old-version file, or not the original-signature APK:
+                        // never decrypt. Keep only the sealed blob + display name; connecting is refused.
+                        Node().also { it.type = "locked"; it.lockBlob = link.substringBefore('#'); it.name = dec(link.substringAfter('#', ""))
+                            it.lockWhy = if (Lock.isLegacyLink(link)) Lock.LEGACY_WHY else Lock.ORIGINAL_WHY }
                     } else Lock.open(link)?.let { o -> parse(o.optString("l"))?.also { n -> if (n.locked) return null; n.lockBlob = link.substringBefore('#'); n.lock = o } }
+                        ?: Node().also { it.type = "locked"; it.lockBlob = link.substringBefore('#'); it.name = dec(link.substringAfter('#', "")); it.lockWhy = Lock.LEGACY_WHY }
                     low.startsWith("socks://") || low.startsWith("socks5://") || low.startsWith("socks5h://") ||
                         low.startsWith("http://") || low.startsWith("https://") -> proxy(link)
                     low.startsWith("udpcustom://") -> udpLine(link.substringAfter("://").substringBefore('#'), dec(link.substringAfter('#', "")))
