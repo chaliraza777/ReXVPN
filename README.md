@@ -12,17 +12,25 @@
 
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
-Light &amp; dark theme · No ads · No analytics · No account needed</p>
+Light &amp; dark theme · No ads · No analytics · No account needed<br>
+<b>Latest public release: v1.0.3</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it.
+Get the latest signed APK (currently **v1.0.3**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
-- ⚠️ Builds before v0.1.16 were signed with a different key. If you used a test build older than v0.1.16, **uninstall it first**, then install the new one (in-app configs/settings will need re-adding). From v0.1.16 onward, updates install normally, and the in-app **Check for update** will offer new versions.
+
+> Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
+
+## 🆕 What's new in v1.0.3
+
+- **UDP for games, voice and video over SSH and SOCKS** via badvpn-udpgw on your server — **Settings → UDPGW port**, default **7300**. The log probes it for real on connect and only claims UDP support when a datagram round-trips.
+- **Panel server banner in colour** in the connection log (🚀 ReXUI Panel 🚀), with safe HTML parsing — no raw tags, no WebView.
+- From v1.0.2: **country flag** beside the share button on every config, **NetMod-style detailed SSH SSL/WebSocket logs**, **subscription Edit** (name and link together), and a fixed **Switch** popup for changing configs from the widget/shortcut.
 
 ## ✨ Highlights
 
@@ -31,7 +39,8 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
 - **Subscriptions** with data used / limit / days left, pull to refresh; long-press to edit name and link
 - **Country flag** on every config row, and **detailed connection logs** (SSL/TLS, WebSocket payload, server banner, UDP and proxy-tethering info)
 - **Locked configs** for providers, bound to the original app signature and format version
-- **Game mode**, per-app proxy, proxy tethering, rules, widget + Quick Settings tile
+- **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
+- **Game mode**, per-app proxy, proxy tethering, rules, widget + Quick Settings tile, Switch popup
 - **Private by default** — configs encrypted on the phone, IPv6 tunnelled or blocked, no trackers
 
 ## 🔌 Protocols
@@ -98,8 +107,7 @@ ReXUI panels hand these configs out ready-made — add your subscription link in
 GitHub Actions builds the APK ([`.github/workflows/build.yml`](.github/workflows/build.yml)): it pulls the Xray core ([AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)) and builds the DNS-tunnel engines (dnstt, VayDNS, Slipstream), the UDP Custom client and OpenVPN (with OpenSSL, Android build) from source. Unit tests run on every build.
 
 - Every push to `main` → unit tests + APK as a run artifact (debug-signed if no signing secret is set).
-- `[release]` commit → real release, version from the [`VERSION`](VERSION) file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexvpn` — ReX VPN has its own separate signing key, different from ReX Tunnel's, added by the repo owner in GitHub → Settings → Secrets). A debug-signed APK is never published as a release.
-- `[beta]` commit → test pre-release `v0.1.<run>`.
+- `[release]` commit → public release, version from the [`VERSION`](VERSION) file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexvpn` — ReX VPN has its own separate signing key, different from ReX Tunnel's, added by the repo owner in GitHub → Settings → Secrets). A debug-signed APK is never published as a release.
 
 ### SSH link format
 
