@@ -1,18 +1,17 @@
 <p align="center"><img src="https://raw.githubusercontent.com/chaliraza777/ReXVPN/main/docs/assets/logo.svg" alt="ReX VPN" width="96"></p>
 
-# ReX VPN v1.0.4 — professional glass UI, connect pill, wave notification ✨
+# ReX VPN v1.0.5 — smooth swipe, log clearing, notification wave polish ✨
 
-A proper public update:
+A proper public update fixing what you reported:
 
-- **UDP for games, voice and video over SSH and SOCKS** — UDP traffic is relayed through badvpn-udpgw on your server, NetMod-style. New **Settings → UDPGW port** (default **7300**, applies to protocol SOCKS and SSH) if your server runs udpgw on another port.
-- **Honest UDP log lines** — on connect the app probes udpgw for real (a DNS datagram round-trip) and logs *"INFO: server support UDP, suitable for connections such as game, voice/video call, etc"* only when it works; otherwise it says udpgw is unreachable on that port.
-- **Panel server message in colour** — the HTML banner your panel sends (🚀 ReXUI Panel 🚀) now renders coloured in the log instead of showing raw `<font>` tags. Copying the log copies clean plain text.
-- Configs without remarks now log their real name (SSH username / server) instead of "config".
-
+- **Configs ⇄ logs swipe fixed** — swiping left/right no longer flashes ("splash"), and one swipe on the logs page now actually moves back to configs. Page dots glide with your finger.
+- **Logs clear when you clear the app** — disconnect, swipe the app away from recents, and the log is wiped. While connected, the VPN and its log keep running as before.
+- **Notification text readable** — title, config name (with flag), Proxy/Direct and usage lines now use proper contrast colours on dark and light cards.
+- **Smoother traffic wave, driven by data usage** — the notification wave is a smooth anti-aliased line whose height and flow speed follow your live throughput: gentle ripple when idle, tall fast wave while downloading, gliding between speed samples instead of jumping.
 
 ## ⬇️ Install / update
 
-Download **`ReXVPN-1.0.4.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
+Download **`ReXVPN-1.0.5.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
 
 > ⚠️ Coming from a build older than v0.1.16? Those were signed with a different key — **uninstall the old build first**, then install this one.
 

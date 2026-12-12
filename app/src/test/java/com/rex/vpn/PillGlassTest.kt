@@ -41,4 +41,25 @@ class PillGlassTest {
         assertEquals("🇳🇱  Holland 1", flagTitle(Geo.codeFromName("Holland 1"), "Holland 1"))
         assertEquals("🌐  My Server", flagTitle(Geo.codeFromName("My Server"), "My Server"))
     }
+
+    @Test fun waveAmplitudeFollowsUsage() {
+        assertTrue(WaveMath.targetAmplitude(0) < 0.25f)                    // idle: gentle ripple
+        assertTrue(WaveMath.targetAmplitude(100_000) > WaveMath.targetAmplitude(0))
+        assertTrue(WaveMath.targetAmplitude(5_000_000) > WaveMath.targetAmplitude(100_000))
+        assertTrue(WaveMath.targetAmplitude(50_000_000) <= 1f)
+        assertTrue(WaveMath.phaseStep(5_000_000) > WaveMath.phaseStep(0))  // faster flow when downloading
+    }
+
+    @Test fun waveSmoothingGlides() {
+        val one = WaveMath.smooth(0.16f, 1f)
+        assertTrue(one > 0.16f && one < 1f)                                // no jump in one sample
+        var v = 0.16f; repeat(12) { v = WaveMath.smooth(v, 1f) }
+        assertTrue(v > 0.95f)                                              // settles at target
+    }
+
+    @Test fun logsClearOnlyWhenDisconnected() {
+        assertTrue(Core.shouldClearLogsOnTaskRemoved(Core.OFF))
+        assertTrue(!Core.shouldClearLogsOnTaskRemoved(Core.CONNECTING))
+        assertTrue(!Core.shouldClearLogsOnTaskRemoved(Core.ON))
+    }
 }

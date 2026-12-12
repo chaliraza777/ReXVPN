@@ -56,6 +56,8 @@ class MainActivity : Base() {
     private val ad = CfgAd()
     private val logAd = LogAd()
     private val ui = Handler(Looper.getMainLooper())
+    private val animatedRows = HashSet<String>()
+    private var lastListState = ""
     private var lastRx = -1L
     private var lastTx = -1L
 
@@ -119,7 +121,7 @@ class MainActivity : Base() {
         val dr = LinearLayout(this)
         dr.gravity = Gravity.CENTER
         val d1 = View(this); val d2 = View(this)
-        dr.addView(d1, lp(dp(18), dp(6)).also { it.marginEnd = dp(6) })
+        dr.addView(d1, lp(dp(6), dp(6)).also { it.marginEnd = dp(14) })
         dr.addView(d2, lp(dp(6), dp(6)))
         dots = listOf(d1, d2)
         root.addView(dr, lp(MATCH, WRAP).also { it.bottomMargin = dp(4) })
@@ -132,6 +134,7 @@ class MainActivity : Base() {
         cfgList.setPadding(dp(12), 0, dp(12), dp(16))
         cfgList.clipToPadding = false
         cfgList.setSelector(android.R.color.transparent)
+        cfgList.isNestedScrollingEnabled = false   // the pager owns horizontal swipes
         empty = label("", 14f, C.muted)
         empty.gravity = Gravity.CENTER
         empty.setPadding(dp(30), dp(60), dp(30), 0)
@@ -164,9 +167,13 @@ class MainActivity : Base() {
         logList.setPadding(dp(14), 0, dp(14), dp(16))
         logList.clipToPadding = false
         logList.transcriptMode = ListView.TRANSCRIPT_MODE_ALWAYS_SCROLL
+        logList.isNestedScrollingEnabled = false
         p2.addView(logList, lp(MATCH, 0, 1f))
 
         val pager = ViewPager2(this)
+        pager.offscreenPageLimit = 1   // keep BOTH pages alive: no detach/rebuild flash ("splash") while swiping
+        pager.overScrollMode = View.OVER_SCROLL_NEVER
+        (pager.getChildAt(0) as? RecyclerView)?.let { it.itemAnimator = null; it.overScrollMode = View.OVER_SCROLL_NEVER }
         val pages = listOf<View>(p1, p2)
         pager.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             override fun getItemCount() = 2
@@ -181,6 +188,12 @@ class MainActivity : Base() {
         }
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) { drawDots(position) }
+            override fun onPageScrolled(position: Int, offset: Float, px: Int) {
+                // dots glide with the finger instead of jumping (and never change layout size)
+                val t = (position + offset).coerceIn(0f, 1f)
+                dots.getOrNull(0)?.let { it.scaleX = 1f + 2f * (1f - t); it.alpha = 0.45f + 0.55f * (1f - t) }
+                dots.getOrNull(1)?.let { it.scaleX = 1f + 2f * t; it.alpha = 0.45f + 0.55f * t }
+            }
         })
         this.pager = pager
         root.addView(pager, lp(MATCH, 0, 1f))
@@ -491,7 +504,11 @@ class MainActivity : Base() {
         }
     }
     override fun onPause() { super.onPause(); Core.unlisten(onCore); ui.removeCallbacks(tick) }
-    override fun onDestroy() { super.onDestroy(); pool.shutdownNow() }
+    override fun onDestroy() {
+        // app cleared/closed while disconnected: logs go with it (never while connected)
+        if (isFinishing && Core.shouldClearLogsOnTaskRemoved(Core.state)) Core.clearLogs()
+        super.onDestroy(); pool.shutdownNow()
+    }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
 
     /**
@@ -561,9 +578,10 @@ class MainActivity : Base() {
     }
 
     private fun drawDots(p: Int) {
+        // fixed-size dots, scaled not resized: changing layout width mid-swipe caused a visible jump
         dots.forEachIndexed { i, v ->
-            v.background = box(if (i == p) C.accent else C.line, dp(3).toFloat())
-            v.layoutParams = (v.layoutParams as LinearLayout.LayoutParams).also { it.width = dp(if (i == p) 18 else 6) }
+            v.background = box(C.accent, dp(3).toFloat())
+            v.animate().scaleX(if (i == p) 3f else 1f).alpha(if (i == p) 1f else 0.45f).setDuration(180).start()
         }
     }
 
@@ -648,7 +666,10 @@ class MainActivity : Base() {
             }
             else -> { fab.text = "■"; fab.contentDescription = "Disconnect" }
         }
-        ad.notifyDataSetChanged()
+        // Rebuild config rows only when state/selection actually changed: doing it on every log
+        // line made the list flash ("splash") while connecting and while swiping between pages.
+        val listKey = Core.state.toString() + "|" + (Store.selected(this)?.id ?: "")
+        if (listKey != lastListState) { lastListState = listKey; ad.notifyDataSetChanged() }
         if (drawerView?.visibility == View.VISIBLE) drawHead()
         drawLive()
     }
@@ -1139,7 +1160,7 @@ class MainActivity : Base() {
             }
             val wrap = FrameLayout(c)
             wrap.setPadding(0, dp(5), 0, dp(5))
-            if (position < 10) wrap.enterAnim(position)
+            if (position < 10 && animatedRows.add(p.id)) wrap.enterAnim(position)   // once per config, not on every rebind/swipe (the old splash)
             wrap.addView(card)
             return wrap
         }
@@ -1153,7 +1174,8 @@ class MainActivity : Base() {
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val s = snap().getOrNull(position) ?: ""
             val col = when { s.contains("Error") || s.contains("failed") -> C.red; s.contains("Connected") -> C.green; s.contains("Disconnected") -> C.coral; else -> C.logc }
-            val t = label(s, 12f, col)
+            val t = (convertView as? TextView) ?: label(s, 12f, col)
+            t.text = s; t.setTextColor(col); t.setOnClickListener(null)
             // Server banner HTML (panels send coloured markup) renders in colour, NetMod-style.
             val marker = "Server message: "
             val at = s.indexOf(marker)
@@ -1180,7 +1202,7 @@ class MainActivity : Base() {
             if (s.contains("Proxy tethering ·")) {
                 t.setTextColor(C.accent)
                 t.setOnClickListener { copyText(s.substringAfter("Proxy tethering · ").replace(" · ", "\n")); toast("Proxy copied") }
-            } else t.setTextIsSelectable(true)
+            } else { t.setTextIsSelectable(false) }   // selectable text ate the first horizontal swipe back to configs; copy button copies all
             return t
         }
     }

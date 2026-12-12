@@ -88,6 +88,12 @@ class TunService : VpnService() {
     }
 
     override fun onRevoke() { shutdown("VPN permission was taken by another app") }
+
+    /** App swiped away from recents: disconnected → logs cleared with it; connected → VPN (and its log) keep running. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (Core.shouldClearLogsOnTaskRemoved(Core.state)) { Core.clearLogs(); stopSelf() }
+        super.onTaskRemoved(rootIntent)
+    }
     override fun onDestroy() { shutdown(null); super.onDestroy() }
 
     private fun alive(g: Int) = on && gen == g
@@ -572,7 +578,6 @@ class TunService : VpnService() {
     }
 
     private var peak = 1L
-    @Volatile private var waveFrame = 0
     @Volatile private var flagCodeCache: String? = null
     @Volatile private var flagForId = ""
     @Volatile private var flagBusy = false
@@ -599,21 +604,51 @@ class TunService : VpnService() {
         return Geo.flag(cached?.code)
     }
 
-    /** Next wave frame: advances every speed tick, faster when traffic is higher. */
-    private fun nextWave(sp: Long): Int {
-        val step = when { sp > 5_000_000 -> 3; sp > 500_000 -> 2; else -> 1 }
-        waveFrame = (waveFrame + step) % 8
-        return intArrayOf(R.drawable.wave_0, R.drawable.wave_1, R.drawable.wave_2, R.drawable.wave_3,
-            R.drawable.wave_4, R.drawable.wave_5, R.drawable.wave_6, R.drawable.wave_7)[waveFrame]
+    private var waveAmp = 0.16f
+    private var wavePhase = 0f
+
+    /** Smooth anti-aliased sine wave as a bitmap: amplitude + flow speed follow live throughput
+     *  (smoothed between samples, so it glides). Idle = gentle ripple, download = tall fast wave. */
+    private fun waveBitmap(bps: Long, flat: Boolean = false): android.graphics.Bitmap {
+        val w = 720; val h = 90
+        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        val cv = android.graphics.Canvas(bmp)
+        waveAmp = WaveMath.smooth(waveAmp, if (flat) 0f else WaveMath.targetAmplitude(bps))
+        wavePhase += WaveMath.phaseStep(bps)
+        fun draw(ampScale: Float, phaseOff: Float, color: Int, width: Float) {
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE; strokeWidth = width
+                strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
+                this.color = color
+            }
+            val path = android.graphics.Path()
+            val mid = h / 2f; val amp = (h / 2f - 8f) * waveAmp * ampScale
+            var x = 0f
+            while (x <= w) {
+                val y = mid + amp * kotlin.math.sin((x / w * 4.0 * Math.PI + wavePhase + phaseOff)).toFloat()
+                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
+                x += 4f
+            }
+            cv.drawPath(path, paint)
+        }
+        if (flat) draw(0f, 0f, 0xFFF59E0B.toInt(), 9f)
+        else { draw(0.55f, 1.1f, 0x5522C55E, 6f); draw(1f, 0f, 0xFF22C55E.toInt(), 10f) }
+        return bmp
     }
 
-    /** Custom notification card: flag title, speed text, animated wave instead of the straight line. */
-    private fun waveViews(title: String, text: String, sub: String, waveRes: Int): RemoteViews {
+    /** Custom notification card: flag title, speed text, animated wave instead of the straight line.
+     *  Text colours are set explicitly for the system dark/light card (defaults rendered too dark). */
+    private fun waveViews(title: String, text: String, sub: String, bps: Long, flat: Boolean = false): RemoteViews {
         val rv = RemoteViews(packageName, R.layout.notif_wave)
+        val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
         rv.setTextViewText(R.id.n_title, title)
         rv.setTextViewText(R.id.n_text, text)
         rv.setTextViewText(R.id.n_sub, sub)
-        rv.setImageViewResource(R.id.n_wave, waveRes)
+        rv.setTextColor(R.id.n_title, if (night) 0xFFFFFFFF.toInt() else 0xFF14181F.toInt())
+        rv.setTextColor(R.id.n_text, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
+        rv.setTextColor(R.id.n_sub, if (night) 0xFFB9C2D4.toInt() else 0xFF5A6274.toInt())
+        rv.setImageViewBitmap(R.id.n_wave, waveBitmap(bps, flat))
         return rv
     }
     @Volatile private var directRx = 0L
@@ -641,7 +676,7 @@ class TunService : VpnService() {
         if (Store.flag(this, "nspeed", true)) {
             // Wave instead of the straight progress line; frame advances each tick (speed-reactive).
             try {
-                val rv = waveViews(t, px + "\n" + dc, sub, nextWave(sp))
+                val rv = waveViews(t, px + "\n" + dc, sub, dn + up)   // wave follows total data usage speed
                 b.setStyle(Notification.DecoratedCustomViewStyle())
                     .setCustomContentView(rv).setCustomBigContentView(rv)
             } catch (e: Throwable) {
@@ -705,7 +740,7 @@ class TunService : VpnService() {
         val t = if (Core.name.isEmpty()) "ReX VPN" else title()
         val b = builder(t, text)
         if (Store.flag(this, "nspeed", true)) try {
-            val rv = waveViews(t, text, "", if (Core.state == Core.ON) nextWave(0) else R.drawable.wave_flat)
+            val rv = waveViews(t, text, "", 0, flat = Core.state != Core.ON)
             b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv)
         } catch (e: Throwable) { }
         val n = b.build()

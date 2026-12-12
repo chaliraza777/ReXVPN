@@ -47,6 +47,11 @@ object Core {
 
     fun go(s: Int) { state = s; if (s == ON) since = System.currentTimeMillis(); changed() }
 
+    /** Logs belong to the session: clearing the app from recents while disconnected wipes them,
+     *  but a live VPN keeps its log (the service keeps running after the task is swiped away). */
+    fun shouldClearLogsOnTaskRemoved(state: Int): Boolean = state == OFF
+    fun clearLogs() { synchronized(logs) { logs.clear() }; changed() }
+
     // ---- settings ----
     fun mtu(c: Context) = (Store.str(c, "mtu", "1500").toIntOrNull() ?: 1500).coerceIn(1280, 1500)   // as labelled in Settings.let { if (game(c)) minOf(it, 1400) else it }
 
