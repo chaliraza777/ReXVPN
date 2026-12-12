@@ -128,7 +128,6 @@ ls -la app/src/main/jniLibs/*/libovpn.so
               && cp target/$t/release/slipstream-client $GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libslipstream.so \
               || echo "::warning::Slipstream for $abi did not build"
           done
-          ls -la $GITHUB_WORKSPACE/app/src/main/jniLibs/*
       - name: Signing key
         env:
           SK: ${{ secrets.SIGNING_KEY }}
