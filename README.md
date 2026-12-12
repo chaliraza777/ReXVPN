@@ -49,7 +49,7 @@ ReXUI panels hand these configs out ready-made — add your subscription link in
 GitHub Actions builds the APK ([`.github/workflows/build.yml`](.github/workflows/build.yml)): it pulls the Xray core ([AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)) and builds the DNS-tunnel engines (dnstt, VayDNS, Slipstream), the UDP Custom client and OpenVPN (with OpenSSL, Android build) from source. Release builds are obfuscated (R8).
 
 - Every push to `main` → unit tests + APK as a run artifact (debug-signed if no signing secret is set).
-- `[release]` commit → real release, version from the `VERSION` file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexvpn`, added by the repo owner in GitHub → Settings → Secrets) — a debug-signed APK is never published as a release.
+- `[release]` commit → real release, version from the `VERSION` file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexui`, added by the repo owner in GitHub → Settings → Secrets) — a debug-signed APK is never published as a release.
 - `[beta]` commit → test pre-release `v0.1.<run>`.
 
 ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel. Locked configs made for ReX Tunnel do not carry over.

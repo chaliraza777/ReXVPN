@@ -24,7 +24,7 @@ android {
             if (ks != null) {
                 storeFile = file(ks)
                 storePassword = System.getenv("RX_PW")
-                keyAlias = "rexvpn"
+                keyAlias = "rexui"
                 keyPassword = System.getenv("RX_PW")
             }
             enableV1Signing = true
