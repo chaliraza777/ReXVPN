@@ -98,3 +98,101 @@ jobs:
             mkdir -p app/src/main/jniLibs/$abi
             cp /tmp/ovpn/b-$abi/openvpn app/src/main/jniLibs/$abi/libovpn.so
           done
+ls -la app/src/main/jniLibs/*/libovpn.so
+          file app/src/main/jniLibs/*/libovpn.so || true
+
+      - name: Slipstream engine (Rust client, Android NDK)
+        continue-on-error: true
+        run: |
+          set -e
+          git clone -q --depth 1 --recurse-submodules --shallow-submodules https://github.com/Mygod/slipstream-rust /tmp/ssr
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          cargo install cargo-ndk --locked
+          export ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ANDROID_PLATFORM=26
+          cd /tmp/ssr
+          TC=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
+          for a in arm64-v8a:aarch64-linux-android:aarch64-linux-android26 armeabi-v7a:armv7-linux-androideabi:armv7a-linux-androideabi26; do
+            abi=${a%%:*}; r=${a#*:}; t=${r%%:*}; cl=${r#*:}
+            export CC=$TC/$cl-clang AR=$TC/llvm-ar RUST_ANDROID_GRADLE_CC=$TC/$cl-clang RUST_ANDROID_GRADLE_AR=$TC/llvm-ar   # slipstream-ffi builds its own C files with these
+            # 1st pass builds the vendored OpenSSL; picoquic's CMake (NDK toolchain) can not find it by itself,
+            # so the 2nd pass names the files directly.
+            echo "C compiler for $abi: $CC"; $CC --version | head -1
+            ANDROID_ABI=$abi cargo ndk -t $abi -P 26 build --release -p slipstream-client --features openssl-vendored,picoquic-minimal-build >/dev/null 2>&1 || true
+            OD=$(dirname $(find target/$t/release/build -path '*openssl-sys*' -name libcrypto.a | head -1))/..
+            echo "OpenSSL for $abi: $OD"; ls $OD/lib* $OD/include | head
+            ( export OPENSSL_ROOT_DIR=$(realpath $OD) OPENSSL_INCLUDE_DIR=$(realpath $OD/include) OPENSSL_USE_STATIC_LIBS=TRUE
+              mkdir -p /tmp/nopc; export PKG_CONFIG_LIBDIR=/tmp/nopc PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR=   # pkg-config finds nothing: not the runner's own OpenSSL
+              export OPENSSL_CRYPTO_LIBRARY=$(realpath $(find $OD -name libcrypto.a | head -1)) OPENSSL_SSL_LIBRARY=$(realpath $(find $OD -name libssl.a | head -1))
+              rm -rf .picoquic-build
+              ANDROID_ABI=$abi cargo ndk -t $abi -P 26 build --release -p slipstream-client --features openssl-vendored,picoquic-minimal-build ) \
+              && cp target/$t/release/slipstream-client $GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libslipstream.so \
+              || echo "::warning::Slipstream for $abi did not build"
+          done
+          ls -la $GITHUB_WORKSPACE/app/src/main/jniLibs/*
+      - name: Signing key
+        env:
+          SK: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -z "$SK" ]; then echo "::warning::No SIGNING_KEY secret: debug-signed build"; exit 0; fi
+          P="${SK%%|*}"
+          echo "::add-mask::$P"
+          echo "${SK#*|}" | base64 -d > "$RUNNER_TEMP/rx.jks"
+          echo "RX_KS=$RUNNER_TEMP/rx.jks" >> "$GITHUB_ENV"
+          echo "RX_PW=$P" >> "$GITHUB_ENV"
+          L=$(printf '%s' "rexvpn-lock-v1|$SK" | sha256sum | cut -c1-64)
+          echo "::add-mask::$L"
+          echo "RX_LOCK=$L" >> "$GITHUB_ENV"
+          S=$(keytool -list -v -keystore "$RUNNER_TEMP/rx.jks" -storepass "$P" -alias rexvpn 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':')
+          if [ -z "$S" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
+          echo "RX_SIG=$S" >> "$GITHUB_ENV"
+
+      - name: Version
+        id: ver
+        env:
+          MSG: ${{ github.event.head_commit.message }}
+          RUN: ${{ github.run_number }}
+        run: |
+          FILEV="$(tr -d ' \n\r' < VERSION 2>/dev/null || true)"
+          if printf '%s' "$MSG" | grep -q '\[release\]' && [ -n "$FILEV" ]; then
+            echo "vn=$FILEV" >> "$GITHUB_OUTPUT"; echo "tag=v$FILEV" >> "$GITHUB_OUTPUT"
+            echo "name=ReX VPN v$FILEV" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "vn=0.1.$RUN" >> "$GITHUB_OUTPUT"; echo "tag=v0.1.$RUN" >> "$GITHUB_OUTPUT"
+            echo "name=ReXVPN v0.1.$RUN (test)" >> "$GITHUB_OUTPUT"; echo "pre=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Unit tests
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Release must be signed
+        if: contains(github.event.head_commit.message, '[release]') && env.RX_KS == ''
+        run: |
+          echo "::error::[release] build without SIGNING_KEY secret: refusing to publish a debug-signed release"
+          exit 1
+
+      - name: Build
+        env:
+          RX_VC: ${{ github.run_number }}
+          RX_VN: ${{ steps.ver.outputs.vn }}
+        run: gradle assembleRelease --no-daemon
+
+      - name: Rename
+        run: |
+          mkdir out
+          cp app/build/outputs/apk/release/*.apk "out/ReXVPN-${{ steps.ver.outputs.vn }}.apk"
+          ls out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReXVPN-${{ steps.ver.outputs.vn }}
+          path: out/*.apk
+
+      - name: Release
+        if: contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[beta]')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: ${{ steps.ver.outputs.name }}
+          prerelease: ${{ steps.ver.outputs.pre }}
+          body_path: WHATSNEW.md
+          files: out/*.apk
