@@ -9,6 +9,7 @@ import android.net.VpnService
 class Boot : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         if (i.action != Intent.ACTION_BOOT_COMPLETED) return
+        Lock.arm(c)
         if (!Store.flag(c, "boot", false) || Store.selected(c) == null || VpnService.prepare(c) != null) return
         try { TunService.start(c) } catch (e: Throwable) { }
     }

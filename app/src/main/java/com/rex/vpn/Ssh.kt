@@ -25,7 +25,7 @@ import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
 
 /**
- * SSH modes: SSH WS, SSH WS TLS, SSH TLS, SSH Proxy, SSH WS Proxy, SSH WS Proxy TLS.
+ * SSH (WS/TLS/PROXY): plain SSH and every WS / TLS / HTTP-proxy combination.
  *
  * One layered socket feeds JSch: [HTTP proxy CONNECT] -> [TLS] -> [WebSocket upgrade + framing] -> SSH.
  * The SSH session then gives Xray a local SOCKS5 port, exactly like SSH over a DNS tunnel.
@@ -38,6 +38,8 @@ object SshTransport {
         .replace("[proxy_host]", proxyHost)
         .replace("[proxy_port]", proxyPort.toString())
         .replace("[host_port]", "$host:$port")
+        .replace("[protocol]", "HTTP/1.1")
+        .replace("[method]", "GET")
         .replace("[host]", host)
         .replace("[port]", port.toString())
         .replace("[crlf]", "\r\n").replace("[cr]", "\r").replace("[lf]", "\n")
@@ -46,6 +48,14 @@ object SshTransport {
     /** OpenSSH-style host-key fingerprint: SHA256:<base64 of the SHA-256 of the key blob, no padding>. */
     fun fingerprint(key: ByteArray): String =
         "SHA256:" + java.util.Base64.getEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(key))
+
+    /** Does a response status line match the expected one (e.g. "200 Connection established")?
+     *  Empty expectation = any of [defaults]. Only the numeric code is compared. */
+    fun statusMatches(statusLine: String, want: String, defaults: Set<Int> = setOf(101, 200)): Boolean {
+        val code = Regex("\\b(\\d{3})\\b").find(statusLine)?.groupValues?.get(1)?.toIntOrNull() ?: return false
+        val w = want.trim().takeWhile { it.isDigit() }.toIntOrNull()
+        return if (w != null) code == w else code in defaults
+    }
 }
 
 /**
@@ -214,12 +224,15 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             var inp: InputStream = raw.getInputStream()
             var out: OutputStream = raw.getOutputStream()
             if (viaProxy) {
-                val req = if (mode == "proxy" && n.payload.isNotEmpty())
-                    SshTransport.expandPayload(n.payload, n.addr, n.port, n.proxyHost, n.proxyPort)
-                else "CONNECT ${n.addr}:${n.port} HTTP/1.1\r\nHost: ${n.addr}:${n.port}\r\nProxy-Connection: Keep-Alive\r\n\r\n"
-                out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
-                val status = readHeaders(inp)
-                if (!status.contains(" 200")) throw IOException("Proxy CONNECT failed: " + status.take(80))
+                if (mode == "proxy" && n.payload.isNotEmpty()) {
+                    sendPayload(inp, out, setOf(200), "Proxy payload")
+                } else {
+                    val req = "CONNECT ${n.addr}:${n.port} HTTP/1.1\r\nHost: ${n.addr}:${n.port}\r\nProxy-Connection: Keep-Alive\r\n\r\n"
+                    out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
+                    val status = readHeaders(inp)
+                    if (!SshTransport.statusMatches(status, "", setOf(200)))
+                        throw IOException("Proxy CONNECT failed: " + status.take(80))
+                }
             }
             if (useTls) {
                 val sni = n.sni.ifEmpty { n.host.ifEmpty { n.addr } }
@@ -263,24 +276,54 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         if (useWs) {
             val path = n.path.ifEmpty { "/" }
             val hostHeader = n.host.ifEmpty { if (n.port == 80 || n.port == 443) n.addr else "${n.addr}:${n.port}" }
-            val req = if (n.payload.isNotEmpty())
-                SshTransport.expandPayload(n.payload, n.addr, n.port, n.proxyHost, n.proxyPort)
-            else {
+            if (n.payload.isNotEmpty()) {
+                sendPayload(inp, out, setOf(101, 200), "WebSocket payload")
+            } else {
                 val key = java.util.Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
-                "GET $path HTTP/1.1\r\nHost: $hostHeader\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                val req = "GET $path HTTP/1.1\r\nHost: $hostHeader\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                     "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\nUser-Agent: ReXVPN\r\n\r\n"
+                out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
+                val status = readHeaders(inp)
+                if (!SshTransport.statusMatches(status, n.respStatus)) throw IOException("WebSocket upgrade failed: " + status.take(80))
             }
-            out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
-            val status = readHeaders(inp)
-            if (!status.contains(" 101") && !status.contains(" 200")) throw IOException("WebSocket upgrade failed: " + status.take(80))
             if (!n.wsRaw) {
                 val wsOut = WsOutputStream(out)
                 inp = WsInputStream(inp) { p -> wsOut.pong(p) }
                 out = wsOut
             }
         }
+        if (!useWs && n.payload.isNotEmpty() && n.sshMode != "proxy") {
+            // Plain SSH / SSH TLS / SSH Proxy TLS with a payload: send it (inside TLS if
+            // there is any) and read the response before the SSH banner starts.
+            sendPayload(inp, out, setOf(101, 200), "Payload")
+        }
         raw.soTimeout = 0
         return LayeredSocket(raw, inp, out)
+    }
+
+    /**
+     * Send the custom payload and check the response status.
+     * post_request: whole payload, then read the response.
+     * pre_request: with [split], read the response between the two payload parts, then send the rest.
+     */
+    private fun sendPayload(inp: InputStream, out: OutputStream, defaults: Set<Int>, what: String) {
+        fun expand(t: String) = SshTransport.expandPayload(t, n.addr, n.port, n.proxyHost, n.proxyPort)
+        fun check() {
+            val status = readHeaders(inp)
+            if (!SshTransport.statusMatches(status, n.respStatus, defaults))
+                throw IOException(what + " failed: " + status.take(80) +
+                    if (n.respStatus.isNotEmpty()) " (expected " + n.respStatus + ")" else "")
+            if (!quiet) Core.log(what + " response: " + status.take(60))
+        }
+        if (n.respPos == "pre_request" && n.payload.contains("[split]")) {
+            val parts = n.payload.split("[split]")
+            out.write(expand(parts[0]).toByteArray(Charsets.UTF_8)); out.flush()
+            check()
+            out.write(expand(parts.drop(1).joinToString("")).toByteArray(Charsets.UTF_8)); out.flush()
+        } else {
+            out.write(expand(n.payload).toByteArray(Charsets.UTF_8)); out.flush()
+            check()
+        }
     }
 
     /** Read HTTP response headers byte by byte (nothing after them is consumed). Returns the status line. */

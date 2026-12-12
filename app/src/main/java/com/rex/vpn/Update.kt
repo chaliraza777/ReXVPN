@@ -33,10 +33,14 @@ object Update {
                 h.connectTimeout = 8000; h.readTimeout = 8000
                 h.setRequestProperty("Accept", "application/vnd.github+json")
                 h.setRequestProperty("User-Agent", "ReXVPN")
-                val body = h.inputStream.bufferedReader().readText()
+                val body = h.inputStream.use { inp ->
+                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(16384)
+                    while (out.size() < 262144) { val k = inp.read(buf, 0, minOf(buf.size, 262144 - out.size())); if (k < 0) break; out.write(buf, 0, k) }
+                    String(out.toByteArray(), Charsets.UTF_8)
+                }
                 val o = JSONObject(body)
                 val tag = o.optString("tag_name").ifEmpty { o.optString("name") }
-                val page = o.optString("html_url").ifEmpty { PAGE }
+                val page = o.optString("html_url").takeIf { it.startsWith("https://github.com/chaliraza777/ReXVPN/") } ?: PAGE
                 Info(tag.removePrefix("v"), cur, newer(tag, cur), page, o.optString("body").take(1000))
             } catch (e: Throwable) { null }
             Core.main.post { post(info) }

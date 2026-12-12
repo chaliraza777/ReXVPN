@@ -28,6 +28,19 @@ class SshLinkTest {
         n.id = "ali:secret"
         n.path = "/"
         when (mode) {
+            "ssh" -> {
+                n.port = 22
+                n.payload = "GET / [protocol][crlf]Host: [host][crlf][crlf]"
+                n.respStatus = "200 Connection established"
+                n.respPos = "pre_request"
+            }
+            "proxytls" -> {
+                n.port = 443
+                n.proxyHost = "proxy.example.com"
+                n.proxyPort = 3128
+                n.sni = "sni.example.com"
+                n.insecure = true
+            }
             "ws" -> {
                 n.port = 80
                 n.path = "/ssh-ws"
@@ -92,26 +105,30 @@ class SshLinkTest {
         assertEquals("payload", expected.payload, actual.payload)
         assertEquals("wsRaw", expected.wsRaw, actual.wsRaw)
         assertEquals("hostKey", expected.hostKey, actual.hostKey)
+        assertEquals("respStatus", expected.respStatus, actual.respStatus)
+        assertEquals("respPos", expected.respPos, actual.respPos)
     }
 
     @Test
-    fun sshModesMapHasAllSixModesInOrderWithLabels() {
+    fun sshModesMapHasAllModesInOrderWithLabels() {
         assertEquals(
-            listOf("ws", "wstls", "tls", "proxy", "wsproxy", "wsproxytls"),
+            listOf("ssh", "ws", "wstls", "tls", "proxy", "proxytls", "wsproxy", "wsproxytls"),
             Node.SSH_MODES.keys.toList()
         )
+        assertEquals("SSH", Node.SSH_MODES["ssh"])
+        assertEquals("SSH Proxy TLS", Node.SSH_MODES["proxytls"])
         assertEquals("SSH WS", Node.SSH_MODES["ws"])
         assertEquals("SSH WS TLS", Node.SSH_MODES["wstls"])
         assertEquals("SSH TLS", Node.SSH_MODES["tls"])
         assertEquals("SSH Proxy", Node.SSH_MODES["proxy"])
         assertEquals("SSH WS Proxy", Node.SSH_MODES["wsproxy"])
         assertEquals("SSH WS Proxy TLS", Node.SSH_MODES["wsproxytls"])
-        assertEquals(6L, (Node.SSH_MODES.size).toLong())
+        assertEquals(8L, (Node.SSH_MODES.size).toLong())
     }
 
     @Test
-    fun roundTripAllSixModes() {
-        for (mode in listOf("ws", "wstls", "tls", "proxy", "wsproxy", "wsproxytls")) {
+    fun roundTripAllModes() {
+        for (mode in listOf("ssh", "ws", "wstls", "tls", "proxy", "proxytls", "wsproxy", "wsproxytls")) {
             val original = sample(mode)
             val link = original.toLink()
             assertTrue("$mode link should start with rexssh://$mode/ but was $link",
@@ -381,5 +398,40 @@ class SshLinkTest {
         // Empty user and password.
         assertNull(Node.parse("rexssh://ws/:@ssh.example.com:80#X"))
         assertNull(Node.parse("rexssh://ws/@ssh.example.com:80#X"))
+    }
+
+    @Test
+    fun dropdownCombosMapToModesAndBack() {
+        // WS / TLS / Proxy dropdowns (none = false) -> mode, for all 8 combinations.
+        val combos = listOf(
+            Triple(false, false, false) to "ssh",
+            Triple(true, false, false) to "ws",
+            Triple(false, true, false) to "tls",
+            Triple(true, true, false) to "wstls",
+            Triple(false, false, true) to "proxy",
+            Triple(false, true, true) to "proxytls",
+            Triple(true, false, true) to "wsproxy",
+            Triple(true, true, true) to "wsproxytls"
+        )
+        for ((parts, mode) in combos) {
+            assertEquals(mode, Node.sshModeFor(parts.first, parts.second, parts.third))
+            assertEquals(parts, Node.sshParts(mode))
+        }
+    }
+
+    @Test
+    fun responseStatusAndPositionRoundTrip() {
+        val n = Node.parse("rexssh://ws/ali:secret@ssh.example.com:80" +
+            "?payload=GET%20%2F%20%5Bprotocol%5D%5Bcrlf%5D%5Bcrlf%5D" +
+            "&resp=200%20Connection%20established&rpos=pre_request#R")!!
+        assertEquals("200 Connection established", n.respStatus)
+        assertEquals("pre_request", n.respPos)
+        assertEquals(n.toLink(), Node.parse(n.toLink())!!.toLink())
+        // Defaults stay out of the link.
+        val d = Node.parse("rexssh://ws/ali:secret@ssh.example.com:80#D")!!
+        assertEquals("", d.respStatus)
+        assertEquals("post_request", d.respPos)
+        assertFalse(d.toLink().contains("resp="))
+        assertFalse(d.toLink().contains("rpos="))
     }
 }

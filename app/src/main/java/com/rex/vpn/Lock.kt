@@ -73,10 +73,26 @@ object Lock {
         return nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
     }
 
-    /** This APK is the original build (same signing certificate as the official release). Empty SIG (debug build) = not checked. */
+    /** Cached result of [original], armed at every entry point before any locked config is parsed. */
+    @Volatile var verified: Boolean? = null
+        private set
+
+    /** Check the signing certificate once and remember it. Locked configs are only
+     *  decrypted when this is true (see Node.parse), so a re-signed / modded APK
+     *  never even sees the server details inside a locked config. */
+    fun arm(c: Context): Boolean {
+        verified?.let { return it }
+        val v = original(c)
+        verified = v
+        return v
+    }
+
+    /** This APK is the original build: its signing certificate fingerprint matches the
+     *  one baked in at build time from the official signing key (RX_SIG in CI).
+     *  No expected fingerprint (unsigned/debug build) = NOT original: fail closed. */
     fun original(c: Context): Boolean {
         val want = BuildConfig.SIG.uppercase()
-        if (want.isEmpty()) return true
+        if (want.isEmpty()) return false
         return try {
             val pm = c.packageManager
             val certs: Array<out android.content.pm.Signature> = if (Build.VERSION.SDK_INT >= 28) {

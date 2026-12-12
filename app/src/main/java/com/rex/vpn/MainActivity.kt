@@ -64,7 +64,7 @@ class MainActivity : Base() {
 
     /** A config file (txt, conf, rext…) from the file picker, "Open with" or a share. */
     private fun readUri(u: android.net.Uri) {
-        val t = try { contentResolver.openInputStream(u)?.use { String(it.readBytes().take(2_000_000).toByteArray(), Charsets.UTF_8) } } catch (e: Exception) { null }
+        val t = try { contentResolver.openInputStream(u)?.use { String(readCapped(it, 2_000_000), Charsets.UTF_8) } } catch (e: Exception) { null }
         if (t.isNullOrBlank()) { toast("Could not read the file"); return }
         importText(t)
     }
@@ -362,9 +362,9 @@ class MainActivity : Base() {
         val hr = LinearLayout(this)
         hr.gravity = Gravity.CENTER_VERTICAL
         val logo = ImageView(this)
-        logo.setImageResource(R.drawable.logo)
-        logo.background = box(0x33FFFFFF, dp(14).toFloat())
-        logo.setPadding(dp(6), dp(6), dp(6), dp(6))
+        logo.setImageResource(R.drawable.logo)   // rounded-square vector; no extra chip/padding (that made square corners stick out)
+        logo.scaleType = ImageView.ScaleType.FIT_CENTER
+        logo.contentDescription = "ReX VPN"
         hr.addView(logo, lp(dp(46), dp(46)))
         val tc = LinearLayout(this)
         tc.orientation = LinearLayout.VERTICAL
@@ -514,8 +514,15 @@ class MainActivity : Base() {
             .setPositiveButton("Add") { _, _ -> importText(s) }.setNegativeButton("Cancel", null).show()
     }
 
+    /** Read at most [max] bytes (a huge shared file must not OOM the app). */
+    private fun readCapped(i: java.io.InputStream, max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
+        while (out.size() < max) { val k = i.read(buf, 0, minOf(buf.size, max - out.size())); if (k < 0) break; out.write(buf, 0, k) }
+        return out.toByteArray()
+    }
+
     private fun confirmFile(u: android.net.Uri) {
-        val t = try { contentResolver.openInputStream(u)?.use { String(it.readBytes().take(2_000_000).toByteArray(), Charsets.UTF_8) } } catch (e: Exception) { null }
+        val t = try { contentResolver.openInputStream(u)?.use { String(readCapped(it, 2_000_000), Charsets.UTF_8) } } catch (e: Exception) { null }
         if (t.isNullOrBlank()) { toast("Could not read the file"); return }
         confirmImport(t)
     }
@@ -780,7 +787,10 @@ class MainActivity : Base() {
     }
 
     private fun copyText(t: String) {
-        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("ReXVPN", t))
+        val clip = ClipData.newPlainText("ReXVPN", t)
+        if (Build.VERSION.SDK_INT >= 33)   // hide config links/passwords from the clipboard preview
+            clip.description.extras = android.os.PersistableBundle().apply { putBoolean(android.content.ClipDescription.EXTRA_IS_SENSITIVE, true) }
+        (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(clip)
         if (Build.VERSION.SDK_INT < 33) toast("Copied")
     }
 
@@ -806,7 +816,11 @@ class MainActivity : Base() {
     }
 
     private fun lockInfo(n: Node) {
-        val o = n.lock ?: return
+        val o = n.lock ?: run {
+            AlertDialog.Builder(this).setTitle("🔒 " + n.name.ifEmpty { "Locked config" })
+                .setMessage("This config only runs in the original ReX VPN app (original signature). Its server details stay sealed in this build.")
+                .setPositiveButton("OK", null).show(); return
+        }
         val t = Lock.rules(o).joinToString("\n") { "• $it" } + (if (o.optString("note").isNotEmpty()) "\n\nNote: " + o.optString("note") else "")
         AlertDialog.Builder(this).setTitle("🔒 " + n.name.ifEmpty { "Locked config" }).setMessage(t).setPositiveButton("OK", null).show()
     }
@@ -819,6 +833,7 @@ class MainActivity : Base() {
 
     /** NetMod-style export: the link is sealed (server hidden) with the rules you tick. */
     private fun exportLocked(n0: Node) {
+        if (!Lock.arm(this)) { toast("Locked configs can only be created in the original ReX VPN app"); return }
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
         col.setPadding(dp(20), dp(6), dp(20), dp(4))

@@ -39,6 +39,7 @@ open class Base : androidx.appcompat.app.AppCompatActivity() {
     /** A see-through screen over other apps (the Switch sheet). */
     open val sheet = false
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        Lock.arm(this)   // signature gate before any locked config is parsed
         shown = Store.flag(this, "light", false)
         C.set(shown)
         setTheme(if (sheet) (if (shown) R.style.Theme_RT_Sheet_Light else R.style.Theme_RT_Sheet) else if (shown) R.style.Theme_RT_Light else R.style.Theme_RT)

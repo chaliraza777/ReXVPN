@@ -51,12 +51,14 @@ class Node {
     var venc = "none"           // VLESS Encryption (ReXUI "VLESS Encryption"): "none" or the client key string
     var extra = ""              // XHTTP extra (JSON, from the link)
     var par = 1                 // DNS tunnels: parallel tunnels (more resolvers / sessions, Xray spreads connections)
-    var sshMode = "ws"          // ssh: ws | wstls | tls | proxy | wsproxy | wsproxytls
+    var sshMode = "ws"          // ssh: ssh (plain) | ws | wstls | tls | proxy | proxytls | wsproxy | wsproxytls
     var proxyHost = ""          // ssh proxy modes: HTTP proxy host
     var proxyPort = 8080        // ssh proxy modes: HTTP proxy port
     var payload = ""            // ssh: optional custom HTTP payload template ([crlf], [host_port], ...)
     var wsRaw = false           // ssh ws modes: raw SSH after the upgrade headers (no WebSocket framing)
     var hostKey = ""            // ssh: pinned host-key fingerprint (SHA256:...), empty = pin on first use
+    var respStatus = ""         // ssh payload: expected response status, e.g. "200 Connection established"; empty = any 101/200
+    var respPos = "post_request" // ssh payload: post_request = read response after payload; pre_request = read it between [split] parts
     /** All resolvers (the resolver box can hold several, comma separated). */
     val resList: List<String> get() = res.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf("1.1.1.1:53") }
 
@@ -67,6 +69,7 @@ class Node {
         if (type == "udp") return "(UDP Custom)"
         if (type in DNS) return "(SSH · " + DNS[type] + ")"
         if (type == "v2dns") return "(V2Ray + DNS)"
+        if (type == "locked") return "(Locked)"
         if (type == "ssh") return "(" + (SSH_MODES[sshMode] ?: "SSH") + ")"
         if (type == "socks") return "(SOCKS5" + (if (sec == "tls") " + TLS" else "") + ")"
         if (type == "http") return "(HTTP proxy" + (if (sec == "tls") " + TLS" else "") + ")"
@@ -88,6 +91,8 @@ class Node {
             if (sshMode in SSH_WS_MODES && host.isNotEmpty()) q["host"] = host
             if (sshMode in SSH_TLS_MODES && sni.isNotEmpty()) q["sni"] = sni
             if (payload.isNotEmpty()) q["payload"] = payload
+            if (respStatus.isNotEmpty()) q["resp"] = respStatus
+            if (respPos == "pre_request") q["rpos"] = respPos
             if (wsRaw) q["raw"] = "1"
             if (insecure) q["insecure"] = "1"
             if (hostKey.isNotEmpty()) q["hk"] = hostKey
@@ -270,7 +275,11 @@ class Node {
                     link.startsWith("rexdns://") -> rexdns(link)
                     link.startsWith("rexssh://") -> rexssh(link)
                     link.startsWith("ovpn://") -> ovpnConf(b64(link.substringAfter("://").substringBefore('#')) ?: return null, dec(link.substringAfter('#', "")))
-                    link.startsWith("rext://") -> Lock.open(link)?.let { o -> parse(o.optString("l"))?.also { n -> if (n.locked) return null; n.lockBlob = link.substringBefore('#'); n.lock = o } }
+                    link.startsWith("rext://") -> if (Lock.verified != true) {
+                        // Not the original-signature APK (or not checked yet): never decrypt.
+                        // Keep only the sealed blob + display name; connecting is refused.
+                        Node().also { it.type = "locked"; it.lockBlob = link.substringBefore('#'); it.name = dec(link.substringAfter('#', "")) }
+                    } else Lock.open(link)?.let { o -> parse(o.optString("l"))?.also { n -> if (n.locked) return null; n.lockBlob = link.substringBefore('#'); n.lock = o } }
                     link.startsWith("socks://") || link.startsWith("socks5://") || link.startsWith("http://") -> proxy(link)
                     link.startsWith("udpcustom://") -> udpLine(link.substringAfter("://").substringBefore('#'), dec(link.substringAfter('#', "")))
                     !link.contains("://") && link.contains('@') -> udpLine(link, "")
@@ -394,13 +403,21 @@ class Node {
         val TUNNELS = LinkedHashMap(DNS).also { it["v2dns"] = "V2Ray + DNS" }
         val RTYPES = listOf("txt", "cname", "a", "aaaa", "mx", "ns", "srv", "caa", "null")
 
-        /** The six SSH modes (SSH over WebSocket / TLS / HTTP proxy, and combinations). */
-        val SSH_MODES = linkedMapOf("ws" to "SSH WS", "wstls" to "SSH WS TLS", "tls" to "SSH TLS",
-            "proxy" to "SSH Proxy", "wsproxy" to "SSH WS Proxy", "wsproxytls" to "SSH WS Proxy TLS")
+        /** SSH combinations from the WS / TLS / Proxy dropdowns (plain SSH = all "none"). */
+        val SSH_MODES = linkedMapOf("ssh" to "SSH", "ws" to "SSH WS", "wstls" to "SSH WS TLS", "tls" to "SSH TLS",
+            "proxy" to "SSH Proxy", "proxytls" to "SSH Proxy TLS", "wsproxy" to "SSH WS Proxy", "wsproxytls" to "SSH WS Proxy TLS")
         val SSH_WS_MODES = setOf("ws", "wstls", "wsproxy", "wsproxytls")
-        val SSH_TLS_MODES = setOf("wstls", "tls", "wsproxytls")
-        val SSH_PROXY_MODES = setOf("proxy", "wsproxy", "wsproxytls")
-        fun sshDefaultPort(mode: String) = when (mode) { "ws", "wsproxy" -> 80; "proxy" -> 22; else -> 443 }
+        val SSH_TLS_MODES = setOf("wstls", "tls", "proxytls", "wsproxytls")
+        val SSH_PROXY_MODES = setOf("proxy", "proxytls", "wsproxy", "wsproxytls")
+        fun sshDefaultPort(mode: String) = when (mode) { "ws", "wsproxy" -> 80; "ssh", "proxy" -> 22; else -> 443 }
+        /** Dropdown choices (WS, TLS, Proxy) -> mode key. */
+        fun sshModeFor(ws: Boolean, tls: Boolean, proxy: Boolean): String = when {
+            ws && tls && proxy -> "wsproxytls"; ws && proxy -> "wsproxy"; tls && proxy -> "proxytls"
+            ws && tls -> "wstls"; ws -> "ws"; tls -> "tls"; proxy -> "proxy"; else -> "ssh"
+        }
+        /** Mode key -> dropdown choices (WS, TLS, Proxy). */
+        fun sshParts(mode: String): Triple<Boolean, Boolean, Boolean> =
+            Triple(mode in SSH_WS_MODES, mode in SSH_TLS_MODES, mode in SSH_PROXY_MODES)
 
         /**
          * rexssh://<mode>/<user>:<pass>@<host>:<port>?proxy=<phost>:<pport>&path=/&host=&sni=&payload=&raw=1&insecure=1&hk=#name
@@ -444,6 +461,8 @@ class Node {
             n.host = q["host"] ?: ""
             n.sni = q["sni"] ?: ""
             n.payload = q["payload"] ?: ""
+            n.respStatus = q["resp"] ?: ""
+            n.respPos = if (q["rpos"] == "pre_request") "pre_request" else "post_request"
             n.wsRaw = q["raw"] == "1"
             n.insecure = q["insecure"] == "1"
             n.hostKey = q["hk"] ?: ""

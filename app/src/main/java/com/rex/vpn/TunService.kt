@@ -101,6 +101,7 @@ class TunService : VpnService() {
     // ---------------------------------------------------------------- session
 
     private fun session(g: Int) {
+        Lock.arm(this)
         Core.env(this)
         Procs.reap(this)
         val p = Store.selected(this)
@@ -110,8 +111,12 @@ class TunService : VpnService() {
         Core.name = n.name
         Core.quiet = false
         Core.live = Store.flag(this, "live", false)
-        Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.res.substringBeforeLast(':'))
+        Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
             .filter { it.length >= 3 }.distinct().sortedByDescending { it.length } else listOf()
+        if (n.locked && n.lock == null) {   // sealed config, but this APK failed the signature gate: never decrypted
+            Core.log("Locked: This config only runs in the original ReX VPN app")
+            if (alive(g)) shutdown(null); return
+        }
         n.lock?.let { lk ->
             val why = Lock.check(this, lk)
             if (why != null) { Core.log("Locked: $why"); if (alive(g)) shutdown(null); return }

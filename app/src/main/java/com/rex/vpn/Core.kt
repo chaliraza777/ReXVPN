@@ -335,7 +335,11 @@ object Core {
                     val m = h.split(";").mapNotNull { kv -> kv.split("=", limit = 2).takeIf { it.size == 2 }?.let { it[0].trim().lowercase() to (it[1].trim().toDoubleOrNull()?.toLong() ?: 0L) } }.toMap()
                     longArrayOf(m["upload"] ?: 0, m["download"] ?: 0, m["total"] ?: 0, m["expire"] ?: 0)
                 }
-                return c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+                return c.inputStream.use { inp ->
+                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
+                    while (out.size() < 8_000_000) { val k = inp.read(buf, 0, minOf(buf.size, 8_000_000 - out.size())); if (k < 0) break; out.write(buf, 0, k) }
+                    String(out.toByteArray(), Charsets.UTF_8)
+                }
             } finally { c.disconnect() }
         }
         fun pinningTm(onSeen: (String) -> Unit) = object : javax.net.ssl.X509TrustManager {

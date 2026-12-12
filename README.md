@@ -23,7 +23,7 @@ Everything runs straight to **your own server**. Like NetMod / HTTP Custom, the 
 | UDP | Hysteria2 (port hopping + salamander), WireGuard, UDP Custom |
 | DNS tunnels | SlowDNS (DNSTT), VayDNS, Slipstream, V2Ray + DNS |
 | OpenVPN | Import the `.ovpn` file from your panel and connect (real OpenVPN 2.6 engine; safe directives only — external credential files and scripts are stripped) |
-| SSH | **SSH WS, SSH WS TLS, SSH TLS, SSH Proxy, SSH WS Proxy, SSH WS Proxy TLS** — SSH over WebSocket, TLS and/or an HTTP proxy, with optional payload, host-key pinning and `rexssh://` links |
+| SSH | **SSH (WS/TLS/PROXY)** — one entry, injector-style dropdowns (WebSocket none/ws, TLS type none/tls, Proxy type none/http) pick any combination: plain SSH, WS, WS TLS, TLS, Proxy, Proxy TLS, WS Proxy, WS Proxy TLS. Free SNI/Host/payload, response status/position, host-key pinning, `rexssh://` links |
 
 ## Features
 
@@ -36,7 +36,7 @@ Everything runs straight to **your own server**. Like NetMod / HTTP Custom, the 
 - **Rex Toggle widget** (looks like an app icon) to connect / stop from the home screen.
 - **Ping** every config, or turn on continuous ping (⚡) in the log. Live **speed + session data** in the notification.
 - **Quick Settings toggle** and app-icon shortcuts to connect/stop. **Per-app proxy**, connect on start, proxy tethering.
-- **Locked config export** for providers: hide server details from normal users and optionally lock to a device, set an expiry, or block root / packet sniffers / virtual apps. Honest note: this is obfuscation and access control, not strong secrecy — the key ships inside the APK, so a skilled reverse engineer can open a locked config.
+- **Locked config export** for providers: hide server details from normal users and optionally lock to a device, set an expiry, or block root / packet sniffers / virtual apps. Locked configs are only decrypted in the original-signature APK (signing-certificate fingerprint checked before decrypting; a re-signed/modded build never sees the server details and connecting is refused). Honest note: this is obfuscation and access control, not strong secrecy — the key ships inside the APK, so a skilled reverse engineer can patch the checks and open a locked config.
 - **SSH host keys** are pinned on first use (fingerprint shown in the log); a changed key is refused. Self-signed subscription panels ask you to confirm the certificate fingerprint before it is pinned.
 - Edit every field by hand; Host and SNI are free — any hostname on any domain, NetMod / HTTP Custom style.
 
@@ -56,9 +56,9 @@ ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel. Locked configs ma
 
 ### SSH link format
 
-`rexssh://<mode>/<user>:<pass>@<host>:<port>?proxy=<phost>:<pport>&path=/&host=<host-header>&sni=<sni>&payload=<url-encoded>&raw=1&insecure=1&hk=<SHA256:fingerprint>#<name>`
+`rexssh://<mode>/<user>:<pass>@<host>:<port>?proxy=<phost>:<pport>&path=/&host=<host-header>&sni=<sni>&payload=<url-encoded>&resp=<status>&rpos=pre_request&raw=1&insecure=1&hk=<SHA256:fingerprint>#<name>`
 
-Modes: `ws` (SSH WS), `wstls` (SSH WS TLS), `tls` (SSH TLS), `proxy` (SSH Proxy), `wsproxy` (SSH WS Proxy), `wsproxytls` (SSH WS Proxy TLS). Payload placeholders: `[crlf]`, `[host]`, `[port]`, `[host_port]`, `[proxy_host]`, `[proxy_port]`. `raw=1` = plain SSH after the WebSocket upgrade headers (no WS framing), for servers that work that way.
+Modes: `ssh` (plain), `ws`, `wstls`, `tls`, `proxy`, `proxytls`, `wsproxy`, `wsproxytls` — the WS/TLS/Proxy dropdown combinations. Payload placeholders: `[protocol]`, `[method]`, `[crlf]`, `[cr]`, `[lf]`, `[host]`, `[port]`, `[host_port]`, `[proxy_host]`, `[proxy_port]`, `[proxy_host_port]`, `[split]`. `resp=` = expected response status (e.g. `200 Connection established`), `rpos=pre_request` = read the response between `[split]` parts (default `post_request`). `raw=1` = plain SSH after the WebSocket upgrade headers (no WS framing), for servers that work that way. New SSH configs default to skip-TLS-verification ON (`insecure=1`); turn it off in the editor to verify the certificate against the SNI name.
 
 ### Roadmap (not yet implemented)
 

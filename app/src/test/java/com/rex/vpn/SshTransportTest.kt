@@ -199,4 +199,23 @@ class SshTransportTest {
             SshTransport.fingerprint(byteArrayOf(0))
         )
     }
+
+    @Test
+    fun expandsProtocolAndMethodPlaceholders() {
+        assertEquals("GET / HTTP/1.1\r\n\r\n", expand("[method] / [protocol][crlf][crlf]"))
+        assertEquals("HTTP/1.1", expand("[protocol]"))
+    }
+
+    @Test
+    fun statusMatchesExpectedOrDefaults() {
+        assertTrue(SshTransport.statusMatches("HTTP/1.1 101 Switching Protocols", "101 Switching Protocols"))
+        assertTrue(SshTransport.statusMatches("HTTP/1.1 200 Connection established", "200 Connection established"))
+        assertFalse(SshTransport.statusMatches("HTTP/1.1 101 Switching Protocols", "200 Connection established"))
+        assertTrue(SshTransport.statusMatches("HTTP/1.1 101 Switching Protocols", ""))
+        assertTrue(SshTransport.statusMatches("HTTP/1.1 200 OK", ""))
+        assertFalse(SshTransport.statusMatches("HTTP/1.1 403 Forbidden", ""))
+        assertTrue(SshTransport.statusMatches("HTTP/1.1 200 OK", "", setOf(200)))
+        assertFalse(SshTransport.statusMatches("HTTP/1.1 101 Switching Protocols", "", setOf(200)))
+        assertFalse(SshTransport.statusMatches("garbage", ""))
+    }
 }
