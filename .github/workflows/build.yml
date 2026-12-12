@@ -140,7 +140,7 @@ jobs:
           L=$(printf '%s' "rexvpn-lock-v1|$SK" | sha256sum | cut -c1-64)
           echo "::add-mask::$L"
           echo "RX_LOCK=$L" >> "$GITHUB_ENV"
-          S=$(keytool -list -v -keystore "$RUNNER_TEMP/rx.jks" -storepass "$P" -alias rexvpn 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':')
+          S=$(keytool -list -v -keystore "$RUNNER_TEMP/rx.jks" -storepass "$P" -alias rexui 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':')
           if [ -z "$S" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
           echo "RX_SIG=$S" >> "$GITHUB_ENV"
 
