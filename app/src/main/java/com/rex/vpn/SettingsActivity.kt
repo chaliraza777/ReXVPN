@@ -322,10 +322,9 @@ class SettingsActivity : Base() {
                 if (isFinishing) return@check
                 when {
                     info == null -> toast("Could not check (no internet?)")
-                    info.newer -> AlertDialog.Builder(this).setTitle("Update available")
-                        .setMessage("A newer version is available.\n\nYou have v" + info.current + "\nLatest is v" + info.latest + (if (info.notes.isNotBlank()) "\n\n" + info.notes else ""))
-                        .setPositiveButton("Download") { _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.url))) } catch (e: Exception) {} }
-                        .setNegativeButton("Later", null).show()
+                    info.newer -> updatePopup(info,
+                        onLater = { Store.setStr(this, "upsnooze", (System.currentTimeMillis() + Update.SNOOZE_MS).toString()) },
+                        onSkip = { Store.setStr(this, "upskip", info.latest) })
                     else -> toast("You're on the latest version (v" + info.current + ")")
                 }
             }

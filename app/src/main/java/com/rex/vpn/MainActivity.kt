@@ -585,19 +585,25 @@ class MainActivity : Base() {
         }
     }
 
-    /** Quiet update check at most once a day; a newer version shows a tappable banner (toast). */
+    /** Auto update check on launch (throttled 6 h): a newer version pops up in-app.
+     *  "Later" snoozes 24 h, "Skip" hides that version; never pops while connecting. */
     private fun maybeCheckUpdate() {
         val now = System.currentTimeMillis()
         val last = Store.str(this, "upchk", "0").toLongOrNull() ?: 0
-        if (now - last < 86_400_000L) return
+        if (!Update.checkDue(last, now)) return
         Update.check(this) { info ->
-            if (info != null) Store.setStr(this, "upchk", now.toString())   // stamp only on success: offline must not suppress checks for a day
-            if (!isFinishing && info != null && info.newer) {
-                AlertDialog.Builder(this).setTitle("Update available")
-                    .setMessage("ReX VPN v" + info.latest + " is available (you have v" + info.current + ").")
-                    .setPositiveButton("Download") { _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(info.url))) } catch (e: Exception) {} }
-                    .setNegativeButton("Later", null).show()
+            if (info != null) Store.setStr(this, "upchk", now.toString())   // stamp only on success: offline must not suppress checks
+            if (isFinishing || info == null) return@check
+            val snooze = Store.str(this, "upsnooze", "0").toLongOrNull() ?: 0
+            if (!Update.shouldPopup(info.newer, info.latest, Store.str(this, "upskip", ""), snooze, System.currentTimeMillis())) return@check
+            fun show() {
+                if (isFinishing) return
+                if (Core.state == Core.CONNECTING) { ui.postDelayed({ show() }, 20_000); return }   // don't interrupt a connection attempt
+                updatePopup(info,
+                    onLater = { Store.setStr(this, "upsnooze", (System.currentTimeMillis() + Update.SNOOZE_MS).toString()) },
+                    onSkip = { Store.setStr(this, "upskip", info.latest) })
             }
+            show()
         }
     }
 

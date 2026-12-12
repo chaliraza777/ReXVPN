@@ -115,4 +115,22 @@ class UpdateTest {
         val info = Update.parse("[${rel("v1.0.1", body = "x".repeat(5000))}]", "1.0.0")
         assertEquals(1000, info!!.notes.length)
     }
+
+    @Test fun popupSnoozeSkipAndThrottle() {
+        val now = 1_000_000_000L
+        assertTrue(Update.shouldPopup(true, "1.0.6", "", 0, now))
+        assertTrue(!Update.shouldPopup(false, "1.0.6", "", 0, now))                 // not newer
+        assertTrue(!Update.shouldPopup(true, "1.0.6", "1.0.6", 0, now))             // skipped version
+        assertTrue(Update.shouldPopup(true, "1.0.7", "1.0.6", 0, now))              // next version pops again
+        assertTrue(!Update.shouldPopup(true, "1.0.6", "", now + 1000, now))         // snoozed (Later)
+        assertTrue(Update.shouldPopup(true, "1.0.6", "", now - 1000, now))          // snooze expired
+        assertTrue(!Update.checkDue(now, now + 60_000))                              // checked just now
+        assertTrue(Update.checkDue(now, now + Update.CHECK_EVERY_MS))                // 6 h later: due
+    }
+
+    @Test fun highlightsCleaned() {
+        val h = Update.highlights("# Title\n\n- **Fast** swipe\n- Wave `smooth`\nplain line\n- three\n- four\n- five")
+        assertEquals("• Fast swipe\n• Wave smooth\n• three\n• four", h)
+        assertEquals("", Update.highlights("no bullets here"))
+    }
 }

@@ -13,21 +13,22 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.5</b></p>
+<b>Latest public release: v1.0.6</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.5**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.6**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.5
+## 🆕 What's new in v1.0.6
 
+- **In-app update popup** — new version available? A popup on launch shows the version + highlights (Update now / Later / Skip this version).
 - **Smooth swipe between configs and logs** — no more splash/flash, one swipe moves one page, dots glide with your finger.
 - **Logs clear with the app** — disconnect and clear the app from recents and the log is wiped (a live VPN keeps its log).
 - **Notification card polished** — readable title/text in dark and light, and a **smooth traffic wave** whose height and flow follow your live data usage (idle ripple → tall fast wave while downloading).

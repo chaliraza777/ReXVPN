@@ -84,6 +84,24 @@ object Update {
         list.mapNotNull { infoOf(it, cur) }.maxWithOrNull { a, b -> compareVer(a.latest, b.latest) }
     } catch (e: Throwable) { null }
 
+    const val CHECK_EVERY_MS = 6 * 60 * 60_000L        // auto-check at most every 6 hours
+    const val SNOOZE_MS = 24 * 60 * 60_000L            // "Later" snoozes the popup for a day
+
+    /** Auto popup decision (pure): newer + not skipped + not snoozed. Manual check ignores snooze/skip. */
+    internal fun shouldPopup(newer: Boolean, latest: String, skipped: String, snoozeUntil: Long, now: Long): Boolean =
+        newer && latest != skipped && now >= snoozeUntil
+
+    internal fun checkDue(lastCheck: Long, now: Long): Boolean = now - lastCheck >= CHECK_EVERY_MS
+
+    /** Short clean highlights from release notes markdown (first bullet lines, markup stripped). */
+    internal fun highlights(notes: String): String {
+        val lines = notes.lines().map { it.trim() }
+            .filter { it.startsWith("- ") || it.startsWith("* ") }
+            .map { "• " + it.drop(2).replace("**", "").replace("`", "").take(110) }
+            .take(4)
+        return lines.joinToString("\n")
+    }
+
     /** Runs on a background thread; calls back on the given [post] (usually the UI thread). */
     fun check(c: Context, post: (Info?) -> Unit) {
         Thread {

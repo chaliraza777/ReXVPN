@@ -263,3 +263,40 @@ object WaveMath {
 
 /** Notification / switch title with the server flag in front, globe when unknown. */
 fun flagTitle(code: String?, title: String): String = Geo.flag(code) + "  " + title
+
+/** Professional glass update popup: logo, new version, highlights, Update now / Later / Skip. */
+fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onSkip: () -> Unit) {
+    val d = android.app.Dialog(this)
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+    val root = LinearLayout(this)
+    root.orientation = LinearLayout.VERTICAL
+    root.gravity = Gravity.CENTER_HORIZONTAL
+    root.background = glass(C.card, dp(26).toFloat(), C.line, 1)
+    root.setPadding(dp(24), dp(24), dp(24), dp(18))
+    val logo = android.widget.ImageView(this)
+    logo.setImageResource(R.drawable.logo)
+    root.addView(logo, lp(dp(72), dp(72)))
+    root.addView(label("🎉 New update available", 19f, C.text, true).also { it.gravity = Gravity.CENTER; it.setPadding(0, dp(14), 0, 0) })
+    root.addView(label("ReX VPN v" + info.latest + "  ·  you have v" + info.current, 13f, C.muted).also { it.gravity = Gravity.CENTER; it.setPadding(0, dp(5), 0, 0) })
+    val hl = Update.highlights(info.notes)
+    if (hl.isNotEmpty()) root.addView(label(hl, 13f, C.text).also { it.setPadding(0, dp(14), 0, 0); it.setLineSpacing(0f, 1.25f) })
+    val upd = button("⬇  Update now", true)
+    upd.setOnClickListener { d.dismiss(); try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(info.url))) } catch (e: Exception) { } }
+    root.addView(upd, lp(MATCH, WRAP).also { it.topMargin = dp(20) })
+    val row = LinearLayout(this); row.gravity = Gravity.CENTER
+    val later = label("Later", 14f, C.accent, true); later.setPadding(dp(18), dp(12), dp(18), dp(6))
+    later.setOnClickListener { d.dismiss(); onLater() }
+    val skip = label("Skip this version", 14f, C.muted); skip.setPadding(dp(18), dp(12), dp(18), dp(6))
+    skip.setOnClickListener { d.dismiss(); onSkip() }
+    row.addView(later); row.addView(skip)
+    root.addView(row)
+    d.setContentView(root)
+    d.window?.let { w ->
+        w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        w.setLayout((resources.displayMetrics.widthPixels * 0.88).toInt(), WRAP)
+    }
+    d.show()
+    root.alpha = 0f; root.scaleX = 0.92f; root.scaleY = 0.92f
+    root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
+        .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+}
