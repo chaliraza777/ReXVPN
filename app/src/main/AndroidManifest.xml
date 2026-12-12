@@ -42,6 +42,7 @@
                 <data android:scheme="wireguard" />
                 <data android:scheme="rexdns" />
                 <data android:scheme="rexssh" />
+                <data android:scheme="ovpn" />
                 <data android:scheme="ss" />
                 <data android:scheme="socks" />
                 <data android:scheme="socks5" />
@@ -108,6 +109,7 @@
         <receiver android:name=".Boot" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
     </application>

@@ -10,6 +10,7 @@ import android.view.View
 /** Simple line icons drawn in code (clear on every screen, same weight everywhere). */
 class Ico(ctx: Context, private val kind: String) : View(ctx) {
     var color = C.accent
+        set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(c: Canvas) {

@@ -23,7 +23,6 @@ class RexWidget : AppWidgetProvider() {
 
         private fun view(c: Context): RemoteViews {
             val v = RemoteViews(c.packageName, R.layout.widget)
-            val n = Store.selected(c)?.node
             val on = Core.state == Core.ON
             v.setImageViewResource(R.id.w_icon, if (on) R.drawable.ic_toggle_on else R.drawable.ic_toggle_off)
             v.setTextViewText(R.id.w_label, when (Core.state) {
@@ -45,7 +44,7 @@ class RexWidget : AppWidgetProvider() {
     override fun onReceive(c: Context, i: Intent) {
         super.onReceive(c, i)
         if (i.action != TOGGLE) return
-        if (Core.state != Core.OFF) { TunService.stop(c); return }
+        if (Core.state != Core.OFF) { TunService.stop(c); refresh(c); return }
         // first time (needs VPN permission) or no config selected -> open the app
         if (Store.selected(c) == null || VpnService.prepare(c) != null) {
             c.startActivity(Intent(c, MainActivity::class.java).setAction(MainActivity.CONNECT).putExtra("rx_token", Store.internalToken(c)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

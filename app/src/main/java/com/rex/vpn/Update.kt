@@ -1,28 +1,88 @@
 package com.rex.vpn
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 
 /** Checks GitHub Releases for a newer ReX VPN and reports the version + download page. */
 object Update {
-    private const val API = "https://api.github.com/repos/chaliraza777/ReXVPN/releases/latest"
+    // NOT /releases/latest: that endpoint skips pre-releases, and ReX VPN ships test
+    // pre-releases (v0.1.x) — with /latest they would never be offered as an update,
+    // and a repo with only pre-releases answers 404 there.
+    private const val API = "https://api.github.com/repos/chaliraza777/ReXVPN/releases?per_page=10"
     private const val PAGE = "https://github.com/chaliraza777/ReXVPN/releases/latest"
 
     data class Info(val latest: String, val current: String, val newer: Boolean, val url: String, val notes: String)
 
-    private fun ver(s: String): List<Int> =
-        Regex("\\d+").findAll(s.removePrefix("v")).map { it.value.toIntOrNull() ?: 0 }.toList().ifEmpty { listOf(0) }
+    // v1.2.3, 1.2, v0.1.10-beta2 … anything else (dates, words) is not a version.
+    private val VER = Regex("""^[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$""")
 
-    private fun newer(a: String, b: String): Boolean {
-        val x = ver(a); val y = ver(b)
-        for (i in 0 until maxOf(x.size, y.size)) {
-            val p = x.getOrElse(i) { 0 }; val q = y.getOrElse(i) { 0 }
-            if (p != q) return p > q
-        }
-        return false
+    /** Core numbers + pre-release suffix of a version tag, or null when it is not one. */
+    internal fun parseVer(s: String): Pair<List<Long>, String>? {
+        val m = VER.matchEntire(s.trim()) ?: return null
+        val core = m.groupValues[1].split('.').map { it.toLongOrNull() ?: return null }
+        if (core.size == 1 && core[0] > 999) return null   // a date/build tag (2026-12-12), not a version
+        return core to m.groupValues[2]
     }
+
+    /** -1 / 0 / 1. A release beats its own pre-releases: 1.0.0 > 1.0.0-beta2 > 1.0.0-beta1. */
+    internal fun compareVer(a: String, b: String): Int {
+        val x = parseVer(a) ?: return if (parseVer(b) == null) 0 else -1
+        val y = parseVer(b) ?: return 1
+        for (i in 0 until maxOf(x.first.size, y.first.size)) {
+            val p = x.first.getOrElse(i) { 0L }; val q = y.first.getOrElse(i) { 0L }
+            if (p != q) return if (p > q) 1 else -1
+        }
+        if (x.second.isEmpty() != y.second.isEmpty()) return if (x.second.isEmpty()) 1 else -1
+        // natural order inside the suffix too: beta10 > beta2, rc1 > beta9
+        fun chunks(t: String) = Regex("""\d+|\D+""").findAll(t).map { it.value }.toList()
+        val xs = chunks(x.second); val ys = chunks(y.second)
+        for (i in 0 until maxOf(xs.size, ys.size)) {
+            val p = xs.getOrNull(i) ?: return -1; val q = ys.getOrNull(i) ?: return 1
+            val pn = p.toLongOrNull(); val qn = q.toLongOrNull()
+            val c = if (pn != null && qn != null) pn.compareTo(qn) else p.compareTo(q)
+            if (c != 0) return c
+        }
+        return 0
+    }
+
+    internal fun newer(a: String, b: String) = compareVer(a, b) > 0
+
+    /** Only this repo's own pages are ever opened from an update answer. */
+    internal fun trustedPage(u: String): String {
+        val uri = try { URI(u) } catch (e: Exception) { return PAGE }
+        val path = uri.path ?: return PAGE
+        val ok = uri.scheme == "https" && uri.host == "github.com" && uri.userInfo == null &&
+            (path == "/chaliraza777/ReXVPN" || path.startsWith("/chaliraza777/ReXVPN/")) &&
+            path.split('/').none { it == ".." || it == "." }
+        return if (ok) u else PAGE
+    }
+
+    private fun infoOf(o: JSONObject, cur: String): Info? {
+        if (o.optBoolean("draft")) return null
+        val tag = o.optString("tag_name").trim().ifEmpty { o.optString("name").trim() }
+        val v = parseVer(tag) ?: return null
+        val latest = v.first.joinToString(".") + if (v.second.isEmpty()) "" else "-" + v.second
+        return Info(latest, cur, newer(latest, cur), trustedPage(o.optString("html_url")), o.optString("body").take(1000))
+    }
+
+    /**
+     * Parse a GitHub releases answer (the list endpoint; a single release object is also
+     * accepted). Picks the highest version, pre-releases included. Null when the answer
+     * holds no usable release — the UI must say "could not check", never "latest".
+     */
+    internal fun parse(body: String, cur: String): Info? = if (parseVer(cur) == null) null else try {
+        val t = body.trim()
+        val list = when {
+            t.startsWith("[") -> JSONArray(t).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
+            t.startsWith("{") -> listOf(JSONObject(t))
+            else -> listOf()
+        }
+        list.mapNotNull { infoOf(it, cur) }.maxWithOrNull { a, b -> compareVer(a.latest, b.latest) }
+    } catch (e: Throwable) { null }
 
     /** Runs on a background thread; calls back on the given [post] (usually the UI thread). */
     fun check(c: Context, post: (Info?) -> Unit) {
@@ -30,18 +90,18 @@ object Update {
             val cur = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
             val info = try {
                 val h = URL(API).openConnection() as HttpURLConnection
-                h.connectTimeout = 8000; h.readTimeout = 8000
-                h.setRequestProperty("Accept", "application/vnd.github+json")
-                h.setRequestProperty("User-Agent", "ReXVPN")
-                val body = h.inputStream.use { inp ->
-                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(16384)
-                    while (out.size() < 262144) { val k = inp.read(buf, 0, minOf(buf.size, 262144 - out.size())); if (k < 0) break; out.write(buf, 0, k) }
-                    String(out.toByteArray(), Charsets.UTF_8)
-                }
-                val o = JSONObject(body)
-                val tag = o.optString("tag_name").ifEmpty { o.optString("name") }
-                val page = o.optString("html_url").takeIf { it.startsWith("https://github.com/chaliraza777/ReXVPN/") } ?: PAGE
-                Info(tag.removePrefix("v"), cur, newer(tag, cur), page, o.optString("body").take(1000))
+                try {
+                    h.connectTimeout = 8000; h.readTimeout = 8000
+                    h.setRequestProperty("Accept", "application/vnd.github+json")
+                    h.setRequestProperty("User-Agent", "ReXVPN")
+                    if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
+                    val body = h.inputStream.use { inp ->
+                        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(16384)
+                        while (out.size() < 1_048_576) { val k = inp.read(buf, 0, minOf(buf.size, 1_048_576 - out.size())); if (k < 0) break; out.write(buf, 0, k) }
+                        String(out.toByteArray(), Charsets.UTF_8)
+                    }
+                    parse(body, cur)
+                } finally { h.disconnect() }
             } catch (e: Throwable) { null }
             Core.main.post { post(info) }
         }.start()

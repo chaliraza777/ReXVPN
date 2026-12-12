@@ -25,16 +25,24 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
     /** How the queries reach the resolver: -udp host:53, -dot host:853 or -doh https://… */
     private var mode = n.dnsMode
     private fun transport(res: String, raw: String): List<String> = when (mode) {
-        "dot" -> listOf("-dot", if (res.substringAfterLast(':', "") == "53") res.substringBeforeLast(':') + ":853" else res)
-        "doh" -> listOf("-doh", if (raw.startsWith("https://")) raw else "https://" + res.substringBeforeLast(':') + "/dns-query")
+        // DoT/DoH keep the resolver HOSTNAME (not the resolved IP) so SNI/certificate
+        // verification sees the name the certificate was issued for.
+        "dot" -> listOf("-dot", hostPort(raw.removePrefix("https://").substringBefore('/'), 853))
+        "doh" -> listOf("-doh", if (raw.startsWith("https://")) raw else "https://" + raw.substringBeforeLast(':').trim('[', ']') + "/dns-query")
         else -> listOf("-udp", res)
+    }
+
+    /** host[:port] with [def] filled in when missing or the plain-DNS port 53. */
+    private fun hostPort(h: String, def: Int): String {
+        val p = h.substringAfterLast(':', "").toIntOrNull()
+        return if (p == null || p == 53) h.substringBeforeLast(':').ifEmpty { h } + ":" + def else h
     }
 
     /** host[:port] or https://host/… → ip:port (looked up once, so the engine does not need DNS itself). */
     private fun resolve(r: String): String {
         val r0 = if (r.startsWith("https://")) r.removePrefix("https://").substringBefore('/') else r
         val rh = (if (r0.contains(':') && !r0.startsWith("[") && r0.count { it == ':' } == 1) r0.substringBeforeLast(':') else r0.substringBeforeLast("]:", r0)).trim('[', ']')
-        val rp = (if (r0.contains("]:") || (r0.count { it == ':' } == 1)) r0.substringAfterLast(':', "") else "").toIntOrNull() ?: if (n.dnsMode == "dot") 853 else if (n.dnsMode == "doh") 443 else 53
+        val rp = (if (r0.contains("]:") || (r0.count { it == ':' } == 1)) r0.substringAfterLast(':', "") else "").toIntOrNull() ?: if (n.type == "slip") 53 else if (n.dnsMode == "dot") 853 else if (n.dnsMode == "doh") 443 else 53   // slipstream resolver is plain UDP DNS
         val rip = InetAddress.getByName(rh).hostAddress ?: rh
         return (if (rip.contains(':')) "[$rip]" else rip) + ":" + rp
     }
@@ -93,10 +101,12 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
     private fun startSsh(local: Int) {
         if (dead) throw Exception("stopped")
         val user = n.id.substringBefore(':'); val pw = n.id.substringAfter(':', "")
+        if (user.isEmpty() || pw.isEmpty()) { stop(); throw Exception("SSH username:password is missing") }
         val jsch = JSch()
         jsch.hostKeyRepository = PinningHostKeyRepository(c, n.ns + ":" + user, n.hostKey, quiet)
         val ses = jsch.getSession(user, "127.0.0.1", local)
         ses.setPassword(pw)
+        ses.userInfo = PasswordUserInfo(pw)
         ses.setConfig("StrictHostKeyChecking", "yes")
         ses.setConfig("PreferredAuthentications", "password,keyboard-interactive")
         ses.setConfig("compression.s2c", "none")
@@ -106,8 +116,8 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         ses.setConfig("cipher.s2c", ciph); ses.setConfig("cipher.c2s", ciph)
         ses.setServerAliveInterval(20000)
         ses.setServerAliveCountMax(4)
-        try { ses.connect(45000) } catch (e: Exception) { stop(); throw Exception("SSH login over " + nm + ": " + (e.message ?: "failed")) }
-        session = ses
+        session = ses   // before connect, so stop() can interrupt a login still in progress
+        try { ses.connect(45000) } catch (e: Exception) { session = null; stop(); throw Exception("SSH login over " + nm + ": " + (e.message ?: "failed")) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         say("SSH login OK$tag · $user (" + nm + ")")
         val ss = SshSocks { session }

@@ -30,12 +30,17 @@ object Lock {
         return "rext://" + Base64.encodeToString(iv + ct, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
     }
 
-    fun open(link: String): JSONObject? = try {
-        val b = Base64.decode(link.trim().removePrefix("rext://").substringBefore('#'), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b, 0, 12))
-        JSONObject(String(c.doFinal(b, 12, b.size - 12)))
-    } catch (e: Throwable) { null }
+    fun open(link: String): JSONObject? {
+        val s = link.trim()
+        if (!s.startsWith("rext://")) return null
+        return try {
+            val b = Base64.decode(s.removePrefix("rext://").substringBefore('#'), Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+            if (b.size <= 12 + 16) return null   // IV + GCM tag at the very least; anything shorter is tampered/truncated
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, b, 0, 12))
+            JSONObject(String(c.doFinal(b, 12, b.size - 12)))
+        } catch (e: Throwable) { null }
+    }
 
     /** Short id of this phone (what a user sends to the config owner for "Lock to device"). */
     fun deviceId(c: Context): String {
@@ -91,8 +96,10 @@ object Lock {
      *  one baked in at build time from the official signing key (RX_SIG in CI).
      *  No expected fingerprint (unsigned/debug build) = NOT original: fail closed. */
     fun original(c: Context): Boolean {
-        val want = BuildConfig.SIG.uppercase()
-        if (want.isEmpty()) return false
+        // Accept a fingerprint pasted with colons/spaces; anything that is not a
+        // full SHA-256 hex digest (64 chars) is not original: fail closed.
+        val want = BuildConfig.SIG.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }
+        if (want.length != 64) return false
         return try {
             val pm = c.packageManager
             val certs: Array<out android.content.pm.Signature> = if (Build.VERSION.SDK_INT >= 28) {
@@ -128,14 +135,26 @@ object Lock {
         return null
     }
 
+    /** Expiry rule (pure): exp is epoch millis, 0/absent = never expires. */
+    fun expired(exp: Long, now: Long): Boolean = exp > 0 && now > exp
+
+    /** Device binding (pure): comma-separated ids, case/dash/space-insensitive
+     *  (owners paste the id with or without its dashes). Empty list = any device. */
+    fun hwMatches(hw: String, deviceId: String): Boolean {
+        fun norm(s: String) = s.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }
+        if (hw.isBlank()) return true
+        val mine = norm(deviceId)
+        val list = hw.split(",").map { norm(it) }.filter { it.isNotEmpty() }
+        return list.isNotEmpty() && mine in list   // a non-blank but unusable id list fails closed
+    }
+
     /** null = allowed, else why this locked config may not run here. */
     fun check(c: Context, o: JSONObject): String? {
         if (!original(c)) return "This config only runs in the original ReX VPN app"
         if (o.optBoolean("vm")) virtual(c)?.let { return "This config does not run in $it" }
         val exp = o.optLong("exp", 0)
-        if (exp > 0 && System.currentTimeMillis() > exp) return "This config expired on " + java.text.DateFormat.getDateInstance().format(java.util.Date(exp))
-        val hw = o.optString("hw").trim()
-        if (hw.isNotEmpty() && hw.split(",").map { it.trim().uppercase() }.none { it == deviceId(c) }) return "This config is locked to another device"
+        if (expired(exp, System.currentTimeMillis())) return "This config expired on " + java.text.DateFormat.getDateInstance().format(java.util.Date(exp))
+        if (!hwMatches(o.optString("hw"), deviceId(c))) return "This config is locked to another device"
         if (o.optBoolean("root") && rooted(c)) return "This config does not run on rooted phones"
         if (o.optBoolean("snf")) sniffer(c)?.let { return "Remove $it to use this config" }
         if (o.optBoolean("wifi") && onWifi(c)) return "This config works on mobile data only"

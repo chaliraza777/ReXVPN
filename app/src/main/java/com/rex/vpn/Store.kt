@@ -30,11 +30,17 @@ object Store {
         return gen.generateKey()
     }
 
+    @Volatile private var encWarned = false
+
     private fun encText(t: String): String = try {
         val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
         "enc1:" + android.util.Base64.encodeToString(cipher.iv + cipher.doFinal(t.toByteArray(Charsets.UTF_8)), android.util.Base64.NO_WRAP)
-    } catch (e: Exception) { t }
+    } catch (e: Exception) {
+        // Keystore unavailable: app-private plaintext is the fallback, but never silently.
+        if (!encWarned) { encWarned = true; Core.log("Note: encrypted storage unavailable, configs are kept in app-private storage only") }
+        t
+    }
 
     private fun decText(t: String): String {
         if (!t.startsWith("enc1:")) return t
@@ -43,18 +49,32 @@ object Store {
             val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, raw.copyOfRange(0, 12)))
             String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8)
-        } catch (e: Exception) { "[]" }
+        } catch (e: Exception) { "" }   // never a known value: callers treat "" as missing/corrupt
     }
 
-    private fun secret(c: Context, k: String, d: String) = decText(p(c).getString(k, d) ?: d)
+    private fun secret(c: Context, k: String, d: String): String {
+        val raw = try { p(c).getString(k, null) } catch (e: Exception) { null } ?: return d
+        if (raw.startsWith("enc1:")) {
+            val v = decText(raw)
+            if (v.isEmpty() && raw.length > 40) {
+                // Undecryptable (key lost / corrupt): keep the blob aside once, so the next save
+                // does not permanently overwrite configs that might still be recoverable.
+                try { if (p(c).getString(k + "_corrupt", null) == null) p(c).edit().putString(k + "_corrupt", raw).apply() } catch (e: Exception) { }
+                Core.log("Note: stored " + k + " could not be decrypted and was kept aside")
+            }
+            return v
+        }
+        putSecret(c, k, raw)   // plaintext from an older version: rewrite it encrypted now, not at the next save
+        return raw
+    }
     private fun putSecret(c: Context, k: String, v: String) = p(c).edit().putString(k, encText(v)).apply()
 
     /** Random token only this app knows: internal CONNECT/TOGGLE intents carry it, other apps cannot forge it. */
     fun internalToken(c: Context): String {
-        var t = p(c).getString("itoken", "") ?: ""
+        var t = secret(c, "itoken", "")
         if (t.isEmpty()) {
             t = ByteArray(24).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-            p(c).edit().putString("itoken", t).apply()
+            putSecret(c, "itoken", t)
         }
         return t
     }
@@ -62,24 +82,33 @@ object Store {
     /** Proxy-tethering login (generated once): the hotspot proxy is never open without it. */
     fun shareUser(c: Context) = p(c).getString("share_user", "")?.ifEmpty { "rex" } ?: "rex"
     fun sharePass(c: Context): String {
-        var t = p(c).getString("share_pass", "") ?: ""
+        var t = secret(c, "share_pass", "")
         if (t.isEmpty()) {
             t = ByteArray(9).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-            p(c).edit().putString("share_pass", t).apply()
+            putSecret(c, "share_pass", t)
         }
         return t
     }
 
-    fun profiles(c: Context): MutableList<Profile> {
-        val a = try { JSONArray(secret(c, "profiles", "[]")) } catch (e: Exception) { JSONArray() }
-        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Profile(it.optString("id"), it.optString("g", "default"), it.optString("link"), it.optInt("ping", -1), it.optLong("used", 0)) }.toMutableList()
-    }
-
-    @Synchronized fun saveProfiles(c: Context, l: List<Profile>) {
+    /** Pure JSON round-trip (unit-tested). Corrupt / half-written entries are dropped, not shown as empty configs. */
+    internal fun encodeProfiles(l: List<Profile>): String {
         val a = JSONArray()
         for (x in l) a.put(JSONObject().put("id", x.id).put("g", x.group).put("link", x.link).put("ping", x.ping).put("used", x.used))
-        putSecret(c, "profiles", a.toString())
+        return a.toString()
     }
+
+    internal fun decodeProfiles(json: String): MutableList<Profile> {
+        val a = try { JSONArray(json) } catch (e: Exception) { return mutableListOf() }
+        val seen = HashSet<String>()
+        return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            .map { Profile(it.optString("id"), it.optString("g", "default").ifEmpty { "default" }, it.optString("link"), it.optInt("ping", -1), it.optLong("used", 0).coerceAtLeast(0)) }
+            .filter { it.id.isNotEmpty() && it.link.isNotEmpty() && seen.add(it.id) }
+            .toMutableList()
+    }
+
+    fun profiles(c: Context): MutableList<Profile> = decodeProfiles(secret(c, "profiles", "[]"))
+
+    @Synchronized fun saveProfiles(c: Context, l: List<Profile>) = putSecret(c, "profiles", encodeProfiles(l))
 
     @Synchronized fun add(c: Context, group: String, nodes: List<Node>): Int {
         val l = profiles(c)
@@ -89,18 +118,26 @@ object Store {
         return nodes.size
     }
 
-    fun groups(c: Context): MutableList<Group> {
-        val a = try { JSONArray(secret(c, "groups", "[]")) } catch (e: Exception) { JSONArray() }
+    internal fun encodeGroups(l: List<Group>): String {
+        val a = JSONArray()
+        for (g in l) if (g.id != "default" && g.id.isNotEmpty()) a.put(JSONObject().put("id", g.id).put("name", g.name).put("url", g.url).put("pin", g.pin).put("up", g.up).put("down", g.down).put("total", g.total).put("expire", g.expire))
+        return a.toString()
+    }
+
+    internal fun decodeGroups(json: String): MutableList<Group> {
+        val a = try { JSONArray(json) } catch (e: Exception) { JSONArray() }
         val l = mutableListOf(Group("default", "Default", ""))
-        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.forEach { l.add(Group(it.optString("id"), it.optString("name"), it.optString("url"), it.optString("pin"), it.optLong("up"), it.optLong("down"), it.optLong("total"), it.optLong("expire"))) }
+        val seen = hashSetOf("default")
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            .map { Group(it.optString("id"), it.optString("name"), it.optString("url"), it.optString("pin"), it.optLong("up").coerceAtLeast(0), it.optLong("down").coerceAtLeast(0), it.optLong("total").coerceAtLeast(0), it.optLong("expire").coerceAtLeast(0)) }
+            .filter { it.id.isNotEmpty() && seen.add(it.id) }
+            .forEach { l.add(it) }
         return l
     }
 
-    fun saveGroups(c: Context, l: List<Group>) {
-        val a = JSONArray()
-        for (g in l) if (g.id != "default") a.put(JSONObject().put("id", g.id).put("name", g.name).put("url", g.url).put("pin", g.pin).put("up", g.up).put("down", g.down).put("total", g.total).put("expire", g.expire))
-        putSecret(c, "groups", a.toString())
-    }
+    fun groups(c: Context): MutableList<Group> = decodeGroups(secret(c, "groups", "[]"))
+
+    @Synchronized fun saveGroups(c: Context, l: List<Group>) = putSecret(c, "groups", encodeGroups(l))
 
     fun selected(c: Context): Profile? { val id = p(c).getString("sel", "") ?: ""; return profiles(c).firstOrNull { it.id == id } }
     fun select(c: Context, id: String) = p(c).edit().putString("sel", id).apply()
@@ -113,15 +150,24 @@ object Store {
         x.used += bytes; saveProfiles(c, l)
     }
 
-    fun size(b: Long): String {
+    fun size(b0: Long): String {
+        val b = b0.coerceAtLeast(0)
         if (b < 1024) return "$b B"
         val u = arrayOf("KB", "MB", "GB", "TB"); var v = b / 1024.0; var i = 0
         while (v >= 1024 && i < u.size - 1) { v /= 1024; i++ }
         return (if (v >= 100) "%.0f" else if (v >= 10) "%.1f" else "%.2f").format(v) + " " + u[i]
     }
 
-    fun str(c: Context, k: String, d: String) = p(c).getString(k, d) ?: d
+    /** Per-app choice as stored: package names, this app never among them. */
+    internal fun selectedApps(csv: String, pkg: String): List<String> =
+        csv.split(",").map { it.trim() }.filter { it.isNotEmpty() && it != pkg }.distinct()
+
+    /** "Only selected apps" with none selected must refuse, not tunnel everything (or this app itself). */
+    internal fun onlyModeEmpty(mode: String, csv: String, pkg: String) =
+        mode == "only" && selectedApps(csv, pkg).isEmpty()
+
+    fun str(c: Context, k: String, d: String) = try { p(c).getString(k, d) ?: d } catch (e: Exception) { d }
     fun setStr(c: Context, k: String, v: String) = p(c).edit().putString(k, v).apply()
-    fun flag(c: Context, k: String, d: Boolean) = p(c).getBoolean(k, d)
+    fun flag(c: Context, k: String, d: Boolean) = try { p(c).getBoolean(k, d) } catch (e: Exception) { d }
     fun setFlag(c: Context, k: String, v: Boolean) = p(c).edit().putBoolean(k, v).apply()
 }

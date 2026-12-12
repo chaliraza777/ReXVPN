@@ -1,0 +1,118 @@
+package com.rex.vpn
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Update check: GitHub releases answers simulated as JSON. Pre-releases must be seen
+ * (ReX VPN ships test pre-releases; /releases/latest would hide them), a broken answer
+ * must come back null ("could not check"), never as "you are on the latest".
+ */
+class UpdateTest {
+
+    private fun rel(tag: String, pre: Boolean = false, draft: Boolean = false,
+                    url: String = "https://github.com/chaliraza777/ReXVPN/releases/tag/$tag",
+                    body: String = "notes"): String =
+        """{"tag_name":"$tag","name":"ReX VPN $tag","prerelease":$pre,"draft":$draft,"html_url":"$url","body":"$body"}"""
+
+    @Test fun prereleaseNewerThanInstalledPrerelease() {
+        val info = Update.parse("[${rel("v0.1.9", pre = true)},${rel("v0.1.10", pre = true)}]", "0.1.9")
+        assertNotNull(info)
+        assertEquals("0.1.10", info!!.latest)
+        assertTrue(info.newer)
+        assertEquals("https://github.com/chaliraza777/ReXVPN/releases/tag/v0.1.10", info.url)
+    }
+
+    @Test fun stableNewerThanPrereleaseInstall() {
+        val info = Update.parse("[${rel("v1.0.0")},${rel("v0.1.10", pre = true)}]", "0.1.10")
+        assertEquals("1.0.0", info!!.latest)
+        assertTrue(info.newer)
+    }
+
+    @Test fun equalAndOlderAreNotNewer() {
+        assertFalse(Update.parse("[${rel("v1.0.0")}]", "1.0.0")!!.newer)
+        assertFalse(Update.parse("[${rel("v0.1.9", pre = true)}]", "1.0.0")!!.newer)
+        assertFalse(Update.parse("[${rel("v1.0.0")}]", "1.0.1")!!.newer)
+    }
+
+    @Test fun highestVersionWinsNotListOrder() {
+        val info = Update.parse("[${rel("v0.2.0", pre = true)},${rel("v1.0.0")},${rel("v0.9.9")}]", "0.1.0")
+        assertEquals("1.0.0", info!!.latest)
+    }
+
+    @Test fun draftIsIgnored() {
+        val info = Update.parse("[${rel("v9.9.9", draft = true)},${rel("v1.0.0")}]", "0.1.0")
+        assertEquals("1.0.0", info!!.latest)
+        assertNull(Update.parse("[${rel("v9.9.9", draft = true)}]", "0.1.0"))
+    }
+
+    @Test fun releaseBeatsItsPrereleases() {
+        assertTrue(Update.newer("1.0.0", "1.0.0-beta2"))
+        assertFalse(Update.newer("1.0.0-beta2", "1.0.0"))
+        assertTrue(Update.newer("1.0.0-beta2", "1.0.0-beta1"))
+        assertTrue(Update.newer("1.0.0-beta10", "1.0.0-beta2"))
+        val info = Update.parse("[${rel("v1.0.0-beta2", pre = true)},${rel("v1.0.0")}]", "1.0.0-beta2")
+        assertEquals("1.0.0", info!!.latest)
+        assertTrue(info.newer)
+    }
+
+    @Test fun versionComparison() {
+        assertTrue(Update.newer("v0.1.10", "0.1.9"))       // numeric, not text order
+        assertTrue(Update.newer("1.0", "0.9.9"))
+        assertFalse(Update.newer("1.0.0", "1.0"))
+        assertFalse(Update.newer("1.0", "1.0.0"))
+        assertTrue(Update.newer("2", "1.9.9"))
+        assertFalse(Update.newer("garbage", "1.0.0"))
+        assertFalse(Update.newer("2026-12-12", "1.0.0"))   // a date is not a version
+    }
+
+    @Test fun singleObjectAnswerAlsoParses() {
+        val info = Update.parse(rel("v1.2.3"), "1.0.0")
+        assertEquals("1.2.3", info!!.latest)
+        assertTrue(info.newer)
+    }
+
+    @Test fun malformedAndMissingFieldsAreNull() {
+        assertNull(Update.parse("", "1.0.0"))
+        assertNull(Update.parse("not json", "1.0.0"))
+        assertNull(Update.parse("[]", "1.0.0"))
+        assertNull(Update.parse("""{"message":"Not Found"}""", "1.0.0"))                 // 404 body
+        assertNull(Update.parse("""{"message":"API rate limit exceeded"}""", "1.0.0"))    // 403 body
+        assertNull(Update.parse("""[{"html_url":"https://github.com/chaliraza777/ReXVPN/releases/tag/x"}]""", "1.0.0"))
+        assertNull(Update.parse("""[{"tag_name":"nightly"}]""", "1.0.0"))
+        assertNull(Update.parse("[${rel("v1.0.0")}]", ""))                               // unknown current
+        assertNull(Update.parse("[${rel("v1.0.0")}]", "unknown"))
+    }
+
+    @Test fun nameFallbackOnlyWhenItIsAVersion() {
+        val ok = Update.parse("""[{"name":"v1.1.0","html_url":"https://github.com/chaliraza777/ReXVPN/releases/tag/v1.1.0"}]""", "1.0.0")
+        assertEquals("1.1.0", ok!!.latest)
+        assertNull(Update.parse("""[{"name":"ReX VPN December build"}]""", "1.0.0"))
+    }
+
+    @Test fun onlyOwnRepoPagesAreTrusted() {
+        val page = "https://github.com/chaliraza777/ReXVPN/releases/latest"
+        assertEquals("https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.0",
+            Update.trustedPage("https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.0"))
+        assertEquals(page, Update.trustedPage("https://github.com/someoneelse/ReXVPN/releases/tag/v9"))
+        assertEquals(page, Update.trustedPage("https://github.com/chaliraza777/ReXVPN.evil.com/releases"))
+        assertEquals(page, Update.trustedPage("https://github.com/chaliraza777/ReXVPN/../OtherRepo/releases"))
+        assertEquals(page, Update.trustedPage("http://github.com/chaliraza777/ReXVPN/releases/tag/v1"))
+        assertEquals(page, Update.trustedPage("https://github.com@evil.example/chaliraza777/ReXVPN/releases"))
+        assertEquals(page, Update.trustedPage("https://evil.example/chaliraza777/ReXVPN/releases"))
+        assertEquals(page, Update.trustedPage(""))
+        assertEquals(page, Update.trustedPage("not a url"))
+        // and through parse(): a hostile html_url never reaches the UI
+        val info = Update.parse("[${rel("v2.0.0", url = "https://evil.example/x.apk")}]", "1.0.0")
+        assertEquals(page, info!!.url)
+    }
+
+    @Test fun notesAreCapped() {
+        val info = Update.parse("[${rel("v1.0.1", body = "x".repeat(5000))}]", "1.0.0")
+        assertEquals(1000, info!!.notes.length)
+    }
+}

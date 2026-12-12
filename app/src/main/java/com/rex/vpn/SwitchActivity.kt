@@ -105,6 +105,12 @@ class SwitchActivity : Base() {
         Store.tab = p.group
         val name = p.node?.name ?: ""
         if (Core.state != Core.OFF) { toast("Switching to $name"); TunService.switchTo(this) }
+        else if (android.net.VpnService.prepare(this) != null) {
+            // No VPN permission yet (sheet outlived the connection): starting the service here
+            // would fail to get a TUN and retry forever. Open the app, which asks properly.
+            startActivity(android.content.Intent(this, MainActivity::class.java).setAction(MainActivity.CONNECT)
+                .putExtra("rx_token", Store.internalToken(this)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         else { toast("Connecting $name"); TunService.start(this) }
         RexWidget.refresh(this)
         finish()

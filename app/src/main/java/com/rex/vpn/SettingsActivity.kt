@@ -69,10 +69,10 @@ class SettingsActivity : Base() {
 
     private fun tog(k: String, d: Boolean, t: String, sub: String) = row(t, sub, Store.flag(this, k, d)) { Store.setFlag(this, k, !Store.flag(this, k, d)); draw() }
 
-    private fun txt(k: String, d: String, t: String, num: Boolean = false) = row(t, Store.str(this, k, d), null) {
+    private fun txt(k: String, d: String, t: String, num: Boolean = false, restart: Boolean = false) = row(t, Store.str(this, k, d), null) {
         val e = input(t, Store.str(this, k, d), if (num) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT)
         AlertDialog.Builder(this).setTitle(t).setView(e)
-            .setPositiveButton("Save") { _, _ -> Store.setStr(this, k, e.text.toString().trim().ifEmpty { d }); draw() }
+            .setPositiveButton("Save") { _, _ -> Store.setStr(this, k, e.text.toString().trim().ifEmpty { d }); if (restart) TunService.restart(this); draw() }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -129,11 +129,6 @@ class SettingsActivity : Base() {
 
     /** This phone's addresses on Wi-Fi / hotspot (what other devices type as the proxy). */
     private fun myIps(): List<String> = Core.hotspotIps()
-    private fun oldIps(): List<String> = try {
-        java.net.NetworkInterface.getNetworkInterfaces().toList().filter { it.isUp && !it.isLoopback && !it.name.startsWith("tun") && !it.name.startsWith("rmnet") && !it.name.startsWith("ccmni") }
-            .flatMap { i -> i.inetAddresses.toList().filterIsInstance<java.net.Inet4Address>().map { it.hostAddress ?: "" } }.filter { it.isNotEmpty() }.distinct()
-    } catch (e: Exception) { listOf() }
-
     private fun pick(k: String, d: String, t: String, opts: List<String>) = row(t, Store.str(this, k, d), null) {
         AlertDialog.Builder(this).setTitle(t).setSingleChoiceItems(opts.toTypedArray(), opts.indexOf(Store.str(this, k, d))) { di, w -> Store.setStr(this, k, opts[w]); di.dismiss(); draw() }.show()
     }
@@ -214,7 +209,7 @@ class SettingsActivity : Base() {
         if (rulesPage) { drawRules(); return }
         sec("General")
         tog("boot", false, "Connect on start", "Connect the selected config when the phone starts")
-        tog("nspeed", true, "Speed bar in notification", "Live ↓ ↑ speed, bar and session data")
+        tog("nspeed", true, "Speed bar in notification", "The progress bar under the live ↓ ↑ speed (the speed text always shows)")
         tog("autore", true, "Auto reconnect", "Try again every 3 s after an error, reconnect when Wi-Fi / data changes or the server stops answering")
         row("🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping", Store.flag(this, "game", false)) {
             Store.setFlag(this, "game", !Store.flag(this, "game", false)); TunService.restart(this); draw()
@@ -242,9 +237,11 @@ class SettingsActivity : Base() {
         tog("quic", false, "Block QUIC (UDP 443)", "Apps fall back to TCP: often faster on SSH / DNS tunnels")
         pick("dstrat", "AsIs", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"))
         sec("Proxy tethering (hotspot)")
-        tog("share", false, "Share the VPN on the hotspot", "Other devices on your Wi-Fi hotspot use this phone's proxy. A login is always required: anyone on the same Wi-Fi could otherwise use it")
-        txt("socks", "10808", "SOCKS5 port", true)
-        txt("http", "10809", "HTTP proxy port", true)
+        row("Share the VPN on the hotspot", "Other devices on your Wi-Fi hotspot use this phone's proxy. A login is always required: anyone on the same Wi-Fi could otherwise use it", Store.flag(this, "share", false)) {
+            Store.setFlag(this, "share", !Store.flag(this, "share", false)); TunService.restart(this); draw()
+        }
+        txt("socks", "10808", "SOCKS5 port", true, restart = true)
+        txt("http", "10809", "HTTP proxy port", true, restart = true)
         if (Store.flag(this, "share", false)) {
             val ips = myIps()
             if (ips.isEmpty()) row("Turn on the hotspot", "No hotspot / Wi-Fi address found yet (tap to check again)", null) { draw() }
@@ -255,7 +252,7 @@ class SettingsActivity : Base() {
                 row("SOCKS5  ·  $so", "Tap to copy", null) { copy(so) }
                 row("Copy both", "For sending to the other device", null) { copy("HTTP proxy: $h\nSOCKS5: $so\nLogin: " + Store.shareUser(this) + " / " + Store.sharePass(this)) }
             }
-            row("Note", "Reconnect the VPN after changing these. Works while the VPN is connected.", null) { }
+            row("Note", "Changes reconnect the VPN at once. Works while the VPN is connected.", null) { }
         }
         sec("Network")
         txt("mtu", "1500", "VPN MTU (1280–1500)", true)

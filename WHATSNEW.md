@@ -1,21 +1,27 @@
 # ReX VPN — test pre-release
 
-## New in this build: payload decides WS (no WS button, no path/Host fields)
+## New in this build: full QA pass — har protocol, har setting check ki
 
-- **SSH editor, injector layout**: Remarks, Address + Port, Username, Password, **Payload (HTTP Request Header)**, Response status, Response position, Proxy type (none/http), TLS type (none/tls, SNI field when tls), and **Skip TLS verification at the very end** (ON by default for new configs).
-- **No WS button**: payload likho to WebSocket khud on ho jata hai; payload empty rakho to WS nahi hoga. The payload alone decides WS.
-- **No WS path / Host header fields** anymore — the payload is the visible way to control the WS request. Old saved WS configs and old `rexssh://` links still load and connect; opening an old WS config with no payload shows its saved path/Host folded into a default payload, so it stays WS until you delete the payload.
-- Free SNI/payload, response status/position, locked-config original-signature gate and all previous security stay as in v0.1.11.
+Ali ne kaha tha: sab protocols sandbox mein chala kar check karo, har tool/settings, check-for-update, sab fix karke pre-release karo. Ye wohi build hai.
 
-Please test: write a payload and confirm WS connects by itself, clear the payload and confirm plain/TLS/proxy SSH still connects, and open an old WS config to check the default payload appears.
+- **Check for update fixed**: pre-releases (v0.1.x) ab update check mein nazar aayengi — pehle GitHub ka `/releases/latest` unhein chhupa deta tha, is liye update kabhi offer hi nahi hota tha. Offline/error par ab "could not check" aayega, jhoota "latest version" nahi.
+- **SSH**: LF-only server responses par hang fix, keyboard-interactive (PAM) login support, host-key fingerprint formats, IPv6 proxy/Host bracketing, SOCKS error replies, stop-during-login fix.
+- **VLESS/VMess/Trojan/Shadowsocks/SOCKS/HTTP/Hysteria2/WireGuard/UDP/DNS/OpenVPN**: link parsing aur outbound generation Xray se validate kiye (45 configs), passwords/keys mein `+` aur special characters ab corrupt nahi hote, gRPC authority, Reality, SS plugin, Hysteria2 pin, WireGuard reserved/keepalive, OpenVPN inline username/password aur `<connection>` blocks — sab fix.
+- **Settings/tools**: auto-reconnect OFF ab asal mein off rehta hai, per-app "only selected" khaali ho to galat tunnel nahi banta, subscription certificate probe token leak fix, rules/DNS/ports/MTU validation, encrypted storage migration, widget/tile/boot (app update ke baad bhi connect-on-start), ping-all race fix, subscription days-left fix.
+- **Editor/import/locked**: har protocol ke fields save/load round-trip check kiye, VMess Reality aur Shadowsocks method wale silent-drop bugs fix, locked config ping/share/export bypass band, `ovpn://` deep link add.
+- Tests: 47 se barh kar ab 108 unit tests, sab pass.
 
 ## Included
 
-- All ReX Tunnel protocols kept: VLESS, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, UDP Custom, SlowDNS/VayDNS/Slipstream, V2Ray + DNS, OpenVPN, subscriptions.
-- Installs side-by-side with ReX Tunnel (`com.rex.vpn`), so your old app and configs stay untouched. Signed with the original key.
+- All protocols: VLESS, VMess, Trojan, Shadowsocks, SOCKS5, HTTP proxy, Hysteria2, WireGuard, UDP Custom, SSH (WS/TLS/PROXY), SlowDNS/VayDNS/Slipstream, V2Ray + DNS, OpenVPN, subscriptions.
+- Installs side-by-side with ReX Tunnel (`com.rex.vpn`). Signed with the original key. Locked configs only run in the original-signature APK.
+
+## Please test (Ali)
+
+Har protocol ek ek karke connect karo, settings ke toggles, check-for-update (Settings mein), locked config, aur 3-line menu wala logo. Jo na chale, screenshot/log bhej do.
 
 ## Known limitations
 
-- SSH combinations still need testing against real servers — that's what this pre-release is for. Expect rough edges.
+- Sandbox mein Android TUN/device nahi hota, is liye kuch cheezein (asal tunnel traffic, widget/tile delivery, Keystore) phone par hi confirm hongi.
 - Old ReX Tunnel locked configs do not carry over to ReX VPN.
 - This is a test pre-release, not a stable release.

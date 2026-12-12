@@ -22,6 +22,9 @@ class EditActivity : Base() {
     private lateinit var pane: LinearLayout
     private val f = HashMap<String, EditText>()
     private lateinit var msg: TextView
+    private var sshTouched = false   // SSH was already the protocol (keep its mode when re-picked)
+    private var portBad = false      // port box present but empty/invalid at last read()
+    private var udpBad = false       // UDP Custom line present but unparsable at last read()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,7 +36,11 @@ class EditActivity : Base() {
             else it.type = t
             if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
         }
-        if (n.locked) { toast("Locked config: it can't be edited"); finish(); return }
+        sshTouched = n.type == "ssh"
+        // A rext:// profile whose blob does not open here parses to null (p.node == null):
+        // refuse by the saved link itself, never fall through to a fresh editable config.
+        if (n.locked || p?.link?.trimStart()?.startsWith("rext://") == true) { toast("Locked config: it can't be edited"); finish(); return }
+        if (n.type == "ovpn") { toast("OpenVPN configs can't be edited here; delete and re-import the .ovpn file"); finish(); return }
         group = p?.group ?: (intent.getStringExtra("group") ?: "default")
 
         val root = LinearLayout(this)
@@ -69,10 +76,13 @@ class EditActivity : Base() {
 
     private fun read() {
         fun g(k: String) = f[k]?.text?.toString()?.trim()
+        fun raw(k: String) = f[k]?.text?.toString()   // passwords/payload are exact: never trimmed
         g("name")?.let { n.name = it }
         g("addr")?.let { n.addr = it }
-        g("port")?.toIntOrNull()?.let { n.port = it }
-        g("id")?.let { n.id = it }
+        if (f.containsKey("port")) { val v = g("port")?.toIntOrNull(); portBad = v == null; v?.let { n.port = it } }
+        // id is a password (trojan/ss/hy2) or user:password (socks/http/DNS-SSH) for these: keep it exact.
+        // UUIDs and keys (vless/vmess/v2dns/wg) are trimmed, pasted spaces and all.
+        if (n.type in setOf("trojan", "ss", "hy2", "socks", "http", "dnstt", "vay", "slip")) raw("id")?.let { n.id = it } else g("id")?.let { n.id = it }
         g("method")?.let { n.method = it }
         g("flow")?.let { n.flow = it }
         g("venc")?.let { n.venc = it.ifEmpty { "none" } }
@@ -96,11 +106,21 @@ class EditActivity : Base() {
         g("keep")?.toIntOrNull()?.let { n.keep = it }
         g("proxyhost")?.let { n.proxyHost = it }
         g("proxyport")?.toIntOrNull()?.let { n.proxyPort = it }
-        g("payload")?.let { n.payload = it }
-        if (f.containsKey("sshuser") || f.containsKey("sshpass")) n.id = (g("sshuser") ?: "") + ":" + (g("sshpass") ?: "")
+        raw("payload")?.let { n.payload = it }
+        g("mode")?.let { n.mode = it }
+        g("spx")?.let { n.spx = it }
+        g("extra")?.let { n.extra = it }
+        if (f.containsKey("sshuser") || f.containsKey("sshpass")) n.id = (g("sshuser") ?: "") + ":" + (raw("sshpass") ?: "")
         g("hk")?.let { n.hostKey = it }
-        g("udpline")?.takeIf { it.isNotEmpty() }?.let { line ->
-            Node.parseMany(line).firstOrNull { it.type == "udp" }?.let { m -> n.addr = m.addr; n.port = m.port; n.id = m.id }
+        g("plugin")?.let { n.plugin = it }
+        g("reserved")?.let { n.reserved = it.replace(" ", "") }
+        g("wgkeep")?.toIntOrNull()?.let { n.wgKeep = it.coerceIn(0, 3600) }
+        g("headertype")?.let { n.headerType = if (it == "none") "" else it }
+        g("seed")?.let { n.seed = it }
+        if (f.containsKey("udpline")) {
+            val m = g("udpline")?.takeIf { it.isNotEmpty() }?.let { Node.parseMany(it).firstOrNull { x -> x.type == "udp" } }
+            udpBad = m == null   // a cleared/broken line must not silently keep the old server at save
+            m?.let { n.addr = it.addr; n.port = it.port; n.id = it.id }
         }
     }
 
@@ -186,13 +206,17 @@ class EditActivity : Base() {
             if (n.type == "ssh") "ssh" else n.type) {
             val def = mapOf("wg" to 51820, "udp" to 36712, "socks" to 1080, "http" to 8080)
             if (it == "ssh") {
-                if (n.type != "ssh") { n.sshMode = "ssh"; n.port = Node.sshDefaultPort("ssh"); n.insecure = true }   // new SSH config: payload empty = no WS, TLS/proxy none, skip TLS verification ON
+                if (!sshTouched) { n.sshMode = "ssh"; n.port = Node.sshDefaultPort("ssh"); n.insecure = true; sshTouched = true }   // new SSH config: payload empty = no WS, TLS/proxy none, skip TLS verification ON
                 n.type = "ssh"
                 n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
                 if (n.path.isEmpty()) n.path = "/"
             } else {
-                if (n.port == (def[n.type] ?: 443)) n.port = def[it] ?: 443
+                val prev = n.type
+                if (n.port == (def[prev] ?: 443) || (prev == "ssh" && n.port == Node.sshDefaultPort(n.sshMode))) n.port = def[it] ?: 443
                 n.type = it
+                if (it == "ss" && n.method in setOf("", "auto", "none")) n.method = "2022-blake3-aes-128-gcm"
+                if (it == "vmess" && n.method !in setOf("auto", "aes-128-gcm", "chacha20-poly1305", "none")) n.method = "auto"
+                if (it == "trojan" && prev != "trojan" && n.sec == "none") n.sec = "tls"
             }
         }
         field("name", "Remarks", n.name, hint = "My server")
@@ -207,21 +231,34 @@ class EditActivity : Base() {
             "socks", "http" -> { field("id", "Username:password (empty = no login)", n.id, hint = "user:password"); choice("Security", listOf("none" to "None", "tls" to "TLS"), n.sec) { n.sec = it }; if (n.sec == "tls") field("sni", "SNI (any host, empty = address)", n.sni) }
             "vmess" -> { field("id", "UUID", n.id); field("method", "Security (auto, aes-128-gcm, chacha20-poly1305, none)", n.method.ifEmpty { "auto" }) }
             "trojan" -> field("id", "Password", n.id)
-            "ss" -> { field("method", "Method", n.method); field("id", "Password", n.id) }
+            "ss" -> { field("method", "Method", n.method); field("id", "Password", n.id); field("plugin", "Plugin (SIP003, empty = none; kept for sharing)", n.plugin) }
         }
         if (n.type !in setOf("ss", "socks", "http")) {
             choice("Transport", listOf("tcp" to "TCP", "ws" to "WebSocket", "grpc" to "gRPC", "xhttp" to "XHTTP", "httpupgrade" to "HTTPUpgrade"), n.net) { n.net = it }
             if (n.net != "tcp") {
                 field("path", if (n.net == "grpc") "Service name" else "Path", n.path, hint = if (n.net == "grpc") "grpc" else "/")
                 if (n.net != "grpc") field("host", "Host (any host, empty = address)", n.host)
+                if (n.net == "xhttp") { field("mode", "XHTTP mode (auto, packet-up, stream-up, stream-one)", n.mode); field("extra", "XHTTP extra (JSON, empty = none)", n.extra) }
+                if (n.net == "grpc") field("mode", "gRPC mode (empty or multi)", n.mode)
             }
-            choice("Security", listOf("none" to "None", "tls" to "TLS", "reality" to "Reality"), n.sec) { n.sec = it }
+            if (n.net in setOf("tcp", "raw", "kcp") || n.headerType.isNotEmpty() || n.seed.isNotEmpty()) {
+                field("headertype", "Header type (empty/none, http, wechat-video…)", n.headerType)
+                if (n.net == "kcp" || n.seed.isNotEmpty()) field("seed", "KCP seed", n.seed)
+            }
+            // VMess links carry only tls on/off: offering Reality would silently drop it (and pbk/sid) at save.
+            choice("Security", if (n.type == "vmess") listOf("none" to "None", "tls" to "TLS")
+                else listOf("none" to "None", "tls" to "TLS", "reality" to "Reality"), n.sec) { n.sec = it }
             if (n.sec != "none") {
                 field("sni", "SNI (any host, empty = address)", n.sni)
                 field("fp", "Fingerprint (chrome, firefox, safari…)", n.fp.ifEmpty { "chrome" })
-                if (n.sec == "tls") field("alpn", "ALPN (h2,http/1.1)", n.alpn)
-                if (n.sec == "reality") { field("pbk", "Public key", n.pbk); field("sid", "Short ID", n.sid) }
+                if (n.sec == "tls") {
+                    field("alpn", "ALPN (h2,http/1.1)", n.alpn)
+                    if (n.type != "vmess") field("pcs", "Certificate pin SHA-256 (self-signed server)", n.pcs)
+                }
+                if (n.sec == "reality") { field("pbk", "Public key", n.pbk); field("sid", "Short ID", n.sid); field("spx", "SpiderX (empty = /)", n.spx) }
             }
+            if (n.sec == "tls" && n.type in setOf("vless", "trojan"))
+                toggle("Skip TLS verification", "For a self-signed server certificate: its fingerprint is fetched and pinned on first connect.", n.insecure) { n.insecure = it }
         }
         msg = label("", 13f, C.red)
         msg.setPadding(dp(4), dp(14), 0, 0)
@@ -323,6 +360,7 @@ class EditActivity : Base() {
             field("hop", "Port hopping (empty = off, e.g. 20000-30000)", n.hop)
             field("obfs", "Obfuscation password (salamander, empty = off)", n.obfs)
             field("pcs", "Certificate pin SHA-256 (self-signed server)", n.pcs)
+            toggle("Skip TLS verification", "For a self-signed server certificate: its fingerprint is fetched and pinned on first connect.", n.insecure) { n.insecure = it }
         } else if (n.type == "udp") {
             val line = if (n.addr.isNotEmpty()) n.addr + ":" + n.port + "@" + n.id else ""
             field("udpline", "UDP Custom line", line, hint = "host:1-65535@user:pass")
@@ -368,6 +406,8 @@ class EditActivity : Base() {
             field("pbk", "Peer public key", n.pbk)
             field("psk", "Preshared key (optional)", n.psk)
             field("mtu", "MTU", n.mtu.toString(), true)
+            field("reserved", "Reserved bytes (WARP, e.g. 1,2,3; empty = none)", n.reserved)
+            field("wgkeep", "Persistent keepalive (seconds, 0 = off)", n.wgKeep.toString(), true)
         }
         msg = label("", 13f, C.red)
         msg.setPadding(dp(4), dp(14), 0, 0)
@@ -377,15 +417,6 @@ class EditActivity : Base() {
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }
 
-    /** Free Host / SNI (NetMod / HTTP Custom style): any hostname is allowed, on any domain.
-     *  Only basic sanity is checked so the value can't break headers or link parsing:
-     *  letters, digits, dots, hyphens, underscores, and an optional :port (or [IPv6]:port). */
-    private fun validHost(h: String): Boolean {
-        val a = h.trim()
-        if (a.isEmpty()) return true
-        return Regex("^\\[[0-9a-fA-F:]+\\](:[0-9]{1,5})?$").matches(a) ||
-            Regex("^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(:[0-9]{1,5})?$").matches(a)
-    }
 
     /** HTTP Custom-style paste: a V2Ray link fills the UUID of V2Ray + DNS; any other link loads the whole config. */
     private fun pasteIn() {
@@ -396,6 +427,7 @@ class EditActivity : Base() {
         val m = Node.parseMany(t).firstOrNull()
         when {
             m != null && m.locked -> toast("Locked configs can't be opened here")
+            m != null && m.type == "ovpn" -> toast("OpenVPN configs are imported from the main screen, not edited here")
             m != null && n.type == "v2dns" && m.type in setOf("vless", "vmess") -> {
                 n.id = m.id
                 if (n.name.isEmpty()) n.name = m.name
@@ -415,9 +447,14 @@ class EditActivity : Base() {
 
     private fun save() {
         read()
+        if (n.type == "udp" && udpBad) { msg.text = "Write the UDP Custom line: host:port@username:password"; return }
+        if (n.type in Node.TUNNELS && n.ns.isEmpty()) { msg.text = "Write the tunnel domain"; return }
         if (n.type in Node.TUNNELS) { n.addr = n.ns; if (n.port !in 1..65535) n.port = 22 }
         if (n.addr.isEmpty()) { msg.text = "Write the server address"; return }
-        if (n.port !in 1..65535) { msg.text = "Port must be 1 to 65535"; return }
+        if (n.addr.any { it.isWhitespace() } || n.addr.contains("://") || n.addr.contains('/')) { msg.text = "Address is a hostname or IP only (no https://, no path)"; return }
+        if (portBad || n.port !in 1..65535) { msg.text = "Port must be 1 to 65535"; return }
+        if (n.type == "ss" && n.method.isEmpty()) { msg.text = "Write the Shadowsocks method"; return }
+        if (n.type == "wg" && n.mtu !in 576..9000) { msg.text = "MTU must be 576 to 9000"; return }
         if (n.id.isEmpty() && n.type !in setOf("socks", "http")) { msg.text = when (n.type) { "vless", "vmess", "v2dns" -> "Write the UUID"; "wg" -> "Write the private key"; else -> "Write the password" }; return }
         if (n.type == "wg" && (n.pbk.isEmpty() || n.wgIp.isEmpty())) { msg.text = "Write the address and the peer public key"; return }
         if ((n.type == "udp" || n.type == "ssh" || n.type in Node.DNS) && !n.id.contains(':')) { msg.text = "Write username:password"; return }
@@ -428,10 +465,9 @@ class EditActivity : Base() {
         }
         if (n.type == "ssh" && n.sshMode in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { msg.text = "Write the proxy host and port"; return }
         if (n.type == "ssh" && n.path.isEmpty()) n.path = "/"
-        if (n.type in Node.TUNNELS && n.ns.isEmpty()) { msg.text = "Write the tunnel domain"; return }
         if (n.type in Node.TUNNELS && n.type != "slip" && n.pbk.isEmpty()) { msg.text = "Write the public key"; return }
         n.sni = n.sni.trim(); n.host = n.host.trim()
-        if (!validHost(n.sni) || !validHost(n.host)) {
+        if (!validHostName(n.sni) || !validHostName(n.host)) {
             msg.text = "Host and SNI must be a hostname without spaces (any domain is allowed)"; return
         }
         val l = Store.profiles(this)

@@ -180,6 +180,17 @@ fun android.app.Activity.sheet(title: String, items: List<Item>) {
 
 fun Context.toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
 
+/** Free Host / SNI (NetMod / HTTP Custom style): any hostname is allowed, on any domain.
+ *  Only basic sanity is checked so the value can't break headers or link parsing:
+ *  letters, digits, dots, hyphens, underscores, an optional "*." wildcard prefix, an
+ *  optional trailing dot, and an optional :port (or [IPv6]:port). Empty = allowed. */
+fun validHostName(h: String): Boolean {
+    val a = h.trim()
+    if (a.isEmpty()) return true
+    return Regex("^\\[[0-9a-fA-F:]+\\](:[0-9]{1,5})?$").matches(a) ||
+        Regex("^(\\*\\.)?[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?(\\.[A-Za-z0-9_]([A-Za-z0-9_-]*[A-Za-z0-9_])?)*\\.?(:[0-9]{1,5})?$").matches(a)
+}
+
 /** Keep the screen clear of the status and navigation bars (Android 15+ draws apps edge to edge). */
 fun View.safeArea() {
     if (android.os.Build.VERSION.SDK_INT >= 30) {

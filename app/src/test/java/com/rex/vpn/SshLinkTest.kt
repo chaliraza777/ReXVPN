@@ -471,4 +471,26 @@ class SshLinkTest {
         assertTrue(n.toLink().contains("path=%2Fabc"))
         assertTrue(n.toLink().contains("host=cdn.example.net"))
     }
+
+    @Test
+    fun pcsAndOffDropdownFieldsRoundTripInLink() {
+        // QA integration: a link's explicit mode is authoritative on import
+        // (payload-decides-WS is the editor rule), and the cert pin survives sharing.
+        val pin = "aa".repeat(32)
+        val n = Node.parse("rexssh://tls/ali:secret@ssh.example.com:443?sni=cdn.other.net&payload=GET%20%2F%20%5Bprotocol%5D%5Bcrlf%5D%5Bcrlf%5D&pcs=" + pin + "#P")!!
+        assertEquals("tls", n.sshMode)
+        assertEquals(pin, n.pcs)
+        val again = Node.parse(n.toLink())!!
+        assertEquals("tls", again.sshMode)
+        assertEquals(pin, again.pcs)
+        assertEquals(n.toLink(), again.toLink())
+        // SNI/host/proxy values are preserved in the link even when their
+        // dropdown is off, so editing a config never silently drops them.
+        val m = Node.parse("rexssh://ssh/ali:secret@ssh.example.com:22?sni=cdn.other.net&host=h.other.net&proxy=px.other.net:3128#Q")!!
+        assertEquals("ssh", m.sshMode)
+        assertTrue(m.toLink().contains("sni=cdn.other.net"))
+        assertTrue(m.toLink().contains("host=h.other.net"))
+        assertTrue(m.toLink().contains("proxy=px.other.net:3128"))
+        assertEquals(m.toLink(), Node.parse(m.toLink())!!.toLink())
+    }
 }

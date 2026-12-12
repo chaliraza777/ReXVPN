@@ -22,7 +22,7 @@ object Core {
     var name = ""
     val logs = ArrayList<String>()
     private val listeners = ArrayList<() -> Unit>()
-    val main = Handler(Looper.getMainLooper())
+    val main: Handler by lazy { Handler(Looper.getMainLooper()) }   // lazy: pure helpers stay JVM-unit-testable
     private val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     fun listen(f: () -> Unit) { listeners.add(f) }
@@ -48,14 +48,20 @@ object Core {
     fun go(s: Int) { state = s; if (s == ON) since = System.currentTimeMillis(); changed() }
 
     // ---- settings ----
-    fun mtu(c: Context) = (Store.str(c, "mtu", "1500").toIntOrNull() ?: 1500).coerceIn(1280, 9000).let { if (game(c)) minOf(it, 1400) else it }
+    fun mtu(c: Context) = (Store.str(c, "mtu", "1500").toIntOrNull() ?: 1500).coerceIn(1280, 1500)   // as labelled in Settings.let { if (game(c)) minOf(it, 1400) else it }
 
     /** Game mode: low ping first. Mux, Fragment and the QUIC block are skipped, smaller packets (MTU 1400). */
     fun game(c: Context) = Store.flag(c, "game", false)
     private fun mux(c: Context) = Store.flag(c, "mux", false) && !game(c)
     /** Auto-reconnect (default on): retry every 3 s after a failure, restart when the server stops answering. */
     fun auto(c: Context) = Store.flag(c, "autore", true)
-    fun testUrl(c: Context) = Store.str(c, "testurl", "https://www.gstatic.com/generate_204")
+    fun testUrl(c: Context): String {
+        val u = Store.str(c, "testurl", "https://www.gstatic.com/generate_204").trim()
+        return if (u.startsWith("https://") || u.startsWith("http://")) u else "https://www.gstatic.com/generate_204"
+    }
+
+    /** A settings port, or the default when it is not a usable one (0 / 99999 would stop Xray starting at all). */
+    internal fun portOr(v: String, d: Int): Int = v.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: d
 
     // live traffic of this connection (set by the VPN service every second)
     @Volatile var rxSpeed = 0L
@@ -71,7 +77,40 @@ object Core {
             .flatMap { i -> i.inetAddresses.toList().filterIsInstance<java.net.Inet4Address>().map { it.hostAddress ?: "" } }.filter { it.isNotEmpty() }.distinct()
     } catch (e: Exception) { listOf() }
 
-    fun dns(c: Context) = listOf(Store.str(c, "dns1", "1.1.1.1"), Store.str(c, "dns2", "1.0.0.1")).filter { it.isNotBlank() }
+    /** Only IP literals are usable DNS servers here; a typo must not leave the TUN with no DNS (a leak) or break Xray. */
+    internal fun cleanDns(list: List<String>): List<String> {
+        val ok = list.map { it.trim() }.filter { isIp(it) }.distinct()
+        return ok.ifEmpty { listOf("1.1.1.1", "1.0.0.1") }
+    }
+
+    internal fun isIp(v: String): Boolean {
+        if (v.contains(':')) return isIp6(v)
+        val parts = v.split('.')
+        return parts.size == 4 && parts.all { it.isNotEmpty() && it.length <= 3 && it.all(Char::isDigit) && (it.toIntOrNull() ?: 256) in 0..255 }
+    }
+
+    internal fun isIp6(v: String): Boolean {
+        if (v.count { it == ':' } < 2 || v.contains(":::")) return false
+        val halves = v.split("::")
+        if (halves.size > 2) return false
+        fun groups(t: String): List<String>? {
+            if (t.isEmpty()) return listOf()
+            val g = t.split(':')
+            // a trailing dotted quad ( ::ffff:1.2.3.4 ) counts as two groups
+            if (g.last().contains('.')) {
+                if (!isIp(g.last())) return null
+                val head = g.dropLast(1)
+                return if (head.all { it.length in 1..4 && it.all { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' } }) head + listOf("0", "0") else null
+            }
+            return if (g.all { it.length in 1..4 && it.all { ch -> ch.isDigit() || ch.lowercaseChar() in 'a'..'f' } }) g else null
+        }
+        val a = groups(halves[0]) ?: return false
+        if (halves.size == 1) return a.size == 8
+        val b = groups(halves[1]) ?: return false
+        return a.size + b.size < 8
+    }
+
+    fun dns(c: Context) = cleanDns(listOf(Store.str(c, "dns1", "1.1.1.1"), Store.str(c, "dns2", "1.0.0.1")))
 
     /** Full Xray config. tun = with the TUN inbound (VPN), else outbounds only (ping test). */
     fun config(c: Context, n: Node, tun: Boolean, localPort: Int = 0, more: List<Int> = listOf()): String {
@@ -93,12 +132,15 @@ object Core {
             // Tethering proxies always need the login from Settings: anyone on the same Wi-Fi could
             // otherwise use this phone (and reach the LAN through the bypass rules) without asking.
             val acct = JSONArray().put(JSONObject().put("user", Store.shareUser(c)).put("pass", Store.sharePass(c)))
+            val socksPort = portOr(Store.str(c, "socks", "10808"), 10808)
+            var httpPort = portOr(Store.str(c, "http", "10809"), 10809)
+            if (httpPort == socksPort) httpPort = if (socksPort < 65535) socksPort + 1 else socksPort - 1   // same port twice = Xray never starts
             if (share) ins.put(JSONObject().put("tag", "socks").put("listen", "0.0.0.0")
-                .put("port", Store.str(c, "socks", "10808").toIntOrNull() ?: 10808).put("protocol", "socks")
+                .put("port", socksPort).put("protocol", "socks")
                 .put("settings", JSONObject().put("auth", "password").put("accounts", acct).put("udp", true).put("userLevel", 8)).put("sniffing", sniff))
             // HTTP proxy too (phones and TVs on the hotspot often only have an HTTP proxy setting)
             if (share) ins.put(JSONObject().put("tag", "http").put("listen", "0.0.0.0")
-                .put("port", Store.str(c, "http", "10809").toIntOrNull() ?: 10809).put("protocol", "http")
+                .put("port", httpPort).put("protocol", "http")
                 .put("settings", JSONObject().put("accounts", acct).put("userLevel", 8)).put("sniffing", sniff))
         }
         o.put("inbounds", ins)
@@ -129,8 +171,8 @@ object Core {
         outs.put(JSONObject().put("tag", "direct").put("protocol", "freedom").put("settings", JSONObject().put("domainStrategy", "UseIP")))
         outs.put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
         if (frag) outs.put(JSONObject().put("tag", "fragment").put("protocol", "freedom")
-            .put("settings", JSONObject().put("fragment", JSONObject().put("packets", Store.str(c, "frag_p", "tlshello"))
-                .put("length", Store.str(c, "frag_l", "50-100")).put("interval", Store.str(c, "frag_i", "10-20")))))
+            .put("settings", JSONObject().put("fragment", JSONObject().put("packets", fragPackets(Store.str(c, "frag_p", "tlshello")))
+                .put("length", fragRange(Store.str(c, "frag_l", "50-100"), "50-100")).put("interval", fragRange(Store.str(c, "frag_i", "10-20"), "10-20")))))
         o.put("outbounds", outs)
         val ds = if (tcpOnly) dns(c).map { "tcp://$it" } else dns(c)   // SSH carries TCP only: DNS over TCP
         o.put("dns", JSONObject().put("servers", JSONArray(ds)).put("queryStrategy", if (Store.flag(c, "ipv6", false)) "UseIP" else "UseIPv4"))
@@ -146,6 +188,20 @@ object Core {
         }
         o.put("routing", rt.put("rules", rules))
         return o.toString()
+    }
+
+    /** Fragment settings are free text in Settings; a typo must not make the whole Xray config invalid. */
+    internal fun fragPackets(v: String): String {
+        val t = v.trim().lowercase()
+        return if (t in setOf("tlshello", "1-1", "1-2", "1-3") || Regex("""^\d+-\d+$""").matches(t)) t else "tlshello"
+    }
+
+    internal fun fragRange(v: String, d: String): String {
+        val t = v.trim()
+        val m = Regex("""^(\d+)(?:-(\d+))?$""").matchEntire(t) ?: return d
+        val a = m.groupValues[1].toIntOrNull() ?: return d
+        val b = m.groupValues[2].toIntOrNull() ?: a
+        return if (a in 1..10000 && b in a..10000) t else d
     }
 
     @Volatile private var envReady = false
@@ -263,24 +319,66 @@ object Core {
         h.connectTimeout = 15000; h.readTimeout = 30000; h.instanceFollowRedirects = true
         h.setRequestProperty("User-Agent", "ReXVPN")
         if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
-        h.inputStream.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-        if (tmp.length() < 100_000) { tmp.delete(); throw Exception("download incomplete") }
-        tmp.renameTo(java.io.File(c.filesDir, geoFile))
-        null
-    } catch (e: Exception) { e.message ?: "download failed" }
-
-    /** "a.com, b.com 1.2.3.0/24 geosite:x" → domains and IPs for an Xray rule. */
-    private fun ruleList(t: String): Pair<List<String>, List<String>> {
-        val doms = mutableListOf<String>(); val ips = mutableListOf<String>()
-        for (w in t.split(Regex("[\\s,;]+")).map { it.trim().trim('.') }.filter { it.isNotEmpty() }) {
-            when {
-                Regex("^[0-9a-fA-F:.]+(/\\d+)?$").matches(w) && (w.contains(':') || w.count { it == '.' } == 3) -> ips.add(w)
-                w.startsWith("geosite:") -> { if (geoReady) doms.add(w) }
-                w.contains(':') -> doms.add(w)   // domain: full: regexp: keyword:
-                else -> doms.add("domain:" + w.lowercase())
+        h.inputStream.use { i ->
+            tmp.outputStream().use { o ->
+                val buf = ByteArray(65536); var total = 0L
+                while (true) {
+                    val k = i.read(buf); if (k < 0) break
+                    total += k
+                    if (total > 32_000_000) throw Exception("download too large")   // ~2 MB expected; never fill the phone
+                    o.write(buf, 0, k)
+                }
             }
         }
-        return doms to ips
+        if (tmp.length() < 100_000) throw Exception("download incomplete")
+        val dst = java.io.File(c.filesDir, geoFile)
+        if (!tmp.renameTo(dst)) { tmp.copyTo(dst, overwrite = true); tmp.delete() }
+        if (!hasGeo(c)) throw Exception("could not save the ad list")
+        null
+    } catch (e: Exception) {
+        try { java.io.File(c.filesDir, "$geoFile.part").delete() } catch (x: Exception) { }
+        e.message ?: "download failed"
+    }
+
+    /**
+     * "a.com, b.com 1.2.3.0/24 geosite:x" → domains and IPs for an Xray rule.
+     * Entries Xray would reject (999.1.1.1, a pasted https://… URL, example.com:443) are
+     * cleaned or dropped: one bad entry must not make the whole config fail to start.
+     */
+    internal fun ruleList(t: String, geo: Boolean = geoReady): Pair<List<String>, List<String>> {
+        val doms = mutableListOf<String>(); val ips = mutableListOf<String>()
+        for (w0 in t.split(Regex("[\\s,;]+")).map { it.trim() }.filter { it.isNotEmpty() }) {
+            var w = w0
+            val low = w.lowercase()
+            when {
+                low.startsWith("geosite:") -> { if (geo && w.length > 8) doms.add("geosite:" + w.substring(8)) }
+                low.startsWith("domain:") || low.startsWith("full:") || low.startsWith("keyword:") || low.startsWith("regexp:") -> doms.add(w)
+                // geoip: (and any other unknown prefix:) is dropped on purpose: only geosite.dat is
+                // downloaded, geoip.dat is not on the phone, and Xray would reject the whole config
+                Regex("""^[A-Za-z][A-Za-z0-9_-]*:(?!//)(?!:)[^0-9].*""").matches(w) -> { }
+                else -> {
+                    // a pasted URL or host:port / host/path keeps only the host (a CIDR keeps its /prefix)
+                    val scheme = w.contains("://")
+                    w = w.substringAfter("://").substringBefore('?').substringBefore('#')
+                    if (scheme || !isIp(w.substringBefore('/')) || !Regex("""/\d{1,3}$""").containsMatchIn(w)) w = w.substringBefore('/')
+                    if (w.startsWith("[")) w = w.substringAfter('[').substringBefore(']')
+                    else w = w.substringBefore(':').let { h -> if (w.count { it == ':' } > 1) w else h }   // keep bare IPv6 whole
+                    w = w.trim('.').removePrefix("*.")
+                    val addr = w.substringBefore('/')
+                    val prefix = w.substringAfter('/', "")
+                    val maxPrefix = if (addr.contains(':')) 128 else 32
+                    when {
+                        w.isEmpty() -> { }
+                        isIp(addr) && (prefix.isEmpty() || (prefix.toIntOrNull() ?: -1) in 0..maxPrefix) -> ips.add(w)
+                        Regex("""^[0-9.]+(/\d+)?$""").matches(w) -> { }   // looked like an IP but is not one: drop it
+                        w.contains(':') || w.contains('/') -> { }          // not a domain either
+                        Regex("""^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$""").matches(w) -> doms.add("domain:" + w.lowercase())
+                        Regex("""^[A-Za-z0-9_-]+$""").matches(w) -> doms.add("keyword:" + w.lowercase())
+                    }
+                }
+            }
+        }
+        return doms.distinct() to ips.distinct()
     }
     @Volatile private var geoReady = false
 
@@ -315,7 +413,20 @@ object Core {
      * [CertConfirm] is thrown with the fingerprint, the user confirms it in the UI, and only then
      * is it pinned and the subscription fetched again (pin must match exactly from then on).
      */
+    /** Subscription-Userinfo header → upload, download, total, expire (seconds). Junk values become 0, never negative. */
+    internal fun parseSubInfo(h: String?): LongArray? {
+        if (h.isNullOrBlank()) return null
+        val m = h.split(";").mapNotNull { kv ->
+            kv.split("=", limit = 2).takeIf { it.size == 2 }?.let {
+                it[0].trim().lowercase() to (it[1].trim().toDoubleOrNull()?.takeIf { v -> v.isFinite() && v > 0 }?.toLong() ?: 0L)
+            }
+        }.toMap()
+        if (m.isEmpty()) return null
+        return longArrayOf(m["upload"] ?: 0, m["download"] ?: 0, m["total"] ?: 0, m["expire"] ?: 0)
+    }
+
     fun fetchSub(url: String, pin: String): Pair<List<Node>, String> {
+        if (!url.startsWith("https://", true)) throw Exception("The subscription link must start with https://")
         subInfo = null
         fun get(tm: javax.net.ssl.X509TrustManager?): String {
             val c = URL(url).openConnection() as HttpURLConnection
@@ -331,13 +442,15 @@ object Core {
             c.setRequestProperty("User-Agent", "ReXVPN")
             try {
                 if (c.responseCode != 200) throw Exception("HTTP " + c.responseCode)
-                subInfo = c.getHeaderField("Subscription-Userinfo")?.let { h ->
-                    val m = h.split(";").mapNotNull { kv -> kv.split("=", limit = 2).takeIf { it.size == 2 }?.let { it[0].trim().lowercase() to (it[1].trim().toDoubleOrNull()?.toLong() ?: 0L) } }.toMap()
-                    longArrayOf(m["upload"] ?: 0, m["download"] ?: 0, m["total"] ?: 0, m["expire"] ?: 0)
-                }
+                subInfo = parseSubInfo(c.getHeaderField("Subscription-Userinfo"))
                 return c.inputStream.use { inp ->
                     val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
-                    while (out.size() < 8_000_000) { val k = inp.read(buf, 0, minOf(buf.size, 8_000_000 - out.size())); if (k < 0) break; out.write(buf, 0, k) }
+                    while (true) {
+                        val k = inp.read(buf); if (k < 0) break
+                        // Never silently truncate: a cut list would replace the user's configs with a partial one.
+                        if (out.size() + k > 8_000_000) throw Exception("subscription is too large")
+                        out.write(buf, 0, k)
+                    }
                     String(out.toByteArray(), Charsets.UTF_8)
                 }
             } finally { c.disconnect() }
@@ -345,7 +458,8 @@ object Core {
         fun pinningTm(onSeen: (String) -> Unit) = object : javax.net.ssl.X509TrustManager {
             override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
             override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {
-                val d = java.security.MessageDigest.getInstance("SHA-256").digest(chain!![0].encoded).joinToString("") { "%02x".format(it) }
+                val cert = chain?.firstOrNull() ?: throw java.security.cert.CertificateException("no certificate")
+                val d = java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
                 onSeen(d)
                 if (pin.isNotEmpty() && d != pin) throw java.security.cert.CertificateException("The panel certificate changed")
             }
@@ -354,9 +468,20 @@ object Core {
         if (pin.isEmpty()) {
             try { return Node.parseMany(get(null)) to "" }
             catch (e: javax.net.ssl.SSLException) {
-                // Read the fingerprint only (body discarded), then ask the user. Nothing is trusted yet.
+                // Read the fingerprint with a bare TLS handshake only, then ask the user. Nothing is
+                // trusted yet, and the subscription URL (it carries the token) is never sent to the
+                // unconfirmed server — an HTTP GET here would hand the token to a man in the middle.
                 var seen = ""
-                try { get(pinningTm { seen = it }) } catch (x: Exception) { if (seen.isEmpty()) throw e }
+                try {
+                    val u = URL(url)
+                    val ctx = javax.net.ssl.SSLContext.getInstance("TLS")
+                    ctx.init(null, arrayOf(pinningTm { seen = it }), null)
+                    (ctx.socketFactory.createSocket() as javax.net.ssl.SSLSocket).use { sock ->
+                        sock.soTimeout = 15000
+                        sock.connect(java.net.InetSocketAddress(u.host, if (u.port > 0) u.port else 443), 15000)
+                        sock.startHandshake()
+                    }
+                } catch (x: Exception) { if (seen.isEmpty()) throw e }
                 if (seen.isEmpty()) throw e
                 throw CertConfirm(seen)
             }

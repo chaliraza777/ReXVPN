@@ -211,7 +211,7 @@ class MainActivity : Base() {
         Core.live = Store.flag(this, "live", false)
         drawLive()
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
-        handleIntent(intent)
+        if (savedInstanceState == null) handleIntent(intent)   // a recreate must not re-ask/re-import the launch link
     }
 
     private var pager: ViewPager2? = null
@@ -312,7 +312,7 @@ class MainActivity : Base() {
         add("link", "Add subscription") { addSub() }
         add("log", "Import from file") { openFile.launch(arrayOf("*/*")) }
         add("share", "Export this tab to file") {
-            val lines = list.filter { it.node?.locked != true }.mapNotNull { it.node?.toLink() ?: it.link }   // locked configs are never exported
+            val lines = list.filter { it.node?.locked != true && !it.link.trimStart().startsWith("rext://") }.mapNotNull { it.node?.toLink() ?: it.link }   // locked configs are never exported (by node or by raw link)
             if (lines.isEmpty()) toast("Nothing to export here") else saveText(Store.groups(this).firstOrNull { it.id == Store.tab }?.name ?: "configs", lines.joinToString("\n"))
         }
         add("trash", "Delete configs that failed", C.red) { deleteFailed() }
@@ -456,7 +456,9 @@ class MainActivity : Base() {
         due.forEach { Store.setStr(this, "usage_at_" + it.id, now.toString()) }
         pool.execute {
             for (g in due) {   // one at a time: Core.subInfo holds the last answer
-                val info = try { synchronized(Core) { Core.fetchSub(g.url, g.pin); Core.subInfo } } catch (e: Throwable) { null } ?: continue
+                val info = try { synchronized(Core) { Core.fetchSub(g.url, g.pin); Core.subInfo } }
+                    catch (e: Core.CertConfirm) { runOnUiThread { if (!isFinishing) toast("Panel certificate changed for " + g.name + " — refresh the subscription to confirm it") }; null }
+                    catch (e: Throwable) { null } ?: continue
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
                     val gs = Store.groups(this); gs.firstOrNull { it.id == g.id }?.let { x -> x.up = info[0]; x.down = info[1]; x.total = info[2]; x.expire = info[3] }
@@ -548,8 +550,8 @@ class MainActivity : Base() {
         val now = System.currentTimeMillis()
         val last = Store.str(this, "upchk", "0").toLongOrNull() ?: 0
         if (now - last < 86_400_000L) return
-        Store.setStr(this, "upchk", now.toString())
         Update.check(this) { info ->
+            if (info != null) Store.setStr(this, "upchk", now.toString())   // stamp only on success: offline must not suppress checks for a day
             if (!isFinishing && info != null && info.newer) {
                 AlertDialog.Builder(this).setTitle("Update available")
                     .setMessage("ReX VPN v" + info.latest + " is available (you have v" + info.current + ").")
@@ -772,13 +774,24 @@ class MainActivity : Base() {
             p.ping = -2
             errs.remove(p.id)
             pool.execute {
+                // Pinging connects to the server, so a locked config's rules gate it exactly like connecting.
+                val lk = p.node
+                val lockedWhy = when {
+                    p.link.trimStart().startsWith("rext://") && lk?.lock == null -> "locked: original app only"
+                    lk?.lock != null -> Lock.check(this, lk.lock!!)?.let { "locked: $it" }
+                    else -> null
+                }
+                if (lockedWhy != null) {
+                    runOnUiThread { errs[p.id] = lockedWhy; p.ping = 0; ad.notifyDataSetChanged() }
+                    return@execute
+                }
                 val n = Core.pinned(this, p)
                 val busy = Core.state == Core.ON && Store.selected(this)?.id == p.id && n != null && Helper.needs(n)
                 val (ms, why) = if (n == null) -1 to "bad link" else if (busy) Core.tunnelPing(this).let { it to (if (it > 0) "" else "timeout") } else Core.pingWhy(this, n)
                 runOnUiThread {
                     if (ms <= 0) errs[p.id] = why.ifEmpty { "timeout" } else errs.remove(p.id)
                     val v = if (ms > 0) ms else 0   // 0 = failed (kept), -1 = not tested
-                    val all = Store.profiles(this); all.firstOrNull { it.id == p.id }?.ping = v; Store.saveProfiles(this, all)
+                    synchronized(Store) { val all = Store.profiles(this); all.firstOrNull { it.id == p.id }?.ping = v; Store.saveProfiles(this, all) }
                     p.ping = v; ad.notifyDataSetChanged()
                 }
             }
@@ -797,6 +810,7 @@ class MainActivity : Base() {
     private fun share(p: Profile) {
         val n = p.node
         if (n?.locked == true) { lockInfo(n); return }   // a locked config is never shareable or copyable
+        if (p.link.trimStart().startsWith("rext://")) { toast("Locked config: it can't be shared from this build"); return }   // blob that doesn't open here
         val link = n?.toLink() ?: p.link
         if (n?.type == "ovpn") {   // OpenVPN: the .ovpn file itself
             sheet(n.name, listOf(
@@ -865,6 +879,8 @@ class MainActivity : Base() {
         val sv = android.widget.ScrollView(this); sv.addView(col)
         AlertDialog.Builder(this).setTitle("Export locked config").setView(sv)
             .setPositiveButton("Create") { _, _ ->
+                if (hwB.isChecked && hw.text.isBlank()) { toast("Write the device ID, or untick Lock to device ID"); return@setPositiveButton }
+                if (exB.isChecked && (days.text.toString().toIntOrNull() ?: 0) <= 0) { toast("Write the expiry in days (1 or more), or untick Set expiry"); return@setPositiveButton }
                 val n = Node.parse(n0.toLink()) ?: return@setPositiveButton
                 n.name = nm.text.toString().trim().ifEmpty { n0.name }
                 val o = org.json.JSONObject().put("l", n.toLink()).put("v", 1)
@@ -876,7 +892,7 @@ class MainActivity : Base() {
                 if (hwB.isChecked && hw.text.isNotBlank()) o.put("hw", hw.text.toString().uppercase().replace(" ", ""))
                 if (exB.isChecked) (days.text.toString().toIntOrNull() ?: 0).takeIf { it > 0 }?.let { o.put("exp", System.currentTimeMillis() + it * 86_400_000L) }
                 if (note.text.isNotBlank()) o.put("note", note.text.toString().trim())
-                val blob = Lock.seal(o)
+                val blob = Lock.seal(o) + "#" + Node.enc(n.name)   // display name for builds that can't open the blob
                 sheet("🔒 " + n.name, listOf(
                     Item("copy", "Copy locked link") { copyText(blob) },
                     Item("qr", "Show QR") { showQr(blob) },
@@ -887,7 +903,8 @@ class MainActivity : Base() {
     }
 
     private fun showQr(t: String) {
-        val bm = try { com.journeyapps.barcodescanner.BarcodeEncoder().encodeBitmap(t, com.google.zxing.BarcodeFormat.QR_CODE, 700, 700) } catch (e: Exception) { null } ?: return
+        val bm = try { com.journeyapps.barcodescanner.BarcodeEncoder().encodeBitmap(t, com.google.zxing.BarcodeFormat.QR_CODE, 700, 700) } catch (e: Exception) { null }
+            ?: run { toast("This config is too long for a QR code; copy or save it instead"); return }
         val iv = ImageView(this)
         iv.setImageBitmap(bm)
         iv.setBackgroundColor(-0x1)
@@ -933,8 +950,9 @@ class MainActivity : Base() {
         val used = if (panelUsed > 0 || g.total > 0) panelUsed else cfgUsed
         top.addView(label(Store.size(used) + (if (g.total > 0) "  /  " + Store.size(g.total) else "  used"), 14f, C.text, true), lp(0, WRAP, 1f))
         if (g.expire > 0) {
-            val days = (g.expire * 1000 - System.currentTimeMillis()) / 86_400_000L
-            top.addView(pill(if (days < 0) "expired" else if (days == 0L) "ends today" else "$days days left", if (days < 3) C.red else if (days < 7) C.amber else C.green))
+            val remainMs = g.expire * 1000 - System.currentTimeMillis()
+            val days = if (remainMs <= 0) -1 else (remainMs + 86_399_999L) / 86_400_000L
+            top.addView(pill(if (days < 0) "expired" else if (days == 1L) "ends today" else "$days days left", if (days < 3) C.red else if (days < 7) C.amber else C.green))
         } else if (g.total == 0L && panelUsed > 0) top.addView(pill("unlimited", C.green))
         subCard.addView(top)
         if (g.total > 0) {
@@ -975,7 +993,7 @@ class MainActivity : Base() {
             val nm = label(n?.name?.ifEmpty { "No name" } ?: "Unknown link", 15f, C.gold)
             nm.maxLines = 1; nm.ellipsize = TextUtils.TruncateAt.END
             col.addView(nm)
-            val h = label(if (n == null) "" else if (n.locked) "🔒 Locked config" else n.addr + ":" + n.port, 14f, C.text)
+            val h = label(if (n?.locked == true || p.link.trimStart().startsWith("rext://")) "🔒 Locked config" else if (n == null) "" else n.addr + ":" + n.port, 14f, C.text)
             h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
             col.addView(h)
             val r3 = LinearLayout(c)
@@ -992,6 +1010,8 @@ class MainActivity : Base() {
             card.addView(col, lp(0, WRAP, 1f))
             if (n?.locked == true) {
                 card.addView(rowIco("lock", C.amber) { lockInfo(n) })   // locked configs can't be shared, only viewed and deleted
+            } else if (p.link.trimStart().startsWith("rext://")) {
+                card.addView(rowIco("lock", C.amber) { toast("Locked config: it only runs in the original ReX VPN app") })
             } else {
                 card.addView(rowIco("share", C.accent) { share(p) })
                 if (n?.type != "ovpn") card.addView(rowIco("edit", C.accent) { startActivity(Intent(c, EditActivity::class.java).putExtra("id", p.id)) })

@@ -196,7 +196,9 @@ class Ovpn(
          * Allowlist, not denylist: only directives a client profile legitimately needs survive.
          * Anything that runs programs, reads/writes files, changes identity, or points at external
          * credential files (ca/cert/key/auth-user-pass <file>/...) is dropped; inline <ca>/<cert>/<key>
-         * blocks are kept. Username/password profiles are not supported (management asks, we refuse).
+         * and <auth-user-pass> blocks are kept (the config file is deleted on disconnect, like the key in it).
+         * A bare auth-user-pass still prompts over management, which we refuse with a clear error.
+         * <connection> blocks are kept with their inner directives filtered by the same allowlist.
          */
         private val ALLOW = setOf(
             "client", "tls-client", "pull", "dev", "dev-type", "proto", "remote", "remote-random", "resolv-retry",
@@ -210,34 +212,63 @@ class Ovpn(
             "tls-ciphersuites", "reneg-sec", "hand-window", "tran-window", "connect-retry", "connect-retry-max",
             "connect-timeout", "server-poll-timeout", "auth-nocache", "auth-retry", "key-direction", "verb", "mute",
             "fast-io", "mark", "allow-pull-fqdn", "ecdh-curve", "groups", "peer-fingerprint", "tls-cert-profile",
-            "compat-mode", "data-channel-offload", "providers", "inactive", "ping-exit", "single-session",
-            "push-peer-info", "sndbuf", "socket-flags", "stale-routes-check", "route-delay",
+            "compat-mode", "data-channel-offload", "inactive", "ping-exit", "single-session",
+            "push-peer-info", "socket-flags", "stale-routes-check", "route-delay",
+            "remote-cert-ku", "remote-cert-eku", "tls-groups", "route-nopull", "pull-filter", "block-ipv6",
+            "replay-window", "mute-replay-warnings", "tls-timeout", "ignore-unknown-option", "disable-dco",
+            "allow-recursive-routing", "register-dns", "http-proxy-retry", "http-proxy-timeout",
         )
-        private val INLINE_OK = setOf("ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs", "dh")
+        private val INLINE_OK = setOf("ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs", "dh", "auth-user-pass")
 
         fun clean(t: String): String {
             val out = StringBuilder()
-            var block: String? = null   // inline block tag being copied, "" = block being dropped
-            for (raw in t.replace("\r", "").lines()) {
-                val l = raw.trim()
-                if (block != null) {
-                    if (block!!.isNotEmpty()) out.append(raw).append('\n')
-                    if (l.startsWith("</")) block = null
-                    continue
-                }
-                if (l.startsWith("<") && !l.startsWith("</")) {
-                    val tag = l.trim('<', '>').trim().lowercase()
-                    block = if (tag in INLINE_OK) tag else ""
-                    if (block!!.isNotEmpty()) out.append(raw).append('\n')
-                    continue
-                }
-                if (l.isEmpty() || l.startsWith("#") || l.startsWith(";")) { out.append(raw).append('\n'); continue }
+            var block: String? = null   // inline block tag being copied, "" = block being dropped, "connection" = filtered inside
+            var connDrop = false        // a nested block inside <connection> being dropped
+            fun directive(raw: String, l: String) {
+                if (l.isEmpty() || l.startsWith("#") || l.startsWith(";")) { out.append(raw).append('\n'); return }
                 val parts = l.split(Regex("\\s+"))
                 val k = parts.firstOrNull()?.trimStart('-')?.lowercase() ?: ""
-                // auth-user-pass with no file just prompts (management refuses: unsupported, clear error);
-                // with a file argument it would read credentials from disk, so that form is dropped.
-                if (k in ALLOW || (k == "auth-user-pass" && parts.size == 1)) out.append(raw).append('\n')
-                // everything else (up/down/plugin/management/ca <file>/auth-user-pass <file>/...) is dropped
+                when {
+                    // auth-user-pass with no file just prompts (management refuses: unsupported, clear error);
+                    // with a file argument it would read credentials from disk, so that form is dropped.
+                    k == "auth-user-pass" -> if (parts.size == 1) out.append(raw).append('\n')
+                    // http-proxy host port [authfile|auto|auto-nct] [method] / socks-proxy host port [authfile]:
+                    // the auth file must never be read; keep the proxy, drop the file (and anything after it).
+                    k == "http-proxy" -> out.append(
+                        if (parts.size > 3 && parts[3].lowercase() !in setOf("auto", "auto-nct")) parts.take(3).joinToString(" ") else raw.trim()).append('\n')
+                    k == "socks-proxy" -> out.append(if (parts.size > 3) parts.take(3).joinToString(" ") else raw.trim()).append('\n')
+                    // dev takes a device name, never a path.
+                    k == "dev" -> if (parts.getOrNull(1)?.lowercase()?.matches(Regex("(tun|tap)\\d*|null")) == true) out.append(raw).append('\n')
+                    k in ALLOW -> out.append(raw).append('\n')
+                    // everything else (up/down/plugin/management/ca <file>/providers/...) is dropped
+                }
+            }
+            for (raw in t.trimStart('\uFEFF').replace("\r", "").lines()) {
+                val l = raw.trim()
+                if (block == "connection") {
+                    when {
+                        l.startsWith("</connection", true) -> { out.append(raw).append('\n'); block = null }
+                        connDrop -> if (l.startsWith("</")) connDrop = false
+                        l.startsWith("<") && !l.startsWith("</") -> connDrop = true   // no nested inline blocks inside a connection
+                        else -> directive(raw, l)
+                    }
+                    continue
+                }
+                if (block != null) {
+                    if (block!!.isNotEmpty()) out.append(raw).append('\n')
+                    // a kept block ends only at its own closing tag; a dropped one at any closing tag
+                    if (l.startsWith("</") && (block!!.isEmpty() || l.substring(2).substringBefore('>').trim().lowercase() == block)) block = null
+                    continue
+                }
+                if (l.startsWith("<") && !l.startsWith("</") && l.contains('>')) {
+                    val tag = l.substring(1).substringBefore('>').trim().lowercase()
+                    if (tag.matches(Regex("[a-z0-9-]+"))) {
+                        block = when { tag == "connection" -> "connection"; tag in INLINE_OK -> tag; else -> "" }
+                        if (block!!.isNotEmpty()) out.append(raw).append('\n')
+                        continue
+                    }
+                }
+                directive(raw, l)
             }
             return out.toString()
         }

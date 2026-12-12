@@ -218,4 +218,62 @@ class SshTransportTest {
         assertFalse(SshTransport.statusMatches("HTTP/1.1 101 Switching Protocols", "", setOf(200)))
         assertFalse(SshTransport.statusMatches("garbage", ""))
     }
+
+    @Test
+    fun statusMatchesFullExpectedLine() {
+        // The expected text may be a whole status line, not just "200 ...".
+        assertTrue(SshTransport.statusMatches("HTTP/1.1 200 OK", "HTTP/1.1 200 Connection established"))
+        assertFalse(SshTransport.statusMatches("HTTP/1.1 101 Switching Protocols", "HTTP/1.1 200 Connection established"))
+        assertTrue(SshTransport.statusMatches("HTTP/1.0 101 Switching Protocols", "101"))
+    }
+
+    @Test
+    fun normalizeFingerprintAcceptsBareAndPadded() {
+        val fp = "SHA256:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ"
+        assertEquals(fp, SshTransport.normalizeFingerprint(fp))
+        assertEquals(fp, SshTransport.normalizeFingerprint("LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ"))
+        assertEquals(fp, SshTransport.normalizeFingerprint("$fp="))
+        assertEquals(fp, SshTransport.normalizeFingerprint("  $fp  "))
+        assertEquals("", SshTransport.normalizeFingerprint(""))
+        assertEquals("", SshTransport.normalizeFingerprint("   "))
+    }
+
+    @Test
+    fun readHttpHeadersStopsAtBlankLineAndConsumesNothingAfter() {
+        val inp = java.io.ByteArrayInputStream(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\nSSH-2.0-server\r\n".toByteArray()
+        )
+        assertEquals("HTTP/1.1 101 Switching Protocols", SshTransport.readHttpHeaders(inp))
+        assertEquals("SSH-2.0-server\r\n", inp.readBytes().decodeToString())
+    }
+
+    @Test
+    fun readHttpHeadersAcceptsLfOnlyAndMixedEndings() {
+        // Some proxies/injectors answer with LF-only headers; CRLF-only parsing hung to timeout.
+        val lf = java.io.ByteArrayInputStream("HTTP/1.1 200 Connection established\n\nSSH-2.0-x".toByteArray())
+        assertEquals("HTTP/1.1 200 Connection established", SshTransport.readHttpHeaders(lf))
+        assertEquals("SSH-2.0-x", lf.readBytes().decodeToString())
+
+        val mixed = java.io.ByteArrayInputStream("HTTP/1.1 200 OK\r\nServer: x\n\r\nrest".toByteArray())
+        assertEquals("HTTP/1.1 200 OK", SshTransport.readHttpHeaders(mixed))
+        assertEquals("rest", mixed.readBytes().decodeToString())
+    }
+
+    @Test
+    fun readHttpHeadersClosedConnectionThrows() {
+        try {
+            SshTransport.readHttpHeaders(java.io.ByteArrayInputStream("HTTP/1.1 200 OK\r\n".toByteArray()))
+            org.junit.Assert.fail("expected IOException")
+        } catch (e: java.io.IOException) {
+            assertTrue(e.message!!.contains("closed"))
+        }
+    }
+
+    @Test
+    fun hostPortBracketsIpv6() {
+        assertEquals("ssh.example.com:443", SshTransport.hostPort("ssh.example.com", 443))
+        assertEquals("127.0.0.1:22", SshTransport.hostPort("127.0.0.1", 22))
+        assertEquals("[2001:db8::1]:22", SshTransport.hostPort("2001:db8::1", 22))
+        assertEquals("[2001:db8::1]:22", SshTransport.hostPort("[2001:db8::1]", 22))
+    }
 }

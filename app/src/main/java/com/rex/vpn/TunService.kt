@@ -129,6 +129,12 @@ class TunService : VpnService() {
             Core.log("Game mode on: low ping settings")
             if (n.type in Node.DNS) Core.log("Game mode: SSH over DNS can not carry game traffic (UDP). For games use WireGuard, Hysteria2 or UDP Custom.")
         }
+        if (Store.onlyModeEmpty(Store.str(this, "apps_mode", "off"), Store.str(this, "apps", ""), packageName)) {
+            // Fail safe: tunnelling "only this app" would loop the engines into their own TUN,
+            // and tunnelling everything would break the per-app promise. Refuse, with the reason.
+            Core.log("Per-app proxy: "Only selected apps" is on but no apps are selected. Choose apps in Settings, or set per-app proxy to Off.")
+            if (alive(g)) shutdown(null); return
+        }
         profId = p?.id ?: ""
         watchNetwork(g)
         watchScreen(g)
@@ -207,11 +213,9 @@ class TunService : VpnService() {
     /** Apps that use the VPN: all but this app (its engines go out directly), or the per-app choice. */
     private fun apps(b: Builder) {
         val mode = Store.str(this, "apps_mode", "off")
-        val apps = Store.str(this, "apps", "").split(",").map { it.trim() }.filter { it.isNotEmpty() && it != packageName }
+        val apps = Store.selectedApps(Store.str(this, "apps", ""), packageName)
         if (mode == "only") {
-            // Fail safe: "only selected" with nothing selected tunnels nothing (only this app, which is
-            // excluded anyway) instead of silently tunnelling every app.
-            if (apps.isEmpty()) { try { b.addAllowedApplication(packageName) } catch (e: Exception) { }; Core.log("Per-app proxy: no apps selected, nothing is tunnelled") }
+            // Empty selection is refused in session() before this; never fall back to all apps here.
             for (a in apps) try { b.addAllowedApplication(a) } catch (e: Exception) { }
         }
         else {
@@ -325,6 +329,7 @@ class TunService : VpnService() {
                 "net" -> {
                     Thread.sleep(1000); while (events.peek() == "net") events.poll()
                     if (!alive(g)) return
+                    if (!Core.auto(this)) { shutdown("Network changed and auto reconnect is off: disconnected"); return }
                     if (ovpn != null) { Core.log("Network changed: OpenVPN reconnects"); ovpn?.networkChange(); continue }
                     reconnect(g, n, "Network changed, reconnecting…"); fails = 0; continue
                 }
@@ -341,11 +346,16 @@ class TunService : VpnService() {
                     else if (o0 != null && o0.connected) o0.networkChange()
                     continue
                 }
-                "engine" -> { if (Core.auto(this)) reconnect(g, n, "Connection lost, reconnecting…"); continue }
+                "engine" -> {
+                    if (Core.auto(this)) reconnect(g, n, "Connection lost, reconnecting…")
+                    else { shutdown("Connection lost and auto reconnect is off: disconnected"); return }
+                    continue
+                }
             }
             val h = helper; val o = ovpn
             if ((h != null && !h.alive) || (o != null && !o.alive)) {
-                if (Core.auto(this) || h != null) reconnect(g, n, "Connection lost, reconnecting…") else { shutdown("OpenVPN stopped"); return }
+                if (Core.auto(this)) reconnect(g, n, "Connection lost, reconnecting…")
+                else { shutdown("Connection lost and auto reconnect is off: disconnected"); return }
                 fails = 0; continue
             }
             if (o == null && Core.auto(this) && ++k % 5 == 0 && Core.state == Core.ON && !pinging) {
@@ -462,7 +472,7 @@ class TunService : VpnService() {
 
     /** Every second: speed and data of what your apps send through the config (Xray's own counters, or OpenVPN's). */
     private fun meter(g: Int) {
-        savedBytes = 0; Core.sessRx = 0; Core.sessTx = 0
+        savedBytes = 0; Core.sessRx = 0; Core.sessTx = 0; peak = 1
         try { core?.queryAllOutboundTrafficStats() } catch (e: Throwable) { }   // start from zero
         Thread {
             var k = 0
@@ -473,7 +483,8 @@ class TunService : VpnService() {
                 var r = 0L; var t = 0L; var dr = 0L; var dt = 0L
                 val o = ovpn
                 if (o != null) {
-                    if (orx >= 0 && o.rx >= orx) { r = o.rx - orx; t = o.tx - otx }
+                    // counters restart on an OpenVPN reconnect: a step back is not negative traffic
+                    if (orx >= 0 && o.rx >= orx && o.tx >= otx) { r = o.rx - orx; t = o.tx - otx }
                     orx = o.rx; otx = o.tx
                 } else {
                     orx = -1; otx = -1
@@ -487,10 +498,11 @@ class TunService : VpnService() {
                         }
                     } catch (e: Throwable) { }
                 }
+                if (!alive(g)) break   // a dead session's meter must not write into the next session
                 Core.rxSpeed = r; Core.txSpeed = t; directRx = dr; directTx = dt
                 Core.sessRx += r; Core.sessTx += t
                 if (Core.state == Core.ON) notifySpeed()
-                if (++k % 30 == 0) saveUsage()
+                if (++k % 30 == 0) saveUsage(g)
                 // live ping: ⚡ in the log (every 2 s, written to the log), or Game mode (every 4 s, shown only)
                 val game = Core.game(this)
                 if ((Core.live && k % 2 == 0 || game && !Core.live && k % 4 == 0) && o == null && Core.state == Core.ON && !pinging) {
@@ -509,8 +521,8 @@ class TunService : VpnService() {
         }.start()
     }
 
-    @Synchronized private fun saveUsage() {
-        if (profId.isEmpty()) return
+    @Synchronized private fun saveUsage(g: Int = gen) {
+        if (g != gen || profId.isEmpty()) return
         val total = Core.sessRx + Core.sessTx
         Store.addUsed(this, profId, total - savedBytes)
         savedBytes = total

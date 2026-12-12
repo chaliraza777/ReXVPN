@@ -50,12 +50,45 @@ object SshTransport {
         "SHA256:" + java.util.Base64.getEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(key))
 
     /** Does a response status line match the expected one (e.g. "200 Connection established")?
-     *  Empty expectation = any of [defaults]. Only the numeric code is compared. */
+     *  Empty expectation = any of [defaults]. Only the numeric code is compared; the expected
+     *  text may be a bare code, "200 Connection established" or a full "HTTP/1.1 200 ..." line. */
     fun statusMatches(statusLine: String, want: String, defaults: Set<Int> = setOf(101, 200)): Boolean {
         val code = Regex("\\b(\\d{3})\\b").find(statusLine)?.groupValues?.get(1)?.toIntOrNull() ?: return false
-        val w = want.trim().takeWhile { it.isDigit() }.toIntOrNull()
+        val w = Regex("\\b(\\d{3})\\b").find(want)?.groupValues?.get(1)?.toIntOrNull()
         return if (w != null) code == w else code in defaults
     }
+
+    /** Canonical host-key fingerprint: accept a missing "SHA256:" prefix and "=" padding. */
+    fun normalizeFingerprint(fp: String): String {
+        val t = fp.trim().trimEnd('=')
+        return if (t.isEmpty() || t.startsWith("SHA256:")) t else "SHA256:$t"
+    }
+
+    /**
+     * Read HTTP response headers byte by byte (nothing after them is consumed), accepting
+     * CRLF, LF-only and mixed line endings (some proxies/injectors answer with "\n\n").
+     * Returns the status line.
+     */
+    fun readHttpHeaders(inp: InputStream): String {
+        val sb = StringBuilder()
+        var lineEmpty = true   // at the start of a line, nothing but a possible CR seen yet
+        while (sb.length < 65536) {
+            val v = inp.read()
+            if (v < 0) throw IOException("Connection closed during handshake")
+            val ch = v.toChar()
+            sb.append(ch)
+            when (ch) {
+                '\n' -> { if (lineEmpty) break; lineEmpty = true }
+                '\r' -> {}
+                else -> lineEmpty = false
+            }
+        }
+        return sb.lineSequence().firstOrNull()?.trimEnd('\r') ?: ""
+    }
+
+    /** host:port with IPv6 literals bracketed, for CONNECT targets and Host headers. */
+    fun hostPort(host: String, port: Int): String =
+        (if (host.contains(':') && !host.startsWith("[")) "[$host]" else host) + ":" + port
 }
 
 /**
@@ -71,7 +104,7 @@ class PinningHostKeyRepository(
     override fun check(host: String?, key: ByteArray?): Int {
         if (key == null) return HostKeyRepository.CHANGED
         val fp = SshTransport.fingerprint(key)
-        val want = expected.ifEmpty { Store.str(c, "ssh_hk_$id", "") }
+        val want = SshTransport.normalizeFingerprint(expected.ifEmpty { Store.str(c, "ssh_hk_$id", "") })
         if (want.isEmpty()) {
             Store.setStr(c, "ssh_hk_$id", fp)
             if (!quiet) Core.log("SSH host key pinned on first use: $fp (check it against your server)")
@@ -90,22 +123,35 @@ class PinningHostKeyRepository(
     override fun getKnownHostsRepositoryID(): String = "rexvpn-pin-$id"
 }
 
-/** A socket whose streams are the layered (proxy/TLS/WS) streams, not the raw TCP streams. */
+/**
+ * A socket whose streams are the layered (proxy/TLS/WS) streams, not the raw TCP streams.
+ * [timeoutSock] is the socket that owns the read timeout: the TLS socket when there is one
+ * (its timeout is separate from the raw socket's, so delegating only to [under] would leave
+ * the 30 s handshake timeout armed on the TLS layer for the whole SSH session).
+ */
 private class LayeredSocket(
     private val under: Socket,
     private val inp: InputStream,
     private val out: OutputStream,
+    private val timeoutSock: Socket = under,
 ) : Socket() {
     override fun getInputStream(): InputStream = inp
     override fun getOutputStream(): OutputStream = out
     override fun close() { try { out.close() } catch (e: Exception) {}; under.close() }
     override fun shutdownInput() = under.shutdownInput()
     override fun shutdownOutput() = under.shutdownOutput()
-    override fun setSoTimeout(timeout: Int) { under.soTimeout = timeout }
-    override fun getSoTimeout(): Int = under.soTimeout
+    override fun setSoTimeout(timeout: Int) { timeoutSock.soTimeout = timeout; if (timeoutSock !== under) under.soTimeout = timeout }
+    override fun getSoTimeout(): Int = timeoutSock.soTimeout
     override fun setTcpNoDelay(on: Boolean) { under.tcpNoDelay = on }
     override fun getTcpNoDelay(): Boolean = under.tcpNoDelay
     override fun setKeepAlive(on: Boolean) { under.keepAlive = on }
+    override fun getKeepAlive(): Boolean = under.keepAlive
+    override fun setSoLinger(on: Boolean, linger: Int) = under.setSoLinger(on, linger)
+    override fun getSoLinger(): Int = under.soLinger
+    override fun setSendBufferSize(size: Int) { under.sendBufferSize = size }
+    override fun getSendBufferSize(): Int = under.sendBufferSize
+    override fun setReceiveBufferSize(size: Int) { under.receiveBufferSize = size }
+    override fun getReceiveBufferSize(): Int = under.receiveBufferSize
     override fun isConnected(): Boolean = under.isConnected
     override fun isClosed(): Boolean = under.isClosed
     override fun getInetAddress(): InetAddress? = under.inetAddress
@@ -162,6 +208,8 @@ private class WsInputStream(private val inp: InputStream, private val onPing: (B
         val n = read(one, 0, 1)
         return if (n < 0) -1 else one[0].toInt() and 0xFF
     }
+
+    override fun available(): Int = buf.size - pos
 
     override fun read(b: ByteArray, off: Int, len: Int): Int {
         if (len == 0) return 0
@@ -227,7 +275,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 if (mode == "proxy" && n.payload.isNotEmpty()) {
                     sendPayload(inp, out, setOf(200), "Proxy payload")
                 } else {
-                    val req = "CONNECT ${n.addr}:${n.port} HTTP/1.1\r\nHost: ${n.addr}:${n.port}\r\nProxy-Connection: Keep-Alive\r\n\r\n"
+                    val target = SshTransport.hostPort(n.addr, n.port)
+                    val req = "CONNECT $target HTTP/1.1\r\nHost: $target\r\nProxy-Connection: Keep-Alive\r\n\r\n"
                     out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
                     val status = readHeaders(inp)
                     if (!SshTransport.statusMatches(status, "", setOf(200)))
@@ -262,7 +311,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                     if (sha != n.pcs.replace(":", "").lowercase()) throw IOException("TLS certificate pin mismatch")
                 }
                 inp = tls.inputStream; out = tls.outputStream
-                return finish(raw, inp, out, useWs)
+                return finish(raw, inp, out, useWs, tls)
             }
             return finish(raw, inp, out, useWs)
         } catch (e: Exception) {
@@ -271,11 +320,14 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         }
     }
 
-    private fun finish(raw: Socket, inp0: InputStream, out0: OutputStream, useWs: Boolean): Socket {
+    private fun finish(raw: Socket, inp0: InputStream, out0: OutputStream, useWs: Boolean, tls: Socket? = null): Socket {
         var inp = inp0; var out = out0
         if (useWs) {
             val path = n.path.ifEmpty { "/" }
-            val hostHeader = n.host.ifEmpty { if (n.port == 80 || n.port == 443) n.addr else "${n.addr}:${n.port}" }
+            val hostHeader = n.host.ifEmpty {
+                if (n.port == 80 || n.port == 443) (if (n.addr.contains(':') && !n.addr.startsWith("[")) "[${n.addr}]" else n.addr)
+                else SshTransport.hostPort(n.addr, n.port)
+            }
             if (n.payload.isNotEmpty()) {
                 sendPayload(inp, out, setOf(101, 200), "WebSocket payload")
             } else {
@@ -298,7 +350,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             sendPayload(inp, out, setOf(101, 200), "Payload")
         }
         raw.soTimeout = 0
-        return LayeredSocket(raw, inp, out)
+        tls?.soTimeout = 0   // disarm the handshake timeout on the TLS layer too
+        return LayeredSocket(raw, inp, out, tls ?: raw)
     }
 
     /**
@@ -326,21 +379,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         }
     }
 
-    /** Read HTTP response headers byte by byte (nothing after them is consumed). Returns the status line. */
-    private fun readHeaders(inp: InputStream): String {
-        val sb = StringBuilder()
-        var matched = 0
-        val end = "\r\n\r\n"
-        while (sb.length < 65536) {
-            val v = inp.read()
-            if (v < 0) throw IOException("Connection closed during handshake")
-            val ch = v.toChar()
-            sb.append(ch)
-            matched = if (ch == end[matched]) matched + 1 else if (ch == '\r') 1 else 0
-            if (matched == 4) break
-        }
-        return sb.lineSequence().firstOrNull() ?: ""
-    }
+    private fun readHeaders(inp: InputStream): String = SshTransport.readHttpHeaders(inp)
 
     override fun getInputStream(socket: Socket): InputStream = socket.getInputStream()
     override fun getOutputStream(socket: Socket): OutputStream = socket.getOutputStream()
@@ -377,26 +416,30 @@ class SshSocks(private val session: () -> Session?) {
             s.tcpNoDelay = true
             val i = s.getInputStream(); val o = s.getOutputStream()
             if (i.read() != 5) { s.close(); return }
-            val nm = i.read(); repeat(nm) { i.read() }
+            val nm = i.read(); if (nm < 0) { s.close(); return }; repeat(nm) { i.read() }
             o.write(byteArrayOf(5, 0)); o.flush()
             if (i.read() != 5) { s.close(); return }
             val cmd = i.read(); i.read()
             val host = when (i.read()) {
                 1 -> ByteArray(4).also { readFull(i, it) }.joinToString(".") { (it.toInt() and 255).toString() }
-                3 -> String(ByteArray(i.read()).also { readFull(i, it) })
+                3 -> { val len = i.read(); if (len <= 0) { s.close(); return }
+                    String(ByteArray(len).also { readFull(i, it) }, Charsets.UTF_8) }
                 4 -> InetAddress.getByAddress(ByteArray(16).also { readFull(i, it) }).hostAddress ?: ""
                 else -> { s.close(); return }
             }
-            val port = (i.read() shl 8) or i.read()
-            if (cmd != 1) { o.write(byteArrayOf(5, 7, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush(); s.close(); return }
-            val ses = session() ?: run { s.close(); return }
+            val pHi = i.read(); val pLo = i.read()
+            if (pHi < 0 || pLo < 0) { s.close(); return }
+            val port = (pHi shl 8) or pLo
+            fun reply(code: Int) { try { o.write(byteArrayOf(5, code.toByte(), 0, 1, 0, 0, 0, 0, 0, 0)); o.flush() } catch (e: Exception) {} }
+            if (cmd != 1) { reply(7); s.close(); return }
+            val ses = session() ?: run { reply(1); s.close(); return }
             val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
             bigWindow(ch)
             ch.setHost(host)
             ch.setPort(port)
             val ci = ch.inputStream
             val co = ch.outputStream
-            ch.connect(20000)
+            try { ch.connect(20000) } catch (e: Exception) { reply(5); throw e }
             o.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush()
             val t = Thread { pump(ci, o); try { s.shutdownOutput() } catch (e: Exception) {} }
             t.start()
@@ -437,6 +480,24 @@ class SshSocks(private val session: () -> Session?) {
     }
 }
 
+/**
+ * Answers keyboard-interactive prompts with the config password. Without a UserInfo JSch
+ * cannot do keyboard-interactive at all, and servers that offer only that method (PAM-backed
+ * OpenSSH, some panels) would reject a correct password.
+ */
+class PasswordUserInfo(private val pw: String) : UserInfo, com.jcraft.jsch.UIKeyboardInteractive {
+    override fun getPassword(): String = pw
+    override fun promptPassword(message: String?): Boolean = true
+    override fun promptPassphrase(message: String?): Boolean = false
+    override fun getPassphrase(): String? = null
+    override fun promptYesNo(message: String?): Boolean = false
+    override fun showMessage(message: String?) {}
+    override fun promptKeyboardInteractive(
+        destination: String?, name: String?, instruction: String?,
+        prompt: Array<out String>?, echo: BooleanArray?,
+    ): Array<String> = Array(prompt?.size ?: 0) { pw }
+}
+
 /** One SSH session over the layered socket, exposed to Xray as a local SOCKS5 port. */
 class SshHelper(private val c: Context, private val n: Node, private val quiet: Boolean = false) : Helper {
     private var session: Session? = null
@@ -460,6 +521,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         jsch.hostKeyRepository = PinningHostKeyRepository(c, n.addr + ":" + n.port + ":" + user, n.hostKey, quiet)
         val ses = jsch.getSession(user, n.addr, n.port)
         ses.setPassword(pw)
+        ses.userInfo = PasswordUserInfo(pw)
         ses.setSocketFactory(LayeredSocketFactory(n, quiet))
         ses.setConfig("StrictHostKeyChecking", "yes")
         ses.setConfig("PreferredAuthentications", "password,keyboard-interactive")
@@ -469,8 +531,8 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         ses.setConfig("cipher.s2c", ciph); ses.setConfig("cipher.c2s", ciph)
         ses.setServerAliveInterval(20000)
         ses.setServerAliveCountMax(4)
-        try { ses.connect(45000) } catch (e: Exception) { throw Exception(label + " login: " + (e.message ?: "failed")) }
-        session = ses
+        session = ses   // before connect, so stop() can interrupt a login still in progress
+        try { ses.connect(45000) } catch (e: Exception) { session = null; throw Exception(label + " login: " + (e.message ?: "failed")) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         if (!quiet) Core.log("SSH login OK · $user ($label)")
         val ss = SshSocks { session }
