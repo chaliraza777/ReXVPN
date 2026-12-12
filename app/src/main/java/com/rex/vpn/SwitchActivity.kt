@@ -218,7 +218,7 @@ class SwitchActivity : Base() {
             r1.addView(fl, lp(WRAP, WRAP).also { it.marginEnd = dp(9) })
             r1.addView(label(name, 15.5f, C.text, true).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }, lp(0, WRAP, 1f))
             if (cur) r1.addView(
-                pill(when { Core.state == Core.ON -> "Connected"; on -> "Connecting…"; else -> "Selected" },
+                pill(when { Core.state == Core.ON -> "Connected"; Core.state == Core.BLOCKED -> "🛡 Blocked"; on -> "Connecting…"; else -> "Selected" },
                     when { Core.state == Core.ON -> C.green; on -> C.amber; else -> C.accent }),
                 lp(WRAP, WRAP).also { it.marginStart = dp(8) })
             card.addView(r1, lp(MATCH, WRAP))

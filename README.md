@@ -13,33 +13,27 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.7</b></p>
+<b>Latest public release: v1.0.8</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.7**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.8**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.7
+## 🆕 What's new in v1.0.8
 
-- **In-app update popup** — new version available? A popup on launch shows the version + highlights (Update now / Later / Skip this version).
-- **Smooth swipe between configs and logs** — no more splash/flash, one swipe moves one page, dots glide with your finger.
-- **Logs clear with the app** — disconnect and clear the app from recents and the log is wiped (a live VPN keeps its log).
-- **Battery-friendly notification** — the animated wave is gone; one elegant static gradient line sits under the live ↓ ↑ speed, updates pause while the screen is off, and unchanged content is never reposted.
-- **Selected config green border** — the chosen config's card gets a clear green border in the main list and Switch popup.
-- From v1.0.6: readable notification text in dark and light.
-- From v1.0.4: **professional glass UI + connect pill**, country flag in notification/Switch popup.
-
-- **Professional glass UI + connect pill** — light glassmorphism, smooth animations, one pill with a round button, live ↓/↑ speed and Usage below it; **country flag** in the notification card and Switch popup, and a **battery-friendly notification card** with flag, live speed and an elegant gradient line.
-- From v1.0.3: **UDP for games, voice and video over SSH and SOCKS** via badvpn-udpgw — **Settings → UDPGW port**, default **7300**, probed for real on connect; coloured panel banner in logs.
-- **Panel server banner in colour** in the connection log (🚀 ReXUI Panel 🚀), with safe HTML parsing — no raw tags, no WebView.
-- From v1.0.2: **country flag** beside the share button on every config, **NetMod-style detailed SSH SSL/WebSocket logs**, **subscription Edit** (name and link together), and a fixed **Switch** popup for changing configs from the widget/shortcut.
+- **🛡 Kill switch** (Settings, off by default) — if the VPN drops, internet stays blocked inside the VPN instead of leaking direct, until it reconnects or you disconnect yourself. Manual disconnect always restores internet at once. For system-level blocking, Android Always-on VPN is still one tap away in Settings.
+- **IP + DNS leak test** (side menu → Tools) — public IP, country and ISP plus the DNS actually used, checked through the tunnel, with a clear ✅ No leak / ❌ Leak verdict. Run it disconnected too and see your real IP/DNS for comparison.
+- **Connect capsule in two halves** — one side Connect (round button, speed, Usage), a centre line, and the other side **Logs**. Connecting no longer jumps straight to the logs; you stay on the main page.
+- **Free swipe across subscriptions** — swipe left/right through every subscription tab and the main page, logs at the end; chips and dots stay in sync, one swipe moves one page.
+- **🚀 Speed test** — the floating button above Game mode opens an Ookla-style gauge: ping, download and upload through your current connection (Cloudflare endpoints, about 15 MB of data).
+- From v1.0.7: **battery-friendly notification** (static gradient line, screen-off pause), **selected config green border**, in-app update popup.
 
 ## ✨ Highlights
 
@@ -50,6 +44,7 @@ Get the latest signed APK (currently **v1.0.7**) from the [**Releases**](https:/
 - **Locked configs** for providers, bound to the original app signature and format version
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
 - **Game mode**, per-app proxy, proxy tethering, rules, widget + Quick Settings tile, Switch popup
+- **Kill switch**, **IP + DNS leak test** and an **Ookla-style speed test** built in
 - **Private by default** — configs encrypted on the phone, IPv6 tunnelled or blocked, no trackers
 
 ## 🔌 Protocols
@@ -126,7 +121,7 @@ Modes: `ssh` (plain), `ws`, `wstls`, `tls`, `proxy`, `proxytls`, `wsproxy`, `wsp
 
 ### Roadmap (not yet implemented)
 
-Smart connect (fastest server), failover to a backup server, kill switch, in-app IP/DNS leak test, Urdu/Arabic languages, encrypted config backup, subscription expiry reminders.
+Smart connect (fastest server), failover to a backup server, Urdu/Arabic languages, encrypted config backup, subscription expiry reminders.
 
 ## 🤝 Contributing & bug reports
 

@@ -37,6 +37,7 @@ class QuickTile : TileService() {
         if (Build.VERSION.SDK_INT >= 29) t.subtitle = when (Core.state) {
             Core.ON -> p?.name?.ifEmpty { "Connected" } ?: "Connected"
             Core.CONNECTING -> "Connecting…"
+            Core.BLOCKED -> "🛡 Blocked"
             else -> p?.name?.ifEmpty { "Off" } ?: "No config"
         }
         t.icon = Icon.createWithResource(this, R.drawable.ic_stat)

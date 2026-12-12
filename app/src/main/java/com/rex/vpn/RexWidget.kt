@@ -28,6 +28,7 @@ class RexWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.w_label, when (Core.state) {
                 Core.ON -> "Connected"
                 Core.CONNECTING -> "Connecting…"
+                Core.BLOCKED -> "🛡 Blocked"
                 else -> "Rex Toggle"
             })
             val pi = PendingIntent.getBroadcast(c, 7, Intent(c, RexWidget::class.java).setAction(TOGGLE),

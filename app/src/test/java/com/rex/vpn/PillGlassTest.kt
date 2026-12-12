@@ -53,5 +53,17 @@ class PillGlassTest {
         assertTrue(Core.shouldClearLogsOnTaskRemoved(Core.OFF))
         assertTrue(!Core.shouldClearLogsOnTaskRemoved(Core.CONNECTING))
         assertTrue(!Core.shouldClearLogsOnTaskRemoved(Core.ON))
+        assertTrue(!Core.shouldClearLogsOnTaskRemoved(Core.BLOCKED))   // kill-switch holding: keep log
+    }
+
+    @Test fun killSwitchBlocksOnlyUnplannedDrops() {
+        // toggle on + unplanned drop => block traffic inside the TUN
+        assertTrue(Core.shouldBlock(killOn = true, manualStop = false, revoked = false))
+        // manual disconnect always restores internet at once
+        assertTrue(!Core.shouldBlock(killOn = true, manualStop = true, revoked = false))
+        // permission taken by another app: Android owns the TUN, cannot hold it
+        assertTrue(!Core.shouldBlock(killOn = true, manualStop = false, revoked = true))
+        // toggle off: old behaviour, disconnect normally
+        assertTrue(!Core.shouldBlock(killOn = false, manualStop = false, revoked = false))
     }
 }

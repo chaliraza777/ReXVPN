@@ -291,3 +291,36 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
     root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
         .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
 }
+
+/** Ookla-style semicircular speed gauge (own design): arc + needle + big Mbps number.
+ *  Scale is log-ish so both 1 Mbps and 500 Mbps read well. Set [mbps] and invalidate. */
+class GaugeView(c: Context) : View(c) {
+    var mbps: Double = 0.0
+        set(v) { field = v.coerceAtLeast(0.0); invalidate() }
+    var phase: String = ""
+        set(v) { field = v; invalidate() }
+    private val arc = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
+    private val txt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+    override fun onDraw(cv: android.graphics.Canvas) {
+        val w = width.toFloat(); val h = height.toFloat()
+        val r = minOf(w, h * 1.7f) / 2f - context.dp(16)
+        val cx = w / 2f; val cy = h - context.dp(26)
+        val rect = android.graphics.RectF(cx - r, cy - r, cx + r, cy + r)
+        arc.strokeWidth = context.dp(13).toFloat()
+        arc.color = C.line; cv.drawArc(rect, 180f, 180f, false, arc)
+        val frac = (kotlin.math.log10(mbps + 1) / kotlin.math.log10(501.0)).toFloat().coerceIn(0f, 1f)
+        arc.color = if (phase == "Upload") C.accent else C.green
+        if (frac > 0f) cv.drawArc(rect, 180f, 180f * frac, false, arc)
+        val ang = Math.toRadians(180.0 + 180.0 * frac)
+        val nx = cx + (r - context.dp(24)) * kotlin.math.cos(ang).toFloat()
+        val ny = cy + (r - context.dp(24)) * kotlin.math.sin(ang).toFloat()
+        arc.strokeWidth = context.dp(4).toFloat(); arc.color = C.text
+        cv.drawLine(cx, cy, nx, ny, arc)
+        txt.color = C.text; txt.textSize = context.dp(34).toFloat()
+        cv.drawText(if (mbps >= 100) "%.0f".format(mbps) else "%.1f".format(mbps), cx, cy - context.dp(18), txt)
+        txt.textSize = context.dp(12).toFloat(); txt.color = C.muted
+        cv.drawText("Mbps" + if (phase.isNotEmpty()) " · $phase" else "", cx, cy - context.dp(2), txt)
+    }
+}

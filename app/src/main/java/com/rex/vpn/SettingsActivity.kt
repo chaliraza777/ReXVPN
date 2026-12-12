@@ -213,6 +213,7 @@ class SettingsActivity : Base() {
         sec("General")
         tog("boot", false, "Connect on start", "Connect the selected config when the phone starts")
         tog("nspeed", true, "Speed in notification", "Live ↓ ↑ speed, flag and line in the notification card (battery-friendly: pauses while the screen is off)")
+        tog("kill", false, "🛡 Kill switch", "If the VPN drops, internet stays blocked inside the VPN (no leak) until it reconnects or you disconnect yourself. App-level: for system-level blocking also turn on Always-on VPN below")
         tog("autore", true, "Auto reconnect", "Try again every 3 s after an error, reconnect when Wi-Fi / data changes or the server stops answering")
         row("🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping", Store.flag(this, "game", false)) {
             Store.setFlag(this, "game", !Store.flag(this, "game", false)); TunService.restart(this); draw()

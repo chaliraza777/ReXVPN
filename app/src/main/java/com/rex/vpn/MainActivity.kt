@@ -43,9 +43,18 @@ class MainActivity : Base() {
     private val pool = Executors.newFixedThreadPool(6)
     private var list = listOf<Profile>()
     private lateinit var tabs: LinearLayout
-    private lateinit var cfgList: ListView
     private lateinit var logList: ListView
-    private lateinit var empty: TextView
+    /** One pager page per subscription group (+ logs last): free swipe across all of them. */
+    private class Page(val gid: String, val root: View, val adapter: CfgAd,
+                       val empty: TextView, val swipe: androidx.swiperefreshlayout.widget.SwipeRefreshLayout,
+                       val subCard: LinearLayout)
+    private val pageViews = LinkedHashMap<String, Page>()
+    private var pageGroups: List<Group> = listOf()
+    private val groupLists = HashMap<String, List<Profile>>()
+    private lateinit var dotsRow: LinearLayout
+    private var logsRoot: View? = null
+    private fun logsIndex() = pageGroups.size
+    private fun notifyLists() { pageViews.values.forEach { it.adapter.notifyDataSetChanged() } }
     private lateinit var fab: TextView
     private lateinit var status: TextView
     private lateinit var pillSpeed: TextView
@@ -53,7 +62,6 @@ class MainActivity : Base() {
     private lateinit var pill: LinearLayout
     private var pillColor = 0
     private lateinit var dots: List<View>
-    private val ad = CfgAd()
     private val logAd = LogAd()
     private val ui = Handler(Looper.getMainLooper())
     private val animatedRows = HashSet<String>()
@@ -113,39 +121,12 @@ class MainActivity : Base() {
         tabs.setPadding(dp(12), dp(6), dp(12), dp(6))
         hs.addView(tabs)
         root.addView(hs)
-        subCard = LinearLayout(this)
-        subCard.orientation = LinearLayout.VERTICAL
-        root.addView(subCard, lp(MATCH, WRAP).also { it.setMargins(dp(14), 0, dp(14), dp(6)) })
+        // page dots (one per subscription page + logs; rebuilt when groups change)
+        dotsRow = LinearLayout(this)
+        dotsRow.gravity = Gravity.CENTER
+        root.addView(dotsRow, lp(MATCH, WRAP).also { it.bottomMargin = dp(4) })
 
-        // page dots
-        val dr = LinearLayout(this)
-        dr.gravity = Gravity.CENTER
-        val d1 = View(this); val d2 = View(this)
-        dr.addView(d1, lp(dp(6), dp(6)).also { it.marginEnd = dp(14) })
-        dr.addView(d2, lp(dp(6), dp(6)))
-        dots = listOf(d1, d2)
-        root.addView(dr, lp(MATCH, WRAP).also { it.bottomMargin = dp(4) })
-
-        // pages: configs | logs
-        cfgList = ListView(this)
-        cfgList.adapter = ad
-        cfgList.divider = null
-        cfgList.dividerHeight = 0
-        cfgList.setPadding(dp(12), 0, dp(12), dp(16))
-        cfgList.clipToPadding = false
-        cfgList.setSelector(android.R.color.transparent)
-        cfgList.isNestedScrollingEnabled = false   // the pager owns horizontal swipes
-        empty = label("", 14f, C.muted)
-        empty.gravity = Gravity.CENTER
-        empty.setPadding(dp(30), dp(60), dp(30), 0)
-        val p1 = FrameLayout(this)
-        swipe = androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this)
-        swipe.setColorSchemeColors(C.accent)
-        swipe.setProgressBackgroundColorSchemeColor(C.card)
-        swipe.addView(cfgList)
-        swipe.setOnRefreshListener { pullRefresh() }
-        p1.addView(swipe, FrameLayout.LayoutParams(MATCH, MATCH))
-        p1.addView(empty, FrameLayout.LayoutParams(MATCH, WRAP))
+        // pages: one per subscription group (Default = main) | logs — free swipe across all
 
         val p2 = LinearLayout(this)
         p2.orientation = LinearLayout.VERTICAL
@@ -170,16 +151,17 @@ class MainActivity : Base() {
         logList.isNestedScrollingEnabled = false
         p2.addView(logList, lp(MATCH, 0, 1f))
 
+        logsRoot = p2
         val pager = ViewPager2(this)
-        pager.offscreenPageLimit = 1   // keep BOTH pages alive: no detach/rebuild flash ("splash") while swiping
+        pager.offscreenPageLimit = 2   // neighbouring pages stay alive: no detach/rebuild flash ("splash") while swiping
         pager.overScrollMode = View.OVER_SCROLL_NEVER
         (pager.getChildAt(0) as? RecyclerView)?.let { it.itemAnimator = null; it.overScrollMode = View.OVER_SCROLL_NEVER }
-        val pages = listOf<View>(p1, p2)
         pager.adapter = object : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            override fun getItemCount() = 2
+            override fun getItemCount() = pageGroups.size + 1   // subscription pages + logs
             override fun getItemViewType(position: Int) = position
             override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
-                val v = pages[viewType]
+                val v = if (viewType < pageGroups.size) pageViews[pageGroups[viewType].id]?.root ?: View(this@MainActivity)
+                        else logsRoot ?: View(this@MainActivity)
                 (v.parent as? ViewGroup)?.removeView(v)
                 v.layoutParams = RecyclerView.LayoutParams(MATCH, MATCH)
                 return object : RecyclerView.ViewHolder(v) {}
@@ -187,60 +169,94 @@ class MainActivity : Base() {
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {}
         }
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) { drawDots(position) }
+            override fun onPageSelected(position: Int) {
+                drawDots(position)
+                // swiping onto a subscription page selects that tab (chips sync in reload)
+                pageGroups.getOrNull(position)?.let { g ->
+                    if (Store.tab != g.id) { Store.tab = g.id; reload() }
+                }
+            }
             override fun onPageScrolled(position: Int, offset: Float, px: Int) {
                 // dots glide with the finger instead of jumping (and never change layout size)
-                val t = (position + offset).coerceIn(0f, 1f)
-                dots.getOrNull(0)?.let { it.scaleX = 1f + 2f * (1f - t); it.alpha = 0.45f + 0.55f * (1f - t) }
-                dots.getOrNull(1)?.let { it.scaleX = 1f + 2f * t; it.alpha = 0.45f + 0.55f * t }
+                val t = position + offset
+                dots.forEachIndexed { i, v ->
+                    val d = (1f - kotlin.math.abs(t - i)).coerceIn(0f, 1f)
+                    v.scaleX = 1f + 2f * d; v.alpha = 0.45f + 0.55f * d
+                }
             }
         })
         this.pager = pager
         root.addView(pager, lp(MATCH, 0, 1f))
 
-        // connect pill: round button inside, status + time, up/down speed, Usage below
+        // connect capsule in 2 halves with a centre line: Connect | Logs
         pill = LinearLayout(this)
         pill.orientation = LinearLayout.HORIZONTAL
         pill.gravity = Gravity.CENTER_VERTICAL
         pillColor = C.accent
         pill.background = glass(pillColor, dp(40).toFloat(), 0x40FFFFFF, 1)
         pill.elevation = dp(14).toFloat()
-        pill.setPadding(dp(8), dp(8), dp(20), dp(8))
+        pill.setPadding(dp(8), dp(8), dp(8), dp(8))
+        // left half: round button + status/speed/Usage
+        val left = LinearLayout(this)
+        left.orientation = LinearLayout.HORIZONTAL
+        left.gravity = Gravity.CENTER_VERTICAL
+        left.background = press(0x00000000, dp(34).toFloat())
+        left.setOnClickListener { toggle() }
         fab = label("⏻", 25f, C.onAccent, true)
         fab.gravity = Gravity.CENTER
         fab.contentDescription = "Connect"
         fab.background = fabBg(0x33FFFFFF, 0x1AFFFFFF)
-        fab.setOnClickListener { toggle() }
-        pill.addView(fab, lp(dp(58), dp(58)))
+        left.addView(fab, lp(dp(58), dp(58)))
         val pcol = LinearLayout(this)
         pcol.orientation = LinearLayout.VERTICAL
-        pcol.setPadding(dp(14), 0, 0, 0)
+        pcol.setPadding(dp(12), 0, dp(6), 0)
         status = label("Not connected", 15f, C.onAccent, true)
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
         pillSpeed = label("Tap to connect", 12.5f, 0xE6FFFFFF.toInt())
-        pillSpeed.maxLines = 1
+        pillSpeed.maxLines = 1; pillSpeed.ellipsize = TextUtils.TruncateAt.END
         pillUsage = label("", 11.5f, 0xCCFFFFFF.toInt())
-        pillUsage.maxLines = 1
+        pillUsage.maxLines = 1; pillUsage.ellipsize = TextUtils.TruncateAt.END
         pcol.addView(status); pcol.addView(pillSpeed); pcol.addView(pillUsage)
-        pill.addView(pcol, lp(0, WRAP, 1f))
-        pill.setOnClickListener { toggle() }
+        left.addView(pcol, lp(0, WRAP, 1f))
+        pill.addView(left, lp(0, WRAP, 1.9f))
+        // centre divider line
+        val divider = View(this)
+        divider.background = box(0x66FFFFFF, dp(1).toFloat())
+        pill.addView(divider, lp(dp(1), dp(46)))
+        // right half: Logs
+        val right = LinearLayout(this)
+        right.orientation = LinearLayout.VERTICAL
+        right.gravity = Gravity.CENTER
+        right.background = press(0x00000000, dp(34).toFloat())
+        right.contentDescription = "Logs"
+        right.setOnClickListener { pager.setCurrentItem(logsIndex(), true) }
+        right.addView(label("📜", 20f, C.onAccent).also { it.gravity = Gravity.CENTER })
+        right.addView(label("Logs", 13f, C.onAccent, true).also { it.gravity = Gravity.CENTER })
+        pill.addView(right, lp(0, WRAP, 1f))
         root.addView(pill, lp(MATCH, WRAP).also { it.setMargins(dp(14), dp(4), dp(14), dp(16)) })
         pill.enterAnim()
 
-        // 🎮 Game mode, floating above the pill's right end
+        // 🎮 Game mode, floating above the pill's right end; 🚀 Speedtest above it
         val gm = label("🎮", 19f, C.text, true)
         gm.gravity = Gravity.CENTER
         gm.elevation = dp(8).toFloat()
+        gm.contentDescription = "Game mode"
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
         frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(24), dp(112)) })
         drawGame()
+        val st = label("🚀", 19f, C.text, true)
+        st.gravity = Gravity.CENTER
+        st.elevation = dp(8).toFloat()
+        st.contentDescription = "Speed test"
+        st.background = fabBg(C.card, C.line)
+        st.setOnClickListener { speedTest() }
+        frame.addView(st, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(24), dp(164)) })
 
         drawerView = buildDrawer(frame)
         frame.safeArea()
         setContentView(frame)
-        drawDots(0)
         Core.live = Store.flag(this, "live", false)
         drawLive()
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
@@ -273,7 +289,6 @@ class MainActivity : Base() {
         b.background = fabBg(if (on) C.amber else C.card, if (on) C.amber else C.line)
         b.alpha = if (on) 1f else 0.9f
     }
-    private lateinit var subCard: LinearLayout
     private var liveBtn: TextView? = null
 
     /** ⚡ in the log header: continuous ping (every 2 s through the tunnel, written in the log) on / off. */
@@ -290,7 +305,6 @@ class MainActivity : Base() {
         b.setTextColor(if (Core.live) C.onAccent else C.amber)
         b.background = box(if (Core.live) C.amber else (C.amber and 0x00FFFFFF) or 0x22000000, dp(18).toFloat())
     }
-    private lateinit var swipe: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
     private var drawerView: FrameLayout? = null
     private val errs = HashMap<String, String>()
     private val geoCodes = HashMap<String, String?>()   // host -> country code (null = asked, unknown)
@@ -302,12 +316,6 @@ class MainActivity : Base() {
         v.setOnClickListener { go() }
         v.layoutParams = lp(dp(44), dp(44))
         return v
-    }
-
-    /** Pull down: update this subscription (the Default tab: ping test). */
-    private fun pullRefresh() {
-        val g = Store.groups(this).firstOrNull { it.id == Store.tab && it.id != "default" }
-        if (g != null) update(g) else { pingAll(); swipe.isRefreshing = false }
     }
 
     /** A menu row: line icon + text (used by the ⋮ menu and the side menu). */
@@ -426,9 +434,10 @@ class MainActivity : Base() {
         item("link", "Add subscription") { addSub() }
         item("bolt", "Ping all", "Real delay through each config", C.green) { pingAll() }
         sec("Tools")
-        item("globe", "What's my IP?", "IP, country and ISP") { myIp() }
+        item("globe", "IP + DNS leak test", "Public IP, country, ISP and DNS check") { myIp() }
+        item("bolt", "Speed test", "Ping, download and upload (Ookla-style)", C.green) { speedTest() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
-        item("log", "Logs") { pager?.setCurrentItem(1, true) }
+        item("log", "Logs") { pager?.setCurrentItem(logsIndex(), true) }
         item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
         sec("App")
         item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme") { Store.setFlag(this, "light", !C.light); recreate() }
@@ -453,7 +462,7 @@ class MainActivity : Base() {
         val st = drawerHead ?: return
         st.removeAllViews()
         val n = Store.selected(this)?.node
-        val (t, col) = when (Core.state) { Core.ON -> "● Connected" to 0xFF7CF5BE.toInt(); Core.CONNECTING -> "● Connecting…" to 0xFFFFD98A.toInt(); else -> "○ Not connected" to C.onAccent }
+        val (t, col) = when (Core.state) { Core.ON -> "● Connected" to 0xFF7CF5BE.toInt(); Core.CONNECTING -> "● Connecting…" to 0xFFFFD98A.toInt(); Core.BLOCKED -> "🛡 Blocked · kill switch" to 0xFFF0B44C.toInt(); else -> "○ Not connected" to C.onAccent }
         st.addView(label(t, 13f, col, true))
         st.addView(label(n?.name?.ifEmpty { "No name" } ?: "No config selected", 13f, C.onAccent).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
         if (n != null) st.addView(label(n.label + (if (Core.state == Core.ON) "  ·  " + Store.size(Core.sessRx + Core.sessTx) else ""), 11f, 0xCCFFFFFF.toInt()))
@@ -498,7 +507,7 @@ class MainActivity : Base() {
                     if (isFinishing) return@runOnUiThread
                     val gs = Store.groups(this); gs.firstOrNull { it.id == g.id }?.let { x -> x.up = info[0]; x.down = info[1]; x.total = info[2]; x.expire = info[3] }
                     Store.saveGroups(this, gs)
-                    if (Store.tab == g.id) drawSubCard(gs.firstOrNull { it.id == g.id })
+                    drawSubCard(gs.firstOrNull { it.id == g.id })
                 }
             }
         }
@@ -608,27 +617,89 @@ class MainActivity : Base() {
     }
 
     // ---- list ----
+    /** Build one subscription page: usage card + pull-refresh config list + empty text. */
+    private fun buildPage(g: Group): Page {
+        val col = LinearLayout(this)
+        col.orientation = LinearLayout.VERTICAL
+        val card = LinearLayout(this)
+        card.orientation = LinearLayout.VERTICAL
+        col.addView(card, lp(MATCH, WRAP).also { it.setMargins(dp(14), 0, dp(14), dp(6)) })
+        val ad = CfgAd(g.id)
+        val lv = ListView(this)
+        lv.adapter = ad
+        lv.divider = null
+        lv.dividerHeight = 0
+        lv.setPadding(dp(12), 0, dp(12), dp(16))
+        lv.clipToPadding = false
+        lv.setSelector(android.R.color.transparent)
+        lv.isNestedScrollingEnabled = false   // the pager owns horizontal swipes
+        val empty = label("", 14f, C.muted)
+        empty.gravity = Gravity.CENTER
+        empty.setPadding(dp(30), dp(60), dp(30), 0)
+        val frame = FrameLayout(this)
+        val swipe = androidx.swiperefreshlayout.widget.SwipeRefreshLayout(this)
+        swipe.setColorSchemeColors(C.accent)
+        swipe.setProgressBackgroundColorSchemeColor(C.card)
+        swipe.addView(lv)
+        swipe.setOnRefreshListener {
+            val grp = Store.groups(this).firstOrNull { it.id == g.id && it.id != "default" }
+            if (grp != null) update(grp) else { pingAll(); swipe.isRefreshing = false }
+        }
+        frame.addView(swipe, FrameLayout.LayoutParams(MATCH, MATCH))
+        frame.addView(empty, FrameLayout.LayoutParams(MATCH, WRAP))
+        col.addView(frame, lp(MATCH, 0, 1f))
+        return Page(g.id, col, ad, empty, swipe, card)
+    }
+
     private fun reload() {
         val groups = Store.groups(this)
         if (groups.none { it.id == Store.tab }) Store.tab = "default"
         Store.setStr(this, "tab", Store.tab)
+        // Rebuild pager pages only when the group set changes (add/delete subscription),
+        // never on ordinary reloads — rebuilding mid-swipe was the old splash.
+        if (groups.map { it.id } != pageGroups.map { it.id }) {
+            pageGroups = groups
+            pageViews.clear()
+            for (g in groups) pageViews[g.id] = buildPage(g)
+            pager?.adapter?.notifyDataSetChanged()
+            // dots: one per page (subscriptions + logs), fixed size, scaled not resized
+            dotsRow.removeAllViews()
+            val ds = ArrayList<View>()
+            for (i in 0..groups.size) {
+                val d = View(this)
+                d.background = box(C.accent, dp(3).toFloat())
+                dotsRow.addView(d, lp(dp(6), dp(6)).also { if (i < groups.size) it.marginEnd = dp(14) })
+                ds.add(d)
+            }
+            dots = ds
+            val at = groups.indexOfFirst { it.id == Store.tab }.coerceAtLeast(0)
+            pager?.setCurrentItem(at, false)
+            drawDots(at)
+        }
         tabs.removeAllViews()
         val add = label("＋", 18f, C.onAccent, true)
         add.gravity = Gravity.CENTER
         add.background = press(C.accent, dp(12).toFloat())
         add.setOnClickListener { addSub() }
         tabs.addView(add, lp(dp(36), dp(36)).also { it.marginEnd = dp(8) })
-        for (g in groups) {
+        for ((i, g) in groups.withIndex()) {
             val c = chip(g.name, g.id == Store.tab)
-            c.setOnClickListener { Store.tab = g.id; reload() }
+            c.setOnClickListener { Store.tab = g.id; pager?.setCurrentItem(i, true); reload() }
             c.setOnLongClickListener { groupMenu(g); true }
             tabs.addView(c, lp(WRAP, WRAP).also { it.marginEnd = dp(6) })
         }
-        drawSubCard(groups.firstOrNull { it.id == Store.tab })
-        list = Store.profiles(this).filter { it.group == Store.tab }
-        empty.text = if (list.isEmpty()) (if (Store.tab == "default") "No configs yet.\n\nCopy a link (vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom) or a WireGuard file and tap 📋,\nscan a QR (▦), or add a subscription with ＋." else "This subscription is empty. Long press its tab to update it.") else ""
-        empty.visibility = if (list.isEmpty()) View.VISIBLE else View.GONE
-        ad.notifyDataSetChanged()
+        val all = Store.profiles(this)
+        groupLists.clear()
+        for (g in groups) groupLists[g.id] = all.filter { it.group == g.id }
+        list = groupLists[Store.tab] ?: listOf()
+        for (g in groups) {
+            drawSubCard(g)
+            val page = pageViews[g.id] ?: continue
+            val mine = groupLists[g.id] ?: listOf()
+            page.empty.text = if (mine.isEmpty()) (if (g.id == "default") "No configs yet.\n\nCopy a link (vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom) or a WireGuard file and tap 📋,\nscan a QR (▦), or add a subscription with ＋." else "This subscription is empty. Long press its tab to update it.") else ""
+            page.empty.visibility = if (mine.isEmpty()) View.VISIBLE else View.GONE
+        }
+        notifyLists()
     }
 
     /** A round gradient background for the connect button, with a soft ring. */
@@ -643,6 +714,7 @@ class MainActivity : Base() {
         val target = when (Core.state) {
             Core.ON -> 0xFF16A34A.toInt()
             Core.CONNECTING -> 0xFFD97706.toInt()
+            Core.BLOCKED -> 0xFFDC2626.toInt()
             else -> C.accent
         }
         if (::pill.isInitialized && target != pillColor) {
@@ -670,12 +742,18 @@ class MainActivity : Base() {
                 pillSpeed.text = Core.name
                 pillUsage.text = ""
             }
+            Core.BLOCKED -> {
+                fab.text = "■"; fab.contentDescription = "Disconnect and restore internet"
+                status.text = "🛡 Blocked · kill switch"
+                pillSpeed.text = "Internet blocked — no leak"
+                pillUsage.text = "Tap ■ to disconnect"
+            }
             else -> { fab.text = "■"; fab.contentDescription = "Disconnect" }
         }
         // Rebuild config rows only when state/selection actually changed: doing it on every log
         // line made the list flash ("splash") while connecting and while swiping between pages.
         val listKey = Core.state.toString() + "|" + (Store.selected(this)?.id ?: "")
-        if (listKey != lastListState) { lastListState = listKey; ad.notifyDataSetChanged() }
+        if (listKey != lastListState) { lastListState = listKey; notifyLists() }
         if (drawerView?.visibility == View.VISIBLE) drawHead()
         drawLive()
     }
@@ -703,7 +781,7 @@ class MainActivity : Base() {
         } else go()
     }
 
-    private fun go() { TunService.start(this); pager?.setCurrentItem(1, true) }
+    private fun go() { TunService.start(this) }   // stay on the main page; logs via capsule Logs side / swipe
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -730,7 +808,7 @@ class MainActivity : Base() {
         Core.log("Imported " + nodes.size + " config(s)")
         toast("Added " + nodes.size)
         reload()
-        if (nodes.size == 1 && nodes[0].type == "ovpn") { Store.profiles(this).lastOrNull()?.let { Store.select(this, it.id) }; toast("OpenVPN config added: tap ▶ to connect"); ad.notifyDataSetChanged() }
+        if (nodes.size == 1 && nodes[0].type == "ovpn") { Store.profiles(this).lastOrNull()?.let { Store.select(this, it.id) }; toast("OpenVPN config added: tap ▶ to connect"); notifyLists() }
         else if (nodes.size == 1 && nodes[0].locked) lockInfo(nodes[0])
         else if (nodes.size == 1) Store.profiles(this).lastOrNull()?.let { startActivity(Intent(this, EditActivity::class.java).putExtra("id", it.id)) }
     }
@@ -782,7 +860,7 @@ class MainActivity : Base() {
                 catch (e: Throwable) { null to (e.message ?: "error") }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
-                swipe.isRefreshing = false
+                pageViews.values.forEach { it.swipe.isRefreshing = false }
                 if (certPin != null) {
                     val fp = certPin!!
                     AlertDialog.Builder(this).setTitle("Trust this panel certificate?")
@@ -881,7 +959,7 @@ class MainActivity : Base() {
                     else -> null
                 }
                 if (lockedWhy != null) {
-                    runOnUiThread { errs[p.id] = lockedWhy; p.ping = 0; ad.notifyDataSetChanged() }
+                    runOnUiThread { errs[p.id] = lockedWhy; p.ping = 0; notifyLists() }
                     return@execute
                 }
                 val n = Core.pinned(this, p)
@@ -891,11 +969,11 @@ class MainActivity : Base() {
                     if (ms <= 0) errs[p.id] = why.ifEmpty { "timeout" } else errs.remove(p.id)
                     val v = if (ms > 0) ms else 0   // 0 = failed (kept), -1 = not tested
                     synchronized(Store) { val all = Store.profiles(this); all.firstOrNull { it.id == p.id }?.ping = v; Store.saveProfiles(this, all) }
-                    p.ping = v; ad.notifyDataSetChanged()
+                    p.ping = v; notifyLists()
                 }
             }
         }
-        ad.notifyDataSetChanged()
+        notifyLists()
     }
 
     private fun copyText(t: String) {
@@ -1011,18 +1089,113 @@ class MainActivity : Base() {
         AlertDialog.Builder(this).setView(iv).setPositiveButton("OK", null).show()
     }
 
+    /** IP + DNS leak test: public IP/country/ISP and the DNS actually used, with a verdict.
+     *  Connected, the checks run through the tunnel (authenticated loopback SOCKS inbound)
+     *  because this app itself is excluded from its own TUN; disconnected they show the
+     *  real IP/DNS so the difference is visible. */
     private fun myIp() {
-        toast("Checking…")
+        val connected = Core.state == Core.ON
+        val blocked = Core.state == Core.BLOCKED
+        val viaTunnel = connected && Core.testProxyPort > 0 // OpenVPN has no test inbound; app traffic bypasses its own TUN
+        toast("Checking IP + DNS…")
         pool.execute {
-            val t = try {
-                val c = java.net.URL("https://ipwho.is/").openConnection() as java.net.HttpURLConnection
-                c.connectTimeout = 8000; c.readTimeout = 8000
-                val j = org.json.JSONObject(c.inputStream.use { String(it.readBytes()) })
-                j.optString("ip") + "\n" + listOf(j.optString("city"), j.optString("country")).filter { it.isNotEmpty() }.joinToString(", ") +
-                    "\n" + (j.optJSONObject("connection")?.optString("isp") ?: "")
-            } catch (e: Exception) { "Could not check: " + (e.message ?: "") }
-            runOnUiThread { if (!isFinishing) AlertDialog.Builder(this).setTitle("Your IP").setMessage(t).setPositiveButton("OK", null).show() }
+            val r = ToolsNet.leak(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass)
+            // DNS servers on the active (VPN or underlying) network, as Android reports them
+            val dnsServers = try {
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                val net = if (connected) cm.allNetworks.firstOrNull {
+                    cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
+                } ?: cm.activeNetwork else cm.activeNetwork
+                cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress } ?: listOf()
+            } catch (e: Exception) { listOf<String>() }
+            val sel = Store.selected(this)
+            val serverCode = sel?.let { flagCode(it, it.node) }
+            val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.countryCode, serverCode, dnsServers, Core.dns(this))
+            val ok = vOk
+            val detail = if (connected && !viaTunnel)
+                "OpenVPN is connected, but this check could not run through the tunnel (the app bypasses its own VPN), so the IP above is the direct connection — not a leak verdict."
+                else vDetail
+            val flag = Geo.flag(r.countryCode.ifEmpty { null })
+            val msg = buildString {
+                if (blocked) append("🛡 Kill switch is holding traffic blocked.\n\n")
+                if (r.error.isNotEmpty() && r.ip.isEmpty()) append("Could not check: " + r.error + "\n")
+                else {
+                    append(flag + "  " + r.ip + "\n")
+                    append(listOf(r.country, r.isp).filter { it.isNotEmpty() }.joinToString(" · ") + "\n")
+                }
+                append("\nDNS servers: " + dnsServers.ifEmpty { listOf("unknown") }.joinToString(", "))
+                if (r.dnsEgressIp.isNotEmpty()) append("\nDNS resolver seen as: " + Geo.flag(r.dnsEgressCountryCode.ifEmpty { null }) + " " + r.dnsEgressIp)
+                append("\n\n" + detail)
+                append(if (viaTunnel) "\n(Checked through the VPN tunnel.)" else if (connected) "" else "\n(VPN is off — this is your real connection.)")
+            }
+            runOnUiThread {
+                if (!isFinishing) AlertDialog.Builder(this)
+                    .setTitle(if (connected && !viaTunnel) "IP + DNS check" else if (ok) "✅ No leak detected" else "❌ Leak test")
+                    .setMessage(msg).setPositiveButton("OK", null)
+                    .setNeutralButton("Copy") { _, _ -> copyText(msg) }.show()
+            }
         }
+    }
+
+    /** Ookla-style speed test (Cloudflare endpoints) through the current connection. */
+    private fun speedTest() {
+        val connected = Core.state == Core.ON
+        val viaTunnel = connected && Core.testProxyPort > 0
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.gravity = Gravity.CENTER_HORIZONTAL
+        root.background = glass(C.card, dp(26).toFloat(), C.line, 1)
+        root.setPadding(dp(22), dp(20), dp(22), dp(16))
+        root.addView(label("🚀 Speed test", 19f, C.text, true).also { it.gravity = Gravity.CENTER })
+        root.addView(label(if (viaTunnel) "Through the VPN · " + Core.name else if (connected) "OpenVPN: direct (app bypasses its own tunnel)" else "VPN off — direct connection", 12f, C.muted)
+            .also { it.gravity = Gravity.CENTER; it.setPadding(0, dp(4), 0, 0) })
+        val gauge = GaugeView(this)
+        root.addView(gauge, lp(MATCH, dp(190)))
+        val stats = label("Ping —   ·   ↓ —   ·   ↑ —", 14f, C.text, true)
+        stats.gravity = Gravity.CENTER
+        root.addView(stats)
+        val note = label("Uses about 15 MB of data.", 11f, C.muted)
+        note.gravity = Gravity.CENTER; note.setPadding(0, dp(6), 0, 0)
+        root.addView(note)
+        val start = button("Start", true)
+        root.addView(start, lp(MATCH, WRAP).also { it.topMargin = dp(16) })
+        val d = android.app.Dialog(this)
+        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        d.setContentView(root)
+        d.window?.let { w ->
+            w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+            w.setLayout((resources.displayMetrics.widthPixels * 0.9).toInt(), WRAP)
+        }
+        var running = false
+        start.setOnClickListener {
+            if (running) return@setOnClickListener
+            running = true
+            start.text = "Testing…"; start.alpha = 0.6f
+            gauge.mbps = 0.0; gauge.phase = "Ping"
+            pool.execute {
+                val r = ToolsNet.speed(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass) { phase, mbps ->
+                    runOnUiThread { if (!isFinishing) { gauge.phase = phase.replaceFirstChar { it.uppercase() }; gauge.mbps = mbps } }
+                }
+                runOnUiThread {
+                    running = false
+                    if (isFinishing) return@runOnUiThread
+                    start.text = "Test again"; start.alpha = 1f
+                    gauge.phase = ""; gauge.mbps = r.downMbps
+                    stats.text = if (r.error.isNotEmpty() && r.downMbps <= 0) "Failed: " + r.error
+                        else "Ping " + r.pingMs + " ms   ·   ↓ " + "%.1f".format(r.downMbps) + " Mbps   ·   ↑ " + "%.1f".format(r.upMbps) + " Mbps"
+                    note.text = (if (r.server.isNotEmpty()) "Server: " + r.server + " · " else "") + "Tap stats to copy the result."
+                    stats.setOnClickListener {
+                        copyText("ReX VPN speed test: ping " + r.pingMs + " ms, ↓ " + "%.1f".format(r.downMbps) +
+                            " Mbps, ↑ " + "%.1f".format(r.upMbps) + " Mbps" + if (r.server.isNotEmpty()) " (" + r.server + ")" else "")
+                        toast("Copied")
+                    }
+                }
+            }
+        }
+        d.show()
+        root.alpha = 0f; root.scaleX = 0.92f; root.scaleY = 0.92f
+        root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(260)
+            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
     }
 
     /**
@@ -1046,7 +1219,7 @@ class MainActivity : Base() {
             val code = Geo.lookupCode(host)
             Store.putGeoCache(this, host, code)
             synchronized(geoCodes) { geoCodes[host] = code; geoBusy.remove(host) }
-            runOnUiThread { if (!isFinishing) ad.notifyDataSetChanged() }
+            runOnUiThread { if (!isFinishing) notifyLists() }
         } } catch (e: Exception) { synchronized(geoCodes) { geoBusy.remove(host) } }
         return cached?.code   // stale answer beats the globe while the refresh runs
     }
@@ -1072,6 +1245,7 @@ class MainActivity : Base() {
 
     /** Subscription usage (from the panel's Subscription-Userinfo): used / limit, bar, days left. */
     private fun drawSubCard(g: Group?) {
+        val subCard = (g?.let { pageViews[it.id]?.subCard }) ?: return
         subCard.removeAllViews()
         if (g == null || g.id == "default") { subCard.visibility = View.GONE; return }
         val cfgUsed = Store.profiles(this).filter { it.group == g.id }.sumOf { it.used }
@@ -1108,13 +1282,14 @@ class MainActivity : Base() {
     }
 
     // ---- rows ----
-    inner class CfgAd : BaseAdapter() {
-        override fun getCount() = list.size
-        override fun getItem(position: Int): Any = list[position]
+    inner class CfgAd(private val gid: String) : BaseAdapter() {
+        private val items get() = groupLists[gid] ?: listOf()
+        override fun getCount() = items.size
+        override fun getItem(position: Int): Any = items[position]
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val c = this@MainActivity
-            val p = list[position]
+            val p = items[position]
             val n = p.node
             val sel = Store.selected(c)?.id == p.id
             val card = LinearLayout(c)

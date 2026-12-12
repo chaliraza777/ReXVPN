@@ -16,6 +16,8 @@ object Core {
     const val OFF = 0
     const val CONNECTING = 1
     const val ON = 2
+    /** Kill switch holding traffic: VPN dropped, TUN stays up blackholing until reconnect/manual stop. */
+    const val BLOCKED = 3
 
     @Volatile var state = OFF
     @Volatile var since = 0L
@@ -60,6 +62,23 @@ object Core {
     private fun mux(c: Context) = Store.flag(c, "mux", false) && !game(c)
     /** Auto-reconnect (default on): retry every 3 s after a failure, restart when the server stops answering. */
     fun auto(c: Context) = Store.flag(c, "autore", true)
+
+    /** Kill switch (Settings, default off): if the VPN drops, traffic stays blocked inside the
+     *  TUN instead of leaking direct, until it reconnects or the user disconnects manually.
+     *  App-level only — Android Always-on VPN (Settings shortcut) is the system-level version. */
+    fun killSwitch(c: Context) = Store.flag(c, "kill", false)
+
+    /** Pure kill-switch decision (unit-tested): block only on an unplanned drop with the
+     *  toggle on; a manual disconnect always restores the internet at once. */
+    internal fun shouldBlock(killOn: Boolean, manualStop: Boolean, revoked: Boolean): Boolean =
+        killOn && !manualStop && !revoked
+
+    // Authenticated loopback SOCKS inbound (Xray) used ONLY by this app's leak/speed tests,
+    // because the app process itself is excluded from its own TUN. Random per-session
+    // credentials on 127.0.0.1; cleared when the session ends.
+    @Volatile var testProxyPort = 0
+    @Volatile var testProxyUser = ""
+    @Volatile var testProxyPass = ""
     fun testUrl(c: Context): String {
         val u = Store.str(c, "testurl", "https://www.gstatic.com/generate_204").trim()
         return if (u.startsWith("https://") || u.startsWith("http://")) u else "https://www.gstatic.com/generate_204"
@@ -162,6 +181,13 @@ object Core {
             if (share) ins.put(JSONObject().put("tag", "http").put("listen", "0.0.0.0")
                 .put("port", httpPort).put("protocol", "http")
                 .put("settings", tetherHttpSettings(shareAuth, acct)).put("sniffing", sniff))
+            // Leak/speed tests from this app (excluded from its own TUN) go through this
+            // authenticated loopback SOCKS inbound, forced via the proxy outbound below.
+            if (testProxyPort > 0) ins.put(JSONObject().put("tag", "rex-test").put("listen", "127.0.0.1")
+                .put("port", testProxyPort).put("protocol", "socks")
+                .put("settings", JSONObject().put("auth", "password")
+                    .put("accounts", JSONArray().put(JSONObject().put("user", testProxyUser).put("pass", testProxyPass)))
+                    .put("udp", true).put("userLevel", 8)).put("sniffing", sniff))
         }
         o.put("inbounds", ins)
         val outs = JSONArray()
@@ -196,6 +222,8 @@ object Core {
         o.put("outbounds", outs)
         val ds = if (tcpOnly) dns(c).map { "tcp://$it" } else dns(c)   // SSH carries TCP only: DNS over TCP
         o.put("dns", JSONObject().put("servers", JSONArray(ds)).put("queryStrategy", if (Store.flag(c, "ipv6", false)) "UseIP" else "UseIPv4"))
+        if (tun && testProxyPort > 0) rules.put(JSONObject().put("type", "field")
+            .put("inboundTag", JSONArray().put("rex-test")).put("outboundTag", "proxy"))
         if (tcpOnly || tun) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "53").put("outboundTag", "dns-out"))
         userRules(c, rules)
         if (Store.flag(c, "quic", false) && !game(c)) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))

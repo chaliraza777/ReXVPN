@@ -71,10 +71,10 @@ class TunService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            STOP -> { shutdown("Disconnected by user"); return START_NOT_STICKY }
-            RESTART -> { foreground("Reconnecting…"); if (on) events.offer("restart") else begin(); return START_STICKY }
+            STOP -> { shutdown("Disconnected by user", manual = true); return START_NOT_STICKY }
+            RESTART -> { foreground("Reconnecting…"); if (on && Core.state != Core.BLOCKED) events.offer("restart") else begin(); return START_STICKY }
             SWITCH -> {
-                if (on) shutdown("Switching config…")
+                if (on) shutdown("Switching config…", manual = true)
                 foreground("Connecting…")
                 begin()
                 return START_STICKY
@@ -82,25 +82,34 @@ class TunService : VpnService() {
         }
         // already connecting / connected: a second tap does not start a second engine
         foreground(if (on && Core.state == Core.ON) "Connected · " + Core.name else "Connecting…")
+        if (on && Core.state == Core.BLOCKED) { begin(); return START_STICKY }   // tap while kill-switch blocked = retry now
         if (on) return START_STICKY
         begin()
         return START_STICKY
     }
 
-    override fun onRevoke() { shutdown("VPN permission was taken by another app") }
+    override fun onRevoke() { shutdown("VPN permission was taken by another app", revoked = true) }
 
     /** App swiped away from recents: disconnected → logs cleared with it; connected → VPN (and its log) keep running. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (Core.shouldClearLogsOnTaskRemoved(Core.state)) { Core.clearLogs(); stopSelf() }
         super.onTaskRemoved(rootIntent)
     }
-    override fun onDestroy() { shutdown(null); super.onDestroy() }
+    override fun onDestroy() { shutdown(null, manual = true); super.onDestroy() }
 
     private fun alive(g: Int) = on && gen == g
+
+    @Volatile private var sessionNode: Node? = null
 
     private fun begin() {
         val g: Int
         synchronized(lock) { on = true; g = ++gen }
+        // Fresh credentials for the loopback test SOCKS inbound (leak/speed tests).
+        if (Core.testProxyPort == 0) {
+            Core.testProxyPort = try { java.net.ServerSocket(0).use { it.localPort } } catch (e: Exception) { 0 }
+            Core.testProxyUser = "rex"
+            Core.testProxyPass = java.util.UUID.randomUUID().toString().replace("-", "")
+        }
         events.clear()
         Thread { session(g) }.start()
     }
@@ -147,6 +156,9 @@ class TunService : VpnService() {
             if (alive(g)) shutdown(null); return
         }
         profId = p?.id ?: ""
+        sessionNode = n
+        if (n.type == "ovpn") { Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = "" } // no Xray inbound to serve leak/speed tests
+        if (Core.killSwitch(this)) Core.log("Kill switch on: if the VPN drops, traffic stays blocked until it reconnects or you disconnect")
         watchNetwork(g)
         watchScreen(g)
         var tries = 0
@@ -158,7 +170,7 @@ class TunService : VpnService() {
             } catch (e: Throwable) {
                 if (!alive(g)) return
                 Core.log("Error: " + (e.message ?: e.javaClass.simpleName))
-                if (e is Fatal || !Core.auto(this)) { shutdown(null); return }
+                if (e is Fatal || !Core.auto(this)) { shutdown(null, retry = e !is Fatal); return }
                 tries++
                 Core.go(Core.CONNECTING)
                 foreground("Reconnecting… (try $tries)")
@@ -428,7 +440,7 @@ class TunService : VpnService() {
                 if (!alive(g)) return
                 t++
                 Core.log("Reconnect failed: " + (e.message ?: "") + " · again in 3 s (try $t)")
-                if (e is Fatal) { shutdown(null); return }
+                if (e is Fatal) { shutdown(null, retry = false); return }
                 if (!pause(g, 3000)) return
             }
         }
@@ -670,7 +682,38 @@ class TunService : VpnService() {
      * Disconnect. The session ends at once (state, notification, buttons); engines and Xray are stopped on a
      * background thread, so a slow engine can never freeze the app. Every engine program is killed for sure.
      */
-    private fun shutdown(why: String?) {
+    private fun shutdown(why: String?, manual: Boolean = false, revoked: Boolean = false, retry: Boolean = true) {
+        // Kill switch: an unplanned drop keeps the TUN up blackholing traffic (engines stopped,
+        // routes retained) instead of leaking direct. Manual disconnect always releases it.
+        if (Core.shouldBlock(Core.killSwitch(this), manual, revoked) && (tun != null || sessionNode != null)) {
+            var h: Helper? = null; var o: Ovpn? = null; var c: CoreController? = null
+            synchronized(lock) {
+                if (on) { saveUsage() }
+                gen++
+                on = true
+                h = helper; helper = null; o = ovpn; ovpn = null; c = core; core = null
+                if (tun == null) sessionNode?.let { n -> try { tun = establishXray(n) } catch (e: Throwable) { } }
+            }
+            unwatchNetwork(); unwatchScreen(); events.clear()
+            Core.running = null
+            Core.rxSpeed = 0; Core.txSpeed = 0; Core.livePing = -1
+            if (why != null) Core.log(why)
+            Core.go(Core.BLOCKED)
+            Core.log("🛡 Kill switch: VPN dropped — internet is BLOCKED (no leak). " +
+                if (retry && Core.auto(this)) "Reconnecting…" else "Tap disconnect to restore internet, or connect again.")
+            foreground("🛡 Kill switch: traffic blocked")
+            QuickTile.refresh(this); RexWidget.refresh(this)
+            Thread {
+                try { h?.stop() } catch (e: Throwable) { }
+                try { o?.stop() } catch (e: Throwable) { }
+                try { c?.stopLoop() } catch (e: Throwable) { }
+            }.start()
+            if (retry && Core.auto(this)) Thread {
+                Thread.sleep(10_000)
+                if (on && Core.state == Core.BLOCKED) begin()
+            }.apply { isDaemon = true }.start()
+            return
+        }
         var t: ParcelFileDescriptor? = null; var c: CoreController? = null; var h: Helper? = null; var o: Ovpn? = null
         synchronized(lock) {
             if (on) { saveUsage(); profId = "" }
@@ -682,6 +725,7 @@ class TunService : VpnService() {
         unwatchScreen()
         events.clear()
         Core.running = null
+        Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = ""
         Core.rxSpeed = 0; Core.txSpeed = 0; Core.livePing = -1
         if (Core.state != Core.OFF) { Core.go(Core.OFF); if (why != null) Core.log(why) }
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Throwable) { }
