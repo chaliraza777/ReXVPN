@@ -212,7 +212,7 @@ class SettingsActivity : Base() {
         if (rulesPage) { drawRules(); return }
         sec("General")
         tog("boot", false, "Connect on start", "Connect the selected config when the phone starts")
-        tog("nspeed", true, "Speed wave in notification", "Animated wave under the live ↓ ↑ speed (the speed text always shows)")
+        tog("nspeed", true, "Speed in notification", "Live ↓ ↑ speed, flag and line in the notification card (battery-friendly: pauses while the screen is off)")
         tog("autore", true, "Auto reconnect", "Try again every 3 s after an error, reconnect when Wi-Fi / data changes or the server stops answering")
         row("🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping", Store.flag(this, "game", false)) {
             Store.setFlag(this, "game", !Store.flag(this, "game", false)); TunService.restart(this); draw()

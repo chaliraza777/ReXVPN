@@ -244,21 +244,12 @@ fun speedLine(rxBps: Long, txBps: Long): String = "↓ " + speed(rxBps.toDouble(
 /** Pill usage line shown under the speed. */
 fun usageLine(sessRx: Long, sessTx: Long): String = "Usage  ↓ " + size(sessRx.toDouble()) + "  ↑ " + size(sessTx.toDouble())
 
-/** Notification traffic wave maths (pure, unit-tested): amplitude grows with throughput on a
- *  log scale (idle = gentle ripple, fast download = tall wave) and is smoothed between the
- *  one-second speed samples so the line glides instead of jumping. */
-object WaveMath {
-    /** 0..1 target amplitude for a combined up+down speed in bytes/sec. */
-    fun targetAmplitude(bps: Long): Float {
-        if (bps <= 0) return 0.16f
-        val t = (kotlin.math.log10(bps.toDouble() + 1) - 3.0) / 4.3   // ~1 KB/s → 0, ~20 MB/s → 1
-        return (0.16 + 0.84 * t.coerceIn(0.0, 1.0)).toFloat()
-    }
-    /** Exponential smoothing toward the target (no sudden jumps between samples). */
-    fun smooth(prev: Float, target: Float, alpha: Float = 0.35f): Float =
-        prev + (target - prev) * alpha.coerceIn(0f, 1f)
-    /** Phase advance per tick: idle drifts slowly, heavy traffic flows fast. */
-    fun phaseStep(bps: Long): Float = 0.45f + 1.55f * targetAmplitude(bps)
+/** Battery gate for notification reposts (pure, unit-tested): never repost while the screen
+ *  is off, and never repost identical content. The chronometer keeps time by itself, so an
+ *  unchanged card needs no work at all. */
+object NotifGate {
+    fun shouldPost(screenInteractive: Boolean, contentChanged: Boolean): Boolean =
+        screenInteractive && contentChanged
 }
 
 /** Notification / switch title with the server flag in front, globe when unknown. */

@@ -1120,7 +1120,7 @@ class MainActivity : Base() {
             val card = LinearLayout(c)
             card.gravity = Gravity.CENTER_VERTICAL
             val bar = View(c)
-            bar.background = box(if (sel) (if (Core.state == Core.ON) C.green else C.accent) else C.deep, dp(2).toFloat())
+            bar.background = box(if (sel) C.green else C.deep, dp(2).toFloat())
             card.addView(bar, lp(dp(4), dp(52)))
             val col = LinearLayout(c)
             col.orientation = LinearLayout.VERTICAL
@@ -1157,7 +1157,8 @@ class MainActivity : Base() {
                     Store.saveProfiles(c, Store.profiles(c).filter { it.id != p.id }); reload()
                 }.setNegativeButton("Cancel", null).show()
             })
-            card.background = press(if (sel) C.sel else C.card, dp(18).toFloat(), if (sel) C.deep else C.line, 1)
+            card.background = press(if (sel) C.sel else C.card, dp(18).toFloat(), if (sel) C.green else C.line, if (sel) dp(2) else 1)
+            card.isSelected = sel
             card.elevation = dp(2).toFloat()
             card.setOnClickListener {
                 Store.select(c, p.id)

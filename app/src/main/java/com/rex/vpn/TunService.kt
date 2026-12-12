@@ -604,41 +604,10 @@ class TunService : VpnService() {
         return Geo.flag(cached?.code)
     }
 
-    private var waveAmp = 0.16f
-    private var wavePhase = 0f
-
-    /** Smooth anti-aliased sine wave as a bitmap: amplitude + flow speed follow live throughput
-     *  (smoothed between samples, so it glides). Idle = gentle ripple, download = tall fast wave. */
-    private fun waveBitmap(bps: Long, flat: Boolean = false): android.graphics.Bitmap {
-        val w = 720; val h = 90
-        val bmp = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
-        val cv = android.graphics.Canvas(bmp)
-        waveAmp = WaveMath.smooth(waveAmp, if (flat) 0f else WaveMath.targetAmplitude(bps))
-        wavePhase += WaveMath.phaseStep(bps)
-        fun draw(ampScale: Float, phaseOff: Float, color: Int, width: Float) {
-            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                style = android.graphics.Paint.Style.STROKE; strokeWidth = width
-                strokeCap = android.graphics.Paint.Cap.ROUND; strokeJoin = android.graphics.Paint.Join.ROUND
-                this.color = color
-            }
-            val path = android.graphics.Path()
-            val mid = h / 2f; val amp = (h / 2f - 8f) * waveAmp * ampScale
-            var x = 0f
-            while (x <= w) {
-                val y = mid + amp * kotlin.math.sin((x / w * 4.0 * Math.PI + wavePhase + phaseOff)).toFloat()
-                if (x == 0f) path.moveTo(x, y) else path.lineTo(x, y)
-                x += 4f
-            }
-            cv.drawPath(path, paint)
-        }
-        if (flat) draw(0f, 0f, 0xFFF59E0B.toInt(), 9f)
-        else { draw(0.55f, 1.1f, 0x5522C55E, 6f); draw(1f, 0f, 0xFF22C55E.toInt(), 10f) }
-        return bmp
-    }
-
-    /** Custom notification card: flag title, speed text, animated wave instead of the straight line.
+    /** Custom notification card: flag title, speed text, one elegant static gradient line.
+     *  No per-second bitmap: the line is a drawable, so posting the card costs almost nothing.
      *  Text colours are set explicitly for the system dark/light card (defaults rendered too dark). */
-    private fun waveViews(title: String, text: String, sub: String, bps: Long, flat: Boolean = false): RemoteViews {
+    private fun cardViews(title: String, text: String, sub: String, waiting: Boolean = false): RemoteViews {
         val rv = RemoteViews(packageName, R.layout.notif_wave)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -648,7 +617,7 @@ class TunService : VpnService() {
         rv.setTextColor(R.id.n_title, if (night) 0xFFFFFFFF.toInt() else 0xFF14181F.toInt())
         rv.setTextColor(R.id.n_text, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
         rv.setTextColor(R.id.n_sub, if (night) 0xFFB9C2D4.toInt() else 0xFF5A6274.toInt())
-        rv.setImageViewBitmap(R.id.n_wave, waveBitmap(bps, flat))
+        rv.setImageViewResource(R.id.n_line, if (waiting) R.drawable.notif_line_wait else R.drawable.notif_line)
         return rv
     }
     @Volatile private var directRx = 0L
@@ -663,20 +632,29 @@ class TunService : VpnService() {
         return notifFlag() + "  " + t
     }
 
+    private var lastNotifKey = ""
+
     private fun notifySpeed() {
-        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val dn = Core.rxSpeed; val up = Core.txSpeed
         val sp = maxOf(dn, up); if (sp > peak) peak = sp
         val px = "Proxy:  ↑ " + Store.size(up) + "/s   ↓ " + Store.size(dn) + "/s" + if (Core.livePing > 0) "   · " + Core.livePing + " ms" else ""
         val dc = "Direct:  ↑ " + Store.size(directTx) + "/s   ↓ " + Store.size(directRx) + "/s"
         val sub = "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
         val t = title()
+        // Battery: no notification work while the screen is off, none for unchanged content.
+        val key = t + "|" + px + "|" + dc + "|" + sub
+        val interactive = try {
+            (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+        } catch (e: Throwable) { true }
+        if (!NotifGate.shouldPost(interactive, key != lastNotifKey)) return
+        lastNotifKey = key
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val b = builder(t, px)
         b.setSubText(sub)
         if (Store.flag(this, "nspeed", true)) {
-            // Wave instead of the straight progress line; frame advances each tick (speed-reactive).
+            // Static gradient line under the speed text (battery-friendly, no bitmap).
             try {
-                val rv = waveViews(t, px + "\n" + dc, sub, dn + up)   // wave follows total data usage speed
+                val rv = cardViews(t, px + "\n" + dc, sub)
                 b.setStyle(Notification.DecoratedCustomViewStyle())
                     .setCustomContentView(rv).setCustomBigContentView(rv)
             } catch (e: Throwable) {
@@ -740,7 +718,7 @@ class TunService : VpnService() {
         val t = if (Core.name.isEmpty()) "ReX VPN" else title()
         val b = builder(t, text)
         if (Store.flag(this, "nspeed", true)) try {
-            val rv = waveViews(t, text, "", 0, flat = Core.state != Core.ON)
+            val rv = cardViews(t, text, "", waiting = Core.state != Core.ON)
             b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv)
         } catch (e: Throwable) { }
         val n = b.build()

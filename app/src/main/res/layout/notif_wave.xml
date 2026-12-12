@@ -6,8 +6,9 @@
         android:textSize="15sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
     <TextView android:id="@+id/n_text" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textSize="13sp" android:maxLines="2" android:ellipsize="end"/>
-    <ImageView android:id="@+id/n_wave" android:layout_width="match_parent" android:layout_height="30dp"
-        android:scaleType="fitXY" android:contentDescription="Traffic wave"/>
+    <ImageView android:id="@+id/n_line" android:layout_width="match_parent" android:layout_height="4dp"
+        android:layout_marginTop="6dp" android:layout_marginBottom="6dp"
+        android:scaleType="fitXY" android:contentDescription="Status line"/>
     <TextView android:id="@+id/n_sub" android:layout_width="match_parent" android:layout_height="wrap_content"
         android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
 </LinearLayout>
