@@ -188,6 +188,23 @@ object Store {
         x.used += bytes; saveProfiles(c, l)
     }
 
+    /** Daily usage history for the Usage card. Encrypted like profiles:
+     *  it contains config display names. Starts empty in v1.0.14 — older
+     *  usage is never back-filled into days that were not measured. */
+    fun usageHist(c: Context): MutableMap<String, UsageHist.Day> =
+        UsageHist.decode(secret(c, "usage_hist", "{}"))
+
+    @Synchronized fun recordUsage(
+        c: Context, down: Long, up: Long, sessSec: Long,
+        longestSec: Long, peakBps: Long, server: String, proto: String
+    ) {
+        val hist = usageHist(c)
+        UsageHist.record(hist, java.time.LocalDate.now(), down, up, sessSec, longestSec, peakBps, server, proto)
+        putSecret(c, "usage_hist", UsageHist.encode(hist))
+    }
+
+    @Synchronized fun clearUsageHist(c: Context) = putSecret(c, "usage_hist", "{}")
+
     fun size(b0: Long): String {
         val b = b0.coerceAtLeast(0)
         if (b < 1024) return "$b B"

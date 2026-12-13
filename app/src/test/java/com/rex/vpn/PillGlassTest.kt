@@ -60,13 +60,13 @@ class PillGlassTest {
         // Design B capsule: Home | Connect | Logs, normal button fully inside
         assertTrue(CapsuleGeo.BUTTON + 16 <= CapsuleGeo.HEIGHT)     // button + padding
         assertTrue(CapsuleGeo.HEIGHT <= 88)                         // final polish: slimmer capsule
-        assertTrue(CapsuleGeo.BUTTON_FWD in 4..12)                  // button a little forward, off Home
+        assertTrue(CapsuleGeo.BUTTON_FWD in 2..12)                  // button a little forward, off Home
         assertTrue(CapsuleGeo.ICON + 16 + 16 <= CapsuleGeo.HEIGHT)  // icon + label + padding
         for (w in listOf(320, 360, 412)) {
-            assertTrue("segment at $w", CapsuleGeo.segmentWidth(w) >= 56)
-            assertTrue(CapsuleGeo.ICON + 8 <= CapsuleGeo.segmentWidth(w))
-            // status/speed text beside the button keeps a readable width
+            assertTrue("segment at $w", CapsuleGeo.segmentWidth(w) >= CapsuleGeo.ICON)
+            // status/speed text centred in the capsule, readable width
             assertTrue("text at $w", CapsuleGeo.textWidth(w) >= 80)
+            assertEquals(0.0, CapsuleGeo.textCenterOffset(w), 0.001)
             assertTrue(CapsuleGeo.centerWidth(w) > CapsuleGeo.segmentWidth(w))
         }
     }

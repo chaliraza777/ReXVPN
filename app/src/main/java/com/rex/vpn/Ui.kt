@@ -301,18 +301,35 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
  */
 object CapsuleGeo {
     const val HEIGHT = 84
-    const val BUTTON = 50
-    const val ICON = 38   // box; glyph is half the box (v1.0.10 icon scale)
-    const val SEG_W = 0.8f
-    const val CENTER_W = 2.3f
-    /** Inner width: screen minus capsule margins (12+12) and padding (8+8). */
-    fun innerWidth(screenDp: Int): Double = (screenDp - 24 - 16).toDouble()
+    const val BUTTON = 44
+    const val ICON = 34   // box; glyph is half the box (v1.0.10 icon scale)
+    const val SEG_W = 0.55f
+    const val CENTER_W = 2.8f
+    /** Inner width for weighted segments: screen minus capsule margins
+     *  (12+12), padding (8+8) and the two 1dp dividers. */
+    fun innerWidth(screenDp: Int): Double = (screenDp - 24 - 16 - 2).toDouble()
     fun segmentWidth(screenDp: Int): Double =
         innerWidth(screenDp) * SEG_W / (2 * SEG_W + CENTER_W)
     fun centerWidth(screenDp: Int): Double =
         innerWidth(screenDp) * CENTER_W / (2 * SEG_W + CENTER_W)
-    /** Button sits a little forward (8dp) so it never touches Home. */
-    const val BUTTON_FWD = 8
-    /** Width left for status/speed text beside the button (fwd + button + 10 gap). */
-    fun textWidth(screenDp: Int): Double = centerWidth(screenDp) - BUTTON_FWD - BUTTON - 10
+    /** Button sits a little forward so it never touches Home. */
+    const val BUTTON_FWD = 4
+    const val TEXT_GAP = 6
+    /** One side of the centre row: forward margin + button + gap. An equal
+     *  spacer sits on the other side of the text, so the status/speed text is
+     *  centred in the whole centre segment (= capsule centre), not merely in
+     *  the space left beside the button (the v1.0.13 off-centre glitch). */
+    const val SIDE = BUTTON_FWD + BUTTON + TEXT_GAP
+    fun textWidth(screenDp: Int): Double = centerWidth(screenDp) - 2 * SIDE
+    /** Offset of the text centre from the capsule centre: always zero. */
+    fun textCenterOffset(screenDp: Int): Double =
+        SIDE + textWidth(screenDp) / 2 - centerWidth(screenDp) / 2
+}
+
+/** Settings toggle behaviour (pure, unit-tested): a toggle flips in place and
+ *  only its own switch is repainted. Only toggles that show/hide dependent
+ *  rows redraw the list (without entrance animation, keeping scroll). */
+object ToggleUi {
+    fun next(current: Boolean): Boolean = !current
+    fun needsRedraw(key: String): Boolean = key in setOf("frag", "share")
 }

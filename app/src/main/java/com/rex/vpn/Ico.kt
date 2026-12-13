@@ -145,13 +145,16 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
                 for ((yy, x2) in listOf(12f to 15.5f, 15.5f to 15.5f, 19f to 12.5f)) c.drawLine(x(9f), y(yy), x(x2), y(yy), p)
             }
             "usage" -> {
-                // pie chart with a separated slice (data usage)
-                c.drawArc(RectF(x(3f), y(4f), x(19f), y(20f)), 55f, 290f, false, p)
-                c.drawLine(x(11f), y(12f), x(18.6f), y(8.4f), p)
-                c.drawLine(x(11f), y(12f), x(14.6f), y(18.6f), p)
-                val r = Path()
-                r.moveTo(x(14.5f), y(3f)); r.lineTo(x(21f), y(3f)); r.lineTo(x(21f), y(9.5f))
-                r.lineTo(x(15.8f), y(7.2f)); r.close(); c.drawPath(r, p)
+                // Clean pie chart: three-quarter pie + one separated slice.
+                // Main pie, centre (11,13) r=8: from top, counter-clockwise
+                // 270 degrees to the right-hand point, closed via the centre.
+                c.drawArc(RectF(x(3f), y(5f), x(19f), y(21f)), -90f, -270f, false, p)
+                c.drawLine(x(11f), y(13f), x(11f), y(5f), p)
+                c.drawLine(x(11f), y(13f), x(19f), y(13f), p)
+                // Separated slice, centre (14.5,9.5) r=7.5, top-right quarter.
+                c.drawArc(RectF(x(7f), y(2f), x(22f), y(17f)), -90f, 90f, false, p)
+                c.drawLine(x(14.5f), y(9.5f), x(14.5f), y(2f), p)
+                c.drawLine(x(14.5f), y(9.5f), x(22f), y(9.5f), p)
             }
             "power" -> {
                 c.drawArc(RectF(x(5f), y(6f), x(19f), y(20f)), -55f, 290f, false, p)

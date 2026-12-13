@@ -13,23 +13,24 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.13</b></p>
+<b>Latest public release: v1.0.14</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.13**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.14**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.13
+## 🆕 What's new in v1.0.14
 
-- **💊 Final capsule polish** — the **Home | Connect | Logs** capsule is a little slimmer, the connect button sits a touch further forward with its status/speed/Usage properly centred, and the active Home/Logs segment is simply bright white — no white box behind it. Sorry for the continuous updates 🙏 — this is the final polish.
-- Everything else is unchanged: transparent glass Home/Logs icons, normal round connect button (purple → amber spinner → green), **🎮 Game mode** close to the capsule, smooth swipe, **kill switch**, **IP + DNS leak test**.
+- **📊 Usage card** — side menu → Tools → **Usage**: **DAY / WEEK / MONTH** tabs, highlights (longest session, peak speed, active streak), connection summary with a download/upload bar, and a server/protocol donut breakdown. History is recorded on the phone from this version onwards.
+- **3 bug fixes** — capsule status text exactly centred, a clean pie-chart Usage icon, and no more whole-list flash when toggling a setting.
+- Everything else is unchanged: **Home | Connect | Logs** capsule, transparent glass icons, normal round connect button (purple → amber spinner → green), **🎮 Game mode** close to the capsule, smooth swipe, **kill switch**, **IP + DNS leak test**.
 
 ## ✨ Highlights
 

@@ -15,6 +15,10 @@ import androidx.appcompat.app.AppCompatActivity
 /** Settings: general, DNS, Xray options. Changes are used on the next connect. */
 class SettingsActivity : Base() {
     private lateinit var pane: LinearLayout
+    private lateinit var sv: ScrollView
+    /** Entrance animation only on the very first draw. Re-drawing after a
+     *  toggle used to replay it on every row — the whole list flashed. */
+    private var animateRows = true
     private val rulesPage by lazy { intent.getStringExtra("page") == "rules" }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -34,7 +38,7 @@ class SettingsActivity : Base() {
         pane = LinearLayout(this)
         pane.orientation = LinearLayout.VERTICAL
         pane.setPadding(0, 0, 0, dp(30))
-        val sv = ScrollView(this)
+        sv = ScrollView(this)
         sv.addView(pane)
         root.addView(sv, lp(MATCH, 0, 1f))
         root.safeArea()
@@ -44,7 +48,14 @@ class SettingsActivity : Base() {
 
     private fun sec(t: String) { pane.addView(label(t, 13f, C.coral, true).also { it.setPadding(dp(18), dp(18), 0, dp(4)) }) }
 
-    private fun row(t: String, sub: String, sw: Boolean?, go: () -> Unit) {
+    /** Paint a switch in place (track colour, knob side) — no list rebuild. */
+    private fun paintSwitch(s: LinearLayout, on: Boolean) {
+        s.gravity = if (on) Gravity.END else Gravity.START
+        s.background = box(if (on) C.deep else C.line, dp(12).toFloat())
+        (s.getChildAt(0) as? View)?.background = box(if (on) -0x1 else C.muted, dp(9).toFloat())
+    }
+
+    private fun row(t: String, sub: String, sw: Boolean?, go: () -> Unit): LinearLayout {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
         r.background = press(C.card, dp(16).toFloat(), C.line, 1)
@@ -57,20 +68,41 @@ class SettingsActivity : Base() {
         r.addView(c, lp(0, WRAP, 1f))
         if (sw != null) {
             val s = LinearLayout(this)
-            s.gravity = if (sw) Gravity.END else Gravity.START
-            s.background = box(if (sw) C.deep else C.line, dp(12).toFloat())
             s.setPadding(dp(3), dp(3), dp(3), dp(3))
             val k = View(this)
-            k.background = box(if (sw) -0x1 else C.muted, dp(9).toFloat())
             s.addView(k, lp(dp(18), dp(18)))
+            paintSwitch(s, sw)
+            r.tag = s
             r.addView(s, lp(dp(44), dp(24)))
         }
         r.setOnClickListener { go() }
         pane.addView(r, lp(MATCH, WRAP).also { it.setMargins(dp(14), dp(4), dp(14), dp(4)) })
-        r.enterAnim()
+        if (animateRows) r.enterAnim()
+        return r
     }
 
-    private fun tog(k: String, d: Boolean, t: String, sub: String) = row(t, sub, Store.flag(this, k, d)) { Store.setFlag(this, k, !Store.flag(this, k, d)); draw() }
+    /** Flip a flag and repaint only this row's switch. Toggles that reveal
+     *  dependent rows (ToggleUi.needsRedraw) redraw quietly instead. */
+    private fun flip(r: LinearLayout?, k: String, d: Boolean): Boolean {
+        val v = ToggleUi.next(Store.flag(this, k, d))
+        Store.setFlag(this, k, v)
+        (r?.tag as? LinearLayout)?.let { paintSwitch(it, v) }
+        return v
+    }
+
+    private fun tog(k: String, d: Boolean, t: String, sub: String) {
+        var r: LinearLayout? = null
+        r = row(t, sub, Store.flag(this, k, d)) {
+            flip(r, k, d)
+            if (ToggleUi.needsRedraw(k)) draw()
+        }
+    }
+
+    /** Toggle row with a side effect (e.g. VPN restart), still in place. */
+    private fun togRow(k: String, d: Boolean, t: String, sub: String, after: () -> Unit) {
+        var r: LinearLayout? = null
+        r = row(t, sub, Store.flag(this, k, d)) { flip(r, k, d); after() }
+    }
 
     private fun txt(k: String, d: String, t: String, num: Boolean = false, restart: Boolean = false) = row(t, Store.str(this, k, d), null) {
         val e = input(t, Store.str(this, k, d), if (num) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT)
@@ -96,11 +128,11 @@ class SettingsActivity : Base() {
                 }
             }.start()
         }
-        row("🧲 Block torrent", "Torrent downloads (TCP) are blocked. Games are not affected", Store.flag(this, "r_bt", true)) { Store.setFlag(this, "r_bt", !Store.flag(this, "r_bt", true)); applied() }
+        togRow("r_bt", true, "🧲 Block torrent", "Torrent downloads (TCP) are blocked. Games are not affected") { TunService.restart(this) }
         list("r_block", "✋ Block these sites", "e.g. tiktok.com, example.org")
         sec("Straight out (not through the VPN)")
-        row("🇸🇦 Saudi sites direct", "All .sa sites and bank apps go out directly: faster, no VPN warnings", Store.flag(this, "r_sa", false)) { Store.setFlag(this, "r_sa", !Store.flag(this, "r_sa", false)); applied() }
-        row("🇵🇰 Pakistan sites direct", "All .pk sites go out directly", Store.flag(this, "r_pk", false)) { Store.setFlag(this, "r_pk", !Store.flag(this, "r_pk", false)); applied() }
+        togRow("r_sa", false, "🇸🇦 Saudi sites direct", "All .sa sites and bank apps go out directly: faster, no VPN warnings") { TunService.restart(this) }
+        togRow("r_pk", false, "🇵🇰 Pakistan sites direct", "All .pk sites go out directly") { TunService.restart(this) }
         list("r_direct", "↗ Direct sites", "e.g. mybank.com, 192.168.50.0/24")
         sec("Always through the VPN")
         list("r_proxy", "🔒 VPN sites", "Wins over the rules above, e.g. a .sa site you want through the VPN")
@@ -208,16 +240,20 @@ class SettingsActivity : Base() {
     }
 
     private fun draw() {
+        val y = if (::sv.isInitialized) sv.scrollY else 0
         pane.removeAllViews()
-        if (rulesPage) { drawRules(); return }
+        if (rulesPage) drawRules() else drawMain()
+        animateRows = false
+        if (y > 0) sv.post { sv.scrollTo(0, y) }
+    }
+
+    private fun drawMain() {
         sec("General")
         tog("boot", false, "Connect on start", "Connect the selected config when the phone starts")
         tog("nspeed", true, "Speed in notification", "Live ↓ ↑ speed, flag and line in the notification card (battery-friendly: pauses while the screen is off)")
         tog("kill", false, "🛡 Kill switch", "If the VPN drops, internet stays blocked inside the VPN (no leak) until it reconnects or you disconnect yourself. App-level: for system-level blocking also turn on Always-on VPN below")
         tog("autore", true, "Auto reconnect", "Try again every 3 s after an error, reconnect when Wi-Fi / data changes or the server stops answering")
-        row("🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping", Store.flag(this, "game", false)) {
-            Store.setFlag(this, "game", !Store.flag(this, "game", false)); TunService.restart(this); draw()
-        }
+        togRow("game", false, "🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { TunService.restart(this) }
         row("Quick toggle", "Add ReX VPN to the quick settings panel", null) { QuickTile.askAdd(this) { toast(it) } }
         row("Always-on VPN", "Android setting: keep the VPN on / block without VPN", null) {
             try { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) } catch (e: Exception) { }
@@ -308,7 +344,7 @@ class SettingsActivity : Base() {
         row("Data used on all configs", Store.size(used), null) { }
         row("Reset data usage", "Set every config's usage back to 0", null) {
             AlertDialog.Builder(this).setMessage("Reset data usage of all configs?").setPositiveButton("Reset") { _, _ ->
-                val l = Store.profiles(this); l.forEach { it.used = 0 }; Store.saveProfiles(this, l); draw()
+                val l = Store.profiles(this); l.forEach { it.used = 0 }; Store.saveProfiles(this, l); Store.clearUsageHist(this); draw()
             }.setNegativeButton("Cancel", null).show()
         }
         sec("Appearance")

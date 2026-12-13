@@ -530,10 +530,15 @@ class TunService : VpnService() {
     private var profId = ""
     @Volatile private var pinging = false
     private var savedBytes = 0L
+    // Daily usage history bookkeeping (deltas since the last save)
+    private var savedRx = 0L; private var savedTx = 0L
+    private var onSec = 0L; private var savedOnSec = 0L
+    private var contSec = 0L; private var histPeak = 0L
 
     /** Every second: speed and data of what your apps send through the config (Xray's own counters, or OpenVPN's). */
     private fun meter(g: Int) {
-        savedBytes = 0; Core.sessRx = 0; Core.sessTx = 0; peak = 1
+        savedBytes = 0; savedRx = 0; savedTx = 0; onSec = 0; savedOnSec = 0; contSec = 0; histPeak = 0
+        Core.sessRx = 0; Core.sessTx = 0; Core.histSavedRx = 0; Core.histSavedTx = 0; peak = 1
         try { core?.queryAllOutboundTrafficStats() } catch (e: Throwable) { }   // start from zero
         Thread {
             var k = 0
@@ -562,6 +567,9 @@ class TunService : VpnService() {
                 if (!alive(g)) break   // a dead session's meter must not write into the next session
                 Core.rxSpeed = r; Core.txSpeed = t; directRx = dr; directTx = dt
                 Core.sessRx += r; Core.sessTx += t
+                if (r + t > histPeak) histPeak = r + t
+                if (Core.state == Core.ON) { onSec++; contSec++ }
+                else if (Core.state == Core.OFF) contSec = 0
                 if (Core.state == Core.ON) notifySpeed()
                 if (++k % 30 == 0) saveUsage(g)
                 // live ping: ⚡ in the log (every 2 s, written to the log), or Game mode (every 4 s, shown only)
@@ -587,6 +595,15 @@ class TunService : VpnService() {
         val total = Core.sessRx + Core.sessTx
         Store.addUsed(this, profId, total - savedBytes)
         savedBytes = total
+        // Same deltas into the daily history (server/protocol split for the
+        // Usage card). Locked configs record only a generic name.
+        val node = Store.profiles(this).firstOrNull { it.id == profId }?.node
+        val server = node?.displayName ?: Core.name
+        val proto = node?.label?.trim('(', ')') ?: ""
+        Store.recordUsage(this, Core.sessRx - savedRx, Core.sessTx - savedTx,
+            onSec - savedOnSec, contSec, histPeak, server, proto)
+        savedRx = Core.sessRx; savedTx = Core.sessTx; savedOnSec = onSec
+        Core.histSavedRx = savedRx; Core.histSavedTx = savedTx
     }
 
     private var peak = 1L

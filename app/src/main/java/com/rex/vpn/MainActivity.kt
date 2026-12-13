@@ -247,8 +247,8 @@ class MainActivity : Base() {
             // transparent glass icon: clear line glyph, no filled chip behind it
             val ic = Ico(this, icon); ic.color = 0xE6FFFFFF.toInt()
             seg.addView(ic, lp(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
-            seg.addView(label(text, 11f, 0xE6FFFFFF.toInt(), true).also {
-                it.gravity = Gravity.CENTER; it.maxLines = 1; it.letterSpacing = 0.12f
+            seg.addView(label(text, 10.5f, 0xE6FFFFFF.toInt(), true).also {
+                it.gravity = Gravity.CENTER; it.maxLines = 1; it.letterSpacing = 0.08f
             })
             return seg
         }
@@ -295,7 +295,6 @@ class MainActivity : Base() {
         centerRow.addView(fab, lp(dp(CapsuleGeo.BUTTON), dp(CapsuleGeo.BUTTON)).also { it.leftMargin = dp(CapsuleGeo.BUTTON_FWD) })
         val centerText = LinearLayout(this)
         centerText.orientation = LinearLayout.VERTICAL
-        centerText.setPadding(dp(10), 0, 0, 0)
         status = label("Not connected", 13f, C.onAccent, true)
         status.gravity = Gravity.CENTER
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
@@ -304,7 +303,10 @@ class MainActivity : Base() {
         pillSpeed.gravity = Gravity.CENTER
         pillSpeed.maxLines = 1; pillSpeed.ellipsize = TextUtils.TruncateAt.END
         centerText.addView(pillSpeed)
-        centerRow.addView(centerText, lp(0, WRAP, 1f))
+        centerRow.addView(centerText, lp(0, WRAP, 1f).also { it.leftMargin = dp(CapsuleGeo.TEXT_GAP) })
+        // Balancing spacer, as wide as button side: keeps the status/speed
+        // text centred in the capsule, not pushed right of centre.
+        centerRow.addView(View(this), lp(dp(CapsuleGeo.SIDE), dp(1)))
         center.addView(centerRow, lp(MATCH, WRAP))
         pillUsage = label("", 9.5f, 0xCCFFFFFF.toInt())
         pillUsage.gravity = Gravity.CENTER
@@ -522,7 +524,7 @@ class MainActivity : Base() {
         item("globe", "IP + DNS leak test", "Public IP, country, ISP and DNS check") { myIp() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
         item("log", "Logs") { showLogs(true) }
-        item("usage", "Usage", "Session, subscriptions and phone total") { usageSummary() }
+        item("usage", "Usage", "Day, week and month usage card") { startActivity(Intent(this, UsageActivity::class.java)) }
         item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
         sec("App")
         item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme") { Store.setFlag(this, "light", !C.light); recreate() }
@@ -906,44 +908,6 @@ class MainActivity : Base() {
         g.cornerRadius = dp(40).toFloat()
         g.setStroke(dp(1), 0x55FFFFFF)
         return g
-    }
-
-    /** Usage summary (drawer → Tools): a clean summary from the data the app already keeps —
-     *  this session, the selected config, each subscription, and the phone total. */
-    private fun usageSummary() {
-        val groups = Store.groups(this)
-        val profiles = Store.profiles(this)
-        val sess = Core.sessRx + Core.sessTx
-        val sb = StringBuilder()
-        sb.append(if (Core.state == Core.ON) "● Connected · " + Core.name else "○ Not connected")
-        sb.append("\n\nThis session\n  ↓ ").append(Store.size(Core.sessRx)).append("   ↑ ").append(Store.size(Core.sessTx))
-            .append("   ·   ").append(Store.size(sess))
-        selectedProfile?.let { p ->
-            val total = p.used + if (Core.state == Core.ON) sess else 0
-            sb.append("\n\nSelected config\n  ").append(p.node?.name?.ifEmpty { "No name" } ?: "Config")
-                .append("  ·  ").append(Store.size(total)).append(" on this phone")
-        }
-        val subs = groups.filter { it.id != "default" }
-        if (subs.isNotEmpty()) {
-            sb.append("\n\nSubscriptions")
-            for (g in subs) {
-                val panelUsed = g.up + g.down
-                val cfgUsed = profiles.filter { it.group == g.id }.sumOf { it.used }
-                val used = if (panelUsed > 0 || g.total > 0) panelUsed else cfgUsed
-                sb.append("\n  ").append(g.name).append("  ·  ").append(Store.size(used))
-                if (g.total > 0) sb.append(" / ").append(Store.size(g.total))
-                    .append("  (").append(Store.size((g.total - used).coerceAtLeast(0))).append(" left)")
-                else if (panelUsed > 0) sb.append("  ·  unlimited")
-                if (g.expire > 0) {
-                    val days = (g.expire * 1000 - System.currentTimeMillis()).let {
-                        if (it <= 0) -1 else (it + 86_399_999L) / 86_400_000L }
-                    sb.append(if (days < 0) "  ·  expired" else if (days == 1L) "  ·  ends today" else "  ·  $days days left")
-                }
-            }
-        }
-        sb.append("\n\nAll configs on this phone  ·  ").append(Store.size(profiles.sumOf { it.used }))
-        AlertDialog.Builder(this).setTitle("📊 Usage").setMessage(sb.toString())
-            .setPositiveButton("OK", null).show()
     }
 
     private fun drawState(force: Boolean = false) {

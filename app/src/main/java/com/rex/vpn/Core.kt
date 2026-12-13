@@ -92,6 +92,10 @@ object Core {
     @Volatile var txSpeed = 0L
     @Volatile var sessRx = 0L
     @Volatile var sessTx = 0L
+    /** Session bytes already written to the daily usage history, so the
+     *  Usage card can add the not-yet-saved remainder live. */
+    @Volatile var histSavedRx = 0L
+    @Volatile var histSavedTx = 0L
     @Volatile var livePing = -1
     @Volatile var live = false
 
