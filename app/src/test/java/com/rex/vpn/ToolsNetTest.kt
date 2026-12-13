@@ -35,6 +35,16 @@ class ToolsNetTest {
         assertEquals(-1, ToolsNet.medianMs(listOf(-1, -2)))
     }
 
+    // ---- ToolsNet.jitterMs ----
+
+    @Test fun jitterMath() {
+        assertEquals(-1, ToolsNet.jitterMs(emptyList()))
+        assertEquals(-1, ToolsNet.jitterMs(listOf(50)))
+        assertEquals(0, ToolsNet.jitterMs(listOf(50, 50, 50)))
+        assertEquals(10, ToolsNet.jitterMs(listOf(50, 60, 50)))       // |+10|, |-10| -> mean 10
+        assertEquals(8, ToolsNet.jitterMs(listOf(40, 50, 45, 55)))    // diffs 10,5,10 -> mean 8.33 -> 8
+    }
+
     // ---- ToolsNet.verdict ----
 
     @Test fun verdictDisconnected() {

@@ -1,18 +1,17 @@
 <p align="center"><img src="https://raw.githubusercontent.com/chaliraza777/ReXVPN/main/docs/assets/logo.svg" alt="ReX VPN" width="96"></p>
 
-# ReX VPN v1.0.9 — Home | Connect | Logs capsule, smooth swipe, full speed test 💊🚀
+# ReX VPN v1.0.10 — new bottom bar with raised Connect button, GO speed test with jitter 🎛️
 
-A proper public update from your feedback:
+A proper public update from your feedback and screenshots:
 
-- **💊 Capsule in three parts** — **Home | Connect | Logs**, with divider lines. Home and Logs are transparent glass; the centre Connect is a glossy **3D round button** with live ↓ ↑ speed and Usage. **Tap Home** any time to come back to the Default page — no long-press needed.
-- **⚡ Swipe lag fixed, properly** — config rows are recycled, subscription pages no longer rebuild while you swipe, and log lines no longer redraw the list. Swiping across subscriptions is smooth now.
-- **📜 Logs are their own page** — they no longer sit at the end of the swipe pages. Open them from the capsule's Logs side; Home brings you back to Default.
-- **🚀 Full speed test page** — the button above Game mode opens a full in-app page (not a dialog): Ookla-style gauge with a smooth needle, ping / download / upload measured over parallel streams for a true full-speed result, cancel any time, result history and share. From the speed test page, Home returns you to Default.
-- Everything from v1.0.8 stays: kill switch, IP + DNS leak test, free swipe across subscriptions, battery-friendly notification, selected config green border, in-app update popup.
+- **🎛️ New bottom bar** — **Home | Logs | Connect | Speedtest | Settings** in ReX VPN's own brand colours (purple, turning green when connected, in both light and dark mode). Clean professional line icons — new Home and Logs icons, and a speedometer **gauge** icon for Speedtest (no rocket). The big round **3D Connect button sits raised in the centre**, with live **↓ ↑ speed and Usage right under it**. Tap Home any time to return to the Default page; Game mode stays floating above the bar.
+- **⏱️ Speed test like a meter** — tap Speedtest and the page opens with a big **GO** circle, your connected config chip on top and the provider/server under it. Tap GO for the gauge: 0–100 Mbps dial, smooth needle, live Mbps, and **PING / JITTER / DOWNLOAD / UPLOAD** cards, with provider, city and exit IP below. Cancel, test again, history and share stay.
+- **🛡️ Measured through the VPN** — no WebView: the native test runs through the tunnel when connected, and the page shows the connected config plus the exit provider/IP it measured, so you can see it really went through your server. Full-speed parallel streams, no data cap.
+- Everything from before stays: kill switch, IP + DNS leak test, smooth free swipe across subscriptions, logs page, battery-friendly notification, selected config green border, in-app update popup.
 
 ## ⬇️ Install / update
 
-Download **`ReXVPN-1.0.9.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
+Download **`ReXVPN-1.0.10.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
 
 > ⚠️ Coming from a build older than v0.1.16? Those were signed with a different key — **uninstall the old build first**, then install this one.
 

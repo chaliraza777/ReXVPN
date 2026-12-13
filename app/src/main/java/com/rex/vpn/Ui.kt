@@ -333,33 +333,35 @@ class GaugeView(c: Context) : View(c) {
         style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
     private val txt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-    private fun fracOf(v: Double) = (kotlin.math.log10(v + 1) / kotlin.math.log10(501.0)).toFloat().coerceIn(0f, 1f)
+    private fun fracOf(v: Double) = (kotlin.math.log10(v + 1) / kotlin.math.log10(101.0)).toFloat().coerceIn(0f, 1f)   // 0–100 Mbps dial like a meter; number shows the real value above 100
     override fun onDraw(cv: android.graphics.Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         val r = minOf(w, h * 1.7f) / 2f - context.dp(16)
         val cx = w / 2f; val cy = h - context.dp(26)
         val rect = android.graphics.RectF(cx - r, cy - r, cx + r, cy + r)
-        arc.strokeWidth = context.dp(13).toFloat()
+        arc.strokeWidth = context.dp(17).toFloat()
         arc.color = C.line; cv.drawArc(rect, 180f, 180f, false, arc)
         val frac = fracOf(mbps)
         arc.color = when (phase) { "Upload" -> C.accent; "Ping" -> C.amber; else -> C.green }
         if (frac > 0f) cv.drawArc(rect, 180f, 180f * frac, false, arc)
-        // scale ticks: 0 · 10 · 50 · 100 · 500
-        txt.textSize = context.dp(10).toFloat(); txt.color = C.muted
+        // scale ticks like a speedometer dial: 0 · 1 · 5 · 10 · 20 · 30 · 50 · 75 · 100
+        txt.textSize = context.dp(11).toFloat(); txt.color = C.muted
         arc.strokeWidth = context.dp(2).toFloat(); arc.color = C.muted
-        for (v in doubleArrayOf(0.0, 10.0, 50.0, 100.0, 500.0)) {
+        for (v in doubleArrayOf(0.0, 1.0, 5.0, 10.0, 20.0, 30.0, 50.0, 75.0, 100.0)) {
             val ang = Math.toRadians(180.0 + 180.0 * fracOf(v))
             val ca = kotlin.math.cos(ang).toFloat(); val sa = kotlin.math.sin(ang).toFloat()
             cv.drawLine(cx + (r - context.dp(14)) * ca, cy + (r - context.dp(14)) * sa,
                         cx + (r - context.dp(20)) * ca, cy + (r - context.dp(20)) * sa, arc)
-            cv.drawText(v.toInt().toString(), cx + (r - context.dp(32)) * ca, cy + (r - context.dp(32)) * sa + context.dp(4), txt)
+            cv.drawText(v.toInt().toString(), cx + (r - context.dp(36)) * ca, cy + (r - context.dp(36)) * sa + context.dp(4), txt)
         }
         // needle
         val ang = Math.toRadians(180.0 + 180.0 * frac)
         val nx = cx + (r - context.dp(24)) * kotlin.math.cos(ang).toFloat()
         val ny = cy + (r - context.dp(24)) * kotlin.math.sin(ang).toFloat()
-        arc.strokeWidth = context.dp(4).toFloat(); arc.color = C.text
+        arc.strokeWidth = context.dp(7).toFloat(); arc.color = C.text
         cv.drawLine(cx, cy, nx, ny, arc)
+        arc.strokeWidth = context.dp(3).toFloat(); arc.color = C.muted
+        cv.drawLine(cx, cy, cx + (r - context.dp(46)) * kotlin.math.cos(ang).toFloat(), cy + (r - context.dp(46)) * kotlin.math.sin(ang).toFloat(), arc)
         arc.style = android.graphics.Paint.Style.FILL
         cv.drawCircle(cx, cy, context.dp(7).toFloat(), arc)
         arc.style = android.graphics.Paint.Style.STROKE

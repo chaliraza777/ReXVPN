@@ -128,6 +128,38 @@ class Ico(ctx: Context, private val kind: String) : View(ctx) {
                 c.drawRoundRect(RectF(x(3f), y(6f), x(21f), y(18f)), s / 4f, s / 4f, p)
                 p.style = Paint.Style.FILL; c.drawCircle(x(15f), y(12f), s * 0.16f, p)
             }
+            "home" -> {
+                val r = Path()
+                r.moveTo(x(3.5f), y(11f)); r.lineTo(x(12f), y(3.5f)); r.lineTo(x(20.5f), y(11f))
+                r.moveTo(x(5.5f), y(9.5f)); r.lineTo(x(5.5f), y(20.5f)); r.lineTo(x(18.5f), y(20.5f)); r.lineTo(x(18.5f), y(9.5f))
+                c.drawPath(r, p)
+                c.drawRoundRect(RectF(x(9.8f), y(14f), x(14.2f), y(20.5f)), s / 20f, s / 20f, p)
+            }
+            "logs" -> {
+                val r = Path()
+                r.moveTo(x(6f), y(3f)); r.lineTo(x(14.5f), y(3f)); r.lineTo(x(19f), y(7.5f)); r.lineTo(x(19f), y(21f)); r.lineTo(x(6f), y(21f)); r.close()
+                c.drawPath(r, p)
+                val f = Path(); f.moveTo(x(14.5f), y(3f)); f.lineTo(x(14.5f), y(7.5f)); f.lineTo(x(19f), y(7.5f)); c.drawPath(f, p)
+                for ((yy, x2) in listOf(12f to 15.5f, 15.5f to 15.5f, 19f to 12.5f)) c.drawLine(x(9f), y(yy), x(x2), y(yy), p)
+            }
+            "gauge" -> {
+                // speedometer: semicircular dial, tick marks, needle (Ookla-meter style, own drawing)
+                c.drawArc(RectF(x(3f), y(4f), x(21f), y(22f)), 180f, 180f, false, p)
+                for (deg in listOf(180.0, 225.0, 270.0, 315.0, 360.0)) {
+                    val a = Math.toRadians(deg); val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
+                    c.drawLine(x(12f + ca * 7.2f), y(13f + sa * 7.2f), x(12f + ca * 9f), y(13f + sa * 9f), p)
+                }
+                val na = Math.toRadians(305.0)
+                c.drawLine(x(12f), y(13f), x(12f + Math.cos(na).toFloat() * 6.2f), y(13f + Math.sin(na).toFloat() * 6.2f), p)
+                p.style = Paint.Style.FILL; c.drawCircle(x(12f), y(13f), s / 16f, p)
+                c.drawLine(x(5f), y(19.5f), x(19f), y(19.5f), p)
+            }
+            "plane" -> {
+                val r = Path()
+                r.moveTo(x(21f), y(3f)); r.lineTo(x(10.5f), y(13.5f))
+                r.moveTo(x(21f), y(3f)); r.lineTo(x(14f), y(21f)); r.lineTo(x(10.5f), y(13.5f)); r.lineTo(x(3f), y(10f)); r.close()
+                c.drawPath(r, p)
+            }
             "apps" -> for ((a, b) in listOf(4f to 4f, 14f to 4f, 4f to 14f, 14f to 14f)) c.drawRoundRect(RectF(x(a), y(b), x(a + 6f), y(b + 6f)), s / 16f, s / 16f, p)
         }
     }

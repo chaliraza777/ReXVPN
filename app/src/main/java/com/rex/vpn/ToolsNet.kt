@@ -41,8 +41,26 @@ object ToolsNet {
         val isp: String,
         val dnsEgressIp: String,
         val dnsEgressCountryCode: String,
-        val error: String
+        val error: String,
+        val city: String = ""
     )
+
+    /** Exit identity through the same route as the tests (SOCKS tunnel inbound when
+     *  connected): public IP, city, country, provider. Proves which egress a speed
+     *  test will measure. Never throws; failures land in [LeakResult.error]. */
+    fun exitInfo(connected: Boolean, proxyPort: Int, proxyUser: String, proxyPass: String): LeakResult {
+        val route = Route(connected, proxyPort, proxyUser, proxyPass)
+        return try {
+            val body = httpsGet(route, "ipwho.is", "/", LEAK_TIMEOUT_MS)
+            val ip = jsonString(body, "ip")
+            LeakResult(ip, jsonString(body, "country"), jsonString(body, "country_code"),
+                jsonString(body, "isp"), "", "",
+                if (ip.isEmpty()) "IP lookup returned no address" else "",
+                jsonString(body, "city"))
+        } catch (e: Exception) {
+            LeakResult("", "", "", "", "", "", "IP lookup failed: ${msg(e)}")
+        }
+    }
 
     /**
      * Public IP / country / ISP (ipwho.is) plus the egress IP of the DNS resolver
@@ -54,13 +72,14 @@ object ToolsNet {
      */
     fun leak(connected: Boolean, proxyPort: Int, proxyUser: String, proxyPass: String): LeakResult {
         val route = Route(connected, proxyPort, proxyUser, proxyPass)
-        var ip = ""; var country = ""; var code = ""; var isp = ""; var error = ""
+        var ip = ""; var country = ""; var code = ""; var isp = ""; var error = ""; var city = ""
         try {
             val body = httpsGet(route, "ipwho.is", "/", LEAK_TIMEOUT_MS)
             ip = jsonString(body, "ip")
             country = jsonString(body, "country")
             code = jsonString(body, "country_code")
             isp = jsonString(body, "isp")          // nested under "connection", unique key
+            city = jsonString(body, "city")
             if (ip.isEmpty()) error = "IP lookup returned no address"
         } catch (e: Exception) {
             error = "IP lookup failed: ${msg(e)}"
@@ -74,7 +93,7 @@ object ToolsNet {
                 } catch (e: Exception) { /* resolver country is a bonus, not fatal */ }
             }
         } catch (e: Exception) { /* empty dns fields signal the failure */ }
-        return LeakResult(ip, country, code, isp, dnsIp, dnsCode, error)
+        return LeakResult(ip, country, code, isp, dnsIp, dnsCode, error, city)
     }
 
     /**
@@ -126,7 +145,12 @@ object ToolsNet {
         val downMbps: Double,
         val upMbps: Double,
         val server: String,       // Cloudflare colo (cf-meta-colo) or "Cloudflare"
-        val error: String
+        val error: String,
+        val jitterMs: Int = -1,   // mean |Δ| between consecutive ping samples
+        val exitIp: String = "",  // egress seen through the same route (VPN exit when connected)
+        val provider: String = "",
+        val city: String = "",
+        val countryCode: String = ""
     )
 
     /**
@@ -152,7 +176,8 @@ object ToolsNet {
     ): SpeedResult {
         val route = Route(connected, proxyPort, proxyUser, proxyPass)
         val server = java.util.concurrent.atomic.AtomicReference("Cloudflare")
-        var ping = -1; var down = 0.0; var up = 0.0
+        var ping = -1; var jitter = -1; var down = 0.0; var up = 0.0
+        val exit = exitInfo(connected, proxyPort, proxyUser, proxyPass)   // same SOCKS route: proves VPN egress
         val errors = mutableListOf<String>()
         fun progress(phase: String, mbps: Double) {
             try { onProgress(phase, mbps) } catch (e: Exception) { /* UI callback must not kill the test */ }
@@ -170,7 +195,7 @@ object ToolsNet {
                 colo(warm)?.let { server.set(it) }
                 val samples = mutableListOf<Long>()
                 var attempts = 0
-                while (samples.size < 5 && attempts < 8 && !isCancelled()) {
+                while (samples.size < 8 && attempts < 11 && !isCancelled()) {
                     attempts++
                     try {
                         val t0 = System.nanoTime()
@@ -181,10 +206,11 @@ object ToolsNet {
                         // Server closed the keep-alive connection: reopen (the
                         // handshake stays outside the timed section) and retry.
                         conn.close()
-                        if (attempts < 8 && !isCancelled()) conn = openTls(route, SPEED_HOST, SPEED_TIMEOUT_MS)
+                        if (attempts < 11 && !isCancelled()) conn = openTls(route, SPEED_HOST, SPEED_TIMEOUT_MS)
                     }
                 }
                 ping = medianMs(samples)
+                jitter = jitterMs(samples)
                 if (ping < 0 && !isCancelled()) errors += "ping: no sample succeeded"
             } finally {
                 conn.close()
@@ -207,7 +233,8 @@ object ToolsNet {
         if (upPhase.cancelled) return SpeedResult(ping, down, up, server.get(), "cancelled")
         upPhase.error?.let { errors += it }
 
-        return SpeedResult(ping, down, up, server.get(), errors.joinToString("; "))
+        return SpeedResult(ping, down, up, server.get(), errors.joinToString("; "),
+            jitter, exit.ip, exit.isp, exit.city, exit.countryCode)
     }
 
     /** Thrown inside a transfer loop to unwind a stream the moment we stop. */
@@ -427,6 +454,16 @@ object ToolsNet {
         val mid = s.size / 2
         return if (s.size % 2 == 1) s[mid].toInt()
         else ((s[mid - 1] + s[mid]) / 2.0).let { kotlin.math.round(it).toInt() }
+    }
+
+    /** Jitter: mean absolute difference between consecutive ping samples; -1 when
+     *  fewer than two usable samples. Order matters (it is a stability measure). */
+    fun jitterMs(samples: List<Long>): Int {
+        val s = samples.filter { it >= 0 }
+        if (s.size < 2) return -1
+        var sum = 0.0
+        for (i in 1 until s.size) sum += kotlin.math.abs(s[i] - s[i - 1]).toDouble()
+        return kotlin.math.round(sum / (s.size - 1)).toInt()
     }
 
     /** A DNS query packet (no TCP length prefix) asking for TXT records of [name]. */

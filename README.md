@@ -13,26 +13,24 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.9</b></p>
+<b>Latest public release: v1.0.10</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.9**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.10**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.9
+## 🆕 What's new in v1.0.10
 
-- **💊 Capsule: Home | Connect | Logs** — three parts with divider lines. Home and Logs are transparent glass; the centre Connect button is a glossy **3D round button** with live ↓ ↑ speed and Usage. **Tap Home** any time to come back to the Default page.
-- **⚡ Swipe lag fixed, properly** — config rows are recycled, pages no longer rebuild while swiping, and log updates no longer redraw the list. Swiping across subscriptions feels smooth.
-- **📜 Logs are their own page** — no longer stuck at the end of the swipe pages; open them from the capsule's Logs side, Home brings you back.
-- **🚀 Full speed test page** — the button above Game mode opens a full in-app page: Ookla-style gauge with a smooth needle, ping / download / upload measured over parallel streams for a true full-speed result, cancel any time, with result history and share. No data cap note, no dialog.
-- From v1.0.8: **kill switch**, **IP + DNS leak test**, free swipe across subscriptions. From v1.0.7: battery-friendly notification, selected config green border, in-app update popup.
+- **🎛️ New bottom bar** — **Home | Logs | Connect | Speedtest | Settings** in ReX brand colours (purple, green when connected, light and dark). Professional line icons, a speedometer gauge icon for Speedtest, and a big raised **3D Connect button** in the centre with live **↓ ↑ speed and Usage under it**. Home returns to the Default page.
+- **⏱️ GO speed test** — big GO circle with your connected config chip and provider/server; tap GO for a 0–100 Mbps gauge with smooth needle and **PING / JITTER / DOWNLOAD / UPLOAD** cards, provider, city and exit IP below. Measured natively **through the VPN tunnel** when connected (no WebView), full-speed parallel streams, no data cap.
+- From before: **kill switch**, **IP + DNS leak test**, smooth free swipe across subscriptions, logs page, battery-friendly notification, selected config green border, in-app update popup.
 
 ## ✨ Highlights
 
