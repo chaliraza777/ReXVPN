@@ -47,6 +47,12 @@ class PillGlassTest {
         assertTrue(!NotifGate.shouldPost(screenInteractive = false, contentChanged = false))
         assertTrue(!NotifGate.shouldPost(screenInteractive = true, contentChanged = false))   // unchanged: no repost
         assertTrue(NotifGate.shouldPost(screenInteractive = true, contentChanged = true))
+        // disconnect removes the notification: OFF never shows/posts one,
+        // connecting / connected / kill-switch blocked keep theirs
+        assertTrue(!NotifGate.shouldShow(Core.OFF))
+        assertTrue(NotifGate.shouldShow(Core.CONNECTING))
+        assertTrue(NotifGate.shouldShow(Core.ON))
+        assertTrue(NotifGate.shouldShow(Core.BLOCKED))
     }
 
     @Test fun logsClearOnlyWhenDisconnected() {
@@ -63,19 +69,27 @@ class PillGlassTest {
         assertTrue(CapsuleGeo.RING > CapsuleGeo.BUTTON)             // glowing ring around it
         assertTrue(CapsuleGeo.RING + 32 <= CapsuleGeo.HEIGHT)       // ring + status row fit the height
         assertTrue(CapsuleGeo.ICON + 16 + 8 <= CapsuleGeo.HEIGHT)   // icon + label + padding
-        assertTrue(CapsuleGeo.SEG >= CapsuleGeo.ICON + 12)          // HOME/LOGS segment hugs the edge, icon clear
+        assertTrue(CapsuleGeo.SEG >= CapsuleGeo.ICON + 12)          // HOME/LOGS touch segment, icon clear
+        // HOME/LOGS a small "---" gap from the capsule border: not flush,
+        // not far inside (icon centre ~34dp from the screen edge)
+        assertTrue(CapsuleGeo.homeIconCenterFromEdge() in 32.0..36.0)
+        assertTrue(CapsuleGeo.SEG_INSET in 8..12)
+        assertTrue(CapsuleGeo.EDGE <= 4)
         for (w in listOf(320, 360, 412)) {
-            // centre area holds ring + gap + pill column, no overflow
-            assertTrue("centre at $w", CapsuleGeo.centerWidth(w) >=
-                CapsuleGeo.RING + CapsuleGeo.GAP + CapsuleGeo.stackWidth(w))
-            // speed pill wide like the reference, text readable
-            assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 115)
-            // reference placement: button centre ~28% across, pill column
-            // centre ~58% (status centres over the pill, not shifted right)
-            assertTrue("button placement at $w", CapsuleGeo.buttonCenterFrac(w) in 0.24..0.32)
-            assertTrue("pill placement at $w", CapsuleGeo.stackCenterFrac(w) in 0.54..0.63)
-            // small gap between ring and pill, like the reference
-            assertTrue(CapsuleGeo.GAP in 4..12)
+            // pill column centred exactly on the capsule centre (offset ~0):
+            // status/speed/config text in the middle, never shifted to a side
+            assertTrue("stack centred at $w",
+                kotlin.math.abs(CapsuleGeo.stackCenterFrac(w) - 0.5) < 0.01)
+            // speed pill readable width
+            assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 112)
+            // ring sits left of the pills with a small gap, inside capsule
+            assertTrue("ring at $w", CapsuleGeo.ringLeft(w) >= 20)
+            assertTrue("button placement at $w", CapsuleGeo.buttonCenterFrac(w) in 0.18..0.34)
+            // pills end before the LOGS segment: no overlap/clipping
+            assertTrue("logs clear at $w",
+                CapsuleGeo.stackLeft(w) + CapsuleGeo.stackWidth(w) <=
+                    CapsuleGeo.capsuleWidth(w) - CapsuleGeo.segWidth(w) + 24)
+            assertTrue(CapsuleGeo.GAP in 2..6)  // button right beside the centre text
         }
     }
 

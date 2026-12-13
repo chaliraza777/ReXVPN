@@ -103,8 +103,8 @@ class UsageHistTest {
 
     @Test fun capsuleCentreFitsStatusAndSpeed() {
         for (w in listOf(320, 360, 412)) {
-            assertTrue("centre at $w", CapsuleGeo.centerWidth(w) >= 190)
-            assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 115)
+            assertTrue("centre at $w", CapsuleGeo.centerWidth(w) >= 200)
+            assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 112)
             assertTrue("segment at $w", CapsuleGeo.SEG >= CapsuleGeo.ICON)
         }
     }

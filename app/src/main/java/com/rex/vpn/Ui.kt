@@ -250,6 +250,10 @@ fun usageLine(sessRx: Long, sessTx: Long): String = "Usage  ↓ " + size(sessRx.
 object NotifGate {
     fun shouldPost(screenInteractive: Boolean, contentChanged: Boolean): Boolean =
         screenInteractive && contentChanged
+    /** Fully disconnected = no notification at all. Connecting / connected /
+     *  kill-switch blocked keep theirs; OFF must never (re)post one — a late
+     *  speed repost after disconnect left a standing notification behind. */
+    fun shouldShow(state: Int): Boolean = state != Core.OFF
 }
 
 /** Notification / switch title with the server flag in front, globe when unknown. */
@@ -302,27 +306,45 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
  */
 object CapsuleGeo {
     const val HEIGHT = 100       // compact capsule, like Ali's reference
+    const val EDGE = 4           // capsule side margin (small: HOME/LOGS sit outward)
     const val BUTTON = 56        // big round power button, easy to press
-    const val RING = 66          // single glowing ring frame around the button
-    const val SEG = 62           // HOME / LOGS segment width (reference placement)
+    const val RING = 64          // single glowing ring frame around the button
+    const val SEG = 54           // HOME / LOGS touch segment width
     const val ICON = 40          // icon box; capsule glyph scale makes it ~33dp
-    const val GAP = 8            // small gap between power ring and pill column
-    /** HOME/LOGS segment width; slightly narrower on small screens so the
-     *  pill column keeps readable width. */
-    fun segWidth(screenDp: Int): Int = if (screenDp <= 340) 54 else SEG
-    /** Centre area width: screen minus capsule margins (8+8) and the two
-     *  HOME/LOGS segments. Holds ring + pill column. */
-    fun centerWidth(screenDp: Int): Double = (screenDp - 16 - 2 * segWidth(screenDp)).toDouble()
-    /** Pill column (status / speed pill / config chip): centre minus ring
-     *  and gap, capped so pills stay reference-wide on large screens. */
-    fun stackWidth(screenDp: Int): Double = minOf(180.0, centerWidth(screenDp) - RING - GAP)
-    /** Power button centre as a fraction of screen width (reference ~0.28). */
-    fun buttonCenterFrac(screenDp: Int): Double =
-        (8 + segWidth(screenDp) + RING / 2.0) / screenDp
-    /** Pill column centre as a fraction of screen width (reference ~0.58);
-     *  status text centres over this same column. */
+    const val GAP = 4            // button right beside the centre text group
+    const val SEG_INSET = 10     // HOME/LOGS gap from capsule border ("---" distance)
+    /** HOME/LOGS segment width; slightly narrower on small screens. */
+    fun segWidth(screenDp: Int): Int = if (screenDp <= 340) 50 else SEG
+    /** Ring size; a touch smaller on very small screens so the centred
+     *  pill column and the HOME icon never overlap. */
+    fun ringSize(screenDp: Int): Int = if (screenDp <= 340) 56 else RING
+    fun buttonSize(screenDp: Int): Int = if (screenDp <= 340) 48 else BUTTON
+    /** Capsule width: screen minus the two small side margins. */
+    fun capsuleWidth(screenDp: Int): Double = (screenDp - 2 * EDGE).toDouble()
+    /** Centre area width between the HOME/LOGS segments. */
+    fun centerWidth(screenDp: Int): Double =
+        capsuleWidth(screenDp) - 2 * segWidth(screenDp)
+    /** Pill column (status / speed pill / config chip), centred exactly
+     *  on the capsule centre so the text is never shifted to a side. */
+    fun stackWidth(screenDp: Int): Double =
+        minOf(168.0, maxOf(112.0, screenDp * 0.34))
+    /** Pill column left edge inside the capsule: centred, offset ~0. */
+    fun stackLeft(screenDp: Int): Double =
+        (capsuleWidth(screenDp) - stackWidth(screenDp)) / 2.0
+    /** Pill column centre as a fraction of screen width: exactly 0.5. */
     fun stackCenterFrac(screenDp: Int): Double =
-        (8 + segWidth(screenDp) + RING + GAP + stackWidth(screenDp) / 2.0) / screenDp
+        (EDGE + stackLeft(screenDp) + stackWidth(screenDp) / 2.0) / screenDp
+    /** Power ring left edge inside the capsule, just left of the pills. */
+    fun ringLeft(screenDp: Int): Double =
+        stackLeft(screenDp) - GAP - ringSize(screenDp)
+    /** Power button centre as a fraction of screen width. */
+    fun buttonCenterFrac(screenDp: Int): Double =
+        (EDGE + ringLeft(screenDp) + ringSize(screenDp) / 2.0) / screenDp
+    /** HOME/LOGS content inset from the capsule border: a small "---"
+     *  gap, not flush with the border and not far inside. */
+    fun segInset(screenDp: Int): Int = if (screenDp <= 340) 8 else SEG_INSET
+    /** HOME icon centre distance from the screen edge. */
+    fun homeIconCenterFromEdge(): Double = EDGE + SEG_INSET + ICON / 2.0
 }
 
 /** Settings toggle behaviour (pure, unit-tested): a toggle flips in place and

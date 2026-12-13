@@ -664,6 +664,7 @@ class TunService : VpnService() {
     private var lastNotifKey = ""
 
     private fun notifySpeed() {
+        if (!on || !NotifGate.shouldShow(Core.state)) return
         val dn = Core.rxSpeed; val up = Core.txSpeed
         val sp = maxOf(dn, up); if (sp > peak) peak = sp
         val px = "Proxy:  ↑ " + Store.size(up) + "/s   ↓ " + Store.size(dn) + "/s" + if (Core.livePing > 0) "   · " + Core.livePing + " ms" else ""
@@ -690,6 +691,9 @@ class TunService : VpnService() {
                 b.setStyle(Notification.BigTextStyle().bigText(px + "\n" + dc))   // OEM fallback
             }
         } else b.setStyle(Notification.BigTextStyle().bigText(px + "\n" + dc))
+        // Re-check right before posting: a disconnect that landed while this
+        // card was being built must not leave a standing notification.
+        if (!on || !NotifGate.shouldShow(Core.state)) return
         nm.notify(1, b.build())
     }
 
@@ -746,6 +750,10 @@ class TunService : VpnService() {
         Core.rxSpeed = 0; Core.txSpeed = 0; Core.livePing = -1
         if (Core.state != Core.OFF) { Core.go(Core.OFF); if (why != null) Core.log(why) }
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Throwable) { }
+        // Explicit cancel too: speed reposts use nm.notify(1), which can
+        // outlive stopForeground and stand there after disconnect.
+        try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1) } catch (e: Throwable) { }
+        lastNotifKey = ""
         QuickTile.refresh(this)
         RexWidget.refresh(this)
         Thread {
@@ -754,6 +762,7 @@ class TunService : VpnService() {
             try { c?.stopLoop() } catch (e: Throwable) { }
             try { t?.close() } catch (e: Throwable) { }
             if (!on) Procs.stopAll()
+            if (!on) try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1) } catch (e: Throwable) { }
             if (!on) try { stopSelf() } catch (e: Throwable) { }
         }.start()
     }
