@@ -237,7 +237,7 @@ class MainActivity : Base() {
         pillColor = C.accent
         pill.background = barBg()
         pill.elevation = dp(6).toFloat()
-        pill.setPadding(dp(8), dp(6), dp(8), dp(6))
+        pill.setPadding(dp(6), dp(6), dp(6), dp(6))
         fun segment(icon: String, text: String, desc: String): LinearLayout {
             val seg = LinearLayout(this)
             seg.orientation = LinearLayout.VERTICAL
@@ -276,12 +276,12 @@ class MainActivity : Base() {
         fab.background = fabBg(C.deep, C.accent)
         fab.elevation = dp(4).toFloat()
         fabIcon = Ico(this, "power"); fabIcon.color = C.onAccent
-        fab.addView(fabIcon, lp(dp(42), dp(42)))
+        fab.addView(fabIcon, lp(dp(46), dp(46)))
         fabSpin = android.widget.ProgressBar(this)
         fabSpin.isIndeterminate = true
         fabSpin.indeterminateTintList = android.content.res.ColorStateList.valueOf(C.onAccent)
         fabSpin.visibility = View.GONE
-        fab.addView(fabSpin, lp(dp(34), dp(34)))
+        fab.addView(fabSpin, lp(dp(38), dp(38)))
         fab.setOnClickListener { toggle() }
         fab.setOnTouchListener { _, e ->
             when (e.actionMasked) {
@@ -318,7 +318,7 @@ class MainActivity : Base() {
         logs.setOnClickListener { showLogs(!logsVisible) }
         logsSeg = logs
         pill.addView(logs, lp(0, WRAP, CapsuleGeo.SEG_W))
-        root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(12), dp(2), dp(12), dp(12)) })
+        root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(8), dp(2), dp(8), dp(12)) })
         drawSegments()
         pill.enterAnim()
 
@@ -330,12 +330,12 @@ class MainActivity : Base() {
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
-        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(20), dp(104)) })
+        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(16), dp(108)) })
         drawGame()
         frameRef = frame
         // overlay pages stop above the bottom bar so Home always stays visible/tappable
         // overlay stops exactly above the bar area: no gap, no shadow strip
-        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(98) }) }
+        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(102) }) }
 
         drawerView = buildDrawer(frame)
         frame.safeArea()

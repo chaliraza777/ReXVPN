@@ -153,6 +153,26 @@ object Core {
         if (requirePassword) JSONObject().put("accounts", accounts).put("userLevel", 8)
         else JSONObject().put("userLevel", 8)
 
+    /**
+     * Inbound sniffing (pure, unit-tested). routeOnly=false on purpose: the
+     * sniffed domain replaces the destination, so the server resolves the
+     * name itself (like NekoBox/v2rayNG). With routeOnly=true the phone's
+     * resolved IP is sent instead — for CDN sites that IP can be an IPv6
+     * address the server cannot egress, or an anycast address that does not
+     * serve the SNI, and the site closes the connection
+     * (ERR_CONNECTION_CLOSED) while the same config works in other apps.
+     * Routing still sees the domain, and IPIfNonMatch keeps IP/LAN rules
+     * working by resolving the sniffed name when no domain rule matched.
+     */
+    internal fun sniffing(enabled: Boolean): JSONObject =
+        JSONObject().put("enabled", enabled)
+            .put("destOverride", JSONArray(listOf("http", "tls", "quic")))
+            .put("routeOnly", false)
+
+    /** Fast local refusal for IPv6 destinations while IPv6 is off (pure, unit-tested). */
+    internal fun ipv6BlockRule(): JSONObject =
+        JSONObject().put("type", "field").put("ip", JSONArray(listOf("::/0"))).put("outboundTag", "block")
+
     /** Full Xray config. tun = with the TUN inbound (VPN), else outbounds only (ping test). */
     fun config(c: Context, n: Node, tun: Boolean, localPort: Int = 0, more: List<Int> = listOf()): String {
         val frag = Store.flag(c, "frag", false) && !game(c)
@@ -162,7 +182,7 @@ object Core {
         o.put("policy", JSONObject()
             .put("levels", JSONObject().put("8", JSONObject().put("handshake", 4).put("connIdle", 300).put("uplinkOnly", 1).put("downlinkOnly", 1)))
             .put("system", JSONObject().put("statsOutboundUplink", true).put("statsOutboundDownlink", true)))
-        val sniff = JSONObject().put("enabled", Store.flag(c, "sniff", true)).put("destOverride", JSONArray(listOf("http", "tls", "quic"))).put("routeOnly", true)
+        val sniff = sniffing(Store.flag(c, "sniff", true))
         val ins = JSONArray()
         if (tun) {
             ins.put(JSONObject().put("tag", "tun").put("protocol", "tun")
@@ -233,7 +253,15 @@ object Core {
         if (Store.flag(c, "quic", false) && !game(c)) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
         if (Store.flag(c, "lan", true)) rules.put(JSONObject().put("type", "field").put("outboundTag", "direct")
             .put("ip", JSONArray(listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10"))))
-        val rt = JSONObject().put("domainStrategy", Store.str(c, "dstrat", "AsIs"))
+        // IPv6 off: refuse IPv6 destinations fast instead of handing them to a
+        // server that may have no IPv6 egress. Browsers can learn AAAA records
+        // over their own DoH even though our DNS answers IPv4-only; the TUN
+        // captures ::/0 (no leak), and without this rule such a connection is
+        // accepted locally, sent to the server, then closed mid-TLS-handshake
+        // (ERR_CONNECTION_CLOSED, e.g. liteapks.com) with no IPv4 fallback.
+        // A fast local refusal lets Happy Eyeballs fall back to IPv4 at once.
+        if (!Store.flag(c, "ipv6", false)) rules.put(ipv6BlockRule())
+        val rt = JSONObject().put("domainStrategy", Store.str(c, "dstrat", "IPIfNonMatch"))
         if (more.isNotEmpty()) {
             rules.put(JSONObject().put("type", "field").put("network", "tcp,udp").put("balancerTag", "tunnels"))
             rt.put("balancers", JSONArray().put(JSONObject().put("tag", "tunnels").put("selector", JSONArray().put("proxy")).put("strategy", JSONObject().put("type", "roundRobin"))))

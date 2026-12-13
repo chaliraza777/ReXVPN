@@ -13,23 +13,24 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.16</b></p>
+<b>Latest public release: v1.0.17</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.16**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.17**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.16
+## 🆕 What's new in v1.0.17
 
-- **📄 License change: MIT → GPL-3.0** — from this version onward, ReX VPN's own code is released under the [GNU General Public License v3.0](LICENSE). You can still use, study, modify and share it, but any modified version you distribute must also stay open source under the GPL — taking the code, closing it and selling it as your own is not allowed. Copyright notices must be kept.
-- Nothing else changed in the app — same capsule, connect button, Usage card, kill switch, leak test and every protocol exactly as in v1.0.15.
+- **🌐 Some websites not opening fixed** — sites that showed `ERR_CONNECTION_CLOSED` on V2Ray TCP/TLS configs (while opening in other clients) should open now: the sniffed domain is sent to the server so it resolves the name itself, instead of the phone sending a resolved IP the server cannot reach.
+- **⏻ Connect button a little bigger** — easier to press, status text still centred in the capsule.
+- License is **GPL-3.0** (since v1.0.16).
 
 ## ✨ Highlights
 

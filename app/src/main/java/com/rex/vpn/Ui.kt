@@ -300,14 +300,14 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
  * nothing clipped — at small, typical and large widths.
  */
 object CapsuleGeo {
-    const val HEIGHT = 84
-    const val BUTTON = 52   // Ali asked a little bigger (was 44); still fully inside
-    const val ICON = 34   // box; glyph is half the box (v1.0.10 icon scale)
-    const val SEG_W = 0.5f
-    const val CENTER_W = 3.0f
+    const val HEIGHT = 88
+    const val BUTTON = 58   // Ali asked a little bigger again (44 -> 52 -> 58), easy to press; still fully inside
+    const val ICON = 30   // box; glyph is half the box (v1.0.10 icon scale)
+    const val SEG_W = 0.44f
+    const val CENTER_W = 3.12f
     /** Inner width for weighted segments: screen minus capsule margins
-     *  (12+12), padding (8+8) and the two 1dp dividers. */
-    fun innerWidth(screenDp: Int): Double = (screenDp - 24 - 16 - 2).toDouble()
+     *  (8+8), padding (6+6) and the two 1dp dividers. */
+    fun innerWidth(screenDp: Int): Double = (screenDp - 16 - 12 - 2).toDouble()
     fun segmentWidth(screenDp: Int): Double =
         innerWidth(screenDp) * SEG_W / (2 * SEG_W + CENTER_W)
     fun centerWidth(screenDp: Int): Double =

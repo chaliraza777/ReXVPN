@@ -24,6 +24,23 @@ class ToolsTest {
         assertFalse(Core.tetherHttpSettings(false, acct).has("accounts"))
     }
 
+    // ---- website ERR_CONNECTION_CLOSED fix (liteapks.com) ----
+    @Test fun sniffingSendsDomainToServer() {
+        val s = Core.sniffing(true)
+        assertTrue(s.optBoolean("enabled"))
+        assertFalse(s.optBoolean("routeOnly"))   // domain dest: server resolves, no dead IPv6/CDN IP
+        val d = s.optJSONArray("destOverride")!!
+        assertEquals(listOf("http", "tls", "quic"), (0 until d.length()).map { d.optString(it) })
+        assertFalse(Core.sniffing(false).optBoolean("enabled"))
+    }
+
+    @Test fun ipv6OffBlocksIpv6Fast() {
+        val r = Core.ipv6BlockRule()
+        assertEquals("field", r.optString("type"))
+        assertEquals("block", r.optString("outboundTag"))
+        assertEquals("::/0", r.optJSONArray("ip")!!.optString(0))
+    }
+
     @Test fun rulesDomainsAndIps() {
         val (d, i) = Core.ruleList("tiktok.com, Example.ORG 192.168.50.0/24 10.0.0.5", geo = false)
         assertEquals(listOf("domain:tiktok.com", "domain:example.org"), d)

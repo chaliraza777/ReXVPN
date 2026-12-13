@@ -275,7 +275,7 @@ class SettingsActivity : Base() {
         tog("ipv6", false, "Enable IPv6", "Your server must support IPv6. Off = IPv6 is blocked inside the VPN, never leaked around it")
         tog("lan", true, "Bypass LAN", "Reach your router, printer and camera directly")
         tog("quic", false, "Block QUIC (UDP 443)", "Apps fall back to TCP: often faster on SSH / DNS tunnels")
-        pick("dstrat", "AsIs", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"))
+        pick("dstrat", "IPIfNonMatch", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"))
         sec("Proxy tethering (hotspot)")
         row("Share the VPN on the hotspot", "Other devices on your Wi-Fi hotspot use this phone's proxy", Store.flag(this, "share", false)) {
             Store.setFlag(this, "share", !Store.flag(this, "share", false)); TunService.restart(this); draw()

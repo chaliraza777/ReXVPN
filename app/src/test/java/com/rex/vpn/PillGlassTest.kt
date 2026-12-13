@@ -58,7 +58,7 @@ class PillGlassTest {
 
     @Test fun capsuleGeometryFitsButtonAndText() {
         // Design B capsule: Home | Connect | Logs, normal button fully inside
-        assertTrue(CapsuleGeo.BUTTON >= 52)                         // Ali: thora bara button
+        assertTrue(CapsuleGeo.BUTTON >= 58)                         // Ali: thora aur bara button, easy press
         assertTrue(CapsuleGeo.BUTTON + 16 <= CapsuleGeo.HEIGHT)     // button + padding
         assertTrue(CapsuleGeo.HEIGHT <= 88)                         // final polish: slimmer capsule
         assertTrue(CapsuleGeo.BUTTON_FWD in 2..12)                  // button a little forward, off Home
