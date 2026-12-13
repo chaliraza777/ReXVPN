@@ -7,6 +7,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
@@ -127,25 +130,36 @@ object ToolsNet {
     )
 
     /**
-     * Cloudflare speed test: ping (median of several `__down?bytes=0` round-trips
-     * on one warm connection), 10 MB download, 5 MB upload — through the SOCKS5
-     * proxy when [connected], direct otherwise. [onProgress] is called with
-     * ("ping"|"download"|"upload", current Mbps) throttled to ~4/s plus once at
-     * the end of each phase; exceptions from it are ignored. Partial results are
-     * kept when a later phase fails. This moves ~15 MB of data; warning the user
-     * about that is the UI's job.
+     * Full Cloudflare speed test: ping (median of several `__down?bytes=0`
+     * round-trips on one warm connection), then download and upload, each over
+     * [SPEED_STREAMS] parallel streams through the SOCKS5 proxy when [connected],
+     * direct otherwise. Each transfer phase is duration-based — a
+     * [SPEED_WARMUP_MS] ms warm-up (ramp-up, excluded from the result) followed by
+     * a [SPEED_MEASURE_MS] ms measurement window — and per-request payload sizes
+     * are repeated as often as needed, so there is no total data cap: a fast link
+     * simply moves more data in the same time. [onProgress] is called from this
+     * thread with ("ping"|"download"|"upload", current Mbps) about 10x/s during
+     * the transfer phases (a rolling-window rate, so the needle moves smoothly),
+     * plus once at the end of each phase; exceptions from it are ignored.
+     * [cancelled] is polled throughout; when it turns true the transfers stop
+     * promptly and the partial results are returned with error "cancelled".
+     * Partial results are likewise kept when a later phase fails.
      */
     fun speed(
         connected: Boolean, proxyPort: Int, proxyUser: String, proxyPass: String,
+        cancelled: () -> Boolean = { false },
         onProgress: (phase: String, mbps: Double) -> Unit
     ): SpeedResult {
         val route = Route(connected, proxyPort, proxyUser, proxyPass)
-        var server = "Cloudflare"
+        val server = java.util.concurrent.atomic.AtomicReference("Cloudflare")
         var ping = -1; var down = 0.0; var up = 0.0
         val errors = mutableListOf<String>()
         fun progress(phase: String, mbps: Double) {
             try { onProgress(phase, mbps) } catch (e: Exception) { /* UI callback must not kill the test */ }
         }
+        fun isCancelled(): Boolean =
+            try { cancelled() } catch (e: Exception) { false }
+        if (isCancelled()) return SpeedResult(-1, 0.0, 0.0, server.get(), "cancelled")
 
         // ---- ping: one warm-up request, then timed ones on the same connection,
         // so the number is a round-trip, not a TLS handshake.
@@ -153,83 +167,206 @@ object ToolsNet {
             var conn = openTls(route, SPEED_HOST, SPEED_TIMEOUT_MS)
             try {
                 val warm = exchange(conn, "GET", "/__down?bytes=0", keepAlive = true)
-                server = colo(warm) ?: server
+                colo(warm)?.let { server.set(it) }
                 val samples = mutableListOf<Long>()
                 var attempts = 0
-                while (samples.size < 5 && attempts < 8) {
+                while (samples.size < 5 && attempts < 8 && !isCancelled()) {
                     attempts++
                     try {
                         val t0 = System.nanoTime()
                         val r = exchange(conn, "GET", "/__down?bytes=0", keepAlive = true)
                         samples += (System.nanoTime() - t0) / 1_000_000
-                        server = colo(r) ?: server
+                        colo(r)?.let { server.set(it) }
                     } catch (e: Exception) {
                         // Server closed the keep-alive connection: reopen (the
                         // handshake stays outside the timed section) and retry.
                         conn.close()
-                        if (attempts < 8) conn = openTls(route, SPEED_HOST, SPEED_TIMEOUT_MS)
+                        if (attempts < 8 && !isCancelled()) conn = openTls(route, SPEED_HOST, SPEED_TIMEOUT_MS)
                     }
                 }
                 ping = medianMs(samples)
-                if (ping < 0) errors += "ping: no sample succeeded"
+                if (ping < 0 && !isCancelled()) errors += "ping: no sample succeeded"
             } finally {
                 conn.close()
             }
         } catch (e: Exception) {
-            errors += "ping: ${msg(e)}"
+            if (!isCancelled()) errors += "ping: ${msg(e)}"
         }
         progress("ping", 0.0)
+        if (isCancelled()) return SpeedResult(ping, down, up, server.get(), "cancelled")
 
-        // ---- download 10 MB, streamed and counted, never stored.
-        try {
-            openTls(route, SPEED_HOST, SPEED_TIMEOUT_MS).use { conn ->
-                var lastCb = 0L
-                val t0 = System.nanoTime()
-                val r = exchange(conn, "GET", "/__down?bytes=$DOWN_BYTES", keepAlive = false,
-                    deadlineMs = PHASE_MAX_MS,
-                    onBytes = { n ->
-                        val now = System.nanoTime()
-                        if (now - lastCb > 250_000_000L) {
-                            lastCb = now
-                            progress("download", mbps(n, (now - t0) / 1_000_000))
-                        }
-                    })
-                val ms = (System.nanoTime() - t0) / 1_000_000
-                server = colo(r) ?: server
-                down = mbps(r.bodyBytes, ms)
-                if (r.bodyBytes == 0L) errors += "download: no data received"
-            }
-        } catch (e: Exception) {
-            errors += "download: ${msg(e)}"
+        // ---- download, then upload: parallel streams, duration-based.
+        val downPhase = runSpeedPhase(route, "download", ::isCancelled, ::progress) { server.set(it) }
+        down = downPhase.mbps
+        if (downPhase.cancelled) return SpeedResult(ping, down, up, server.get(), "cancelled")
+        downPhase.error?.let { errors += it }
+        if (isCancelled()) return SpeedResult(ping, down, up, server.get(), "cancelled")
+
+        val upPhase = runSpeedPhase(route, "upload", ::isCancelled, ::progress) { server.set(it) }
+        up = upPhase.mbps
+        if (upPhase.cancelled) return SpeedResult(ping, down, up, server.get(), "cancelled")
+        upPhase.error?.let { errors += it }
+
+        return SpeedResult(ping, down, up, server.get(), errors.joinToString("; "))
+    }
+
+    /** Thrown inside a transfer loop to unwind a stream the moment we stop. */
+    private class TransferStopped : Exception() {
+        override fun fillInStackTrace(): Throwable = this
+    }
+
+    private class PhaseOutcome(val mbps: Double, val error: String?, val cancelled: Boolean)
+
+    /**
+     * One transfer phase ("download" or "upload"): [SPEED_STREAMS] worker threads
+     * each keep a TLS connection busy — repeating `__down`/`__up` requests whenever
+     * one finishes early — until the warm-up + measurement window elapses, while
+     * this thread samples the aggregate byte counter ~10x/s for progress. The
+     * result is the rate over the measurement window only (warm-up excluded by
+     * interpolating the counter at the boundary); a phase cut short (cancel, or
+     * every stream dying) reports the rate over whatever window it did run.
+     * A stream that never moves a byte fails fast; one that drops mid-transfer
+     * reconnects a few times before giving up, and the phase only reports an
+     * error when nothing moved or it ended early. On cancel/time-up the live
+     * sockets are closed so blocked reads/writes unwind promptly.
+     */
+    private fun runSpeedPhase(
+        route: Route, phase: String,
+        isCancelled: () -> Boolean,
+        progress: (String, Double) -> Unit,
+        onServer: (String) -> Unit
+    ): PhaseOutcome {
+        val totalMs = SPEED_WARMUP_MS + SPEED_MEASURE_MS
+        val startNs = System.nanoTime()
+        val phaseEndNs = startNs + totalMs * 1_000_000
+        fun elapsedMs(): Long = (System.nanoTime() - startNs) / 1_000_000
+        fun remainingMs(): Long = ((phaseEndNs - System.nanoTime()) / 1_000_000).coerceAtLeast(0)
+
+        val bytes = AtomicLong(0)
+        val stop = AtomicBoolean(false)
+        val conns = Collections.synchronizedSet(mutableSetOf<Conn>())
+        val workerErrors = Collections.synchronizedList(mutableListOf<String>())
+        fun shouldStop(): Boolean = stop.get() || isCancelled()
+        fun closeConns() {
+            val copy = synchronized(conns) { conns.toList() }
+            copy.forEach { it.close() }
         }
-        progress("download", down)
 
-        // ---- upload 5 MB, streamed; timed until the server's response so bytes
-        // merely buffered in the local proxy socket don't inflate the result.
-        try {
-            openTls(route, SPEED_HOST, SPEED_TIMEOUT_MS).use { conn ->
-                var lastCb = 0L
-                val t0 = System.nanoTime()
-                val r = exchange(conn, "POST", "/__up", keepAlive = false,
-                    uploadBytes = UP_BYTES, deadlineMs = PHASE_MAX_MS,
-                    onBytes = { n ->
-                        val now = System.nanoTime()
-                        if (now - lastCb > 250_000_000L) {
-                            lastCb = now
-                            progress("upload", mbps(n, (now - t0) / 1_000_000))
+        val workers = (0 until SPEED_STREAMS).map { idx ->
+            Thread {
+                var myBytes = 0L
+                var bytesAtLastFailure = 0L
+                var failuresWithoutProgress = 0
+                while (!shouldStop() && remainingMs() > 0) {
+                    var conn: Conn? = null
+                    try {
+                        conn = openTls(route, SPEED_HOST, SPEED_TIMEOUT_MS)
+                        conns += conn
+                        if (shouldStop()) break
+                        val rem = remainingMs()
+                        if (rem <= 0) break
+                        var prev = 0L
+                        val onBytes: (Long) -> Unit = { n ->
+                            val delta = n - prev
+                            prev = n
+                            if (delta > 0) { bytes.addAndGet(delta); myBytes += delta }
+                            if (shouldStop()) throw TransferStopped()
                         }
-                    })
-                val ms = (System.nanoTime() - t0) / 1_000_000
-                server = colo(r) ?: server
-                up = mbps(r.sentBytes, ms)
-                if (r.sentBytes == 0L) errors += "upload: no data sent"
-            }
-        } catch (e: Exception) {
-            errors += "upload: ${msg(e)}"
+                        val r = if (phase == "download")
+                            exchange(conn, "GET", "/__down?bytes=$DOWN_REQUEST_BYTES",
+                                keepAlive = false, deadlineMs = rem, onBytes = onBytes)
+                        else
+                            exchange(conn, "POST", "/__up",
+                                keepAlive = false, uploadBytes = UP_REQUEST_BYTES,
+                                deadlineMs = rem, onBytes = onBytes)
+                        colo(r)?.let(onServer)
+                        if (r.status != 0 && r.status != 200)
+                            throw IOException("$SPEED_HOST answered HTTP ${r.status}")
+                        if (myBytes > bytesAtLastFailure) {
+                            bytesAtLastFailure = myBytes
+                            failuresWithoutProgress = 0
+                        }
+                        // Request finished before the window did (fast link):
+                        // loop around and start another — time, not size, ends us.
+                    } catch (e: TransferStopped) {
+                        break
+                    } catch (e: Exception) {
+                        if (shouldStop() || remainingMs() <= 0) break
+                        if (myBytes == 0L) { workerErrors += msg(e); break }
+                        if (myBytes > bytesAtLastFailure) {
+                            bytesAtLastFailure = myBytes
+                            failuresWithoutProgress = 0
+                        }
+                        if (++failuresWithoutProgress > 3) { workerErrors += msg(e); break }
+                        var slept = 0L
+                        while (slept < 250 && !shouldStop() && remainingMs() > 0) {
+                            try { Thread.sleep(25) } catch (ie: InterruptedException) { break }
+                            slept += 25
+                        }
+                    } finally {
+                        conn?.let { conns.remove(it); it.close() }
+                    }
+                }
+            }.apply { isDaemon = true; name = "rex-speed-$phase-$idx" }
         }
-        progress("upload", up)
+        workers.forEach { it.start() }
 
-        return SpeedResult(ping, down, up, server, errors.joinToString("; "))
+        // Coordinator: sample the aggregate counter and feed the gauge.
+        val samples = mutableListOf(0L to 0L)
+        progress(phase, 0.0)
+        var cancelledPhase = false
+        while (workers.any { it.isAlive }) {
+            if (isCancelled()) { cancelledPhase = true; break }
+            val rem = remainingMs()
+            if (rem <= 0) break
+            try {
+                Thread.sleep(minOf(100L, rem))
+            } catch (ie: InterruptedException) {
+                Thread.currentThread().interrupt()
+                cancelledPhase = true
+                break
+            }
+            samples += elapsedMs() to bytes.get()
+            progress(phase, rollingMbps(samples, SPEED_ROLLING_MS))
+        }
+        if (isCancelled()) cancelledPhase = true
+
+        // Capture the final counter before tearing streams down, so teardown
+        // time (no bytes moving) never dilutes the measured rate.
+        val endMs = elapsedMs().coerceAtLeast(samples.last().first)
+        val endBytes = bytes.get()
+        if (samples.last().first < endMs) samples += endMs to endBytes
+        else samples[samples.lastIndex] = endMs to endBytes
+
+        if (workers.any { it.isAlive }) {
+            stop.set(true)
+            closeConns()
+            val graceEndNs = System.nanoTime() + 2_000_000_000L
+            while (workers.any { it.isAlive } && System.nanoTime() < graceEndNs) {
+                closeConns()   // catch connections opened after the first sweep
+                try { Thread.sleep(50) } catch (ie: InterruptedException) {
+                    Thread.currentThread().interrupt(); break
+                }
+            }
+            // Any straggler is a daemon stuck in a handshake; it sees shouldStop()
+            // before moving bytes and its socket times out on its own.
+        }
+
+        val rate = when {
+            endBytes <= 0 -> 0.0
+            endMs > SPEED_WARMUP_MS -> windowMbps(samples, SPEED_WARMUP_MS, endMs)
+            else -> windowMbps(samples, 0, endMs)
+        }
+        progress(phase, rate)
+
+        val endedEarly = endMs < totalMs - 500
+        val error = when {
+            cancelledPhase -> null
+            endBytes == 0L -> "$phase: " + (workerErrors.firstOrNull() ?: "no data transferred")
+            endedEarly && workerErrors.isNotEmpty() -> "$phase: ${workerErrors.first()}"
+            else -> null
+        }
+        return PhaseOutcome(rate, error, cancelledPhase)
     }
 
     // ------------------------------------------------------------- pure helpers
@@ -237,6 +374,51 @@ object ToolsNet {
     /** Megabits per second for [bytes] moved in [ms] milliseconds; 0 for nonsense input. */
     fun mbps(bytes: Long, ms: Long): Double =
         if (bytes <= 0 || ms <= 0) 0.0 else bytes * 8.0 / (ms * 1000.0)
+
+    /**
+     * Current rate from cumulative counter [samples] of (elapsedMs, totalBytes):
+     * bytes moved over roughly the last [windowMs] (the sample at or just before
+     * the window start is the baseline, and the rate uses the actual span), so a
+     * gauge fed ~10x/s moves smoothly instead of jumping with each burst or
+     * freezing on a cumulative average. 0 when there is not enough to measure.
+     */
+    internal fun rollingMbps(samples: List<Pair<Long, Long>>, windowMs: Long): Double {
+        if (windowMs <= 0 || samples.size < 2) return 0.0
+        val s = samples.sortedBy { it.first }
+        val last = s.last()
+        val base = s.lastOrNull { it.first <= last.first - windowMs } ?: s.first()
+        if (last.first <= base.first) return 0.0
+        return mbps(last.second - base.second, last.first - base.first)
+    }
+
+    /**
+     * Rate over the [fromMs]..[toMs] slice of cumulative counter [samples]
+     * (elapsedMs, totalBytes), interpolating the counter at both boundaries —
+     * this is how the warm-up is excluded from a phase result. 0 for an empty
+     * or backwards window, or when nothing moved inside it.
+     */
+    internal fun windowMbps(samples: List<Pair<Long, Long>>, fromMs: Long, toMs: Long): Double {
+        if (toMs <= fromMs || samples.isEmpty()) return 0.0
+        val moved = bytesAtMs(samples, toMs) - bytesAtMs(samples, fromMs)
+        return if (moved <= 0) 0.0 else moved * 8.0 / ((toMs - fromMs) * 1000.0)
+    }
+
+    /** Counter value at [atMs], linearly interpolated between [samples]; clamped at both ends. */
+    internal fun bytesAtMs(samples: List<Pair<Long, Long>>, atMs: Long): Double {
+        if (samples.isEmpty()) return 0.0
+        val s = samples.sortedBy { it.first }
+        if (atMs <= s.first().first) return s.first().second.toDouble()
+        if (atMs >= s.last().first) return s.last().second.toDouble()
+        for (i in 1 until s.size) {
+            val (t1, b1) = s[i]
+            if (atMs <= t1) {
+                val (t0, b0) = s[i - 1]
+                if (t1 <= t0) return b1.toDouble()
+                return b0 + (b1 - b0).toDouble() * (atMs - t0).toDouble() / (t1 - t0).toDouble()
+            }
+        }
+        return s.last().second.toDouble()
+    }
 
     /** Median of ping [samples] in ms (mean of the two middles when even); -1 when none are usable. */
     fun medianMs(samples: List<Long>): Int {
@@ -330,10 +512,17 @@ object ToolsNet {
 
     private const val LEAK_TIMEOUT_MS = 8_000
     private const val SPEED_TIMEOUT_MS = 15_000
-    private const val PHASE_MAX_MS = 30_000L     // a very slow link still finishes a phase
     private const val SPEED_HOST = "speed.cloudflare.com"
-    private const val DOWN_BYTES = 10_000_000L
-    private const val UP_BYTES = 5_000_000L
+    private const val SPEED_STREAMS = 4          // parallel streams per transfer phase
+    private const val SPEED_WARMUP_MS = 1_500L   // ramp-up, excluded from the result
+    private const val SPEED_MEASURE_MS = 8_000L  // measurement window per phase
+    private const val SPEED_ROLLING_MS = 1_500L  // progress gauge smoothing window
+    // Per-request payload sizes only — requests repeat until the phase window
+    // ends, so neither is a cap on how much data a phase moves. 100 MB is the
+    // largest single __down Cloudflare serves; __up chunks stay smaller so a
+    // finished chunk's response regularly confirms the server kept up.
+    private const val DOWN_REQUEST_BYTES = 100_000_000L
+    private const val UP_REQUEST_BYTES = 25_000_000L
     private const val MAX_COLLECT = 2_000_000L   // cap for bodies we keep (JSON)
 
     private class Route(val connected: Boolean, val port: Int, val user: String, val pass: String) {

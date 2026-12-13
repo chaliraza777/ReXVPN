@@ -293,16 +293,47 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
 }
 
 /** Ookla-style semicircular speed gauge (own design): arc + needle + big Mbps number.
- *  Scale is log-ish so both 1 Mbps and 500 Mbps read well. Set [mbps] and invalidate. */
+ *  Scale is log-ish so both 1 Mbps and 500 Mbps read well. Feed samples with [setTarget]:
+ *  the displayed value eases toward each sample at display refresh rate, so the needle
+ *  glides smoothly instead of jumping between the ~4 samples/s the test produces. */
 class GaugeView(c: Context) : View(c) {
+    /** Currently displayed (animated) value. Setting it directly jumps instantly. */
     var mbps: Double = 0.0
         set(v) { field = v.coerceAtLeast(0.0); invalidate() }
     var phase: String = ""
         set(v) { field = v; invalidate() }
+    private var target = 0.0
+    private var anim: android.animation.ValueAnimator? = null
+
+    /** Smoothly chase [v]: ease from the current displayed value over ~650 ms. A new
+     *  sample mid-flight restarts the ease from wherever the needle currently is. */
+    fun setTarget(v: Double) {
+        target = v.coerceAtLeast(0.0)
+        anim?.cancel()
+        val from = mbps
+        if (kotlin.math.abs(target - from) < 0.05) { mbps = target; return }
+        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 650
+            interpolator = android.view.animation.DecelerateInterpolator(1.6f)
+            addUpdateListener { mbps = from + (target - from) * (it.animatedValue as Float) }
+            start()
+        }
+    }
+
+    fun reset() {
+        anim?.cancel(); anim = null; target = 0.0; mbps = 0.0; phase = ""
+    }
+
+    override fun onDetachedFromWindow() {
+        anim?.cancel(); anim = null
+        super.onDetachedFromWindow()
+    }
+
     private val arc = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
     private val txt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
+    private fun fracOf(v: Double) = (kotlin.math.log10(v + 1) / kotlin.math.log10(501.0)).toFloat().coerceIn(0f, 1f)
     override fun onDraw(cv: android.graphics.Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
         val r = minOf(w, h * 1.7f) / 2f - context.dp(16)
@@ -310,17 +341,31 @@ class GaugeView(c: Context) : View(c) {
         val rect = android.graphics.RectF(cx - r, cy - r, cx + r, cy + r)
         arc.strokeWidth = context.dp(13).toFloat()
         arc.color = C.line; cv.drawArc(rect, 180f, 180f, false, arc)
-        val frac = (kotlin.math.log10(mbps + 1) / kotlin.math.log10(501.0)).toFloat().coerceIn(0f, 1f)
-        arc.color = if (phase == "Upload") C.accent else C.green
+        val frac = fracOf(mbps)
+        arc.color = when (phase) { "Upload" -> C.accent; "Ping" -> C.amber; else -> C.green }
         if (frac > 0f) cv.drawArc(rect, 180f, 180f * frac, false, arc)
+        // scale ticks: 0 · 10 · 50 · 100 · 500
+        txt.textSize = context.dp(10).toFloat(); txt.color = C.muted
+        arc.strokeWidth = context.dp(2).toFloat(); arc.color = C.muted
+        for (v in doubleArrayOf(0.0, 10.0, 50.0, 100.0, 500.0)) {
+            val ang = Math.toRadians(180.0 + 180.0 * fracOf(v))
+            val ca = kotlin.math.cos(ang).toFloat(); val sa = kotlin.math.sin(ang).toFloat()
+            cv.drawLine(cx + (r - context.dp(14)) * ca, cy + (r - context.dp(14)) * sa,
+                        cx + (r - context.dp(20)) * ca, cy + (r - context.dp(20)) * sa, arc)
+            cv.drawText(v.toInt().toString(), cx + (r - context.dp(32)) * ca, cy + (r - context.dp(32)) * sa + context.dp(4), txt)
+        }
+        // needle
         val ang = Math.toRadians(180.0 + 180.0 * frac)
         val nx = cx + (r - context.dp(24)) * kotlin.math.cos(ang).toFloat()
         val ny = cy + (r - context.dp(24)) * kotlin.math.sin(ang).toFloat()
         arc.strokeWidth = context.dp(4).toFloat(); arc.color = C.text
         cv.drawLine(cx, cy, nx, ny, arc)
-        txt.color = C.text; txt.textSize = context.dp(34).toFloat()
-        cv.drawText(if (mbps >= 100) "%.0f".format(mbps) else "%.1f".format(mbps), cx, cy - context.dp(18), txt)
+        arc.style = android.graphics.Paint.Style.FILL
+        cv.drawCircle(cx, cy, context.dp(7).toFloat(), arc)
+        arc.style = android.graphics.Paint.Style.STROKE
+        txt.color = C.text; txt.textSize = context.dp(36).toFloat()
+        cv.drawText(if (mbps >= 100) "%.0f".format(mbps) else "%.1f".format(mbps), cx, cy - context.dp(20), txt)
         txt.textSize = context.dp(12).toFloat(); txt.color = C.muted
-        cv.drawText("Mbps" + if (phase.isNotEmpty()) " · $phase" else "", cx, cy - context.dp(2), txt)
+        cv.drawText("Mbps" + if (phase.isNotEmpty()) " · $phase" else "", cx, cy - context.dp(4), txt)
     }
 }

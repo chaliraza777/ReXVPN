@@ -161,4 +161,18 @@ class ToolsNetTest {
         val liar = full.copyOf(12)
         assertEquals(emptyList<String>(), ToolsNet.parseDnsTxt(liar))
     }
+
+    @Test fun speedWindowMath() {
+        // 2 MB in the first second, then 1 MB/s: window 1s..3s = 2 MB / 2 s = 8 Mbps
+        val samples = listOf(0L to 0L, 1000L to 2_000_000L, 2000L to 3_000_000L, 3000L to 4_000_000L)
+        assertEquals(8.0, ToolsNet.windowMbps(samples, 1000, 3000), 0.001)
+        assertEquals(2_500_000.0, ToolsNet.bytesAtMs(samples, 1500), 0.001)
+        assertEquals(0.0, ToolsNet.bytesAtMs(samples, -5), 0.001)
+        assertEquals(4_000_000.0, ToolsNet.bytesAtMs(samples, 9999), 0.001)
+        // rolling last 1.5 s ending at 3 s: bytes 2.5 MB -> 4 MB over 1.5 s = 8 Mbps
+        assertEquals(8.0, ToolsNet.rollingMbps(samples, 1500), 0.001)
+        assertEquals(0.0, ToolsNet.windowMbps(emptyList(), 0, 1000), 0.001)
+        assertEquals(0.0, ToolsNet.windowMbps(samples, 3000, 1000), 0.001)
+        assertEquals(0.0, ToolsNet.rollingMbps(listOf(0L to 0L), 1500), 0.001)
+    }
 }

@@ -13,27 +13,26 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.8</b></p>
+<b>Latest public release: v1.0.9</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.8**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.9**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.8
+## 🆕 What's new in v1.0.9
 
-- **🛡 Kill switch** (Settings, off by default) — if the VPN drops, internet stays blocked inside the VPN instead of leaking direct, until it reconnects or you disconnect yourself. Manual disconnect always restores internet at once. For system-level blocking, Android Always-on VPN is still one tap away in Settings.
-- **IP + DNS leak test** (side menu → Tools) — public IP, country and ISP plus the DNS actually used, checked through the tunnel, with a clear ✅ No leak / ❌ Leak verdict. Run it disconnected too and see your real IP/DNS for comparison.
-- **Connect capsule in two halves** — one side Connect (round button, speed, Usage), a centre line, and the other side **Logs**. Connecting no longer jumps straight to the logs; you stay on the main page.
-- **Free swipe across subscriptions** — swipe left/right through every subscription tab and the main page, logs at the end; chips and dots stay in sync, one swipe moves one page.
-- **🚀 Speed test** — the floating button above Game mode opens an Ookla-style gauge: ping, download and upload through your current connection (Cloudflare endpoints, about 15 MB of data).
-- From v1.0.7: **battery-friendly notification** (static gradient line, screen-off pause), **selected config green border**, in-app update popup.
+- **💊 Capsule: Home | Connect | Logs** — three parts with divider lines. Home and Logs are transparent glass; the centre Connect button is a glossy **3D round button** with live ↓ ↑ speed and Usage. **Tap Home** any time to come back to the Default page.
+- **⚡ Swipe lag fixed, properly** — config rows are recycled, pages no longer rebuild while swiping, and log updates no longer redraw the list. Swiping across subscriptions feels smooth.
+- **📜 Logs are their own page** — no longer stuck at the end of the swipe pages; open them from the capsule's Logs side, Home brings you back.
+- **🚀 Full speed test page** — the button above Game mode opens a full in-app page: Ookla-style gauge with a smooth needle, ping / download / upload measured over parallel streams for a true full-speed result, cancel any time, with result history and share. No data cap note, no dialog.
+- From v1.0.8: **kill switch**, **IP + DNS leak test**, free swipe across subscriptions. From v1.0.7: battery-friendly notification, selected config green border, in-app update popup.
 
 ## ✨ Highlights
 
