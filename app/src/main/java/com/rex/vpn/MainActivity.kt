@@ -245,8 +245,8 @@ class MainActivity : Base() {
         fun segment(icon: String, text: String, desc: String, dot: Boolean): LinearLayout {
             val seg = LinearLayout(this)
             seg.orientation = LinearLayout.VERTICAL
-            // HOME/LOGS sit a small "---" gap away from the capsule
-            // border: not flush with it, not far inside either
+            // HOME/LOGS sit 7% of capsule width inside the border
+            // (Ali-confirmed demo v3 inset), never flush with it
             seg.gravity = Gravity.CENTER_VERTICAL or
                 (if (icon == "home") Gravity.START else Gravity.END)
             val inset = CapsuleGeo.segInset(
@@ -259,16 +259,19 @@ class MainActivity : Base() {
             // transparent clear icon: line glyph, no filled chip behind it
             val ic = Ico(this, icon); ic.color = 0xE6FFFFFF.toInt(); ic.glyphScale = 0.82f
             if (icon == "home") homeIcon = ic else logsIcon = ic
-            iconFrame.addView(ic, FrameLayout.LayoutParams(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
+            val iconDp = CapsuleGeo.iconSize(
+                (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt())
+            iconFrame.addView(ic, FrameLayout.LayoutParams(dp(iconDp), dp(iconDp)))
             if (dot) {
                 val d = View(this)
                 d.background = box(0xFF2DD4BF.toInt(), dp(5).toFloat(), 0xFF134E4A.toInt(), dp(1))
                 iconFrame.addView(d, FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP or Gravity.END).also { it.topMargin = dp(1); it.marginEnd = dp(1) })
             }
-            seg.addView(iconFrame, lp(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
+            seg.addView(iconFrame, lp(dp(iconDp), dp(iconDp)))
+            // label exactly under the icon, same width, centred on it
             seg.addView(label(text, 11.5f, 0xE6FFFFFF.toInt(), true).also {
                 it.gravity = Gravity.CENTER; it.maxLines = 1; it.letterSpacing = 0.08f
-            })
+            }, lp(dp(iconDp), WRAP))
             return seg
         }
         val screenDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
@@ -311,12 +314,15 @@ class MainActivity : Base() {
         fab.background = fabBg(C.deep, C.accent)
         fab.elevation = dp(4).toFloat()
         fabIcon = Ico(this, "power"); fabIcon.color = C.onAccent; fabIcon.glyphScale = 0.72f
-        fab.addView(fabIcon, lp(dp(42), dp(42)))
+        // icon/spinner scale with the button so nothing clips on small screens
+        val fabIconDp = (CapsuleGeo.buttonSize(screenDp) * 0.8).toInt()
+        fab.addView(fabIcon, lp(dp(fabIconDp), dp(fabIconDp)))
         fabSpin = android.widget.ProgressBar(this)
         fabSpin.isIndeterminate = true
         fabSpin.indeterminateTintList = android.content.res.ColorStateList.valueOf(C.onAccent)
         fabSpin.visibility = View.GONE
-        fab.addView(fabSpin, lp(dp(34), dp(34)))
+        val fabSpinDp = (CapsuleGeo.buttonSize(screenDp) * 0.65).toInt()
+        fab.addView(fabSpin, lp(dp(fabSpinDp), dp(fabSpinDp)))
         fab.setOnClickListener { toggle() }
         fab.setOnTouchListener { _, e ->
             when (e.actionMasked) {

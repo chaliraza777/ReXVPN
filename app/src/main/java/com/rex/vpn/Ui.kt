@@ -306,19 +306,42 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
  */
 object CapsuleGeo {
     const val HEIGHT = 100       // compact capsule, like Ali's reference
-    const val EDGE = 4           // capsule side margin (small: HOME/LOGS sit outward)
-    const val BUTTON = 56        // big round power button, easy to press
-    const val RING = 64          // single glowing ring frame around the button
-    const val SEG = 54           // HOME / LOGS touch segment width
-    const val ICON = 40          // icon box; capsule glyph scale makes it ~33dp
+    const val EDGE = 6           // capsule side margin
+    const val BUTTON = 52        // big round power button, easy to press
+    const val RING = 58          // single glowing ring frame around the button
+    const val ICON = 32          // icon box; capsule glyph scale makes it ~26dp
     const val GAP = 4            // button right beside the centre text group
-    const val SEG_INSET = 10     // HOME/LOGS gap from capsule border ("---" distance)
-    /** HOME/LOGS segment width; slightly narrower on small screens. */
-    fun segWidth(screenDp: Int): Int = if (screenDp <= 340) 50 else SEG
-    /** Ring size; a touch smaller on very small screens so the centred
-     *  pill column and the HOME icon never overlap. */
-    fun ringSize(screenDp: Int): Int = if (screenDp <= 340) 56 else RING
-    fun buttonSize(screenDp: Int): Int = if (screenDp <= 340) 48 else BUTTON
+    // HOME/LOGS moved 7% of the capsule width inward from each border,
+    // symmetric, so there is a clearly visible gap from the border.
+    // At 412dp screen: capsule 400dp, inset 28dp. Segment width is
+    // derived from the inset; icon/ring/stack scale down on small
+    // screens so nothing overlaps.
+    const val SEG_INSET = 28     // 7% of a 400dp capsule (412dp screen)
+    /** HOME/LOGS inset from capsule border: 7% of capsule width. */
+    fun segInset(screenDp: Int): Int =
+        kotlin.math.round(capsuleWidth(screenDp) * 0.07).toInt()
+    /** Icon box; a touch smaller on small screens so the inset HOME/LOGS
+     *  never reach the power button. */
+    fun iconSize(screenDp: Int): Int = when {
+        screenDp <= 340 -> 28
+        screenDp <= 380 -> 30
+        else -> ICON
+    }
+    /** HOME/LOGS touch segment width: inset + icon + a little room, so
+     *  the icon is never clipped by its own segment. */
+    fun segWidth(screenDp: Int): Int = segInset(screenDp) + iconSize(screenDp) + 4
+    /** Ring size; a touch smaller on small screens so the centred pill
+     *  column, button and inset HOME icon never overlap. */
+    fun ringSize(screenDp: Int): Int = when {
+        screenDp <= 340 -> 46
+        screenDp <= 380 -> 52
+        else -> RING
+    }
+    fun buttonSize(screenDp: Int): Int = when {
+        screenDp <= 340 -> 40
+        screenDp <= 380 -> 46
+        else -> BUTTON
+    }
     /** Capsule width: screen minus the two small side margins. */
     fun capsuleWidth(screenDp: Int): Double = (screenDp - 2 * EDGE).toDouble()
     /** Centre area width between the HOME/LOGS segments. */
@@ -327,7 +350,7 @@ object CapsuleGeo {
     /** Pill column (status / speed pill / config chip), centred exactly
      *  on the capsule centre so the text is never shifted to a side. */
     fun stackWidth(screenDp: Int): Double =
-        minOf(168.0, maxOf(112.0, screenDp * 0.34))
+        minOf(116.0, maxOf(88.0, screenDp * 0.28))
     /** Pill column left edge inside the capsule: centred, offset ~0. */
     fun stackLeft(screenDp: Int): Double =
         (capsuleWidth(screenDp) - stackWidth(screenDp)) / 2.0
@@ -340,11 +363,14 @@ object CapsuleGeo {
     /** Power button centre as a fraction of screen width. */
     fun buttonCenterFrac(screenDp: Int): Double =
         (EDGE + ringLeft(screenDp) + ringSize(screenDp) / 2.0) / screenDp
-    /** HOME/LOGS content inset from the capsule border: a small "---"
-     *  gap, not flush with the border and not far inside. */
-    fun segInset(screenDp: Int): Int = if (screenDp <= 340) 8 else SEG_INSET
-    /** HOME icon centre distance from the screen edge. */
+    /** HOME icon centre distance from the screen edge (typical width). */
     fun homeIconCenterFromEdge(): Double = EDGE + SEG_INSET + ICON / 2.0
+    /** Right edge of the HOME icon box inside the capsule. */
+    fun homeIconRight(screenDp: Int): Double =
+        (segInset(screenDp) + iconSize(screenDp)).toDouble()
+    /** Left edge of the power button inside the capsule. */
+    fun buttonLeft(screenDp: Int): Double =
+        ringLeft(screenDp) + (ringSize(screenDp) - buttonSize(screenDp)) / 2.0
 }
 
 /** Settings toggle behaviour (pure, unit-tested): a toggle flips in place and

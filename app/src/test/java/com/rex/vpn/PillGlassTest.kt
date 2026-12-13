@@ -65,23 +65,31 @@ class PillGlassTest {
     @Test fun capsuleGeometryFitsButtonAndText() {
         // Screenshot capsule: HOME | glowing button + status/speed/config | LOGS
         assertTrue(CapsuleGeo.HEIGHT <= 102)                        // compact capsule, not tall
-        assertTrue(CapsuleGeo.BUTTON >= 54)                         // big power button, easy press
+        assertTrue(CapsuleGeo.BUTTON >= 52)                         // big power button, easy press
         assertTrue(CapsuleGeo.RING > CapsuleGeo.BUTTON)             // glowing ring around it
         assertTrue(CapsuleGeo.RING + 32 <= CapsuleGeo.HEIGHT)       // ring + status row fit the height
         assertTrue(CapsuleGeo.ICON + 16 + 8 <= CapsuleGeo.HEIGHT)   // icon + label + padding
-        assertTrue(CapsuleGeo.SEG >= CapsuleGeo.ICON + 12)          // HOME/LOGS touch segment, icon clear
-        // HOME/LOGS a small "---" gap from the capsule border: not flush,
-        // not far inside (icon centre ~34dp from the screen edge)
-        assertTrue(CapsuleGeo.homeIconCenterFromEdge() in 32.0..36.0)
-        assertTrue(CapsuleGeo.SEG_INSET in 8..12)
-        assertTrue(CapsuleGeo.EDGE <= 4)
+        // HOME/LOGS 7% of capsule width inside the border (demo v3:
+        // 28dp inset on a 400dp capsule, icon centre 50dp from edge)
+        assertTrue(CapsuleGeo.homeIconCenterFromEdge() in 48.0..52.0)
+        assertTrue(CapsuleGeo.SEG_INSET == 28)
+        assertTrue(CapsuleGeo.segInset(412) == 28)
+        assertTrue(CapsuleGeo.segInset(360) == 24)
+        assertTrue(CapsuleGeo.segInset(320) == 22)
+        assertTrue(CapsuleGeo.EDGE <= 8)
         for (w in listOf(320, 360, 412)) {
             // pill column centred exactly on the capsule centre (offset ~0):
             // status/speed/config text in the middle, never shifted to a side
             assertTrue("stack centred at $w",
                 kotlin.math.abs(CapsuleGeo.stackCenterFrac(w) - 0.5) < 0.01)
             // speed pill readable width
-            assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 112)
+            assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 88)
+            // segment holds inset + icon without clipping, and the inset
+            // HOME icon never reaches the power button
+            assertTrue("segment fits at $w",
+                CapsuleGeo.segWidth(w) >= CapsuleGeo.segInset(w) + CapsuleGeo.iconSize(w))
+            assertTrue("home clear of button at $w",
+                CapsuleGeo.homeIconRight(w) <= CapsuleGeo.buttonLeft(w))
             // ring sits left of the pills with a small gap, inside capsule
             assertTrue("ring at $w", CapsuleGeo.ringLeft(w) >= 20)
             assertTrue("button placement at $w", CapsuleGeo.buttonCenterFrac(w) in 0.18..0.34)
