@@ -243,7 +243,7 @@ class Node {
             val t = JSONObject().put("serverName", sni.ifEmpty { addr })
                 .put("alpn", JSONArray(if (alpn.isNotEmpty()) alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() } else listOf("h3")))
             if (fp.isNotEmpty()) t.put("fingerprint", fp)
-            if (pcs.isNotEmpty()) t.put("pinnedPeerCertSha256", pcs.replace(":", "").lowercase())
+            pinNormalize(pcs).takeIf { it.isNotEmpty() }?.let { t.put("pinnedPeerCertSha256", it) }
             val st = JSONObject().put("network", "hysteria").put("security", "tls").put("tlsSettings", t)
                 .put("hysteriaSettings", JSONObject().put("version", 2).put("auth", id))
             val masks = JSONArray()
@@ -301,7 +301,7 @@ class Node {
             val t = JSONObject().put("serverName", name)
             if (fp.isNotEmpty()) t.put("fingerprint", fp)
             if (alpn.isNotEmpty()) t.put("alpn", JSONArray(alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() }))
-            if (pcs.isNotEmpty()) t.put("pinnedPeerCertSha256", pcs.replace(":", "").lowercase())   // Xray 26.11+: no allowInsecure, a pin instead
+            pinNormalize(pcs).takeIf { it.isNotEmpty() }?.let { t.put("pinnedPeerCertSha256", it) }   // Xray 26.11+: no allowInsecure, a pin instead
             st.put("security", "tls").put("tlsSettings", t)
         } else if (sec == "reality") {
             st.put("security", "reality").put("realitySettings", JSONObject().put("serverName", name).put("fingerprint", fp.ifEmpty { "chrome" })
@@ -392,7 +392,23 @@ class Node {
         }
 
         private fun truthy(v: String?) = v == "1" || v.equals("true", true)
-        private fun pin(v: String) = v.replace(":", "").lowercase()
+
+        /**
+         * Certificate pin in any common form -> 64-char lowercase hex, or "" when it is not a
+         * usable SHA-256 pin (a garbage pin must never be enforced: it can only mismatch).
+         * Accepts colon-hex, "SHA256:" prefix, spaces, comma lists (first pin) and base64.
+         */
+        fun pinNormalize(v: String): String {
+            var s = v.trim().substringBefore(',').trim()
+            if (s.startsWith("sha256:", true)) s = s.substring(7).trim()
+            val hex = s.replace(":", "").replace(" ", "").lowercase()
+            if (hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }) return hex
+            return try {
+                val b = java.util.Base64.getDecoder().decode(s.replace('-', '+').replace('_', '/'))
+                if (b.size == 32) b.joinToString("") { "%02x".format(it) } else ""
+            } catch (e: Exception) { "" }
+        }
+        private fun pin(v: String) = pinNormalize(v)
 
         /** Transport name as Xray 26 wants it; h2/http and splithttp became xhttp. */
         private fun normNet(n: Node, raw: String) {

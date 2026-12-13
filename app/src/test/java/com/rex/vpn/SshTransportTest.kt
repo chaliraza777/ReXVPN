@@ -270,6 +270,29 @@ class SshTransportTest {
     }
 
     @Test
+    fun pinNormalizeAcceptsCommonFormsAndDropsGarbage() {
+        val hex = "ab".repeat(32)
+        assertEquals(hex, Node.pinNormalize(hex.uppercase()))
+        assertEquals(hex, Node.pinNormalize("SHA256:" + hex.chunked(2).joinToString(":").uppercase()))
+        assertEquals(hex, Node.pinNormalize(" $hex , " + "cd".repeat(32)))
+        val b64 = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 0xAB.toByte() })
+        assertEquals(hex, Node.pinNormalize(b64))
+        assertEquals("", Node.pinNormalize("not-a-pin"))
+        assertEquals("", Node.pinNormalize("abcd"))
+        assertEquals("", Node.pinNormalize(""))
+    }
+
+    @Test
+    fun sshWsTlsProxyLinkPinNormalized() {
+        val hex = "ab".repeat(32)
+        val n = Node.parse("rexssh://wsproxytls/user:pass@ssh.example.com:443?proxy=127.0.0.1:8080&insecure=1&pcs=SHA256:" +
+            hex.chunked(2).joinToString(":").uppercase() + "#t")!!
+        assertEquals("wsproxytls", n.sshMode)
+        assertTrue(n.insecure)
+        assertEquals(hex, n.pcs)
+    }
+
+    @Test
     fun hostPortBracketsIpv6() {
         assertEquals("ssh.example.com:443", SshTransport.hostPort("ssh.example.com", 443))
         assertEquals("127.0.0.1:22", SshTransport.hostPort("127.0.0.1", 22))

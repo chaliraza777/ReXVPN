@@ -290,22 +290,33 @@ object Core {
         try { libv2ray.Libv2ray.initCoreEnv(c.filesDir.absolutePath, ""); envReady = true; log("Xray core " + libv2ray.Libv2ray.checkVersionX()) } catch (e: Throwable) { log("Xray core: " + (e.message ?: "error")) }
     }
 
-    /** Self-signed TLS (allowInsecure in the link): Xray now wants the certificate pin instead, so read it from the server once and keep it. */
+    /**
+     * Self-signed TLS (allowInsecure in the link): Xray now wants the certificate pin instead,
+     * so read it from the server and keep it. allowInsecure means the user already accepted
+     * any certificate (other apps just skip the check), so a stale pin is refreshed instead
+     * of failing forever after a certificate renewal.
+     * SSH is excluded: its TLS runs in Ssh.kt (Skip ON = no check at all), and fetching the
+     * pin directly would bypass the proxy and pin the wrong certificate. Hysteria2 is QUIC:
+     * a TCP fetch can pin a different service on the same port, so it is excluded too.
+     */
     fun pinned(c: Context, p: Profile): Node? {
         val n = p.node ?: return null
         env(c)
-        if (n.sec != "tls" || !n.insecure || n.pcs.isNotEmpty()) return n
+        if (n.type == "ssh" || n.type == "hy2") return n
+        if (n.sec != "tls" || !n.insecure) return n
         val r = try {
             JSONObject(libv2ray.Libv2ray.fetchTlsCertSha256(JSONObject().put("address", n.addr).put("port", n.port)
                 .put("serverName", n.sni.ifEmpty { n.host.ifEmpty { n.addr } }).put("timeoutMs", 8000).toString()))
         } catch (e: Throwable) { JSONObject().put("error", e.message ?: "error") }
-        val sha = r.optString("sha256")
+        val sha = Node.pinNormalize(r.optString("sha256"))
         if (sha.isEmpty()) { log("Could not read the server certificate: " + r.optString("error")); return n }
+        if (sha == Node.pinNormalize(n.pcs)) return n
+        val refreshed = n.pcs.isNotEmpty()
         n.pcs = sha
         val all = Store.profiles(c)
         all.firstOrNull { it.id == p.id }?.link = n.toLink()
         Store.saveProfiles(c, all)
-        log("Pinned the server certificate (" + sha.take(12) + "…)")
+        log((if (refreshed) "Server certificate changed; pin refreshed (" else "Pinned the server certificate (") + sha.take(12) + "…)")
         return n
     }
 

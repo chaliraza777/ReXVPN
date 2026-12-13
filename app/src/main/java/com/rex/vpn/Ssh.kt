@@ -622,10 +622,13 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 log("SSL handshakes" + if (!n.locked && sni.isNotEmpty()) " · SNI " + sni else "")
                 tls.startHandshake()
                 log(SshLog.sslVersion(tls.session.protocol) + " · cipher " + tls.session.cipherSuite)
-                if (n.pcs.isNotEmpty()) {
+                // Skip TLS verification ON = certificate not checked at all (editor promise,
+                // NetMod style). An explicit pin is only enforced when verification is ON.
+                val wantPin = if (n.insecure) "" else Node.pinNormalize(n.pcs)
+                if (wantPin.isNotEmpty()) {
                     val cert = tls.session.peerCertificates.firstOrNull() as? X509Certificate
                     val sha = cert?.let { MessageDigest.getInstance("SHA-256").digest(it.encoded).joinToString("") { b -> "%02x".format(b) } } ?: ""
-                    if (sha != n.pcs.replace(":", "").lowercase()) throw IOException("TLS certificate pin mismatch")
+                    if (sha != wantPin) throw IOException("TLS certificate pin mismatch (server certificate changed; clear the pin or turn Skip TLS verification on)")
                 }
                 inp = tls.inputStream; out = tls.outputStream
                 return finish(raw, inp, out, useWs, tls)

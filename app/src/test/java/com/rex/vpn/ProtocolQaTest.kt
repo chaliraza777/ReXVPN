@@ -124,9 +124,9 @@ class ProtocolQaTest {
     @Test fun vlessNormalizationAndValidation() {
         val up = Node.parse("VLESS://$uuid@example.com:443?security=TLS&type=TCP#Up")!!
         assertEquals("tls", up.sec); assertEquals("tcp", up.net)
-        val ai = roundTrip("vless://$uuid@example.com:443?security=tls&allowInsecure=true&pcs=AA:BB:CC#AI")
-        assertTrue(ai.insecure); assertEquals("aabbcc", ai.pcs)
-        assertEquals("aabbcc", ob(ai).getJSONObject("streamSettings").getJSONObject("tlsSettings").getString("pinnedPeerCertSha256"))
+        val ai = roundTrip("vless://$uuid@example.com:443?security=tls&allowInsecure=true&pcs=AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA#AI")
+        assertTrue(ai.insecure); assertEquals("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ai.pcs)
+        assertEquals("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ob(ai).getJSONObject("streamSettings").getJSONObject("tlsSettings").getString("pinnedPeerCertSha256"))
         assertNull(Node.parse("vless://$uuid@example.com:99999?security=tls#BadPort"))
         assertNull(Node.parse("vless://$uuid@example.com:0?security=tls#ZeroPort"))
         assertNull(Node.parse("vless://@example.com:443?security=tls#NoId"))
@@ -213,8 +213,8 @@ class ProtocolQaTest {
         val userOnly = Node().also { it.type = "socks"; it.addr = "example.com"; it.port = 1080; it.id = "alice"; it.name = "U" }
         assertEquals("alice", Node.parse(userOnly.toLink())!!.id)
         // TLS + insecure + pin survive (the pin fetch needs them)
-        val tls = roundTrip("socks5://user:pass@example.com:1080?security=tls&sni=s.example&allowInsecure=1&pcs=AA:BB#SocksTLS")
-        assertTrue(tls.insecure); assertEquals("aabb", tls.pcs); assertFalse(tls.plain)
+        val tls = roundTrip("socks5://user:pass@example.com:1080?security=tls&sni=s.example&allowInsecure=1&pcs=AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA#SocksTLS")
+        assertTrue(tls.insecure); assertEquals("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", tls.pcs); assertFalse(tls.plain)
         assertEquals("tls", ob(tls).getJSONObject("streamSettings").getString("security"))
         val http = roundTrip("http://user:p%40ss@example.com:8080#HTTP")
         assertEquals("http", ob(http).getString("protocol"))
@@ -248,8 +248,8 @@ class ProtocolQaTest {
         assertEquals(20000, rangeOnly.port); assertEquals("20000-30000", rangeOnly.hop)
         // v2rayNG ?mport= form
         assertEquals("20000-30000", roundTrip("hysteria2://pass@example.com:443?mport=20000-30000&sni=s.example#MPort").hop)
-        val pin = roundTrip("hy2://pass@example.com:443?insecure=true&pinSHA256=AA:BB:CC#Pin")
-        assertTrue(pin.insecure); assertEquals("aabbcc", pin.pcs)
+        val pin = roundTrip("hy2://pass@example.com:443?insecure=true&pinSHA256=AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA:AA#Pin")
+        assertTrue(pin.insecure); assertEquals("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", pin.pcs)
         val v6 = roundTrip("hysteria2://pass@[2001:db8::2]:443,20000-20100/?sni=s.example#HY6")
         assertEquals("2001:db8::2", v6.addr); assertEquals("20000-20100", v6.hop)
         // auth in the query

@@ -78,6 +78,7 @@ class EditActivity : Base() {
     private fun read() {
         fun g(k: String) = f[k]?.text?.toString()?.trim()
         fun raw(k: String) = f[k]?.text?.toString()   // passwords/payload are exact: never trimmed
+        val oldAddr = n.addr; val oldPort = n.port; val oldSni = n.sni; val oldPcs = Node.pinNormalize(n.pcs)
         g("name")?.let { n.name = it }
         g("addr")?.let { n.addr = it }
         if (f.containsKey("port")) { val v = g("port")?.toIntOrNull(); portBad = v == null; v?.let { n.port = it } }
@@ -96,7 +97,9 @@ class EditActivity : Base() {
         g("sid")?.let { n.sid = it }
         g("obfs")?.let { n.obfs = it }
         g("hop")?.let { n.hop = it.replace(" ", "") }
-        g("pcs")?.let { n.pcs = it.replace(":", "").lowercase() }
+        g("pcs")?.let { n.pcs = Node.pinNormalize(it) }
+        // Address/port/SNI changed but pin untouched: the old pin belongs to the old server.
+        if ((n.addr != oldAddr || n.port != oldPort || n.sni != oldSni) && Node.pinNormalize(n.pcs) == oldPcs) n.pcs = ""
         g("wgip")?.let { n.wgIp = it }
         g("psk")?.let { n.psk = it }
         g("mtu")?.toIntOrNull()?.let { n.mtu = it }

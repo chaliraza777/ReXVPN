@@ -151,15 +151,15 @@ class SshLogTest {
 
     @Test
     fun bannerHtmlPanelPatternRendersCleanWithColours() {
-        val html = "<br><font size=\"6\"><big><big><b>🚀 <font color=\"#0ea5e9\">R</font>" +
-            "<font color=\"#14b8a6\">e</font><font color=\"#22c55e\">X</font>" +
-            "<font color=\"#eab308\">U</font><font color=\"#f97316\">I</font> " +
+        val html = "<br><font size=\"6\"><big><big><b>🚀 <font color=\"#0ea5e9\">M</font>" +
+            "<font color=\"#14b8a6\">y</font><font color=\"#22c55e\">V</font>" +
+            "<font color=\"#eab308\">P</font><font color=\"#f97316\">N</font> " +
             "<font color=\"#8b5cf6\">Panel</font> 🚀</b></big></big></font><br>"
         val p = BannerHtml.parse(html)
         assertEquals("🚀 MyVPN Panel 🚀", p.text)
         assertFalse(p.text.contains("<"))
         // each coloured letter carries its colour + bold + big scale
-        val r = p.spans.first { p.text.substring(it.start, it.end) == "R" }
+        val r = p.spans.first { p.text.substring(it.start, it.end) == "M" }
         assertEquals(0xFF0EA5E9.toInt(), r.color)
         assertTrue(r.bold)
         assertTrue(r.scale > 1.5f)
