@@ -28,7 +28,7 @@ Get the latest signed APK (currently **v1.0.10**) from the [**Releases**](https:
 
 ## 🆕 What's new in v1.0.10
 
-- **🎛️ New bottom bar** — **Home | Logs | Connect | Speedtest | Settings** in ReX brand colours (purple, green when connected, light and dark). Professional line icons, a speedometer gauge icon for Speedtest, and a big raised **3D Connect button** in the centre with live **↓ ↑ speed and Usage under it**. Home returns to the Default page.
+- **🎛️ New bottom bar** — **Home | Logs | Connect | Speedtest | Settings** in ReX brand purple (light and dark); only the round connect button changes colour — amber with a spinning ring while connecting, green when connected. Professional line icons, a speedometer gauge icon for Speedtest, and a big raised **3D Connect button** in the centre with live **↓ ↑ speed and Usage under it**. Home returns to the Default page.
 - **⏱️ GO speed test** — big GO circle with your connected config chip and provider/server; tap GO for a 0–100 Mbps gauge with smooth needle and **PING / JITTER / DOWNLOAD / UPLOAD** cards, provider, city and exit IP below. Measured natively **through the VPN tunnel** when connected (no WebView), full-speed parallel streams, no data cap.
 - From before: **kill switch**, **IP + DNS leak test**, smooth free swipe across subscriptions, logs page, battery-friendly notification, selected config green border, in-app update popup.
 

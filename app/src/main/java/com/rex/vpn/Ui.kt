@@ -371,3 +371,45 @@ class GaugeView(c: Context) : View(c) {
         cv.drawText("Mbps" + if (phase.isNotEmpty()) " · $phase" else "", cx, cy - context.dp(4), txt)
     }
 }
+
+/** Ring around the round connect button: while connecting a bright arc spins
+ *  around it (gol gol border); connected it rests as a calm full green ring. */
+class SpinRingView(c: Context) : View(c) {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        style = android.graphics.Paint.Style.STROKE
+        strokeCap = android.graphics.Paint.Cap.ROUND
+        strokeWidth = c.dp(4).toFloat()
+    }
+    private var anim: android.animation.ObjectAnimator? = null
+    /** 0 = hidden, 1 = spinning (connecting), 2 = calm full ring (connected). */
+    var mode = 0
+        set(v) {
+            if (field == v) return
+            field = v
+            anim?.cancel(); anim = null; rotation = 0f
+            visibility = if (v == 0) GONE else VISIBLE
+            if (v == 1) {
+                anim = android.animation.ObjectAnimator.ofFloat(this, "rotation", 0f, 360f).apply {
+                    duration = 900
+                    repeatCount = android.animation.ValueAnimator.INFINITE
+                    interpolator = android.view.animation.LinearInterpolator()
+                    start()
+                }
+            }
+            invalidate()
+        }
+    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; super.onDetachedFromWindow() }
+    override fun onDraw(cv: android.graphics.Canvas) {
+        val inset = paint.strokeWidth / 2f + 1f
+        val rect = android.graphics.RectF(inset, inset, width - inset, height - inset)
+        if (mode == 1) {
+            paint.color = 0x40FFFFFF
+            cv.drawArc(rect, 0f, 360f, false, paint)
+            paint.color = 0xFFF59E0B.toInt()
+            cv.drawArc(rect, -90f, 110f, false, paint)
+        } else if (mode == 2) {
+            paint.color = 0x8022C55E.toInt()
+            cv.drawArc(rect, 0f, 360f, false, paint)
+        }
+    }
+}

@@ -79,6 +79,7 @@ class MainActivity : Base() {
     private lateinit var fabIcon: Ico
     private lateinit var fabLabel: TextView
     private lateinit var fabSpin: TextView
+    private lateinit var fabRing: SpinRingView
     private lateinit var status: TextView
     private lateinit var pillSpeed: TextView
     private lateinit var pillUsage: TextView
@@ -226,7 +227,8 @@ class MainActivity : Base() {
         root.addView(pager, lp(MATCH, 0, 1f))
 
         // bottom bar: Home | Logs | [big raised Connect] | Speedtest | Settings.
-        // ReX brand-colour rounded bar (purple family, green when connected; the
+        // ReX brand-colour rounded bar (purple always; only the round button turns
+        // green when connected, amber with a spinning ring while connecting; the
         // screenshot's white was just that app's light mode), line icons + labels, centre
         // 3D round button sticking up above the bar with speed + Usage under it.
         val barWrap = FrameLayout(this)
@@ -289,7 +291,13 @@ class MainActivity : Base() {
         fabLabel.gravity = Gravity.CENTER
         fabLabel.letterSpacing = 0.12f
         fab.addView(fabLabel)
-        center.addView(fab, lp(dp(76), dp(76)))
+        val fabWrap = FrameLayout(this)
+        fabWrap.clipChildren = false; fabWrap.clipToPadding = false
+        fabRing = SpinRingView(this)
+        fabRing.visibility = View.GONE
+        fabWrap.addView(fabRing, FrameLayout.LayoutParams(dp(88), dp(88), Gravity.CENTER))
+        fabWrap.addView(fab, FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER))
+        center.addView(fabWrap, lp(dp(88), dp(88)))
         status = label("Not connected", 11.5f, C.onAccent, true)
         status.gravity = Gravity.CENTER
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
@@ -924,17 +932,15 @@ class MainActivity : Base() {
         if (!force && listKey == lastListState) return
         lastListState = listKey
         notifyLists()
-        val barTarget = when (Core.state) {
-            Core.ON -> 0xFF16A34A.toInt(); Core.CONNECTING -> 0xFFD97706.toInt()
-            Core.BLOCKED -> 0xFFDC2626.toInt(); else -> C.accent
+        // bar keeps brand purple in every state; only the round button changes colour
+        if (::pill.isInitialized && pillColor != C.accent) {
+            pill.morphBg(pillColor, C.accent, dp(36).toFloat()); pillColor = C.accent
         }
-        if (::pill.isInitialized && barTarget != pillColor) {
-            pill.morphBg(pillColor, barTarget, dp(36).toFloat()); pillColor = barTarget
-        }
+        fabRing.mode = when (Core.state) { Core.CONNECTING -> 1; Core.ON -> 2; else -> 0 }
         fabSpin.animate().cancel(); fabSpin.rotation = 0f
         fab.animate().cancel(); fab.scaleX = 1f; fab.scaleY = 1f; fab.translationY = 0f
         fab.background = fab3d(when (Core.state) {
-            Core.ON -> 0xFF16A34A.toInt(); Core.CONNECTING -> 0xFFD97706.toInt()
+            Core.ON -> 0xFF16A34A.toInt(); Core.CONNECTING -> 0xFFF59E0B.toInt()
             Core.BLOCKED -> 0xFFDC2626.toInt(); else -> C.deep
         })
         val connecting = Core.state == Core.CONNECTING
