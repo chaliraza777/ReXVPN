@@ -58,11 +58,12 @@ class PillGlassTest {
 
     @Test fun capsuleGeometryFitsButtonAndText() {
         // Screenshot capsule: HOME | glowing button + status/speed/config | LOGS
-        assertTrue(CapsuleGeo.BUTTON >= 58)                         // big power button, easy press
+        assertTrue(CapsuleGeo.HEIGHT <= 102)                        // compact capsule, not tall
+        assertTrue(CapsuleGeo.BUTTON >= 54)                         // big power button, easy press
         assertTrue(CapsuleGeo.RING > CapsuleGeo.BUTTON)             // glowing ring around it
-        assertTrue(CapsuleGeo.RING + 40 <= CapsuleGeo.HEIGHT)       // ring + status row fit the height
-        assertTrue(CapsuleGeo.ICON + 14 + 8 <= CapsuleGeo.HEIGHT)   // icon + label + padding
-        assertTrue(CapsuleGeo.SEG >= CapsuleGeo.ICON)               // HOME/LOGS icon fits its segment
+        assertTrue(CapsuleGeo.RING + 32 <= CapsuleGeo.HEIGHT)       // ring + status row fit the height
+        assertTrue(CapsuleGeo.ICON + 16 + 8 <= CapsuleGeo.HEIGHT)   // icon + label + padding
+        assertTrue(CapsuleGeo.SEG >= CapsuleGeo.ICON + 12)          // HOME/LOGS segment hugs the edge, icon clear
         for (w in listOf(320, 360, 412)) {
             // status + timer/ping chip row spans the centre column
             assertTrue("centre at $w", CapsuleGeo.centerWidth(w) >= 190)

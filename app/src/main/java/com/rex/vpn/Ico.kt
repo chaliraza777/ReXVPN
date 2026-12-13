@@ -13,11 +13,15 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
         set(v) { if (field != v) { field = v; invalidate() } }
     var color = C.accent
         set(v) { field = v; invalidate() }
+    /** Glyph size as a fraction of the view box (default half). The bottom
+     *  capsule sets this larger so HOME/LOGS read clearly at the edges. */
+    var glyphScale = 0.5f
+        set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
-        val s = minOf(width, height) * 0.5f
+        val s = minOf(width, height) * glyphScale
         val ox = (width - s) / 2f; val oy = (height - s) / 2f
         fun x(v: Float) = ox + v * s / 24f
         fun y(v: Float) = oy + v * s / 24f

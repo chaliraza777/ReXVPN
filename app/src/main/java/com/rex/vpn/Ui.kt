@@ -301,16 +301,16 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
  * at small, typical and large widths.
  */
 object CapsuleGeo {
-    const val HEIGHT = 116
-    const val BUTTON = 60        // big round power button, easy to press
-    const val RING = 70          // glowing ring frame around the button
-    const val SEG = 52           // HOME / LOGS segment width
-    const val ICON = 44          // icon box; glyph is half the box
+    const val HEIGHT = 100       // compact capsule, like Ali's reference
+    const val BUTTON = 56        // big round power button, easy to press
+    const val RING = 66          // single glowing ring frame around the button
+    const val SEG = 56           // HOME / LOGS segment, hugging the edges
+    const val ICON = 40          // icon box; capsule glyph scale makes it ~33dp
     /** Centre column width: screen minus capsule margins (8+8) and the two
      *  HOME/LOGS segments. Status row spans this whole width. */
     fun centerWidth(screenDp: Int): Double = (screenDp - 16 - 2 * SEG).toDouble()
     /** Speed pill / config chip column: centre minus ring and its gap. */
-    fun stackWidth(screenDp: Int): Double = centerWidth(screenDp) - RING - 8
+    fun stackWidth(screenDp: Int): Double = centerWidth(screenDp) - RING - 6
 }
 
 /** Settings toggle behaviour (pure, unit-tested): a toggle flips in place and

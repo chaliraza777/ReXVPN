@@ -250,16 +250,16 @@ class MainActivity : Base() {
             seg.background = press(0x00000000, dp(24).toFloat())
             val iconFrame = FrameLayout(this)
             // transparent clear icon: line glyph, no filled chip behind it
-            val ic = Ico(this, icon); ic.color = 0xE6FFFFFF.toInt()
+            val ic = Ico(this, icon); ic.color = 0xE6FFFFFF.toInt(); ic.glyphScale = 0.82f
             if (icon == "home") homeIcon = ic else logsIcon = ic
             iconFrame.addView(ic, FrameLayout.LayoutParams(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
             if (dot) {
                 val d = View(this)
                 d.background = box(0xFF2DD4BF.toInt(), dp(5).toFloat(), 0xFF134E4A.toInt(), dp(1))
-                iconFrame.addView(d, FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP or Gravity.END).also { it.topMargin = dp(4); it.marginEnd = dp(4) })
+                iconFrame.addView(d, FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP or Gravity.END).also { it.topMargin = dp(1); it.marginEnd = dp(1) })
             }
             seg.addView(iconFrame, lp(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
-            seg.addView(label(text, 10.5f, 0xE6FFFFFF.toInt(), true).also {
+            seg.addView(label(text, 11.5f, 0xE6FFFFFF.toInt(), true).also {
                 it.gravity = Gravity.CENTER; it.maxLines = 1; it.letterSpacing = 0.08f
             })
             return seg
@@ -277,11 +277,11 @@ class MainActivity : Base() {
         val center = LinearLayout(this)
         center.orientation = LinearLayout.VERTICAL
         center.gravity = Gravity.CENTER_HORIZONTAL
-        center.setPadding(dp(2), dp(7), dp(2), dp(7))
+        center.setPadding(dp(0), dp(5), dp(0), dp(5))
         val statusRow = LinearLayout(this)
         statusRow.orientation = LinearLayout.HORIZONTAL
         statusRow.gravity = Gravity.CENTER
-        status = label("Not Connected", 15f, C.onAccent, true)
+        status = label("Not Connected", 14.5f, C.onAccent, true)
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
         status.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         statusRow.addView(status)
@@ -292,7 +292,7 @@ class MainActivity : Base() {
         timerChip.setPadding(dp(7), dp(3), dp(7), dp(3))
         timerChip.visibility = View.GONE
         statusRow.addView(timerChip, lp(WRAP, WRAP).also { it.leftMargin = dp(8) })
-        center.addView(statusRow, lp(MATCH, dp(26)))
+        center.addView(statusRow, lp(MATCH, dp(22)))
 
         val midRow = LinearLayout(this)
         midRow.orientation = LinearLayout.HORIZONTAL
@@ -306,13 +306,13 @@ class MainActivity : Base() {
         fab.contentDescription = "Connect"
         fab.background = fabBg(C.deep, C.accent)
         fab.elevation = dp(4).toFloat()
-        fabIcon = Ico(this, "power"); fabIcon.color = C.onAccent
-        fab.addView(fabIcon, lp(dp(48), dp(48)))
+        fabIcon = Ico(this, "power"); fabIcon.color = C.onAccent; fabIcon.glyphScale = 0.72f
+        fab.addView(fabIcon, lp(dp(42), dp(42)))
         fabSpin = android.widget.ProgressBar(this)
         fabSpin.isIndeterminate = true
         fabSpin.indeterminateTintList = android.content.res.ColorStateList.valueOf(C.onAccent)
         fabSpin.visibility = View.GONE
-        fab.addView(fabSpin, lp(dp(38), dp(38)))
+        fab.addView(fabSpin, lp(dp(34), dp(34)))
         fab.setOnClickListener { toggle() }
         fab.setOnTouchListener { _, e ->
             when (e.actionMasked) {
@@ -327,6 +327,8 @@ class MainActivity : Base() {
         midRow.addView(fabRing, lp(dp(CapsuleGeo.RING), dp(CapsuleGeo.RING)))
 
         val stack = LinearLayout(this)
+        val screenDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+        val pillW = dp(minOf(168.0, CapsuleGeo.stackWidth(screenDp.toInt())).toInt())
         stack.orientation = LinearLayout.VERTICAL
         stack.gravity = Gravity.CENTER_HORIZONTAL
         // outlined speed pill: speeds on one line, TOTAL under them
@@ -334,7 +336,7 @@ class MainActivity : Base() {
         speedPill.orientation = LinearLayout.VERTICAL
         speedPill.gravity = Gravity.CENTER
         speedPill.background = box(0x1A000000.toInt(), dp(22).toFloat(), 0x80FFFFFF.toInt(), dp(1))
-        speedPill.setPadding(dp(6), dp(4), dp(6), dp(4))
+        speedPill.setPadding(dp(14), dp(3), dp(14), dp(3))
         val speedRow = LinearLayout(this)
         speedRow.orientation = LinearLayout.HORIZONTAL
         speedRow.gravity = Gravity.CENTER
@@ -352,7 +354,7 @@ class MainActivity : Base() {
         pillTotal.gravity = Gravity.CENTER
         pillTotal.maxLines = 1
         speedPill.addView(pillTotal)
-        stack.addView(speedPill, lp(MATCH, WRAP))
+        stack.addView(speedPill, lp(pillW, WRAP))
         // config chip: status dot + protocol badge + name (no arrow, no switcher)
         val cfgChip = LinearLayout(this)
         cfgChip.orientation = LinearLayout.HORIZONTAL
@@ -368,10 +370,10 @@ class MainActivity : Base() {
         cfgBadge.setPadding(dp(6), dp(2), dp(6), dp(2))
         cfgChip.addView(cfgBadge, lp(WRAP, WRAP).also { it.leftMargin = dp(6) })
         cfgName = label("", 12f, C.onAccent)
-        cfgName.maxLines = 1; cfgName.ellipsize = TextUtils.TruncateAt.END
+        cfgName.maxLines = 1; cfgName.ellipsize = TextUtils.TruncateAt.END; cfgName.maxWidth = dp(96)
         cfgChip.addView(cfgName, lp(0, WRAP, 1f).also { it.leftMargin = dp(7) })
-        stack.addView(cfgChip, lp(MATCH, WRAP).also { it.topMargin = dp(6) })
-        midRow.addView(stack, lp(0, WRAP, 1f).also { it.leftMargin = dp(8) })
+        stack.addView(cfgChip, lp(pillW, WRAP).also { it.topMargin = dp(5) })
+        midRow.addView(stack, lp(0, WRAP, 1f).also { it.leftMargin = dp(6) })
         center.addView(midRow, lp(MATCH, WRAP).also { it.topMargin = dp(2) })
         pill.addView(center, FrameLayout.LayoutParams(MATCH, MATCH).also {
             it.leftMargin = dp(CapsuleGeo.SEG); it.rightMargin = dp(CapsuleGeo.SEG)
@@ -954,7 +956,7 @@ class MainActivity : Base() {
     private fun fabBg(a: Int, b: Int): android.graphics.drawable.GradientDrawable {
         val g = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(a, b))
         g.shape = android.graphics.drawable.GradientDrawable.OVAL
-        g.setStroke(dp(3), 0x33FFFFFF)
+        g.setStroke(dp(2), 0x33FFFFFF)
         return g
     }
 
@@ -969,7 +971,7 @@ class MainActivity : Base() {
         }
         val g = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors)
-        g.cornerRadius = dp(52).toFloat()
+        g.cornerRadius = dp(CapsuleGeo.HEIGHT / 2).toFloat()
         g.setStroke(dp(1), 0x55FFFFFF)
         return g
     }
@@ -979,7 +981,7 @@ class MainActivity : Base() {
         val g = android.graphics.drawable.GradientDrawable()
         g.shape = android.graphics.drawable.GradientDrawable.OVAL
         g.setColor(0x14FFFFFF)
-        g.setStroke(dp(2), stroke)
+        g.setStroke(dp(1), stroke)
         return g
     }
 

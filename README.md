@@ -13,22 +13,22 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.18</b></p>
+<b>Latest public release: v1.0.19</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.18**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.19**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.18
+## 🆕 What's new in v1.0.19
 
-- **💊 New connect capsule** — Home/Logs sides, big glowing power button, Connected/Not Connected with timer + ping chip, outlined live speed + session TOTAL pill, and a protocol + config-name chip. Purple not-connected, deep teal connected.
+- **💊 Compact connect capsule** — smaller capsule in the reference proportions: bigger HOME/LOGS icons at the edges, glowing power button, Connected/Not Connected with timer + ping chip, compact live speed + session TOTAL pill, and a protocol + config-name chip. Purple not-connected, deep teal connected.
 - **🌐 v1.0.17 website fix kept** — sites that showed `ERR_CONNECTION_CLOSED` on V2Ray TCP/TLS configs should open: the sniffed domain is sent to the server so it resolves the name itself.
 - License is **GPL-3.0** (since v1.0.16).
 
