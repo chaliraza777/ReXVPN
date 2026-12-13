@@ -1,14 +1,14 @@
-# ReX VPN v1.0.22 — capsule placement, final 💊
+# ReX VPN v1.0.23 — capsule polish 💊
 
-Sorry for the repeated small updates while we got the capsule placement right 🙏 — this one was checked against a demo first, and it is the final placement.
-
-- **💊 HOME and LOGS in from the border** — both now sit **7% of the capsule width in from each edge**, with a clear gap from the border: not stuck to the edge, not far inside. The status, speed/TOTAL pill and protocol + config chip text stays **truly centred**, and the glowing power button sits **right beside** the centre text. Purple not-connected, deep teal connected, blue connecting.
-- **🔔 Notification fix kept** — disconnecting removes the VPN notification completely; it no longer stays standing after disconnect.
-- Nothing else changed — same configs, settings and connection fixes from v1.0.17.
+- **👆 Clean press effect** — tapping HOME or LOGS now shows a soft white ripple that stays **inside** the round capsule; the dark grey box no longer spills outside it.
+- **🏠 Full labels** — "HOME" is no longer cut to "HOM"; the labels fit under their icons on every screen size.
+- **🏷️ Protocol only** — the chip under the speed pill now shows just the status dot and protocol (e.g. TCP-TLS), not the config name.
+- **🎮 Game mode beside LOGS** — the game button moved into the capsule, right next to LOGS (mirroring the power button on the left). Amber when on, soft glass when off; long-press still shows the info.
+- Nothing else changed — same configs, settings and connection fixes.
 
 ## ⬇️ Install / update
 
-Download **`ReXVPN-1.0.22.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
+Download **`ReXVPN-1.0.23.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
 
 > ⚠️ Coming from a build older than v0.1.16? Those were signed with a different key — **uninstall the old build first**, then install this one.
 

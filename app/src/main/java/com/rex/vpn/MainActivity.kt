@@ -242,6 +242,8 @@ class MainActivity : Base() {
         pill = FrameLayout(this)
         pill.background = barBg(Core.OFF)
         pill.elevation = dp(6).toFloat()
+        pill.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+        pill.clipToOutline = true   // presses and glows stay inside the round capsule
         fun segment(icon: String, text: String, desc: String, dot: Boolean): LinearLayout {
             val seg = LinearLayout(this)
             seg.orientation = LinearLayout.VERTICAL
@@ -254,7 +256,7 @@ class MainActivity : Base() {
             if (icon == "home") seg.setPadding(dp(inset), 0, 0, 0)
             else seg.setPadding(0, 0, dp(inset), 0)
             seg.contentDescription = desc
-            seg.background = press(0x00000000, dp(24).toFloat())
+            seg.background = capRipple()
             val iconFrame = FrameLayout(this)
             // transparent clear icon: line glyph, no filled chip behind it
             val ic = Ico(this, icon); ic.color = 0xE6FFFFFF.toInt(); ic.glyphScale = 0.82f
@@ -270,8 +272,9 @@ class MainActivity : Base() {
             seg.addView(iconFrame, lp(dp(iconDp), dp(iconDp)))
             // label exactly under the icon, same width, centred on it
             seg.addView(label(text, 11.5f, 0xE6FFFFFF.toInt(), true).also {
-                it.gravity = Gravity.CENTER; it.maxLines = 1; it.letterSpacing = 0.08f
-            }, lp(dp(iconDp), WRAP))
+                it.gravity = Gravity.CENTER; it.maxLines = 1; it.letterSpacing = 0.04f
+                it.setAutoSizeTextTypeUniformWithConfiguration(8, 12, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            }, lp(dp(iconDp), dp(15)))
             return seg
         }
         val screenDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
@@ -371,7 +374,7 @@ class MainActivity : Base() {
         cfgChip.orientation = LinearLayout.HORIZONTAL
         cfgChip.gravity = Gravity.CENTER_VERTICAL
         cfgChip.background = box(0x26000000.toInt(), dp(14).toFloat(), 0x33FFFFFF, dp(1))
-        cfgChip.setPadding(dp(8), dp(3), dp(10), dp(3))
+        cfgChip.setPadding(dp(8), dp(3), dp(8), dp(3))
         cfgDot = View(this)
         cfgDot.background = box(0xB3FFFFFF.toInt(), dp(4).toFloat())
         cfgChip.addView(cfgDot, lp(dp(8), dp(8)))
@@ -382,6 +385,7 @@ class MainActivity : Base() {
         cfgChip.addView(cfgBadge, lp(WRAP, WRAP).also { it.leftMargin = dp(6) })
         cfgName = label("", 12f, C.onAccent)
         cfgName.maxLines = 1; cfgName.ellipsize = TextUtils.TruncateAt.END; cfgName.maxWidth = dp(maxOf(56, CapsuleGeo.stackWidth(screenDp).toInt() - 78))
+        cfgName.visibility = View.GONE   // the chip shows the protocol only
         cfgChip.addView(cfgName, lp(0, WRAP, 1f).also { it.leftMargin = dp(7) })
         stack.addView(cfgChip, lp(WRAP, WRAP).also { it.topMargin = dp(4) })
         // pill column centred exactly on the capsule centre: status,
@@ -392,15 +396,16 @@ class MainActivity : Base() {
         drawSegments()
         pill.enterAnim()
 
-        // 🎮 Game mode sits just above the capsule's right end, close to it
-        val gm = label("🎮", 19f, C.text, true)
+        // 🎮 Game mode inside the capsule, right beside LOGS (mirrors the power button on the left)
+        val gm = label("🎮", 17f, C.onAccent, true)
         gm.gravity = Gravity.CENTER
-        gm.elevation = dp(8).toFloat()
         gm.contentDescription = "Game mode"
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
-        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(16), dp(CapsuleGeo.HEIGHT + 20)) })
+        val gmSize = if (screenDp <= 340) 34 else 40
+        pill.addView(gm, FrameLayout.LayoutParams(dp(gmSize), dp(gmSize), Gravity.END or Gravity.CENTER_VERTICAL)
+            .also { it.rightMargin = dp(segW + 2) })
         drawGame()
         frameRef = frame
         // overlay pages stop above the bottom bar so Home always stays visible/tappable
@@ -440,8 +445,10 @@ class MainActivity : Base() {
     private fun drawGame() {
         val b = gameBtn ?: return
         val on = Core.game(this)
-        b.background = fabBg(if (on) C.amber else C.card, if (on) C.amber else C.line)
-        b.alpha = if (on) 1f else 0.9f
+        // inside the purple capsule: amber circle when on, soft glass circle when off
+        b.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF),
+            box(if (on) C.amber else 0x26FFFFFF, dp(20).toFloat(), if (on) C.amber else 0x55FFFFFF, dp(1)), null)
+        b.alpha = if (on) 1f else 0.95f
     }
     private var liveBtn: TextView? = null
 
@@ -873,7 +880,7 @@ class MainActivity : Base() {
             val col = if (active) C.onAccent else 0xB3FFFFFF.toInt()
             (if (seg === homeSeg) homeIcon else logsIcon)?.color = col
             (seg.getChildAt(1) as? TextView)?.setTextColor(col)
-            seg.background = press(0x00000000, dp(20).toFloat())   // no white box; active = white colour only
+            seg.background = capRipple()   // soft white ripple, clipped to the capsule
         }
         style(homeSeg, !logsVisible)
         style(logsSeg, logsVisible)
@@ -969,6 +976,11 @@ class MainActivity : Base() {
         g.setStroke(dp(2), 0x33FFFFFF)
         return g
     }
+
+    /** Press feedback inside the capsule: a soft white ripple from the touch point (clipped to the capsule). */
+    private fun capRipple(): android.graphics.drawable.RippleDrawable =
+        android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF), null,
+            android.graphics.drawable.ColorDrawable(-0x1))   // bounded to the segment, never projected outside
 
     /** Capsule background: purple not-connected, deep teal connected,
      *  blue connecting, dark red while the kill switch holds. */
