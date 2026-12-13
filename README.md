@@ -13,25 +13,23 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.11</b></p>
+<b>Latest public release: v1.0.12</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.11**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.12**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.11
+## 🆕 What's new in v1.0.12
 
-- **🎛️ Professional bottom bar** — **Home | Usage | Connect | Logs | Settings** in ReX brand purple gradient, with **bigger icons** and a clean active highlight. The raised round Connect button is **fully visible** (never clipped) and animated like a proper VPN bar: purple **START** with a soft pulsing halo, blue **CONNECTING** with breathing dots and a dot orbiting the ring, green **STOP** with a calm green halo when connected. Live **↓ ↑ speed and Usage** sit under the button; only the button changes colour, the bar stays purple. **Usage** opens a clean data summary (session, selected config, subscriptions, phone total).
-- **📜 Logs page fixed** — the dark shadow strip above the capsule is gone; header, actions and an empty state are clean and professional.
-- **⏱️ Speed test removed** — completely, as requested: page, engine and bar item are gone. The **IP + DNS leak test** stays.
-- From before: **kill switch**, smooth free swipe across subscriptions, battery-friendly notification, selected config green border, in-app update popup.
+- **💊 Simple capsule** — **Home | Connect | Logs** with divider lines in brand purple, transparent glass Home/Logs icons, and a **normal round connect button** inside the capsule (purple → amber spinner → green), with status, live **↓ ↑ speed and Usage** beside/under it. Home returns to Default, Logs opens the logs page, and the **🎮 Game mode** button sits close to the capsule.
+- **UI reverted** to the v1.0.10 look everywhere else; the fixes stay — logs black strip gone, smooth free swipe across subscriptions, **kill switch**, **IP + DNS leak test**, battery-friendly notification, selected config green border, in-app update popup. Speed test stays removed; Usage summary is in the drawer (Tools → Usage).
 
 ## ✨ Highlights
 

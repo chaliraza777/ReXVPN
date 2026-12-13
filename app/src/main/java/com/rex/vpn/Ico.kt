@@ -17,13 +17,13 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
-        val s = minOf(width, height) * 0.88f  // glyph fills its box (was half-size: icons looked tiny)
+        val s = minOf(width, height) * 0.5f
         val ox = (width - s) / 2f; val oy = (height - s) / 2f
         fun x(v: Float) = ox + v * s / 24f
         fun y(v: Float) = oy + v * s / 24f
         p.color = color
         p.style = Paint.Style.STROKE
-        p.strokeWidth = s / 13f
+        p.strokeWidth = s / 12f
         p.strokeCap = Paint.Cap.ROUND
         p.strokeJoin = Paint.Join.ROUND
         when (kind) {
@@ -93,16 +93,12 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
                 c.drawLine(x(10f), y(10.5f), x(10f), y(17f), p); c.drawLine(x(14f), y(10.5f), x(14f), y(17f), p)
             }
             "gear" -> {
-                val r = Path()
-                for (i in 0 until 16) {
-                    val a = Math.toRadians(i * 22.5 - 11.25)
-                    val rad = if (i % 2 == 0) 10.2f else 7.6f
-                    val px = x(12f + Math.cos(a).toFloat() * rad)
-                    val py = y(12f + Math.sin(a).toFloat() * rad)
-                    if (i == 0) r.moveTo(px, py) else r.lineTo(px, py)
+                c.drawCircle(x(12f), y(12f), s * 0.13f, p)
+                c.drawCircle(x(12f), y(12f), s * 0.29f, p)
+                for (i in 0 until 8) {
+                    val a = Math.toRadians(i * 45.0); val cx = Math.cos(a).toFloat(); val sy = Math.sin(a).toFloat()
+                    c.drawLine(x(12f + cx * 7f), y(12f + sy * 7f), x(12f + cx * 10f), y(12f + sy * 10f), p)
                 }
-                r.close(); c.drawPath(r, p)
-                c.drawCircle(x(12f), y(12f), s * 0.14f, p)
             }
             "globe" -> {
                 c.drawCircle(x(12f), y(12f), s * 0.38f, p)

@@ -56,25 +56,17 @@ class PillGlassTest {
         assertTrue(!Core.shouldClearLogsOnTaskRemoved(Core.BLOCKED))   // kill-switch holding: keep log
     }
 
-    @Test fun bottomBarGeometryNeverClipsButton() {
-        // button fully inside the bar area, standing proud of the pill
-        assertTrue(BarGeo.buttonTop >= 0)
-        assertTrue(BarGeo.buttonTop < BarGeo.pillTop)               // raised above the pill
-        assertTrue(BarGeo.buttonBottom > BarGeo.pillTop)            // overlaps it a little
-        assertTrue(BarGeo.buttonBottom - BarGeo.pillTop <= 14)      // but never buried in it
-        assertTrue(BarGeo.buttonBottom < BarGeo.WRAP_H)
-        // ring/halo fits above the text lines; three lines fit inside the pill
-        assertTrue(BarGeo.RING <= BarGeo.textTop + 0)
-        assertTrue(BarGeo.textTop + 48 <= BarGeo.WRAP_H)            // status+speed+usage
-        // centre column always renders above the pill (the v1.0.10 clipping bug)
-        assertTrue(BarGeo.CENTER_ELEV > BarGeo.PILL_ELEV)
-        // segments stay tappable and icons fit at small/typical/large widths
+    @Test fun capsuleGeometryFitsButtonAndText() {
+        // Design B capsule: Home | Connect | Logs, normal button fully inside
+        assertTrue(CapsuleGeo.BUTTON + 16 <= CapsuleGeo.HEIGHT)     // button + padding
+        assertTrue(CapsuleGeo.ICON + 16 + 16 <= CapsuleGeo.HEIGHT)  // icon + label + padding
         for (w in listOf(320, 360, 412)) {
-            assertTrue("segment at $w", BarGeo.segmentWidth(w) >= 48)
-            assertTrue(BarGeo.ICON + 8 <= BarGeo.segmentWidth(w))
+            assertTrue("segment at $w", CapsuleGeo.segmentWidth(w) >= 56)
+            assertTrue(CapsuleGeo.ICON + 8 <= CapsuleGeo.segmentWidth(w))
+            // status/speed text beside the button keeps a readable width
+            assertTrue("text at $w", CapsuleGeo.textWidth(w) >= 80)
+            assertTrue(CapsuleGeo.centerWidth(w) > CapsuleGeo.segmentWidth(w))
         }
-        // segment content (icon + label + padding) fits the pill height
-        assertTrue(BarGeo.ICON + 16 + 10 <= BarGeo.PILL_H)
     }
 
     @Test fun killSwitchBlocksOnlyUnplannedDrops() {

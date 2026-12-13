@@ -1,19 +1,18 @@
 <p align="center"><img src="https://raw.githubusercontent.com/chaliraza777/ReXVPN/main/docs/assets/logo.svg" alt="ReX VPN" width="96"></p>
 
-# ReX VPN v1.0.11 — professional animated bottom bar, logs fixed, speed test removed 🎛️
+# ReX VPN v1.0.12 — simple Home · Connect · Logs capsule, UI back to normal 💊
 
-One careful, polished update from your screenshots and feedback:
+Sorry for the v1.0.11 bottom bar — this update puts it right, exactly as asked:
 
-- **🎛️ Bottom bar, professional look** — **Home | Usage | Connect | Logs | Settings** in ReX VPN's own brand purple gradient (light and dark), **bigger icons**, clear labels and an elegant active highlight. The big round Connect button sits raised in the centre and is **fully visible — never clipped** by the bar again, with live **↓ ↑ speed and Usage right under it**.
-- **✨ Animated connect button** — disconnected: purple **START** (plane icon) with a soft **pulsing halo**. Connecting: the button turns **blue**, three dots breathe over **CONNECTING**, and a bright dot **orbits the ring** around it. Connected: **green STOP** (power icon) with a calm green halo. Only the button changes colour — the bar stays purple. Animations pause when the app is in the background, so no battery waste.
-- **📊 Usage** — tap Usage for a clean summary: this session, the selected config, every subscription (used / limit / days left), and the total on this phone.
-- **📜 Logs black bar gone** — the dark strip above the capsule was the logs page's drop shadow; it is removed, and the logs page now has a clean header, actions and empty state.
-- **⏱️ Speed test removed completely** — page, gauge, engine, history and bar item, all gone as you asked. The **IP + DNS leak test** stays in Tools.
-- Everything from before stays: kill switch, smooth free swipe across subscriptions, Home returns to Default, Game mode, battery-friendly notification, selected config green border, in-app update popup.
+- **💊 Design B capsule** — **Home | Connect | Logs** with divider lines, in ReX VPN's own brand purple gradient. **Home** (normal tap) returns to the Default page, **Logs** opens the logs page.
+- **Transparent, clear icons** — glass-style Home and Logs line icons with labels, active one bright.
+- **Normal connect button** — a simple round button inside the capsule, no raised 3D, no halo/orbit animations, never clipped: purple when disconnected, amber with a spinner while connecting, green when connected. Status, live **↓ ↑ speed and Usage** sit cleanly beside/under it.
+- **🎮 Game mode button** now sits close to the capsule, just above its right end.
+- **Rest of the UI reverted** to how it was in v1.0.10 (icon sizes and gear icon included) — only the fixes stay: logs black strip gone, smooth swipe, kill switch, IP + DNS leak test. Speed test stays removed, as asked. Usage summary moved to the drawer (Tools → Usage), Settings is in the drawer as before.
 
 ## ⬇️ Install / update
 
-Download **`ReXVPN-1.0.11.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
+Download **`ReXVPN-1.0.12.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
 
 > ⚠️ Coming from a build older than v0.1.16? Those were signed with a different key — **uninstall the old build first**, then install this one.
 

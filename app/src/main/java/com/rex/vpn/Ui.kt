@@ -294,103 +294,23 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
 
 
 /**
- * Bottom-bar geometry (dp), shared by MainActivity and unit-tested so the raised
- * connect button can never be clipped by the bar again (the v1.0.10 bug: pill
- * elevation 16 sat above button elevation 12 and cut the START label).
- * Bar area [WRAP_H] tall; pill [PILL_H] at its bottom; ring box [RING] at the top
- * with the [BUTTON] circle centred in it; three text lines under the button.
+ * Bottom capsule geometry (dp), Design B: Home | Connect | Logs with divider
+ * lines. Shared by MainActivity and unit-tested so the normal round button and
+ * the status/speed/Usage text always fit inside the capsule — nothing raised,
+ * nothing clipped — at small, typical and large widths.
  */
-object BarGeo {
-    const val WRAP_H = 158
-    const val PILL_H = 76
-    const val RING = 100
-    const val BUTTON = 84
-    const val ICON = 34
-    const val PILL_ELEV = 6
-    const val CENTER_ELEV = 18
-    val pillTop get() = WRAP_H - PILL_H
-    val buttonTop get() = (RING - BUTTON) / 2
-    val buttonBottom get() = buttonTop + BUTTON
-    val textTop get() = RING
-    /** Segment width at a screen width: 4 segments (0.9) + centre spacer (1.55),
-     *  bar margins 12+12 and pill padding 6+6. */
-    fun segmentWidth(screenDp: Int): Double {
-        val inner = screenDp - 24 - 12
-        return inner * 0.9 / (4 * 0.9 + 1.55)
-    }
-}
-
-/**
- * Animated ring around the round connect button, like the reference bar:
- *  - mode 0 (disconnected): soft purple halo gently pulsing
- *  - mode 1 (connecting): pale track ring with a bright blue dot orbiting it
- *  - mode 2 (connected): soft green halo, calm slow pulse
- *  - mode 3 (kill-switch blocked): soft red halo
- * Animations pause when the view leaves the window / activity pauses
- * ([setAnimating] false) so they cost no battery in the background.
- */
-class ConnectRingView(c: Context) : View(c) {
-    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-    private var anim: android.animation.ValueAnimator? = null
-    private var phase = 0f          // 0..1 pulse / orbit phase
-    private var running = true
-    /** 0 halo, 1 orbiting dot, 2 green halo, 3 red halo. */
-    var mode = 0
-        set(v) { if (field != v) { field = v; restart() } }
-    init { isClickable = false; isFocusable = false }
-    fun setAnimating(on: Boolean) { if (running != on) { running = on; restart() } }
-    private fun restart() {
-        anim?.cancel(); anim = null; phase = 0f
-        if (!running || !isAttachedToWindow) { invalidate(); return }
-        val dur = when (mode) { 1 -> 1100L; 2 -> 2400L; else -> 1600L }
-        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = dur
-            repeatCount = android.animation.ValueAnimator.INFINITE
-            if (mode != 1) repeatMode = android.animation.ValueAnimator.REVERSE
-            interpolator = android.view.animation.LinearInterpolator()
-            addUpdateListener { phase = it.animatedValue as Float; invalidate() }
-            start()
-        }
-        invalidate()
-    }
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); restart() }
-    override fun onDetachedFromWindow() { anim?.cancel(); anim = null; super.onDetachedFromWindow() }
-    override fun onDraw(cv: android.graphics.Canvas) {
-        val cx = width / 2f; val cy = height / 2f
-        val rOut = minOf(width, height) / 2f
-        when (mode) {
-            1 -> {
-                // pale track + orbiting blue dot with a short trailing arc
-                val r = rOut - context.dp(7)
-                paint.style = android.graphics.Paint.Style.STROKE
-                paint.strokeWidth = context.dp(3).toFloat()
-                paint.color = 0x5538BDF8
-                cv.drawCircle(cx, cy, r, paint)
-                val ang = -90f + phase * 360f
-                paint.color = 0xFF0284C7.toInt()
-                paint.strokeCap = android.graphics.Paint.Cap.ROUND
-                cv.drawArc(android.graphics.RectF(cx - r, cy - r, cx + r, cy + r), ang - 55f, 55f, false, paint)
-                val a = Math.toRadians(ang.toDouble())
-                paint.style = android.graphics.Paint.Style.FILL
-                cv.drawCircle(cx + r * kotlin.math.cos(a).toFloat(), cy + r * kotlin.math.sin(a).toFloat(),
-                    context.dp(6).toFloat(), paint)
-            }
-            else -> {
-                val col = when (mode) { 2 -> 0xFF22C55E.toInt(); 3 -> 0xFFEF4444.toInt(); else -> 0xFF8B5CF6.toInt() }
-                val pulse = 0.5f + 0.5f * kotlin.math.sin(phase * Math.PI).toFloat()
-                // two soft halo rings breathing outward
-                paint.style = android.graphics.Paint.Style.STROKE
-                for (i in 0..1) {
-                    val f = (pulse + i * 0.45f) % 1f
-                    val r = rOut - context.dp(16) + f * context.dp(13)
-                    paint.strokeWidth = context.dp(7 - i * 2).toFloat()
-                    paint.color = (col and 0x00FFFFFF) or (((1f - f) * 90).toInt() shl 24)
-                    cv.drawCircle(cx, cy, r, paint)
-                }
-                paint.strokeWidth = context.dp(2).toFloat()
-                paint.color = (col and 0x00FFFFFF) or 0x66000000
-                cv.drawCircle(cx, cy, rOut - context.dp(15), paint)
-            }
-        }
-    }
+object CapsuleGeo {
+    const val HEIGHT = 96
+    const val BUTTON = 54
+    const val ICON = 44   // box; glyph is half the box (v1.0.10 icon scale)
+    const val SEG_W = 0.8f
+    const val CENTER_W = 2.3f
+    /** Inner width: screen minus capsule margins (12+12) and padding (8+8). */
+    fun innerWidth(screenDp: Int): Double = (screenDp - 24 - 16).toDouble()
+    fun segmentWidth(screenDp: Int): Double =
+        innerWidth(screenDp) * SEG_W / (2 * SEG_W + CENTER_W)
+    fun centerWidth(screenDp: Int): Double =
+        innerWidth(screenDp) * CENTER_W / (2 * SEG_W + CENTER_W)
+    /** Width left for status/speed text beside the button (button + 10 gap). */
+    fun textWidth(screenDp: Int): Double = centerWidth(screenDp) - BUTTON - 10
 }
