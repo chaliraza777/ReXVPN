@@ -1,20 +1,33 @@
-# ReX VPN v1.0.24 — Speed Test ⚡
+# ReX VPN — test build (pre-release) 🧪
 
-- **⚡ New: Speed Test** — tap the speedometer icon in the top bar (or Menu → Tools → Speed test). Big **GO** button, then a live dial with ping, jitter, download and upload, plus the ISP/IP and server location the test saw.
-- **🛡 Through your VPN** — when connected, the test runs through the tunnel, so you see the real speed of your config. When the VPN is off it clearly says it measured your direct connection.
-- **🌍 Cloudflare servers** — the test uses Cloudflare's nearest public speed-test location. Uses mobile data (about 50–400 MB per test).
-- Capsule polish from v1.0.23 kept (clean press effect, full HOME label, protocol-only chip, 🎮 beside LOGS).
+This is a **test build for checking before the public update** — please only
+install it if you were asked to test.
+
+- **⚡ Speed test inside the app** — tap the speedometer icon in the top bar
+  (or Menu → Tools → Speed test) and **fast.com opens inside ReX VPN**,
+  through your VPN tunnel when connected, so it shows the real speed and IP
+  of your config. The old Cloudflare speed test is removed. When the VPN is
+  off, the page clearly says it is measuring your direct connection.
+  (OpenVPN configs open fast.com in the browser instead, still through the
+  VPN.) A speed test uses mobile data.
+- **🛡 TLS pin mismatched fixed** — SSH WS/TLS/proxy configs that worked in
+  other apps but failed here now connect: Skip TLS verification ON means the
+  certificate is not checked at all, stale saved pins refresh themselves,
+  and editing address/port/SNI clears the old pin.
+- Capsule with 🎮 beside LOGS (from v1.0.23) kept as it was.
 
 ## ⬇️ Install / update
 
-Download **`ReXVPN-1.0.24.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
-
-> ⚠️ Coming from a build older than v0.1.16? Those were signed with a different key — **uninstall the old build first**, then install this one.
-
-VLESS · VMess · Trojan · Shadowsocks · SSH (WS/TLS/PROXY) injector · Hysteria2 · WireGuard · OpenVPN · DNS tunnels · SOCKS5/HTTP · subscriptions · locked configs · per-app proxy · game mode. No ads, no analytics, no account.
+Download the **`ReXVPN-0.1.*.apk`** below. Android 8.0+ · `arm64-v8a` /
+`armeabi-v7a`. It installs as a normal update over v0.1.16 or newer and
+keeps your configs and settings — do not uninstall first.
 
 ## 💬 Found a bug?
 
-Please [open an issue](https://github.com/chaliraza777/ReXVPN/issues) with your Android version, the protocol you used, and the app log if possible — **remove passwords and server details before posting**. We'll fix bugs together. ❤️
+Please [open an issue](https://github.com/chaliraza777/ReXVPN/issues) with
+your Android version, the protocol you used, and the app log if possible —
+**remove passwords and server details before posting**. We'll fix bugs
+together. ❤️
 
-*ReX VPN is a client for servers you own or are allowed to use. Please follow the laws that apply to you.*
+*ReX VPN is a client for servers you own or are allowed to use. Please
+follow the laws that apply to you.*

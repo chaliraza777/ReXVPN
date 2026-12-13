@@ -481,12 +481,10 @@ class MainActivity : Base() {
     private val geoCodes = HashMap<String, String?>()   // host -> country code (null = asked, unknown)
     private val geoBusy = HashSet<String>()             // hosts with a lookup already running
 
-    /** Speed test = fast.com (Netflix) in the phone's browser. Not inside this app: the app itself
-     *  is kept out of its own tunnel, so only the browser shows the real VPN speed. */
-    private fun openFast() {
-        try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://fast.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (e: Exception) { toast("No browser found to open fast.com") }
-    }
+    /** Speed test = fast.com (Netflix) inside the app (see SpeedActivity: routed
+     *  through the tunnel via the loopback SOCKS inbound, since this app itself
+     *  is kept out of its own TUN). */
+    private fun openFast() { startActivity(Intent(this, SpeedActivity::class.java)) }
 
     private fun ico(kind: String, go: () -> Unit): View {
         val v = Ico(this, kind)
@@ -616,7 +614,7 @@ class MainActivity : Base() {
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
         item("log", "Logs") { showLogs(true) }
         item("usage", "Usage", "Day, week and month usage card") { startActivity(Intent(this, UsageActivity::class.java)) }
-        item("speed", "Speed test", "fast.com in your browser, through the VPN") { openFast() }
+        item("speed", "Speed test", "fast.com inside the app, through the VPN") { openFast() }
         item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
         sec("App")
         item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme") { Store.setFlag(this, "light", !C.light); recreate() }

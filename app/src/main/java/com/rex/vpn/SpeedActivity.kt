@@ -1,0 +1,375 @@
+package com.rex.vpn
+
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.view.Gravity
+import android.view.View
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
+import java.io.InputStream
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.Executors
+
+/**
+ * Speed test: fast.com (Netflix) inside the app.
+ *
+ * This app is excluded from its own TUN (its engines dial out directly), so a
+ * plain WebView would measure the direct connection, not the VPN. When
+ * connected through Xray, WebView traffic is therefore sent through the
+ * authenticated loopback SOCKS inbound (the same one the leak test uses,
+ * forced via the proxy outbound) using AndroidX WebKit's ProxyController.
+ * The SOCKS credentials never leave the process: a tiny loopback CONNECT
+ * proxy, alive only while this screen is open, adds them on the way through.
+ *
+ * OpenVPN sessions have no such inbound, so there the test opens in the
+ * phone's browser instead (the browser is inside the tunnel) rather than
+ * silently measuring the direct connection.
+ */
+class SpeedActivity : Base() {
+    private var web: WebView? = null
+    private var proxy: LocalConnectProxy? = null
+    private var proxyApplied = false
+    private lateinit var bar: ProgressBar
+    private lateinit var status: android.widget.TextView
+    private lateinit var errBox: LinearLayout
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val root = LinearLayout(this)
+        root.orientation = LinearLayout.VERTICAL
+        root.background = pageBg()
+
+        val head = LinearLayout(this)
+        head.gravity = Gravity.CENTER_VERTICAL
+        head.setPadding(dp(8), dp(12), dp(8), dp(2))
+        val back = label("←", 22f, C.accent, true)
+        back.gravity = Gravity.CENTER
+        back.contentDescription = "Back"
+        back.setOnClickListener { finish() }
+        head.addView(back, lp(dp(44), dp(44)))
+        val titles = LinearLayout(this)
+        titles.orientation = LinearLayout.VERTICAL
+        titles.addView(label("Speed test", 18f, C.text, true))
+        status = label("", 12f, C.muted)
+        titles.addView(status)
+        head.addView(titles, lp(0, WRAP, 1f))
+        val reload = label("⟳", 20f, C.accent, true)
+        reload.gravity = Gravity.CENTER
+        reload.contentDescription = "Reload"
+        reload.setOnClickListener { web?.reload() }
+        head.addView(reload, lp(dp(44), dp(44)))
+        root.addView(head)
+
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        bar.max = 100
+        root.addView(bar, lp(MATCH, dp(3)))
+
+        val frame = FrameLayout(this)
+        val w = WebView(this)
+        web = w
+        w.settings.apply {
+            javaScriptEnabled = true              // fast.com needs JS; no JS bridge is exposed
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccess = false
+            allowContentAccess = false
+            setSupportMultipleWindows(false)
+            javaScriptCanOpenWindowsAutomatically = false
+            builtInZoomControls = true
+            displayZoomControls = false
+            loadWithOverviewMode = true
+            useWideViewPort = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+        }
+        w.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                bar.progress = newProgress
+                bar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+            }
+        }
+        w.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView?, req: WebResourceRequest?): Boolean {
+                val u = req?.url ?: return false
+                if (u.scheme == "https" && SpeedHosts.isFastHost(u.host)) return false
+                // Anything else (help links etc.) goes to the real browser.
+                try { startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
+                return true
+            }
+            override fun onReceivedError(view: WebView?, req: WebResourceRequest?, err: WebResourceError?) {
+                if (req?.isForMainFrame == true) errBox.visibility = View.VISIBLE
+            }
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (url != null && url != "about:blank") errBox.visibility = View.GONE
+            }
+        }
+        frame.addView(w, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        errBox = LinearLayout(this)
+        errBox.orientation = LinearLayout.VERTICAL
+        errBox.gravity = Gravity.CENTER
+        errBox.setPadding(dp(28), dp(28), dp(28), dp(28))
+        errBox.visibility = View.GONE
+        errBox.background = pageBg()
+        errBox.addView(label("fast.com could not load", 17f, C.text, true).also { it.gravity = Gravity.CENTER })
+        errBox.addView(label("Check the connection, then try again.", 13f, C.muted).also {
+            it.gravity = Gravity.CENTER; it.setPadding(0, dp(8), 0, dp(18))
+        })
+        errBox.addView(label("Try again", 15f, C.onAccent, true).also {
+            it.gravity = Gravity.CENTER
+            it.background = box(C.accent, dp(14).toFloat())
+            it.setPadding(dp(26), dp(12), dp(26), dp(12))
+            it.setOnClickListener { errBox.visibility = View.GONE; web?.reload() }
+        })
+        frame.addView(errBox, FrameLayout.LayoutParams(MATCH, MATCH))
+        root.addView(frame, lp(MATCH, 0, 1f))
+        root.safeArea()
+        setContentView(root)
+        start()
+    }
+
+    private fun start() {
+        val w = web ?: return
+        val connected = Core.state == Core.ON
+        when {
+            connected && Core.testProxyPort > 0 -> {
+                if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+                    status.text = "This phone's WebView cannot use the tunnel — opening in browser"
+                    openBrowser(); finish(); return
+                }
+                val p = LocalConnectProxy(Core.testProxyPort, Core.testProxyUser, Core.testProxyPass)
+                val port = p.start()
+                if (port <= 0) { status.text = "Could not start the tunnel route — opening in browser"; openBrowser(); finish(); return }
+                proxy = p
+                status.text = "fast.com · through your VPN" + if (Core.name.isNotEmpty()) " · " + Core.name else ""
+                val cfg = ProxyConfig.Builder().addProxyRule("socks://127.0.0.1:$port").build()
+                ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
+                    proxyApplied = true
+                    runOnUiThread { if (!isFinishing && !isDestroyed) w.loadUrl("https://fast.com") }
+                }
+            }
+            connected -> {
+                // OpenVPN: no loopback inbound, and this app bypasses its own TUN,
+                // so an in-app page would measure direct. The browser is tunnelled.
+                status.text = "OpenVPN: opening fast.com in your browser (through the VPN)"
+                openBrowser(); finish()
+            }
+            else -> {
+                status.text = "fast.com · VPN off — this measures your direct connection"
+                clearProxy { if (!isFinishing && !isDestroyed) w.loadUrl("https://fast.com") }
+            }
+        }
+    }
+
+    private fun openBrowser() {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://fast.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (e: Exception) { toast("No browser found to open fast.com") }
+    }
+
+    private fun clearProxy(done: () -> Unit) {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE))
+            ProxyController.getInstance().clearProxyOverride({ it.run() }) { proxyApplied = false; runOnUiThread(done) }
+        else done()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        val w = web
+        if (w != null && w.canGoBack()) w.goBack() else super.onBackPressed()
+    }
+
+    override fun onDestroy() {
+        web?.let { w ->
+            w.stopLoading()
+            w.loadUrl("about:blank")
+            w.clearHistory()
+            w.clearCache(true)
+            w.removeAllViews()
+            w.destroy()
+        }
+        web = null
+        CookieManager.getInstance().removeAllCookies(null)
+        if (proxyApplied && WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE))
+            ProxyController.getInstance().clearProxyOverride({ it.run() }) { }
+        proxy?.stop(); proxy = null
+        super.onDestroy()
+    }
+
+}
+
+/** Navigation stays on fast.com / Netflix; subresources are not restricted here. */
+internal object SpeedHosts {
+    fun isFastHost(host: String?): Boolean {
+        val h = host?.lowercase() ?: return false
+        return h == "fast.com" || h.endsWith(".fast.com") || h == "netflix.com" || h.endsWith(".netflix.com")
+    }
+}
+
+/**
+ * Loopback HTTP CONNECT proxy (random port, only while the speed screen is
+ * open) that forwards through the authenticated SOCKS5 test inbound, adding
+ * the per-session credentials inside the process. WebView's ProxyController
+ * cannot carry SOCKS credentials, hence this hop.
+ */
+internal class LocalConnectProxy(private val socksPort: Int, private val user: String, private val pass: String) {
+    @Volatile private var server: ServerSocket? = null
+    private val pool = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
+
+    fun start(): Int = try {
+        val s = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
+        server = s
+        pool.execute {
+            while (!s.isClosed) {
+                val c = try { s.accept() } catch (e: Exception) { break }
+                pool.execute { handle(c) }
+            }
+        }
+        s.localPort
+    } catch (e: Exception) { -1 }
+
+    fun stop() {
+        try { server?.close() } catch (e: Exception) { }
+        server = null
+        pool.shutdownNow()
+    }
+
+    private fun handle(client: Socket) {
+        var upstream: Socket? = null
+        try {
+            client.soTimeout = 30_000
+            val head = readHead(client.getInputStream()) ?: return
+            val first = head.lineSequence().firstOrNull() ?: return
+            val parts = first.split(' ')
+            if (parts.size < 2) return
+            val target = parseTarget(parts[0], parts[1]) ?: run {
+                client.getOutputStream().write("HTTP/1.1 405 Method Not Allowed\r\n\r\n".toByteArray()); return
+            }
+            val up = Socket("127.0.0.1", socksPort)
+            upstream = up
+            up.soTimeout = 30_000
+            socks5Connect(up, user, pass, target.first, target.second)
+            up.soTimeout = 0; client.soTimeout = 0
+            if (parts[0].equals("CONNECT", true)) {
+                client.getOutputStream().write("HTTP/1.1 200 Connection Established\r\n\r\n".toByteArray())
+                client.getOutputStream().flush()
+            } else {
+                // Plain HTTP absolute-form: rewrite to origin-form and forward the head.
+                val uri = Uri.parse(parts[1])
+                val path = (uri.encodedPath?.ifEmpty { "/" } ?: "/") + (uri.encodedQuery?.let { "?$it" } ?: "")
+                val lines = head.split("\r\n").toMutableList()
+                lines[0] = parts[0] + " " + path + " " + (parts.getOrNull(2) ?: "HTTP/1.1")
+                up.getOutputStream().write(lines.joinToString("\r\n").toByteArray())
+                up.getOutputStream().flush()
+            }
+            val t = Thread { pipe(up.getInputStream(), client.getOutputStream()) }.apply { isDaemon = true; start() }
+            pipe(client.getInputStream(), up.getOutputStream())
+            t.join(2_000)
+        } catch (e: Exception) {
+            try { client.getOutputStream().write("HTTP/1.1 502 Bad Gateway\r\n\r\n".toByteArray()) } catch (e2: Exception) { }
+        } finally {
+            try { upstream?.close() } catch (e: Exception) { }
+            try { client.close() } catch (e: Exception) { }
+        }
+    }
+
+    private fun pipe(inp: InputStream, out: OutputStream) {
+        val buf = ByteArray(64 * 1024)
+        try {
+            while (true) {
+                val n = inp.read(buf)
+                if (n < 0) break
+                out.write(buf, 0, n); out.flush()
+            }
+        } catch (e: Exception) { }
+        try { out.flush() } catch (e: Exception) { }
+    }
+
+    /** Read request head byte-by-byte so no tunnel bytes are swallowed. */
+    private fun readHead(inp: InputStream): String? {
+        val sb = StringBuilder()
+        var matched = 0
+        while (sb.length < 32_768) {
+            val b = inp.read()
+            if (b < 0) return null
+            sb.append(b.toChar())
+            matched = when {
+                matched == 0 && b == '\r'.code -> 1
+                matched == 1 && b == '\n'.code -> 2
+                matched == 2 && b == '\r'.code -> 3
+                matched == 3 && b == '\n'.code -> return sb.toString()
+                else -> if (b == '\r'.code) 1 else 0
+            }
+        }
+        return null
+    }
+
+    private fun socks5Connect(s: Socket, user: String, pass: String, host: String, port: Int) {
+        val out = s.getOutputStream(); val inp = s.getInputStream()
+        val auth = user.isNotEmpty()
+        out.write(if (auth) byteArrayOf(5, 2, 0, 2) else byteArrayOf(5, 1, 0)); out.flush()
+        val sel = ByteArray(2); readFully(inp, sel)
+        if (sel[0].toInt() != 5) throw Exception("socks version")
+        if (sel[1].toInt() == 2) {
+            val u = user.toByteArray(); val p = pass.toByteArray()
+            out.write(byteArrayOf(1, u.size.toByte()) + u + byteArrayOf(p.size.toByte()) + p); out.flush()
+            val r = ByteArray(2); readFully(inp, r)
+            if (r[1].toInt() != 0) throw Exception("socks auth")
+        } else if (sel[1].toInt() != 0) throw Exception("socks method")
+        val hb = host.toByteArray(Charsets.UTF_8)
+        require(hb.size <= 255)
+        out.write(byteArrayOf(5, 1, 0, 3, hb.size.toByte()) + hb +
+            byteArrayOf((port ushr 8).toByte(), port.toByte())); out.flush()
+        val head = ByteArray(4); readFully(inp, head)
+        if (head[1].toInt() != 0) throw Exception("socks connect " + head[1])
+        val skip = when (head[3].toInt()) {
+            1 -> 4; 4 -> 16
+            3 -> { val l = inp.read(); if (l < 0) throw Exception("socks addr"); l }
+            else -> throw Exception("socks addr type")
+        }
+        readFully(inp, ByteArray(skip + 2))
+    }
+
+    private fun readFully(inp: InputStream, buf: ByteArray) {
+        var off = 0
+        while (off < buf.size) {
+            val n = inp.read(buf, off, buf.size - off)
+            if (n < 0) throw Exception("eof")
+            off += n
+        }
+    }
+
+    companion object {
+        /** CONNECT host:port, or absolute http(s) URI → (host, port). Pure, unit-tested. */
+        internal fun parseTarget(method: String, target: String): Pair<String, Int>? {
+            if (method.equals("CONNECT", true)) {
+                val i = target.lastIndexOf(':')
+                if (i <= 0) return null
+                val host = target.substring(0, i).trim('[', ']')
+                val port = target.substring(i + 1).toIntOrNull() ?: return null
+                return if (host.isNotEmpty() && port in 1..65535) host to port else null
+            }
+            val uri = try { java.net.URI(target) } catch (e: Exception) { return null }
+            val host = uri.host ?: return null
+            val port = if (uri.port > 0) uri.port else if (uri.scheme == "https") 443 else 80
+            return host to port
+        }
+    }
+}

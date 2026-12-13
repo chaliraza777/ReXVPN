@@ -74,6 +74,7 @@
         <activity android:name=".EditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".UsageActivity" android:exported="false" />
+        <activity android:name=".SpeedActivity" android:exported="false" />
         <activity android:name=".SwitchActivity" android:exported="false" android:theme="@style/Theme.RT.Sheet"
             android:taskAffinity="com.rex.vpn.switch" android:excludeFromRecents="true" android:launchMode="singleTask" />
         <activity android:name=".Scan" android:exported="false" android:screenOrientation="portrait"
