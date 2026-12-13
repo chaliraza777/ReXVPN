@@ -65,10 +65,17 @@ class PillGlassTest {
         assertTrue(CapsuleGeo.ICON + 16 + 8 <= CapsuleGeo.HEIGHT)   // icon + label + padding
         assertTrue(CapsuleGeo.SEG >= CapsuleGeo.ICON + 12)          // HOME/LOGS segment hugs the edge, icon clear
         for (w in listOf(320, 360, 412)) {
-            // status + timer/ping chip row spans the centre column
-            assertTrue("centre at $w", CapsuleGeo.centerWidth(w) >= 190)
-            // speed pill text (down | up) readable, config name can ellipsize
+            // centre area holds ring + gap + pill column, no overflow
+            assertTrue("centre at $w", CapsuleGeo.centerWidth(w) >=
+                CapsuleGeo.RING + CapsuleGeo.GAP + CapsuleGeo.stackWidth(w))
+            // speed pill wide like the reference, text readable
             assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 115)
+            // reference placement: button centre ~28% across, pill column
+            // centre ~58% (status centres over the pill, not shifted right)
+            assertTrue("button placement at $w", CapsuleGeo.buttonCenterFrac(w) in 0.24..0.32)
+            assertTrue("pill placement at $w", CapsuleGeo.stackCenterFrac(w) in 0.54..0.63)
+            // small gap between ring and pill, like the reference
+            assertTrue(CapsuleGeo.GAP in 4..12)
         }
     }
 

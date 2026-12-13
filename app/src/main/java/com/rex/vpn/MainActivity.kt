@@ -264,20 +264,24 @@ class MainActivity : Base() {
             })
             return seg
         }
+        val screenDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt()
+        val segW = CapsuleGeo.segWidth(screenDp)
         val home = segment("home", "HOME", "Home, back to Default", false)
         home.setOnClickListener { homeTap() }
         homeSeg = home
-        pill.addView(home, FrameLayout.LayoutParams(dp(CapsuleGeo.SEG), MATCH, Gravity.START or Gravity.CENTER_VERTICAL))
+        pill.addView(home, FrameLayout.LayoutParams(dp(segW), MATCH, Gravity.START or Gravity.CENTER_VERTICAL))
         val logs = segment("logs", "LOGS", "Logs", true)
         logs.setOnClickListener { showLogs(!logsVisible) }
         logsSeg = logs
-        pill.addView(logs, FrameLayout.LayoutParams(dp(CapsuleGeo.SEG), MATCH, Gravity.END or Gravity.CENTER_VERTICAL))
+        pill.addView(logs, FrameLayout.LayoutParams(dp(segW), MATCH, Gravity.END or Gravity.CENTER_VERTICAL))
 
-        // centre column: status row on top, then button + speed/config stack
+        // centre placement (Ali's reference): power ring, then a column
+        // whose status row centres over the wide speed pill, config chip
+        // centred under it — no empty gap, pills not shifted right.
         val center = LinearLayout(this)
-        center.orientation = LinearLayout.VERTICAL
-        center.gravity = Gravity.CENTER_HORIZONTAL
-        center.setPadding(dp(0), dp(5), dp(0), dp(5))
+        center.orientation = LinearLayout.HORIZONTAL
+        center.gravity = Gravity.CENTER_VERTICAL
+        center.setPadding(dp(0), dp(4), dp(0), dp(4))
         val statusRow = LinearLayout(this)
         statusRow.orientation = LinearLayout.HORIZONTAL
         statusRow.gravity = Gravity.CENTER
@@ -292,11 +296,8 @@ class MainActivity : Base() {
         timerChip.setPadding(dp(7), dp(3), dp(7), dp(3))
         timerChip.visibility = View.GONE
         statusRow.addView(timerChip, lp(WRAP, WRAP).also { it.leftMargin = dp(8) })
-        center.addView(statusRow, lp(MATCH, dp(22)))
+        // statusRow is added to the pill column below, centred over the pill
 
-        val midRow = LinearLayout(this)
-        midRow.orientation = LinearLayout.HORIZONTAL
-        midRow.gravity = Gravity.CENTER_VERTICAL
         // glowing ring around the normal round power button
         fabRing = FrameLayout(this)
         fabRing.background = ringBg(0x66FFFFFF.toInt())
@@ -324,13 +325,13 @@ class MainActivity : Base() {
             false
         }
         fabRing.addView(fab, FrameLayout.LayoutParams(dp(CapsuleGeo.BUTTON), dp(CapsuleGeo.BUTTON), Gravity.CENTER))
-        midRow.addView(fabRing, lp(dp(CapsuleGeo.RING), dp(CapsuleGeo.RING)))
+        center.addView(fabRing, lp(dp(CapsuleGeo.RING), dp(CapsuleGeo.RING)))
 
         val stack = LinearLayout(this)
-        val screenDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
-        val pillW = dp(minOf(168.0, CapsuleGeo.stackWidth(screenDp.toInt())).toInt())
+        val pillW = dp(CapsuleGeo.stackWidth(screenDp).toInt())
         stack.orientation = LinearLayout.VERTICAL
         stack.gravity = Gravity.CENTER_HORIZONTAL
+        stack.addView(statusRow, lp(pillW, dp(21)))
         // outlined speed pill: speeds on one line, TOTAL under them
         val speedPill = LinearLayout(this)
         speedPill.orientation = LinearLayout.VERTICAL
@@ -370,13 +371,12 @@ class MainActivity : Base() {
         cfgBadge.setPadding(dp(6), dp(2), dp(6), dp(2))
         cfgChip.addView(cfgBadge, lp(WRAP, WRAP).also { it.leftMargin = dp(6) })
         cfgName = label("", 12f, C.onAccent)
-        cfgName.maxLines = 1; cfgName.ellipsize = TextUtils.TruncateAt.END; cfgName.maxWidth = dp(96)
+        cfgName.maxLines = 1; cfgName.ellipsize = TextUtils.TruncateAt.END; cfgName.maxWidth = dp(110)
         cfgChip.addView(cfgName, lp(0, WRAP, 1f).also { it.leftMargin = dp(7) })
-        stack.addView(cfgChip, lp(pillW, WRAP).also { it.topMargin = dp(5) })
-        midRow.addView(stack, lp(0, WRAP, 1f).also { it.leftMargin = dp(6) })
-        center.addView(midRow, lp(MATCH, WRAP).also { it.topMargin = dp(2) })
+        stack.addView(cfgChip, lp(WRAP, WRAP).also { it.topMargin = dp(4) })
+        center.addView(stack, lp(pillW, WRAP).also { it.leftMargin = dp(CapsuleGeo.GAP) })
         pill.addView(center, FrameLayout.LayoutParams(MATCH, MATCH).also {
-            it.leftMargin = dp(CapsuleGeo.SEG); it.rightMargin = dp(CapsuleGeo.SEG)
+            it.leftMargin = dp(segW); it.rightMargin = dp(segW)
         })
         root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(8), dp(2), dp(8), dp(12)) })
         drawSegments()

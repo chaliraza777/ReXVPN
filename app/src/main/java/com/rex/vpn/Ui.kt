@@ -304,13 +304,25 @@ object CapsuleGeo {
     const val HEIGHT = 100       // compact capsule, like Ali's reference
     const val BUTTON = 56        // big round power button, easy to press
     const val RING = 66          // single glowing ring frame around the button
-    const val SEG = 56           // HOME / LOGS segment, hugging the edges
+    const val SEG = 62           // HOME / LOGS segment width (reference placement)
     const val ICON = 40          // icon box; capsule glyph scale makes it ~33dp
-    /** Centre column width: screen minus capsule margins (8+8) and the two
-     *  HOME/LOGS segments. Status row spans this whole width. */
-    fun centerWidth(screenDp: Int): Double = (screenDp - 16 - 2 * SEG).toDouble()
-    /** Speed pill / config chip column: centre minus ring and its gap. */
-    fun stackWidth(screenDp: Int): Double = centerWidth(screenDp) - RING - 6
+    const val GAP = 8            // small gap between power ring and pill column
+    /** HOME/LOGS segment width; slightly narrower on small screens so the
+     *  pill column keeps readable width. */
+    fun segWidth(screenDp: Int): Int = if (screenDp <= 340) 54 else SEG
+    /** Centre area width: screen minus capsule margins (8+8) and the two
+     *  HOME/LOGS segments. Holds ring + pill column. */
+    fun centerWidth(screenDp: Int): Double = (screenDp - 16 - 2 * segWidth(screenDp)).toDouble()
+    /** Pill column (status / speed pill / config chip): centre minus ring
+     *  and gap, capped so pills stay reference-wide on large screens. */
+    fun stackWidth(screenDp: Int): Double = minOf(180.0, centerWidth(screenDp) - RING - GAP)
+    /** Power button centre as a fraction of screen width (reference ~0.28). */
+    fun buttonCenterFrac(screenDp: Int): Double =
+        (8 + segWidth(screenDp) + RING / 2.0) / screenDp
+    /** Pill column centre as a fraction of screen width (reference ~0.58);
+     *  status text centres over this same column. */
+    fun stackCenterFrac(screenDp: Int): Double =
+        (8 + segWidth(screenDp) + RING + GAP + stackWidth(screenDp) / 2.0) / screenDp
 }
 
 /** Settings toggle behaviour (pure, unit-tested): a toggle flips in place and
