@@ -1,14 +1,13 @@
-# ReX VPN v1.0.23 — capsule polish 💊
+# ReX VPN v1.0.24 — Speed Test ⚡
 
-- **👆 Clean press effect** — tapping HOME or LOGS now shows a soft white ripple that stays **inside** the round capsule; the dark grey box no longer spills outside it.
-- **🏠 Full labels** — "HOME" is no longer cut to "HOM"; the labels fit under their icons on every screen size.
-- **🏷️ Protocol only** — the chip under the speed pill now shows just the status dot and protocol (e.g. TCP-TLS), not the config name.
-- **🎮 Game mode beside LOGS** — the game button moved into the capsule, right next to LOGS (mirroring the power button on the left). Amber when on, soft glass when off; long-press still shows the info.
-- Nothing else changed — same configs, settings and connection fixes.
+- **⚡ New: Speed Test** — tap the speedometer icon in the top bar (or Menu → Tools → Speed test). Big **GO** button, then a live dial with ping, jitter, download and upload, plus the ISP/IP and server location the test saw.
+- **🛡 Through your VPN** — when connected, the test runs through the tunnel, so you see the real speed of your config. When the VPN is off it clearly says it measured your direct connection.
+- **🌍 Cloudflare servers** — the test uses Cloudflare's nearest public speed-test location. Uses mobile data (about 50–400 MB per test).
+- Capsule polish from v1.0.23 kept (clean press effect, full HOME label, protocol-only chip, 🎮 beside LOGS).
 
 ## ⬇️ Install / update
 
-Download **`ReXVPN-1.0.23.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
+Download **`ReXVPN-1.0.24.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
 
 > ⚠️ Coming from a build older than v0.1.16? Those were signed with a different key — **uninstall the old build first**, then install this one.
 
