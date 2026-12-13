@@ -142,4 +142,27 @@ class ToolsNetTest {
         assertEquals(emptyList<String>(), ToolsNet.parseDnsTxt(liar))
     }
 
+    // ---- speed test maths ----
+
+    @Test fun speedMbps() {
+        assertEquals(80.0, ToolsNet.mbps(10_000_000, 1_000_000_000), 0.001)   // 10 MB in 1 s = 80 Mbps
+        assertEquals(0.0, ToolsNet.mbps(5, 0), 0.0)
+    }
+
+    @Test fun speedPingJitter() {
+        assertEquals(-1 to -1, ToolsNet.pingJitter(listOf()))
+        assertEquals(40 to 0, ToolsNet.pingJitter(listOf(40.0)))
+        // median 41.5 → 42, jitter mean(|42-40|, |41-42|, |50-41|) = 4
+        assertEquals(42 to 4, ToolsNet.pingJitter(listOf(40.0, 42.0, 41.0, 50.0)))
+    }
+
+    @Test fun speedGaugeScale() {
+        assertEquals(100.0, SpeedGauge.scaleMax(0.0), 0.0)
+        assertEquals(100.0, SpeedGauge.scaleMax(99.0), 0.0)
+        assertEquals(1000.0, SpeedGauge.scaleMax(140.0), 0.0)
+        // dial positions grow with the value and stay inside 0..1
+        val a = SpeedGauge.frac(5.0, 100.0); val b = SpeedGauge.frac(50.0, 100.0)
+        assertTrue(a in 0.0..1.0 && b in 0.0..1.0 && b > a)
+        assertEquals(1.0, SpeedGauge.frac(5000.0, 1000.0), 0.0)
+    }
 }

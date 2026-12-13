@@ -129,7 +129,11 @@ class MainActivity : Base() {
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(6), dp(10), dp(4), dp(4))
         bar.addView(ico("menu") { drawer(true) })
-        bar.addView(label("ReX VPN", 19f, C.text, true).also { it.setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP, 1f))
+        bar.addView(label("ReX VPN", 19f, C.text, true).also {
+            it.setPadding(dp(8), 0, 0, 0); it.maxLines = 1
+            it.setAutoSizeTextTypeUniformWithConfiguration(13, 19, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }, lp(0, dp(30), 1f))
+        bar.addView(ico("speed") { startActivity(Intent(this, SpeedActivity::class.java)) }.also { it.contentDescription = "Speed test" })
         bar.addView(ico("paste") { importClipboard() })
         bar.addView(ico("qr") { scanQr() })
         bar.addView(ico("pulse") { pingAll() })
@@ -137,6 +141,9 @@ class MainActivity : Base() {
         val more = ico("more") { }
         more.setOnClickListener { moreMenu(more) }
         bar.addView(more)
+        // narrow phones: slightly tighter icons so the title keeps its room
+        if (resources.displayMetrics.widthPixels / resources.displayMetrics.density < 380)
+            for (i in 0 until bar.childCount) bar.getChildAt(i).let { v -> if (v is Ico) v.layoutParams = lp(dp(40), dp(44)) }
         root.addView(bar)
 
         // subscription tabs
@@ -602,6 +609,7 @@ class MainActivity : Base() {
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
         item("log", "Logs") { showLogs(true) }
         item("usage", "Usage", "Day, week and month usage card") { startActivity(Intent(this, UsageActivity::class.java)) }
+        item("speed", "Speed test", "Ping, download and upload through the VPN") { startActivity(Intent(this, SpeedActivity::class.java)) }
         item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
         sec("App")
         item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme") { Store.setFlag(this, "light", !C.light); recreate() }
