@@ -61,26 +61,35 @@ class UsageActivity : Base() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = glass(C.card, dp(20).toFloat(), C.line, 1)
+        // very light subtle outline so white cards don't look flat/plain
+        val border = if (C.light) 0x1F000000 else 0x2EFFFFFF
+        c.background = glass(C.card, dp(20).toFloat(), border, dp(1))
         c.elevation = dp(1).toFloat()
         c.setPadding(dp(18), dp(16), dp(18), dp(16))
         pane.addView(c, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
         return c
     }
 
-    /** Segmented tabs (DAY/WEEK/MONTH or SERVER/PROTOCOL). */
+    /** Segmented tabs (DAY/WEEK/MONTH or SERVER/PROTOCOL): equal widths,
+     *  label centred in its tab and the underline centred under the label. */
     private fun tabs(labels: List<String>, selected: Int, onPick: (Int) -> Unit): LinearLayout {
         val row = LinearLayout(this)
         row.gravity = Gravity.CENTER_VERTICAL
+        row.weightSum = labels.size.toFloat()
         labels.forEachIndexed { i, t ->
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
-            col.gravity = Gravity.CENTER_HORIZONTAL
-            col.setPadding(dp(6), dp(6), dp(6), dp(2))
-            col.addView(label(t, 13f, if (i == selected) C.text else C.muted, i == selected))
+            col.gravity = Gravity.CENTER
+            col.minimumHeight = dp(52)
+            col.setPadding(dp(6), dp(6), dp(6), dp(6))
+            col.addView(label(t, 13f, if (i == selected) C.text else C.muted, i == selected).also {
+                it.gravity = Gravity.CENTER; it.maxLines = 1
+            }, lp(MATCH, WRAP))
             val under = View(this)
             under.background = box(if (i == selected) C.accent else 0, dp(2).toFloat())
-            col.addView(under, lp(dp(28), dp(3)).also { it.topMargin = dp(5) })
+            col.addView(under, lp(dp(32), dp(3)).also {
+                it.topMargin = dp(6); it.gravity = Gravity.CENTER_HORIZONTAL
+            })
             col.setOnClickListener { if (i != selected) onPick(i) }
             row.addView(col, lp(0, WRAP, 1f))
         }
@@ -110,7 +119,7 @@ class UsageActivity : Base() {
         }
 
         // Period tabs
-        val tabCard = card().also { it.setPadding(dp(8), dp(4), dp(8), dp(8)) }
+        val tabCard = card().also { it.setPadding(dp(8), dp(2), dp(8), dp(2)) }
         tabCard.addView(tabs(listOf("DAY", "WEEK", "MONTH"), period.ordinal) {
             period = UsageHist.Period.values()[it]; draw()
         })
@@ -123,8 +132,9 @@ class UsageActivity : Base() {
         fun highlight(value: String, name: String) {
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
-            col.addView(label(value, 17f, C.text, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
-            col.addView(label(name, 12f, C.muted).also { it.setPadding(0, dp(3), 0, 0) })
+            col.setPadding(0, 0, dp(8), 0)
+            col.addView(label(value, 18f, C.text, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
+            col.addView(label(name, 12f, C.muted).also { it.setPadding(0, dp(4), 0, 0); it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
             hlRow.addView(col, lp(0, WRAP, 1f))
         }
         highlight(UsageHist.fmtDuration(agg.longestSec), "Longest Session")
@@ -184,7 +194,7 @@ class UsageActivity : Base() {
         bd.addView(label("Usage Breakdown", 16f, C.text, true))
         bd.addView(tabs(listOf("SERVER", "PROTOCOL"), if (byServer) 0 else 1) {
             byServer = it == 0; draw()
-        }.also { it.setPadding(0, dp(6), 0, 0) })
+        }.also { it.setPadding(0, dp(2), 0, 0) })
         val entries = UsageHist.breakdown(if (byServer) agg.servers else agg.protos)
         if (entries.isEmpty() || agg.total == 0L) {
             bd.addView(label("No usage yet in this period.\nConnect and use the VPN — your usage will appear here.", 13f, C.muted).also {
@@ -193,29 +203,36 @@ class UsageActivity : Base() {
         } else {
             val row = LinearLayout(this)
             row.gravity = Gravity.CENTER_VERTICAL
-            row.setPadding(0, dp(14), 0, dp(4))
+            row.setPadding(0, dp(16), 0, dp(6))
             val donutBox = FrameLayout(this)
-            donutBox.addView(Donut(this, entries.map { it.second }, palette), FrameLayout.LayoutParams(dp(148), dp(148)))
+            donutBox.addView(Donut(this, entries.map { it.second }, palette), FrameLayout.LayoutParams(dp(126), dp(126)))
             val centre = LinearLayout(this)
             centre.orientation = LinearLayout.VERTICAL
             centre.gravity = Gravity.CENTER
+            centre.setPadding(dp(24), 0, dp(24), 0)
             centre.addView(label("Total", 11f, C.muted).also { it.gravity = Gravity.CENTER })
-            centre.addView(label(Store.size(agg.total), 15f, C.text, true).also { it.gravity = Gravity.CENTER })
-            donutBox.addView(centre, FrameLayout.LayoutParams(dp(148), dp(148)))
-            row.addView(donutBox, lp(dp(148), dp(148)))
+            centre.addView(label(Store.size(agg.total), 16f, C.text, true).also {
+                it.gravity = Gravity.CENTER; it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END
+            })
+            donutBox.addView(centre, FrameLayout.LayoutParams(dp(126), dp(126)))
+            row.addView(donutBox, lp(dp(126), dp(126)))
             val legend = LinearLayout(this)
             legend.orientation = LinearLayout.VERTICAL
-            legend.setPadding(dp(16), 0, 0, 0)
+            legend.gravity = Gravity.CENTER_VERTICAL
+            legend.setPadding(dp(14), 0, 0, 0)
             entries.forEachIndexed { i, (name, bytes) ->
                 val lr = LinearLayout(this)
                 lr.gravity = Gravity.CENTER_VERTICAL
-                lr.setPadding(0, dp(4), 0, dp(4))
+                lr.setPadding(0, dp(5), 0, dp(5))
                 val dot = View(this)
                 dot.background = box(palette[i % palette.size], dp(5).toFloat())
-                lr.addView(dot, lp(dp(10), dp(10)))
-                lr.addView(label("$name: " + Store.size(bytes), 13f, C.text).also {
-                    it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END
-                }, lp(0, WRAP, 1f).also { it.marginStart = dp(9) })
+                lr.addView(dot, lp(dp(9), dp(9)))
+                lr.addView(label(name, 13f, C.text).also {
+                    it.maxLines = 2; it.ellipsize = TextUtils.TruncateAt.END; it.setLineSpacing(0f, 1.15f)
+                }, lp(0, WRAP, 1f).also { it.marginStart = dp(10) })
+                lr.addView(label(Store.size(bytes), 13f, C.text, true).also {
+                    it.maxLines = 1; it.gravity = Gravity.END
+                }, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
                 legend.addView(lr)
             }
             row.addView(legend, lp(0, WRAP, 1f))
@@ -242,7 +259,8 @@ class UsageActivity : Base() {
                     line.append(if (days < 0) "  ·  expired" else if (days == 1L) "  ·  ends today" else "  ·  $days days left")
                 }
                 sc.addView(label(line.toString(), 13f, C.muted).also {
-                    it.setPadding(0, dp(8), 0, 0); it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END
+                    it.setPadding(0, dp(10), 0, 0); it.maxLines = 2
+                    it.ellipsize = TextUtils.TruncateAt.END; it.setLineSpacing(0f, 1.25f)
                 })
             }
         }
@@ -253,13 +271,13 @@ class UsageActivity : Base() {
             11f, C.muted).also { it.setPadding(dp(4), dp(14), dp(4), 0); it.setLineSpacing(0f, 1.3f) })
     }
 
-    /** Donut chart: thick arcs, small gaps, grey ring when empty. */
+    /** Donut chart: slim elegant arcs, small gaps, grey ring when empty. */
     private class Donut(ctx: android.content.Context, private val values: List<Long>, private val colors: IntArray) : View(ctx) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             super.onDraw(c)
             val total = values.sum().toDouble()
-            val stroke = width * 0.16f
+            val stroke = width * 0.11f
             val r = RectF(stroke / 2 + 2, stroke / 2 + 2, width - stroke / 2 - 2, height - stroke / 2 - 2)
             p.style = Paint.Style.STROKE
             p.strokeWidth = stroke

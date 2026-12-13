@@ -276,12 +276,12 @@ class MainActivity : Base() {
         fab.background = fabBg(C.deep, C.accent)
         fab.elevation = dp(4).toFloat()
         fabIcon = Ico(this, "power"); fabIcon.color = C.onAccent
-        fab.addView(fabIcon, lp(dp(36), dp(36)))
+        fab.addView(fabIcon, lp(dp(42), dp(42)))
         fabSpin = android.widget.ProgressBar(this)
         fabSpin.isIndeterminate = true
         fabSpin.indeterminateTintList = android.content.res.ColorStateList.valueOf(C.onAccent)
         fabSpin.visibility = View.GONE
-        fab.addView(fabSpin, lp(dp(30), dp(30)))
+        fab.addView(fabSpin, lp(dp(34), dp(34)))
         fab.setOnClickListener { toggle() }
         fab.setOnTouchListener { _, e ->
             when (e.actionMasked) {

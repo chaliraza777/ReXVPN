@@ -301,10 +301,10 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
  */
 object CapsuleGeo {
     const val HEIGHT = 84
-    const val BUTTON = 44
+    const val BUTTON = 52   // Ali asked a little bigger (was 44); still fully inside
     const val ICON = 34   // box; glyph is half the box (v1.0.10 icon scale)
-    const val SEG_W = 0.55f
-    const val CENTER_W = 2.8f
+    const val SEG_W = 0.5f
+    const val CENTER_W = 3.0f
     /** Inner width for weighted segments: screen minus capsule margins
      *  (12+12), padding (8+8) and the two 1dp dividers. */
     fun innerWidth(screenDp: Int): Double = (screenDp - 24 - 16 - 2).toDouble()
