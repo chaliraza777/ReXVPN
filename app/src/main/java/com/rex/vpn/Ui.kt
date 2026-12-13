@@ -300,9 +300,9 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
  * nothing clipped — at small, typical and large widths.
  */
 object CapsuleGeo {
-    const val HEIGHT = 96
-    const val BUTTON = 54
-    const val ICON = 44   // box; glyph is half the box (v1.0.10 icon scale)
+    const val HEIGHT = 84
+    const val BUTTON = 50
+    const val ICON = 38   // box; glyph is half the box (v1.0.10 icon scale)
     const val SEG_W = 0.8f
     const val CENTER_W = 2.3f
     /** Inner width: screen minus capsule margins (12+12) and padding (8+8). */
@@ -311,6 +311,8 @@ object CapsuleGeo {
         innerWidth(screenDp) * SEG_W / (2 * SEG_W + CENTER_W)
     fun centerWidth(screenDp: Int): Double =
         innerWidth(screenDp) * CENTER_W / (2 * SEG_W + CENTER_W)
-    /** Width left for status/speed text beside the button (button + 10 gap). */
-    fun textWidth(screenDp: Int): Double = centerWidth(screenDp) - BUTTON - 10
+    /** Button sits a little forward (8dp) so it never touches Home. */
+    const val BUTTON_FWD = 8
+    /** Width left for status/speed text beside the button (fwd + button + 10 gap). */
+    fun textWidth(screenDp: Int): Double = centerWidth(screenDp) - BUTTON_FWD - BUTTON - 10
 }

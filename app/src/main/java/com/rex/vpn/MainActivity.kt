@@ -237,13 +237,13 @@ class MainActivity : Base() {
         pillColor = C.accent
         pill.background = barBg()
         pill.elevation = dp(6).toFloat()
-        pill.setPadding(dp(8), dp(8), dp(8), dp(8))
+        pill.setPadding(dp(8), dp(6), dp(8), dp(6))
         fun segment(icon: String, text: String, desc: String): LinearLayout {
             val seg = LinearLayout(this)
             seg.orientation = LinearLayout.VERTICAL
             seg.gravity = Gravity.CENTER
             seg.contentDescription = desc
-            seg.setPadding(dp(2), dp(6), dp(2), dp(6))
+            seg.setPadding(dp(2), dp(4), dp(2), dp(4))
             // transparent glass icon: clear line glyph, no filled chip behind it
             val ic = Ico(this, icon); ic.color = 0xE6FFFFFF.toInt()
             seg.addView(ic, lp(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
@@ -261,7 +261,7 @@ class MainActivity : Base() {
         home.setOnClickListener { homeTap() }
         homeSeg = home
         pill.addView(home, lp(0, WRAP, CapsuleGeo.SEG_W))
-        pill.addView(divider(), lp(dp(1), dp(48)))
+        pill.addView(divider(), lp(dp(1), dp(40)))
         // centre: normal round button + status, speed and Usage under them
         val center = LinearLayout(this)
         center.orientation = LinearLayout.VERTICAL
@@ -276,7 +276,7 @@ class MainActivity : Base() {
         fab.background = fabBg(C.deep, C.accent)
         fab.elevation = dp(4).toFloat()
         fabIcon = Ico(this, "power"); fabIcon.color = C.onAccent
-        fab.addView(fabIcon, lp(dp(40), dp(40)))
+        fab.addView(fabIcon, lp(dp(36), dp(36)))
         fabSpin = android.widget.ProgressBar(this)
         fabSpin.isIndeterminate = true
         fabSpin.indeterminateTintList = android.content.res.ColorStateList.valueOf(C.onAccent)
@@ -292,14 +292,16 @@ class MainActivity : Base() {
             }
             false
         }
-        centerRow.addView(fab, lp(dp(CapsuleGeo.BUTTON), dp(CapsuleGeo.BUTTON)))
+        centerRow.addView(fab, lp(dp(CapsuleGeo.BUTTON), dp(CapsuleGeo.BUTTON)).also { it.leftMargin = dp(CapsuleGeo.BUTTON_FWD) })
         val centerText = LinearLayout(this)
         centerText.orientation = LinearLayout.VERTICAL
         centerText.setPadding(dp(10), 0, 0, 0)
         status = label("Not connected", 13f, C.onAccent, true)
+        status.gravity = Gravity.CENTER
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
         centerText.addView(status)
         pillSpeed = label("Tap to connect", 10f, 0xE6FFFFFF.toInt(), true)
+        pillSpeed.gravity = Gravity.CENTER
         pillSpeed.maxLines = 1; pillSpeed.ellipsize = TextUtils.TruncateAt.END
         centerText.addView(pillSpeed)
         centerRow.addView(centerText, lp(0, WRAP, 1f))
@@ -309,7 +311,7 @@ class MainActivity : Base() {
         pillUsage.maxLines = 1; pillUsage.ellipsize = TextUtils.TruncateAt.END
         center.addView(pillUsage, lp(MATCH, WRAP).also { it.topMargin = dp(2) })
         pill.addView(center, lp(0, WRAP, CapsuleGeo.CENTER_W))
-        pill.addView(divider(), lp(dp(1), dp(48)))
+        pill.addView(divider(), lp(dp(1), dp(40)))
         val logs = segment("logs", "LOGS", "Logs")
         logs.setOnClickListener { showLogs(!logsVisible) }
         logsSeg = logs
@@ -326,12 +328,12 @@ class MainActivity : Base() {
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
-        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(20), dp(124)) })
+        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(20), dp(104)) })
         drawGame()
         frameRef = frame
         // overlay pages stop above the bottom bar so Home always stays visible/tappable
         // overlay stops exactly above the bar area: no gap, no shadow strip
-        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(122) }) }
+        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(98) }) }
 
         drawerView = buildDrawer(frame)
         frame.safeArea()
@@ -791,15 +793,15 @@ class MainActivity : Base() {
         drawSegments()
     }
 
-    /** Capsule segments: transparent glass icons, active one full white on a
-     *  translucent white chip, inactive slightly faded. */
+    /** Capsule segments: transparent glass icons, active one simply bright
+     *  white (no box/chip behind it), inactive slightly faded. */
     private fun drawSegments() {
         fun style(seg: LinearLayout?, active: Boolean) {
             seg ?: return
             val col = if (active) C.onAccent else 0xB3FFFFFF.toInt()
             (seg.getChildAt(0) as? Ico)?.color = col
             (seg.getChildAt(1) as? TextView)?.setTextColor(col)
-            seg.background = press(if (active) 0x2EFFFFFF else 0x00000000, dp(20).toFloat())
+            seg.background = press(0x00000000, dp(20).toFloat())   // no white box; active = white colour only
         }
         style(homeSeg, !logsVisible)
         style(logsSeg, logsVisible)

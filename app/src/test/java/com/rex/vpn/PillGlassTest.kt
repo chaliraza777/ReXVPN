@@ -59,6 +59,8 @@ class PillGlassTest {
     @Test fun capsuleGeometryFitsButtonAndText() {
         // Design B capsule: Home | Connect | Logs, normal button fully inside
         assertTrue(CapsuleGeo.BUTTON + 16 <= CapsuleGeo.HEIGHT)     // button + padding
+        assertTrue(CapsuleGeo.HEIGHT <= 88)                         // final polish: slimmer capsule
+        assertTrue(CapsuleGeo.BUTTON_FWD in 4..12)                  // button a little forward, off Home
         assertTrue(CapsuleGeo.ICON + 16 + 16 <= CapsuleGeo.HEIGHT)  // icon + label + padding
         for (w in listOf(320, 360, 412)) {
             assertTrue("segment at $w", CapsuleGeo.segmentWidth(w) >= 56)
