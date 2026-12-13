@@ -6,7 +6,7 @@
   <a href="https://github.com/chaliraza777/ReXVPN/releases/latest"><img src="https://img.shields.io/github/v/release/chaliraza777/ReXVPN?label=latest%20release&color=3B2FC9" alt="Latest release"></a>
   <a href="https://github.com/chaliraza777/ReXVPN/releases"><img src="https://img.shields.io/github/downloads/chaliraza777/ReXVPN/total?color=5EEAD4&label=downloads" alt="Downloads"></a>
   <a href="https://github.com/chaliraza777/ReXVPN/actions/workflows/build.yml"><img src="https://github.com/chaliraza777/ReXVPN/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/chaliraza777/ReXVPN?color=9B6CF6" alt="License: GPL-3.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-9B6CF6" alt="License: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
 </p>
 
@@ -125,9 +125,19 @@ Found a bug or have an idea? Open an [**issue**](https://github.com/chaliraza777
 
 ## 📄 License & credits
 
-ReX VPN's own code is released under the [GNU General Public License v3.0](LICENSE) (GPL-3.0), © 2026 chaliraza777.
+**ReX VPN is free and open-source software**, released under the [**GNU General Public License v3.0**](LICENSE) (GPL-3.0) — © 2026 chaliraza777. 💜
 
-In plain words: anyone can use, study, modify and share this code — but if you distribute a modified version, it must also be open source under the GPL, with the copyright notices kept. Closing the code and selling it as your own app is not allowed. (Versions up to v1.0.15 were released under the MIT License; the GPL applies from v1.0.16 onward.)
+That means, in simple words:
+
+- ✅ **Use it freely** — for yourself, your users, your panel, however you like.
+- ✅ **Study it and learn from it** — read the code, see how it works, make it your own.
+- ✅ **Improve it and share it** — fix a bug, add a feature, pass it on to others.
+- 🔓 **Keep it open** — if you share a modified version, its source code must stay open under the same GPL-3.0, with the copyright notices kept.
+- 🚫 **No closed copies** — taking this code, closing it, putting your own name on it and selling it as your own app is not allowed.
+
+The idea is simple: ReX VPN was built with love and shared freely, so it should stay free for everyone who builds on it. 🌱
+
+> Versions up to v1.0.15 were released under the MIT License; **GPL-3.0 applies from v1.0.16 onward**. The full license text is in the [LICENSE](LICENSE) file.
 
 Bundled engines keep their own licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
