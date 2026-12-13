@@ -30,7 +30,7 @@ class Node {
     var pbk = ""
     var sid = ""
     var spx = ""
-    var pcs = ""                // pinned certificate sha256 (ReXUI)
+    var pcs = ""                // pinned certificate sha256
     var insecure = false
     var obfs = ""               // hy2: salamander password
     var hop = ""                // hy2: port hopping range, e.g. 20000-30000
@@ -48,7 +48,7 @@ class Node {
     var authMode = false        // Slipstream: --authoritative
     var gso = false             // Slipstream: --gso
     var fast = false            // SlowDNS / V2Ray+DNS: run the VayDNS engine in dnstt-compatible mode (tunable, often faster)
-    var venc = "none"           // VLESS Encryption (ReXUI "VLESS Encryption"): "none" or the client key string
+    var venc = "none"           // VLESS Encryption (panel "VLESS Encryption"): "none" or the client key string
     var headerType = ""         // tcp/kcp header camouflage (http, wechat-video, ...), from headerType / vmess "type"
     var seed = ""               // kcp seed
     var plugin = ""             // ss SIP003 plugin (kept for sharing; Xray cannot run it)
@@ -420,7 +420,7 @@ class Node {
                     low.startsWith("rexssh://") -> rexssh(link)
                     low.startsWith("ovpn://") -> ovpnConf(b64(link.substringAfter("://").substringBefore('#')) ?: return null, dec(link.substringAfter('#', "")))
                     Lock.isLockedLink(link) -> if (Lock.isLegacyLink(link) || Lock.verified != true) {
-                        // Legacy ReXTunnel/old-version file, or not the original-signature APK:
+                        // Legacy old-version file, or not the original-signature APK:
                         // never decrypt. Keep only the sealed blob + display name; connecting is refused.
                         Node().also { it.type = "locked"; it.lockBlob = link.substringBefore('#'); it.name = dec(link.substringAfter('#', ""))
                             it.lockWhy = if (Lock.isLegacyLink(link)) Lock.LEGACY_WHY else Lock.ORIGINAL_WHY }
@@ -581,7 +581,7 @@ class Node {
 
         /** SSH over SlowDNS (DNSTT), VayDNS or Slipstream. */
         val DNS = linkedMapOf("dnstt" to "SlowDNS", "vay" to "VayDNS", "slip" to "Slipstream")
-        /** Every DNS tunnel type: the SSH ones and V2Ray + DNS (VLESS inside dnstt, ReXUI "DNS users"). */
+        /** Every DNS tunnel type: the SSH ones and V2Ray + DNS (VLESS inside dnstt). */
         val TUNNELS = LinkedHashMap(DNS).also { it["v2dns"] = "V2Ray + DNS" }
         val RTYPES = listOf("txt", "cname", "a", "aaaa", "mx", "ns", "srv", "caa", "null")
 
@@ -675,7 +675,7 @@ class Node {
             return n
         }
 
-        /** slipnet:// link from ReXUI / SlipGate (base64 of fields joined by |): the SSH-over-DNS kinds. */
+        /** slipnet:// link from panels / SlipGate (base64 of fields joined by |): the SSH-over-DNS kinds. */
         private fun slipnet(link: String): Node? {
             val f = (b64(link.substringAfter("://").substringBefore('#')) ?: return null).split('|')
             if (f.size < 20) return null
@@ -757,7 +757,7 @@ class Node {
                 if (e < 0) return null
                 n.addr = hp.substring(1, e); ps = hp.substring(e + 1).removePrefix(":")
             } else { n.addr = dec(hp.substringBefore(':')); ps = hp.substringAfter(':', "") }
-            n.port = if (ps.isEmpty() || ps.contains('-')) 36712 else ps.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null   // a range = any port; ReXUI listens on 36712
+            n.port = if (ps.isEmpty() || ps.contains('-')) 36712 else ps.toIntOrNull()?.takeIf { it in 1..65535 } ?: return null   // a range = any port; panels listen on 36712
             if (n.addr.isEmpty() || n.addr.contains(' ')) return null
             n.name = name.ifEmpty { n.id.substringBefore(':') + " · UDP Custom" }
             return n

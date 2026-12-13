@@ -11,7 +11,7 @@
 </p>
 
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
-ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
+any V2Ray panel and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
 <b>Latest public release: v1.0.22</b></p>
 
@@ -22,7 +22,7 @@ Light &amp; dark theme · No ads · No analytics · No account needed<br>
 Get the latest signed APK (currently **v1.0.22**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
-- ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
+- Package `com.rex.vpn`
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
@@ -88,7 +88,7 @@ The SSH editor looks like the tools you already know: Remarks, Address, Port, Us
 Export a config with the server details hidden from normal users, and optionally lock it to a device, set an expiry, or block root / packet sniffers / virtual apps.
 
 - Locked files are **version-based** (`rexv://`, format v2) and are only decrypted in the **original-signature** APK — the signing-certificate fingerprint is checked before decrypting, so a re-signed or modded build never sees the server details and connecting is refused.
-- ReX Tunnel locked files (`rext://`) and old-version locked files do not run in ReX VPN — re-export them from this app.
+- Old-version locked files (`rext://`) do not run in ReX VPN — re-export them from this app.
 - Honest note: this is obfuscation and access control, not strong secrecy — the key ships inside the APK, so a skilled reverse engineer can patch the checks. It keeps honest users honest; don't treat it as unbreakable.
 
 ## 🛡️ Security & privacy
@@ -101,16 +101,16 @@ Export a config with the server details hidden from normal users, and optionally
 - Release builds are obfuscated with R8; the mapping file is not published.
 - Found a security issue? See [SECURITY.md](SECURITY.md).
 
-## 🚀 For providers (ReXUI)
+## 🚀 For providers
 
-ReXUI panels hand these configs out ready-made — add your subscription link in the app and everything fills in. Any standard V2Ray subscription works too.
+Add your subscription link in the app and everything fills in. Any standard V2Ray subscription works.
 
 ## 🛠️ Build from source
 
 GitHub Actions builds the APK ([`.github/workflows/build.yml`](.github/workflows/build.yml)): it pulls the Xray core ([AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite)) and builds the DNS-tunnel engines (dnstt, VayDNS, Slipstream), the UDP Custom client and OpenVPN (with OpenSSL, Android build) from source. Unit tests run on every build.
 
 - Every push to `main` → unit tests + APK as a run artifact (debug-signed if no signing secret is set).
-- `[release]` commit → public release, version from the [`VERSION`](VERSION) file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexvpn` — ReX VPN has its own separate signing key, different from ReX Tunnel's, added by the repo owner in GitHub → Settings → Secrets). A debug-signed APK is never published as a release.
+- `[release]` commit → public release, version from the [`VERSION`](VERSION) file. A release build **fails** without the `SIGNING_KEY` secret (`password|base64(keystore)`, key alias `rexvpn` — added by the repo owner in GitHub → Settings → Secrets). A debug-signed APK is never published as a release.
 
 ### SSH link format
 

@@ -365,11 +365,11 @@ class EditActivity : Base() {
         } else if (n.type == "udp") {
             val line = if (n.addr.isNotEmpty()) n.addr + ":" + n.port + "@" + n.id else ""
             field("udpline", "UDP Custom line", line, hint = "host:1-65535@user:pass")
-            note("Paste the whole UDP Custom line from your ReXUI panel — server, ports and login all in one. Speed is in Settings → UDP Custom.")
+            note("Paste the whole UDP Custom line from your panel — server, ports and login all in one. Speed is in Settings → UDP Custom.")
         } else if (n.type in Node.TUNNELS) {
             field("ns", "Tunnel domain", n.ns, hint = "t.example.com")
             note(Node.TUNNELS[n.type] + " domain (the NS record of your server)")
-            if (n.type != "slip") { field("pbk", "Public key", n.pbk, hint = "hex"); note("The server's public key (ReXUI: Settings → DNS)") }
+            if (n.type != "slip") { field("pbk", "Public key", n.pbk, hint = "hex"); note("The server's public key (your panel: Settings → DNS)") }
             if (n.type != "slip") choice("DNS transport", listOf("udp" to "UDP", "dot" to "DoT (DNS over TLS)", "doh" to "DoH (DNS over HTTPS)"), n.dnsMode) { n.dnsMode = it }
             field("res", "DNS resolver(s)", n.res, hint = "1.1.1.1:53, 8.8.8.8:53")
             picks("res", if (n.dnsMode == "doh") listOf("https://cloudflare-dns.com/dns-query", "https://dns.google/dns-query") else listOf("1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53", "208.67.222.222:53", "1.0.0.1:53", "8.8.4.4:53"), true)

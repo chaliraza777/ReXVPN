@@ -156,7 +156,7 @@ class SshLogTest {
             "<font color=\"#eab308\">U</font><font color=\"#f97316\">I</font> " +
             "<font color=\"#8b5cf6\">Panel</font> 🚀</b></big></big></font><br>"
         val p = BannerHtml.parse(html)
-        assertEquals("🚀 ReXUI Panel 🚀", p.text)
+        assertEquals("🚀 MyVPN Panel 🚀", p.text)
         assertFalse(p.text.contains("<"))
         // each coloured letter carries its colour + bold + big scale
         val r = p.spans.first { p.text.substring(it.start, it.end) == "R" }
@@ -165,7 +165,7 @@ class SshLogTest {
         assertTrue(r.scale > 1.5f)
         val panel = p.spans.first { p.text.substring(it.start, it.end) == "Panel" }
         assertEquals(0xFF8B5CF6.toInt(), panel.color)
-        assertEquals("🚀 ReXUI Panel 🚀", BannerHtml.plain(html))
+        assertEquals("🚀 MyVPN Panel 🚀", BannerHtml.plain(html))
     }
 
     @Test
@@ -190,18 +190,18 @@ class SshLogTest {
 
     @Test
     fun bannerHtmlCopyLogLineIsPlain() {
-        val line = "[17:07:01] Server message: <b><font color=\"#0ea5e9\">ReXUI</font> Panel</b>"
-        assertEquals("[17:07:01] Server message: ReXUI Panel", BannerHtml.plainLogLine(line))
+        val line = "[17:07:01] Server message: <b><font color=\"#0ea5e9\">MyVPN</font> Panel</b>"
+        assertEquals("[17:07:01] Server message: MyVPN Panel", BannerHtml.plainLogLine(line))
         val other = "[17:07:01] Sending payload: GET / HTTP/1.1"
         assertEquals(other, BannerHtml.plainLogLine(other))
     }
 
     @Test
     fun serverMessageLinesKeepHtmlForRenderingButSkipTagOnly() {
-        val lines = SshLog.serverMessageLines("<b><font color=\"#0ea5e9\">ReXUI Panel</font></b>")
+        val lines = SshLog.serverMessageLines("<b><font color=\"#0ea5e9\">MyVPN Panel</font></b>")
         assertEquals(1, lines.size)
         assertTrue(lines[0].startsWith("Server message: "))
-        assertEquals("ReXUI Panel", BannerHtml.plain(lines[0].substringAfter("Server message: ")))
+        assertEquals("MyVPN Panel", BannerHtml.plain(lines[0].substringAfter("Server message: ")))
         assertTrue(SshLog.serverMessageLines("<br><br>").isEmpty())
     }
 

@@ -188,7 +188,7 @@ object SshLog {
 }
 
 /**
- * Safe mini-renderer for SSH server banners, which panels (ReXUI included) send as HTML:
+ * Safe mini-renderer for SSH server banners, which panels send as HTML:
  * `<br><font size="6"><big><b>🚀 <font color="#0ea5e9">R</font>… Panel 🚀</b></big></font><br>`.
  * NetMod renders that in colour; we parse a safe subset into plain text + style spans for
  * the log UI — no WebView, no JS, no external resources, ever. Supported: <br>, <b>/<strong>,

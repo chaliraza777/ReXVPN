@@ -20,10 +20,8 @@ ads, no analytics, no account, and no tracking of any kind.
   the latest release version.
 - **Geo domain lists** for the routing rules, downloaded from their public
   GitHub releases when you enable/update them.
-- **Cloudflare speed test** (`speed.cloudflare.com`), only when you open
-  *Speed test* and tap GO. It downloads and uploads test data (tens to a few
-  hundred MB) and shows the IP/ISP and Cloudflare location the server saw.
-  Connected, it runs through your VPN server.
+- **fast.com** (Netflix's speed test) opens in your own browser only when
+  you tap the speed-test icon. This app sends nothing to it.
 - DNS lookups go through the tunnel or the resolver you configure in the app.
 
 ## Permissions

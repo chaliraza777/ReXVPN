@@ -1,4 +1,4 @@
-"""UDP Custom: the ReXUI server reads HTTP Custom's login format ([u16 user len][u16 pass len][user][pass]).
+"""UDP Custom: the server reads HTTP Custom's login format ([u16 user len][u16 pass len][user][pass]).
 Make the Hysteria v1 client send it when HY1_EPRO_AUTH=1."""
 import sys
 p = sys.argv[1]; s = open(p).read()

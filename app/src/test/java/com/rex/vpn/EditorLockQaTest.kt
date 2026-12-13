@@ -77,7 +77,7 @@ class EditorLockQaTest {
     @Test fun lockedFormatGate() {
         assertTrue(Lock.formatOk(JSONObject().put("app", "rexvpn").put("v", Lock.FORMAT_V)))
         assertFalse(Lock.formatOk(JSONObject().put("v", 1)))                                   // old version
-        assertFalse(Lock.formatOk(JSONObject().put("app", "rextunnel").put("v", Lock.FORMAT_V)))
+        assertFalse(Lock.formatOk(JSONObject().put("app", "otherapp").put("v", Lock.FORMAT_V)))
         assertFalse(Lock.formatOk(JSONObject().put("app", "rexvpn").put("v", Lock.FORMAT_V + 1)))
         assertFalse(Lock.formatOk(JSONObject()))
         assertTrue(Lock.isLockedLink("rexv://abc#Name"))
@@ -94,7 +94,7 @@ class EditorLockQaTest {
         assertNotNull(o)
         assertEquals("vless://example", o!!.optString("l"))
         assertEquals(Lock.FORMAT_V, o.optInt("v"))
-        // Same blob under the legacy ReXTunnel scheme: never opened.
+        // Same blob under the legacy rext:// scheme: never opened.
         assertNull(Lock.open("rext://" + blob.removePrefix("rexv://")))
         // Tampered blob: refused.
         val mid = blob.length / 2

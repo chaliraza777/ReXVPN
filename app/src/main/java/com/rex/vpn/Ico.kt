@@ -176,17 +176,6 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
                 c.drawLine(x(12f), y(14f), x(17f), y(8.5f), p)
                 p.style = Paint.Style.FILL; c.drawCircle(x(12f), y(14f), s / 14f, p); p.style = Paint.Style.STROKE
             }
-            "wifi" -> {
-                c.drawArc(RectF(x(2f), y(6f), x(22f), y(26f)), 225f, 90f, false, p)
-                c.drawArc(RectF(x(6f), y(10f), x(18f), y(22f)), 225f, 90f, false, p)
-                p.style = Paint.Style.FILL; c.drawCircle(x(12f), y(19f), s / 12f, p); p.style = Paint.Style.STROKE
-            }
-            "down" -> { c.drawCircle(x(12f), y(12f), s * 0.4f, p); c.drawLine(x(12f), y(7f), x(12f), y(16.5f), p); c.drawLine(x(8.5f), y(13f), x(12f), y(16.5f), p); c.drawLine(x(15.5f), y(13f), x(12f), y(16.5f), p) }
-            "up" -> { c.drawCircle(x(12f), y(12f), s * 0.4f, p); c.drawLine(x(12f), y(17f), x(12f), y(7.5f), p); c.drawLine(x(8.5f), y(11f), x(12f), y(7.5f), p); c.drawLine(x(15.5f), y(11f), x(12f), y(7.5f), p) }
-            "jitter" -> {
-                c.drawCircle(x(12f), y(12f), s * 0.4f, p)
-                val r = Path(); r.moveTo(x(6.5f), y(13f)); r.cubicTo(x(8.5f), y(8f), x(10.5f), y(8f), x(12f), y(12f)); r.cubicTo(x(13.5f), y(16f), x(15.5f), y(16f), x(17.5f), y(11f)); c.drawPath(r, p)
-            }
             "apps" -> for ((a, b) in listOf(4f to 4f, 14f to 4f, 4f to 14f, 14f to 14f)) c.drawRoundRect(RectF(x(a), y(b), x(a + 6f), y(b + 6f)), s / 16f, s / 16f, p)
         }
     }

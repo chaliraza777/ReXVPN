@@ -16,14 +16,14 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Locked configs (rexv://, format v2): the real link is encrypted, server details are
  * hidden in the app, and the owner can add rules (device, expiry, root, sniffers, logs, Wi-Fi).
- * Only the CURRENT ReX VPN format runs here: ReXTunnel locked files (rext://) and
+ * Only the CURRENT ReX VPN format runs here: older locked files (rext://) and
  * old-version locked files are refused without decrypting or showing their contents.
  * Note: this stops normal users from copying your server, not a determined reverse engineer.
  */
 object Lock {
     const val FORMAT_V = 2
     const val SCHEME = "rexv://"
-    const val LEGACY_WHY = "This locked file is from an old version / ReXTunnel and does not run in ReX VPN. Ask the owner to export it again from the new ReX VPN app"
+    const val LEGACY_WHY = "This locked file is from an old version and does not run in ReX VPN. Ask the owner to export it again from the new ReX VPN app"
     const val ORIGINAL_WHY = "This config only runs in the original ReX VPN app"
 
     /** Any locked link, current or legacy (both are treated as sealed, never edited/shared). */
@@ -32,7 +32,7 @@ object Lock {
         return s.startsWith(SCHEME) || s.startsWith("rext://")
     }
 
-    /** Old-format locked file (ReXTunnel / pre-v2): refused, contents never opened. */
+    /** Old-format locked file (pre-v2): refused, contents never opened. */
     fun isLegacyLink(link: String): Boolean = link.trimStart().lowercase().startsWith("rext://")
 
     /** Pure format gate: only the current ReX VPN locked format is accepted. */
@@ -51,7 +51,7 @@ object Lock {
 
     fun open(link: String): JSONObject? {
         val s = link.trim()
-        if (!s.lowercase().startsWith(SCHEME)) return null   // legacy rext:// (ReXTunnel / old version): never opened
+        if (!s.lowercase().startsWith(SCHEME)) return null   // legacy rext:// (old version): never opened
         return try {
             val b = java.util.Base64.getUrlDecoder().decode(s.substring(SCHEME.length).substringBefore('#'))
             if (b.size <= 12 + 16) return null   // IV + GCM tag at the very least; anything shorter is tampered/truncated
