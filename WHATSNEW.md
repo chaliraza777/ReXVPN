@@ -1,12 +1,11 @@
-# ReX VPN v1.0.15 — bigger connect button + usage page polish 💊📊
+# ReX VPN v1.0.16 — now GPL-3.0 📄
 
-- **⏻ Connect button thora bara** — the round button in the **Home | Connect | Logs** capsule is a little bigger now, easier to tap, still fully inside the capsule with the status/speed text exactly centred.
-- **📊 Usage page polish** — **DAY / WEEK / MONTH** and **SERVER / PROTOCOL** tab labels sit centred in their box with underlines exactly under them, the breakdown donut ring is slimmer and more elegant, the legend lines up neatly (long server names wrap, amounts stay tidy on the right), every card has a very light subtle border so it does not look flat, and spacing/alignment is consistent in light and dark theme.
-- Nothing else changed — kill switch, IP + DNS leak test, smooth swipe, settings and every protocol exactly as they were.
+- **📄 License change: MIT → GPL-3.0** — from this version onward, ReX VPN's own code is released under the **GNU General Public License v3.0**. In simple words: anyone can use, study, modify and share the code, but a modified version that is distributed must also stay open source under the GPL, with the copyright notices kept. Taking the code, closing it and selling it as your own app is **not allowed**.
+- Nothing else changed in the app — same Home | Connect | Logs capsule, bigger connect button, Usage card, kill switch, IP + DNS leak test, smooth swipe and every protocol exactly as in v1.0.15.
 
 ## ⬇️ Install / update
 
-Download **`ReXVPN-1.0.15.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
+Download **`ReXVPN-1.0.16.apk`** below. Android 8.0+ · `arm64-v8a` / `armeabi-v7a`. On v0.1.16 or newer this installs as a normal update — **Check for update** inside the app will offer it too, and your configs and settings stay.
 
 > ⚠️ Coming from a build older than v0.1.16? Those were signed with a different key — **uninstall the old build first**, then install this one.
 

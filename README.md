@@ -6,31 +6,30 @@
   <a href="https://github.com/chaliraza777/ReXVPN/releases/latest"><img src="https://img.shields.io/github/v/release/chaliraza777/ReXVPN?label=latest%20release&color=3B2FC9" alt="Latest release"></a>
   <a href="https://github.com/chaliraza777/ReXVPN/releases"><img src="https://img.shields.io/github/downloads/chaliraza777/ReXVPN/total?color=5EEAD4&label=downloads" alt="Downloads"></a>
   <a href="https://github.com/chaliraza777/ReXVPN/actions/workflows/build.yml"><img src="https://github.com/chaliraza777/ReXVPN/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/chaliraza777/ReXVPN?color=9B6CF6" alt="License: MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/chaliraza777/ReXVPN?color=9B6CF6" alt="License: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
 </p>
 
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.15</b></p>
+<b>Latest public release: v1.0.16</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.15**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.16**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.15
+## 🆕 What's new in v1.0.16
 
-- **⏻ Bigger connect button** — the round button in the **Home | Connect | Logs** capsule is a little bigger and easier to tap, with the status/speed text still exactly centred.
-- **📊 Usage page polish** — tab labels centred in their box, underlines under them, a slimmer breakdown donut, a tidy legend (long names wrap, amounts aligned), a very light subtle border on every card, and consistent spacing in light and dark theme.
-- Everything else is unchanged: transparent glass icons, normal round connect button (purple → amber spinner → green), **🎮 Game mode** close to the capsule, smooth swipe, **kill switch**, **IP + DNS leak test**, and the **Usage card** (DAY / WEEK / MONTH, highlights, connection summary, server/protocol donut).
+- **📄 License change: MIT → GPL-3.0** — from this version onward, ReX VPN's own code is released under the [GNU General Public License v3.0](LICENSE). You can still use, study, modify and share it, but any modified version you distribute must also stay open source under the GPL — taking the code, closing it and selling it as your own is not allowed. Copyright notices must be kept.
+- Nothing else changed in the app — same capsule, connect button, Usage card, kill switch, leak test and every protocol exactly as in v1.0.15.
 
 ## ✨ Highlights
 
@@ -126,7 +125,11 @@ Found a bug or have an idea? Open an [**issue**](https://github.com/chaliraza777
 
 ## 📄 License & credits
 
-ReX VPN's own code is released under the [MIT License](LICENSE). Bundled engines keep their own licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+ReX VPN's own code is released under the [GNU General Public License v3.0](LICENSE) (GPL-3.0), © 2026 chaliraza777.
+
+In plain words: anyone can use, study, modify and share this code — but if you distribute a modified version, it must also be open source under the GPL, with the copyright notices kept. Closing the code and selling it as your own app is not allowed. (Versions up to v1.0.15 were released under the MIT License; the GPL applies from v1.0.16 onward.)
+
+Bundled engines keep their own licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 Xray core via [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) · [OpenVPN 2.6](https://github.com/OpenVPN/openvpn) with [OpenSSL](https://github.com/openssl/openssl) · DNS tunnels: [dnstt](https://www.bamsoftware.com/software/dnstt/), VayDNS, Slipstream · SSH via [JSch (mwiede)](https://github.com/mwiede/jsch) · Hysteria via [apernet/hysteria](https://github.com/apernet/hysteria)
 

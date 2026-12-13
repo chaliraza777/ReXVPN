@@ -1,6 +1,6 @@
 # Third-party notices
 
-ReX VPN's own code is under the [MIT License](LICENSE). The app bundles or
+ReX VPN's own code is under the [GNU General Public License v3.0](LICENSE) (GPL-3.0). The app bundles or
 builds the following third-party components, which remain under their own
 licenses. This file is a summary for convenience; the upstream license texts
 govern.
