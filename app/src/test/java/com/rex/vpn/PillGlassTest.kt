@@ -57,18 +57,17 @@ class PillGlassTest {
     }
 
     @Test fun capsuleGeometryFitsButtonAndText() {
-        // Design B capsule: Home | Connect | Logs, normal button fully inside
-        assertTrue(CapsuleGeo.BUTTON >= 58)                         // Ali: thora aur bara button, easy press
-        assertTrue(CapsuleGeo.BUTTON + 16 <= CapsuleGeo.HEIGHT)     // button + padding
-        assertTrue(CapsuleGeo.HEIGHT <= 88)                         // final polish: slimmer capsule
-        assertTrue(CapsuleGeo.BUTTON_FWD in 2..12)                  // button a little forward, off Home
-        assertTrue(CapsuleGeo.ICON + 16 + 16 <= CapsuleGeo.HEIGHT)  // icon + label + padding
+        // Screenshot capsule: HOME | glowing button + status/speed/config | LOGS
+        assertTrue(CapsuleGeo.BUTTON >= 58)                         // big power button, easy press
+        assertTrue(CapsuleGeo.RING > CapsuleGeo.BUTTON)             // glowing ring around it
+        assertTrue(CapsuleGeo.RING + 40 <= CapsuleGeo.HEIGHT)       // ring + status row fit the height
+        assertTrue(CapsuleGeo.ICON + 14 + 8 <= CapsuleGeo.HEIGHT)   // icon + label + padding
+        assertTrue(CapsuleGeo.SEG >= CapsuleGeo.ICON)               // HOME/LOGS icon fits its segment
         for (w in listOf(320, 360, 412)) {
-            assertTrue("segment at $w", CapsuleGeo.segmentWidth(w) >= CapsuleGeo.ICON)
-            // status/speed text centred in the capsule, readable width
-            assertTrue("text at $w", CapsuleGeo.textWidth(w) >= 80)
-            assertEquals(0.0, CapsuleGeo.textCenterOffset(w), 0.001)
-            assertTrue(CapsuleGeo.centerWidth(w) > CapsuleGeo.segmentWidth(w))
+            // status + timer/ping chip row spans the centre column
+            assertTrue("centre at $w", CapsuleGeo.centerWidth(w) >= 190)
+            // speed pill text (down | up) readable, config name can ellipsize
+            assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 115)
         }
     }
 

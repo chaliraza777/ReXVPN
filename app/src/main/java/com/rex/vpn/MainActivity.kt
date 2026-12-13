@@ -77,10 +77,17 @@ class MainActivity : Base() {
     private lateinit var fabIcon: Ico
     private lateinit var fabSpin: android.widget.ProgressBar
     private lateinit var status: TextView
-    private lateinit var pillSpeed: TextView
-    private lateinit var pillUsage: TextView
-    private lateinit var pill: LinearLayout
-    private var pillColor = 0
+    private lateinit var timerChip: TextView
+    private lateinit var pillDown: TextView
+    private lateinit var pillUp: TextView
+    private lateinit var pillTotal: TextView
+    private lateinit var cfgDot: View
+    private lateinit var cfgBadge: TextView
+    private lateinit var cfgName: TextView
+    private lateinit var fabRing: FrameLayout
+    private var homeIcon: Ico? = null
+    private var logsIcon: Ico? = null
+    private lateinit var pill: FrameLayout
     private var dots: List<View> = listOf()
     private val logAd = LogAd()
     private val ui = Handler(Looper.getMainLooper())
@@ -228,47 +235,71 @@ class MainActivity : Base() {
         this.pager = pager
         root.addView(pager, lp(MATCH, 0, 1f))
 
-        // Bottom capsule (Design B): Home | Connect | Logs, divider lines,
-        // brand purple gradient. Normal round button inside the capsule centre
-        // (no raised 3D, no halo/orbit), status + speed + Usage beside/under it.
-        pill = LinearLayout(this)
-        pill.orientation = LinearLayout.HORIZONTAL
-        pill.gravity = Gravity.CENTER_VERTICAL
-        pillColor = C.accent
-        pill.background = barBg()
+        // Bottom capsule (Ali's screenshot design): HOME | glowing power
+        // button | status + timer/ping chip, outlined speed pill, config
+        // chip (protocol + name, NO config-change arrow) | LOGS with dot.
+        // Purple when not connected, deep teal when connected.
+        pill = FrameLayout(this)
+        pill.background = barBg(Core.OFF)
         pill.elevation = dp(6).toFloat()
-        pill.setPadding(dp(6), dp(6), dp(6), dp(6))
-        fun segment(icon: String, text: String, desc: String): LinearLayout {
+        fun segment(icon: String, text: String, desc: String, dot: Boolean): LinearLayout {
             val seg = LinearLayout(this)
             seg.orientation = LinearLayout.VERTICAL
             seg.gravity = Gravity.CENTER
             seg.contentDescription = desc
-            seg.setPadding(dp(2), dp(4), dp(2), dp(4))
-            // transparent glass icon: clear line glyph, no filled chip behind it
+            seg.background = press(0x00000000, dp(24).toFloat())
+            val iconFrame = FrameLayout(this)
+            // transparent clear icon: line glyph, no filled chip behind it
             val ic = Ico(this, icon); ic.color = 0xE6FFFFFF.toInt()
-            seg.addView(ic, lp(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
+            if (icon == "home") homeIcon = ic else logsIcon = ic
+            iconFrame.addView(ic, FrameLayout.LayoutParams(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
+            if (dot) {
+                val d = View(this)
+                d.background = box(0xFF2DD4BF.toInt(), dp(5).toFloat(), 0xFF134E4A.toInt(), dp(1))
+                iconFrame.addView(d, FrameLayout.LayoutParams(dp(10), dp(10), Gravity.TOP or Gravity.END).also { it.topMargin = dp(4); it.marginEnd = dp(4) })
+            }
+            seg.addView(iconFrame, lp(dp(CapsuleGeo.ICON), dp(CapsuleGeo.ICON)))
             seg.addView(label(text, 10.5f, 0xE6FFFFFF.toInt(), true).also {
                 it.gravity = Gravity.CENTER; it.maxLines = 1; it.letterSpacing = 0.08f
             })
             return seg
         }
-        fun divider(): View {
-            val d = View(this)
-            d.background = box(0x40FFFFFF, dp(1).toFloat())
-            return d
-        }
-        val home = segment("home", "HOME", "Home, back to Default")
+        val home = segment("home", "HOME", "Home, back to Default", false)
         home.setOnClickListener { homeTap() }
         homeSeg = home
-        pill.addView(home, lp(0, WRAP, CapsuleGeo.SEG_W))
-        pill.addView(divider(), lp(dp(1), dp(40)))
-        // centre: normal round button + status, speed and Usage under them
+        pill.addView(home, FrameLayout.LayoutParams(dp(CapsuleGeo.SEG), MATCH, Gravity.START or Gravity.CENTER_VERTICAL))
+        val logs = segment("logs", "LOGS", "Logs", true)
+        logs.setOnClickListener { showLogs(!logsVisible) }
+        logsSeg = logs
+        pill.addView(logs, FrameLayout.LayoutParams(dp(CapsuleGeo.SEG), MATCH, Gravity.END or Gravity.CENTER_VERTICAL))
+
+        // centre column: status row on top, then button + speed/config stack
         val center = LinearLayout(this)
         center.orientation = LinearLayout.VERTICAL
         center.gravity = Gravity.CENTER_HORIZONTAL
-        val centerRow = LinearLayout(this)
-        centerRow.orientation = LinearLayout.HORIZONTAL
-        centerRow.gravity = Gravity.CENTER_VERTICAL
+        center.setPadding(dp(2), dp(7), dp(2), dp(7))
+        val statusRow = LinearLayout(this)
+        statusRow.orientation = LinearLayout.HORIZONTAL
+        statusRow.gravity = Gravity.CENTER
+        status = label("Not Connected", 15f, C.onAccent, true)
+        status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
+        status.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        statusRow.addView(status)
+        timerChip = label("", 10.5f, 0xFF5EEAD4.toInt(), true)
+        timerChip.maxLines = 1
+        timerChip.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        timerChip.background = box(0x59000000.toInt(), dp(12).toFloat(), 0x33FFFFFF, dp(1))
+        timerChip.setPadding(dp(7), dp(3), dp(7), dp(3))
+        timerChip.visibility = View.GONE
+        statusRow.addView(timerChip, lp(WRAP, WRAP).also { it.leftMargin = dp(8) })
+        center.addView(statusRow, lp(MATCH, dp(26)))
+
+        val midRow = LinearLayout(this)
+        midRow.orientation = LinearLayout.HORIZONTAL
+        midRow.gravity = Gravity.CENTER_VERTICAL
+        // glowing ring around the normal round power button
+        fabRing = FrameLayout(this)
+        fabRing.background = ringBg(0x66FFFFFF.toInt())
         fab = LinearLayout(this)
         fab.orientation = LinearLayout.VERTICAL
         fab.gravity = Gravity.CENTER
@@ -276,7 +307,7 @@ class MainActivity : Base() {
         fab.background = fabBg(C.deep, C.accent)
         fab.elevation = dp(4).toFloat()
         fabIcon = Ico(this, "power"); fabIcon.color = C.onAccent
-        fab.addView(fabIcon, lp(dp(46), dp(46)))
+        fab.addView(fabIcon, lp(dp(48), dp(48)))
         fabSpin = android.widget.ProgressBar(this)
         fabSpin.isIndeterminate = true
         fabSpin.indeterminateTintList = android.content.res.ColorStateList.valueOf(C.onAccent)
@@ -292,32 +323,59 @@ class MainActivity : Base() {
             }
             false
         }
-        centerRow.addView(fab, lp(dp(CapsuleGeo.BUTTON), dp(CapsuleGeo.BUTTON)).also { it.leftMargin = dp(CapsuleGeo.BUTTON_FWD) })
-        val centerText = LinearLayout(this)
-        centerText.orientation = LinearLayout.VERTICAL
-        status = label("Not connected", 13f, C.onAccent, true)
-        status.gravity = Gravity.CENTER
-        status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
-        centerText.addView(status)
-        pillSpeed = label("Tap to connect", 10f, 0xE6FFFFFF.toInt(), true)
-        pillSpeed.gravity = Gravity.CENTER
-        pillSpeed.maxLines = 1; pillSpeed.ellipsize = TextUtils.TruncateAt.END
-        centerText.addView(pillSpeed)
-        centerRow.addView(centerText, lp(0, WRAP, 1f).also { it.leftMargin = dp(CapsuleGeo.TEXT_GAP) })
-        // Balancing spacer, as wide as button side: keeps the status/speed
-        // text centred in the capsule, not pushed right of centre.
-        centerRow.addView(View(this), lp(dp(CapsuleGeo.SIDE), dp(1)))
-        center.addView(centerRow, lp(MATCH, WRAP))
-        pillUsage = label("", 9.5f, 0xCCFFFFFF.toInt())
-        pillUsage.gravity = Gravity.CENTER
-        pillUsage.maxLines = 1; pillUsage.ellipsize = TextUtils.TruncateAt.END
-        center.addView(pillUsage, lp(MATCH, WRAP).also { it.topMargin = dp(2) })
-        pill.addView(center, lp(0, WRAP, CapsuleGeo.CENTER_W))
-        pill.addView(divider(), lp(dp(1), dp(40)))
-        val logs = segment("logs", "LOGS", "Logs")
-        logs.setOnClickListener { showLogs(!logsVisible) }
-        logsSeg = logs
-        pill.addView(logs, lp(0, WRAP, CapsuleGeo.SEG_W))
+        fabRing.addView(fab, FrameLayout.LayoutParams(dp(CapsuleGeo.BUTTON), dp(CapsuleGeo.BUTTON), Gravity.CENTER))
+        midRow.addView(fabRing, lp(dp(CapsuleGeo.RING), dp(CapsuleGeo.RING)))
+
+        val stack = LinearLayout(this)
+        stack.orientation = LinearLayout.VERTICAL
+        stack.gravity = Gravity.CENTER_HORIZONTAL
+        // outlined speed pill: speeds on one line, TOTAL under them
+        val speedPill = LinearLayout(this)
+        speedPill.orientation = LinearLayout.VERTICAL
+        speedPill.gravity = Gravity.CENTER
+        speedPill.background = box(0x1A000000.toInt(), dp(22).toFloat(), 0x80FFFFFF.toInt(), dp(1))
+        speedPill.setPadding(dp(6), dp(4), dp(6), dp(4))
+        val speedRow = LinearLayout(this)
+        speedRow.orientation = LinearLayout.HORIZONTAL
+        speedRow.gravity = Gravity.CENTER
+        pillDown = label("↓ 0.0 KB/s", 10f, 0xFF5EEAD4.toInt(), true)
+        pillDown.maxLines = 1
+        pillDown.setAutoSizeTextTypeUniformWithConfiguration(8, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        speedRow.addView(pillDown)
+        speedRow.addView(label("  |  ", 10f, 0x99FFFFFF.toInt()))
+        pillUp = label("↑ 0.0 KB/s", 10f, 0xFF5EEAD4.toInt(), true)
+        pillUp.maxLines = 1
+        pillUp.setAutoSizeTextTypeUniformWithConfiguration(8, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        speedRow.addView(pillUp)
+        speedPill.addView(speedRow)
+        pillTotal = label("TOTAL  0.0 MB", 10f, 0xFFFDE68A.toInt(), true)
+        pillTotal.gravity = Gravity.CENTER
+        pillTotal.maxLines = 1
+        speedPill.addView(pillTotal)
+        stack.addView(speedPill, lp(MATCH, WRAP))
+        // config chip: status dot + protocol badge + name (no arrow, no switcher)
+        val cfgChip = LinearLayout(this)
+        cfgChip.orientation = LinearLayout.HORIZONTAL
+        cfgChip.gravity = Gravity.CENTER_VERTICAL
+        cfgChip.background = box(0x26000000.toInt(), dp(14).toFloat(), 0x33FFFFFF, dp(1))
+        cfgChip.setPadding(dp(8), dp(3), dp(10), dp(3))
+        cfgDot = View(this)
+        cfgDot.background = box(0xB3FFFFFF.toInt(), dp(4).toFloat())
+        cfgChip.addView(cfgDot, lp(dp(8), dp(8)))
+        cfgBadge = label("", 10f, C.onAccent, true)
+        cfgBadge.maxLines = 1
+        cfgBadge.background = box(0x66000000.toInt(), dp(7).toFloat())
+        cfgBadge.setPadding(dp(6), dp(2), dp(6), dp(2))
+        cfgChip.addView(cfgBadge, lp(WRAP, WRAP).also { it.leftMargin = dp(6) })
+        cfgName = label("", 12f, C.onAccent)
+        cfgName.maxLines = 1; cfgName.ellipsize = TextUtils.TruncateAt.END
+        cfgChip.addView(cfgName, lp(0, WRAP, 1f).also { it.leftMargin = dp(7) })
+        stack.addView(cfgChip, lp(MATCH, WRAP).also { it.topMargin = dp(6) })
+        midRow.addView(stack, lp(0, WRAP, 1f).also { it.leftMargin = dp(8) })
+        center.addView(midRow, lp(MATCH, WRAP).also { it.topMargin = dp(2) })
+        pill.addView(center, FrameLayout.LayoutParams(MATCH, MATCH).also {
+            it.leftMargin = dp(CapsuleGeo.SEG); it.rightMargin = dp(CapsuleGeo.SEG)
+        })
         root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(8), dp(2), dp(8), dp(12)) })
         drawSegments()
         pill.enterAnim()
@@ -330,12 +388,12 @@ class MainActivity : Base() {
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
-        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(16), dp(108)) })
+        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(16), dp(CapsuleGeo.HEIGHT + 20)) })
         drawGame()
         frameRef = frame
         // overlay pages stop above the bottom bar so Home always stays visible/tappable
         // overlay stops exactly above the bar area: no gap, no shadow strip
-        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(102) }) }
+        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(CapsuleGeo.HEIGHT + 14) }) }
 
         drawerView = buildDrawer(frame)
         frame.safeArea()
@@ -801,7 +859,7 @@ class MainActivity : Base() {
         fun style(seg: LinearLayout?, active: Boolean) {
             seg ?: return
             val col = if (active) C.onAccent else 0xB3FFFFFF.toInt()
-            (seg.getChildAt(0) as? Ico)?.color = col
+            (if (seg === homeSeg) homeIcon else logsIcon)?.color = col
             (seg.getChildAt(1) as? TextView)?.setTextColor(col)
             seg.background = press(0x00000000, dp(20).toFloat())   // no white box; active = white colour only
         }
@@ -900,14 +958,59 @@ class MainActivity : Base() {
         return g
     }
 
-    /** Capsule background: brand-purple gradient with a luminous border. */
-    private fun barBg(): android.graphics.drawable.GradientDrawable {
+    /** Capsule background: purple not-connected, deep teal connected,
+     *  blue connecting, dark red while the kill switch holds. */
+    private fun barBg(state: Int): android.graphics.drawable.GradientDrawable {
+        val colors = when (state) {
+            Core.ON -> intArrayOf(0xFF0F766E.toInt(), 0xFF115E59.toInt(), 0xFF042F2E.toInt())
+            Core.CONNECTING -> intArrayOf(0xFF2563EB.toInt(), 0xFF1D4ED8.toInt(), 0xFF172554.toInt())
+            Core.BLOCKED -> intArrayOf(0xFF991B1B.toInt(), 0xFF7F1D1D.toInt(), 0xFF450A0A.toInt())
+            else -> intArrayOf(0xFF8B5CF6.toInt(), 0xFF6D28D9.toInt(), 0xFF4C1D95.toInt())
+        }
         val g = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF8B5CF6.toInt(), 0xFF6D28D9.toInt(), 0xFF4C1D95.toInt()))
-        g.cornerRadius = dp(40).toFloat()
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors)
+        g.cornerRadius = dp(52).toFloat()
         g.setStroke(dp(1), 0x55FFFFFF)
         return g
+    }
+
+    /** Soft glowing ring around the power button. */
+    private fun ringBg(stroke: Int): android.graphics.drawable.GradientDrawable {
+        val g = android.graphics.drawable.GradientDrawable()
+        g.shape = android.graphics.drawable.GradientDrawable.OVAL
+        g.setColor(0x14FFFFFF)
+        g.setStroke(dp(2), stroke)
+        return g
+    }
+
+    /** Short protocol badge for the config chip, e.g. TCP-TLS, SSH-TLS, VLESS-WS. */
+    private fun protoBadge(n: Node?): String {
+        n ?: return "—"
+        if (n.locked) return "LOCKED"
+        return when {
+            n.type in setOf("vless", "vmess", "trojan", "ss") && (n.net == "tcp" || n.net == "raw") && n.sec == "tls" -> "TCP-TLS"
+            n.type in setOf("vless", "vmess", "trojan", "ss") && (n.net == "tcp" || n.net == "raw") && n.sec == "reality" -> "TCP-REALITY"
+            else -> n.label.trim('(', ')').replace(" + ", "-").replace(" · ", "-").replace(" ", "-").uppercase()
+        }
+    }
+
+    /** Config chip in the capsule: dot + protocol badge + name, no arrow. */
+    private fun drawCfgChip() {
+        val n = selectedProfile?.node
+        cfgBadge.text = protoBadge(n)
+        cfgName.text = n?.name?.takeIf { it.isNotEmpty() } ?: if (n == null) "No config" else "No name"
+        cfgDot.background = box(when (Core.state) {
+            Core.ON -> 0xFF2DD4BF.toInt()
+            Core.CONNECTING -> 0xFFFBBF24.toInt()
+            Core.BLOCKED -> 0xFFF87171.toInt()
+            else -> 0xB3FFFFFF.toInt()
+        }, dp(4).toFloat())
+    }
+
+    private fun drawSpeeds(down: Long, up: Long, total: Long) {
+        pillDown.text = "↓ " + speed(down.toDouble())
+        pillUp.text = "↑ " + speed(up.toDouble())
+        pillTotal.text = "TOTAL  " + size(total.toDouble())
     }
 
     private fun drawState(force: Boolean = false) {
@@ -917,40 +1020,51 @@ class MainActivity : Base() {
         if (!force && listKey == lastListState) return
         lastListState = listKey
         notifyLists()
-        // Capsule keeps brand purple in every state; only the normal round
-        // button changes colour: purple disconnected, amber connecting with a
-        // spinner, green connected, red while the kill switch holds.
+        // Capsule colour follows the state (purple / blue / deep teal / red);
+        // the round power button glows inside its ring.
         fab.animate().cancel(); fab.scaleX = 1f; fab.scaleY = 1f
+        pill.background = barBg(Core.state)
         fab.background = when (Core.state) {
-            Core.ON -> fabBg(0xFF22C55E.toInt(), 0xFF15803D.toInt())
-            Core.CONNECTING -> fabBg(0xFFF59E0B.toInt(), 0xFFD97706.toInt())
+            Core.ON -> fabBg(0xFF14B8A6.toInt(), 0xFF0F766E.toInt())
+            Core.CONNECTING -> fabBg(0xFF3B82F6.toInt(), 0xFF1D4ED8.toInt())
             Core.BLOCKED -> fabBg(0xFFEF4444.toInt(), 0xFFB91C1C.toInt())
             else -> fabBg(C.deep, C.accent)
         }
+        fabRing.background = ringBg(when (Core.state) {
+            Core.ON -> 0xFF5EEAD4.toInt()
+            Core.CONNECTING -> 0xFF93C5FD.toInt()
+            Core.BLOCKED -> 0xFFFCA5A5.toInt()
+            else -> 0x66FFFFFF.toInt()
+        })
         val connecting = Core.state == Core.CONNECTING
         fabIcon.visibility = if (connecting) View.GONE else View.VISIBLE
         fabSpin.visibility = if (connecting) View.VISIBLE else View.GONE
+        drawCfgChip()
         when (Core.state) {
             Core.OFF -> {
                 fab.contentDescription = "Connect"
-                val n = selectedProfile?.node
-                status.text = "Not connected"
-                pillSpeed.text = "Tap to connect"
-                pillUsage.text = n?.name?.takeIf { it.isNotEmpty() } ?: (n?.label ?: "")
+                status.text = "Not Connected"
+                timerChip.visibility = View.GONE
+                drawSpeeds(0, 0, 0)
             }
             Core.CONNECTING -> {
                 fab.contentDescription = "Connecting, tap to stop"
                 status.text = "Connecting…"
-                pillSpeed.text = Core.name
-                pillUsage.text = ""
+                timerChip.visibility = View.GONE
+                drawSpeeds(0, 0, 0)
             }
             Core.BLOCKED -> {
                 fab.contentDescription = "Disconnect and restore internet"
                 status.text = "🛡 Blocked"
-                pillSpeed.text = "Internet blocked — no leak"
-                pillUsage.text = "Tap the button to disconnect"
+                timerChip.text = "kill switch"
+                timerChip.visibility = View.VISIBLE
+                drawSpeeds(0, 0, Core.sessRx + Core.sessTx)
             }
-            else -> { fab.contentDescription = "Disconnect" }
+            else -> {
+                fab.contentDescription = "Disconnect"
+                status.text = "Connected"
+                timerChip.visibility = View.VISIBLE
+            }
         }
         if (drawerView?.visibility == View.VISIBLE) drawHead()
         drawLive()
@@ -960,10 +1074,17 @@ class MainActivity : Base() {
         override fun run() {
             if (Core.state == Core.ON) {
                 val s = (System.currentTimeMillis() - Core.since) / 1000
-                val pg = if (Core.live || Core.game(this@MainActivity)) "   · " + (if (Core.livePing > 0) "${Core.livePing} ms" else "ping…") else ""
-                status.text = "● " + fmtElapsed(s) + pg   // short: fits beside the button
-                pillSpeed.text = speedLine(Core.rxSpeed, Core.txSpeed)
-                pillUsage.text = usageLine(Core.sessRx, Core.sessTx)
+                // real ping: continuous-ping value when running, else the
+                // selected config's last measured ping
+                val pg = when {
+                    Core.livePing > 0 -> "${Core.livePing} ms"
+                    (selectedProfile?.ping ?: -1) > 0 -> "${selectedProfile!!.ping} ms"
+                    else -> "— ms"
+                }
+                status.text = "Connected"
+                timerChip.text = fmtElapsed(s) + "  •  " + pg
+                timerChip.visibility = View.VISIBLE
+                drawSpeeds(Core.rxSpeed, Core.txSpeed, Core.sessRx + Core.sessTx)
             } else lastRx = -1
             ui.postDelayed(this, 1000)
         }

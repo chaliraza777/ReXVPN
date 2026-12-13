@@ -294,36 +294,23 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
 
 
 /**
- * Bottom capsule geometry (dp), Design B: Home | Connect | Logs with divider
- * lines. Shared by MainActivity and unit-tested so the normal round button and
- * the status/speed/Usage text always fit inside the capsule — nothing raised,
- * nothing clipped — at small, typical and large widths.
+ * Bottom capsule geometry (dp), Ali's screenshot design: HOME segment, big
+ * glowing power button, centre status/timer + outlined speed pill + config
+ * chip, LOGS segment with a dot badge. Shared by MainActivity and
+ * unit-tested so everything fits inside the capsule — nothing clipped —
+ * at small, typical and large widths.
  */
 object CapsuleGeo {
-    const val HEIGHT = 88
-    const val BUTTON = 58   // Ali asked a little bigger again (44 -> 52 -> 58), easy to press; still fully inside
-    const val ICON = 30   // box; glyph is half the box (v1.0.10 icon scale)
-    const val SEG_W = 0.44f
-    const val CENTER_W = 3.12f
-    /** Inner width for weighted segments: screen minus capsule margins
-     *  (8+8), padding (6+6) and the two 1dp dividers. */
-    fun innerWidth(screenDp: Int): Double = (screenDp - 16 - 12 - 2).toDouble()
-    fun segmentWidth(screenDp: Int): Double =
-        innerWidth(screenDp) * SEG_W / (2 * SEG_W + CENTER_W)
-    fun centerWidth(screenDp: Int): Double =
-        innerWidth(screenDp) * CENTER_W / (2 * SEG_W + CENTER_W)
-    /** Button sits a little forward so it never touches Home. */
-    const val BUTTON_FWD = 4
-    const val TEXT_GAP = 6
-    /** One side of the centre row: forward margin + button + gap. An equal
-     *  spacer sits on the other side of the text, so the status/speed text is
-     *  centred in the whole centre segment (= capsule centre), not merely in
-     *  the space left beside the button (the v1.0.13 off-centre glitch). */
-    const val SIDE = BUTTON_FWD + BUTTON + TEXT_GAP
-    fun textWidth(screenDp: Int): Double = centerWidth(screenDp) - 2 * SIDE
-    /** Offset of the text centre from the capsule centre: always zero. */
-    fun textCenterOffset(screenDp: Int): Double =
-        SIDE + textWidth(screenDp) / 2 - centerWidth(screenDp) / 2
+    const val HEIGHT = 116
+    const val BUTTON = 60        // big round power button, easy to press
+    const val RING = 70          // glowing ring frame around the button
+    const val SEG = 52           // HOME / LOGS segment width
+    const val ICON = 44          // icon box; glyph is half the box
+    /** Centre column width: screen minus capsule margins (8+8) and the two
+     *  HOME/LOGS segments. Status row spans this whole width. */
+    fun centerWidth(screenDp: Int): Double = (screenDp - 16 - 2 * SEG).toDouble()
+    /** Speed pill / config chip column: centre minus ring and its gap. */
+    fun stackWidth(screenDp: Int): Double = centerWidth(screenDp) - RING - 8
 }
 
 /** Settings toggle behaviour (pure, unit-tested): a toggle flips in place and

@@ -101,11 +101,11 @@ class UsageHistTest {
         assertEquals("2h 5m", UsageHist.fmtDuration(7500))
     }
 
-    @Test fun capsuleTextIsCentred() {
+    @Test fun capsuleCentreFitsStatusAndSpeed() {
         for (w in listOf(320, 360, 412)) {
-            assertEquals(0.0, CapsuleGeo.textCenterOffset(w), 0.001)
-            assertTrue("text width at $w", CapsuleGeo.textWidth(w) >= 80)
-            assertTrue("segment at $w", CapsuleGeo.segmentWidth(w) >= CapsuleGeo.ICON)
+            assertTrue("centre at $w", CapsuleGeo.centerWidth(w) >= 190)
+            assertTrue("stack at $w", CapsuleGeo.stackWidth(w) >= 115)
+            assertTrue("segment at $w", CapsuleGeo.SEG >= CapsuleGeo.ICON)
         }
     }
 
