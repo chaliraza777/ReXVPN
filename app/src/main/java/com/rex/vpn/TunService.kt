@@ -104,7 +104,7 @@ class TunService : VpnService() {
     private fun begin() {
         val g: Int
         synchronized(lock) { on = true; g = ++gen }
-        // Fresh credentials for the loopback test SOCKS inbound (leak/speed tests).
+        // Fresh credentials for the loopback test SOCKS inbound (leak test).
         if (Core.testProxyPort == 0) {
             Core.testProxyPort = try { java.net.ServerSocket(0).use { it.localPort } } catch (e: Exception) { 0 }
             Core.testProxyUser = "rex"
@@ -157,7 +157,7 @@ class TunService : VpnService() {
         }
         profId = p?.id ?: ""
         sessionNode = n
-        if (n.type == "ovpn") { Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = "" } // no Xray inbound to serve leak/speed tests
+        if (n.type == "ovpn") { Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = "" } // no Xray inbound to serve leak test
         if (Core.killSwitch(this)) Core.log("Kill switch on: if the VPN drops, traffic stays blocked until it reconnects or you disconnect")
         watchNetwork(g)
         watchScreen(g)

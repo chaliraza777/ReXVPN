@@ -33,8 +33,8 @@ import com.journeyapps.barcodescanner.ScanOptions
 import java.util.UUID
 import java.util.concurrent.Executors
 
-/** Configs with subscription tabs (swipe between subscriptions), logs + speed test as overlay
- *  pages above the bottom bar (Home | Logs | raised Connect | Speedtest | Settings). */
+/** Configs with subscription tabs (swipe between subscriptions) and a logs overlay page
+ *  above the bottom bar (Home | Usage | raised Connect | Logs | Settings). */
 class MainActivity : Base() {
     companion object {
         const val CONNECT = "com.rex.vpn.CONNECT"
@@ -58,11 +58,11 @@ class MainActivity : Base() {
     private val groupLists = HashMap<String, List<Profile>>()
     private lateinit var dotsRow: LinearLayout
     private var logsOverlay: View? = null
+    private var logEmptyView: TextView? = null
     private var logsVisible = false
-    private var speedVisible = false
     private var homeSeg: LinearLayout? = null
     private var logsSeg: LinearLayout? = null
-    private var speedSeg: LinearLayout? = null
+    private var usageSeg: LinearLayout? = null
     private var settingsSeg: LinearLayout? = null
     /** Cached selection: rows / drawState must never call Store.selected() (it decrypts every profile). */
     private var selectedId: String? = null
@@ -72,14 +72,14 @@ class MainActivity : Base() {
     private var logPending = false
     private val logFlush = Runnable {
         logPending = false; lastLogNotify = System.currentTimeMillis()
-        if (logsVisible) logAd.refresh()
+        if (logsVisible) { logAd.refresh(); logEmptyView?.visibility = if (logAd.count == 0) View.VISIBLE else View.GONE }
     }
     private fun notifyLists() { pageViews.values.forEach { it.adapter.notifyDataSetChanged() } }
     private lateinit var fab: LinearLayout
     private lateinit var fabIcon: Ico
     private lateinit var fabLabel: TextView
     private lateinit var fabSpin: TextView
-    private lateinit var fabRing: SpinRingView
+    private lateinit var fabRing: ConnectRingView
     private lateinit var status: TextView
     private lateinit var pillSpeed: TextView
     private lateinit var pillUsage: TextView
@@ -155,7 +155,7 @@ class MainActivity : Base() {
         p2.orientation = LinearLayout.VERTICAL
         p2.background = pageBg()
         p2.isClickable = true   // swallow touches so the pager underneath never moves
-        p2.elevation = dp(10).toFloat()
+        // NO elevation here: the overlay's drop shadow was the dark strip Ali saw above the capsule.
         p2.visibility = View.GONE
         val lb = LinearLayout(this)
         lb.gravity = Gravity.CENTER_VERTICAL
@@ -184,6 +184,12 @@ class MainActivity : Base() {
         logList.transcriptMode = ListView.TRANSCRIPT_MODE_ALWAYS_SCROLL
         logList.isNestedScrollingEnabled = false
         p2.addView(logList, lp(MATCH, 0, 1f))
+        val logEmpty = label("No logs yet.\nConnect a config and the connection log will appear here.", 13.5f, C.muted)
+        logEmpty.gravity = Gravity.CENTER
+        logEmpty.setPadding(dp(32), dp(48), dp(32), 0)
+        logEmpty.visibility = View.GONE
+        p2.addView(logEmpty, lp(MATCH, WRAP))
+        logEmptyView = logEmpty
         logsOverlay = p2
 
         // pager: subscription pages only
@@ -226,82 +232,85 @@ class MainActivity : Base() {
         this.pager = pager
         root.addView(pager, lp(MATCH, 0, 1f))
 
-        // bottom bar: Home | Logs | [big raised Connect] | Speedtest | Settings.
-        // ReX brand-colour rounded bar (purple always; only the round button turns
-        // green when connected, amber with a spinning ring while connecting; the
-        // screenshot's white was just that app's light mode), line icons + labels, centre
-        // 3D round button sticking up above the bar with speed + Usage under it.
+        // Bottom bar: Home | Usage | [raised animated Connect] | Logs | Settings.
+        // Layout math (dp, barWrap is 158 tall, pill 76 at the bottom -> pill top = 82):
+        //   ring/button box 100 tall at the top, button 84 centred in it (8..92),
+        //   so the button stands proud of the pill and overlaps it by only 10dp;
+        //   status/speed/usage lines sit at ~100..146 inside the pill's centre.
+        // Z-order: pill elevation 6, centre column 18 — the button can NEVER be
+        // clipped by the pill again (v1.0.10 had pill 16 > button 12: START was cut).
         val barWrap = FrameLayout(this)
         barWrap.clipChildren = false; barWrap.clipToPadding = false
         pill = LinearLayout(this)
         pill.orientation = LinearLayout.HORIZONTAL
         pill.gravity = Gravity.CENTER_VERTICAL
         pillColor = C.accent
-        pill.background = glass(pillColor, dp(36).toFloat(), 0x40FFFFFF, 1)
-        pill.elevation = dp(16).toFloat()
-        pill.setPadding(dp(8), dp(8), dp(8), dp(8))
+        pill.background = barBg()
+        pill.elevation = dp(BarGeo.PILL_ELEV).toFloat()
+        pill.setPadding(dp(6), dp(6), dp(6), dp(6))
         fun segment(icon: String, text: String, desc: String): LinearLayout {
             val seg = LinearLayout(this)
             seg.orientation = LinearLayout.VERTICAL
             seg.gravity = Gravity.CENTER
             seg.contentDescription = desc
-            seg.background = press(0x00000000, dp(24).toFloat())
-            seg.setPadding(dp(2), dp(6), dp(2), dp(6))
+            seg.background = press(0x00000000, dp(22).toFloat())
+            seg.setPadding(dp(2), dp(5), dp(2), dp(5))
             val ic = Ico(this, icon); ic.color = 0xB3FFFFFF.toInt()
-            seg.addView(ic, lp(dp(30), dp(30)))
-            seg.addView(label(text, 11.5f, 0xB3FFFFFF.toInt(), true).also { it.gravity = Gravity.CENTER })
+            seg.addView(ic, lp(dp(BarGeo.ICON), dp(BarGeo.ICON)))
+            seg.addView(label(text, 11.5f, 0xB3FFFFFF.toInt(), true).also { it.gravity = Gravity.CENTER; it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
             return seg
         }
         val home = segment("home", "Home", "Home, back to Default")
         home.setOnClickListener { homeTap() }
         homeSeg = home
-        pill.addView(home, lp(0, WRAP, 1f))
+        pill.addView(home, lp(0, WRAP, 0.9f))
+        val usage = segment("usage", "Usage", "Data usage summary")
+        usage.setOnClickListener { usageSummary() }
+        usageSeg = usage
+        pill.addView(usage, lp(0, WRAP, 0.9f))
+        pill.addView(View(this), lp(0, WRAP, 1.55f))   // centre space for button + speed/usage lines
         val logs = segment("logs", "Logs", "Logs")
         logs.setOnClickListener { showLogs(!logsVisible) }
         logsSeg = logs
-        pill.addView(logs, lp(0, WRAP, 1f))
-        pill.addView(View(this), lp(0, WRAP, 1.35f))   // centre space for the raised button
-        val speedSegV = segment("gauge", "Speedtest", "Speed test")
-        speedSegV.setOnClickListener { speedTest() }
-        speedSeg = speedSegV
-        pill.addView(speedSegV, lp(0, WRAP, 1f))
+        pill.addView(logs, lp(0, WRAP, 0.9f))
         val settingsSegV = segment("gear", "Settings", "Settings")
         settingsSegV.setOnClickListener { startActivity(Intent(this, SettingsActivity::class.java)) }
         settingsSeg = settingsSegV
-        pill.addView(settingsSegV, lp(0, WRAP, 1f))
-        barWrap.addView(pill, FrameLayout.LayoutParams(MATCH, dp(78), Gravity.BOTTOM))
-        // centre column: raised 3D round button, then status / live speed / Usage under it
+        pill.addView(settingsSegV, lp(0, WRAP, 0.9f))
+        barWrap.addView(pill, FrameLayout.LayoutParams(MATCH, dp(BarGeo.PILL_H), Gravity.BOTTOM))
+        // centre column: animated ring + raised 3D round button, then status / speed / Usage
         val center = LinearLayout(this)
         center.orientation = LinearLayout.VERTICAL
         center.gravity = Gravity.CENTER_HORIZONTAL
         center.clipChildren = false; center.clipToPadding = false
+        center.elevation = dp(BarGeo.CENTER_ELEV).toFloat()
         fab = LinearLayout(this)
         fab.orientation = LinearLayout.VERTICAL
         fab.gravity = Gravity.CENTER
         fab.contentDescription = "Connect"
         fab.background = fab3d(C.deep)
-        fab.elevation = dp(12).toFloat()
+        fab.elevation = dp(BarGeo.CENTER_ELEV).toFloat()
         fabIcon = Ico(this, "plane"); fabIcon.color = C.onAccent
-        fab.addView(fabIcon, lp(dp(30), dp(30)))
-        fabSpin = label("◌", 26f, C.onAccent, true)
+        fab.addView(fabIcon, lp(dp(34), dp(34)))
+        fabSpin = label("•••", 20f, C.onAccent, true)
         fabSpin.gravity = Gravity.CENTER
         fabSpin.visibility = View.GONE
-        fab.addView(fabSpin, lp(dp(30), dp(30)))
-        fabLabel = label("START", 11f, C.onAccent, true)
+        fab.addView(fabSpin, lp(dp(44), dp(34)))
+        fabLabel = label("START", 11.5f, C.onAccent, true)
         fabLabel.gravity = Gravity.CENTER
-        fabLabel.letterSpacing = 0.12f
+        fabLabel.letterSpacing = 0.14f
+        fabLabel.maxLines = 1
         fab.addView(fabLabel)
         val fabWrap = FrameLayout(this)
         fabWrap.clipChildren = false; fabWrap.clipToPadding = false
-        fabRing = SpinRingView(this)
-        fabRing.visibility = View.GONE
-        fabWrap.addView(fabRing, FrameLayout.LayoutParams(dp(88), dp(88), Gravity.CENTER))
-        fabWrap.addView(fab, FrameLayout.LayoutParams(dp(76), dp(76), Gravity.CENTER))
-        center.addView(fabWrap, lp(dp(88), dp(88)))
+        fabRing = ConnectRingView(this)
+        fabWrap.addView(fabRing, FrameLayout.LayoutParams(dp(BarGeo.RING), dp(BarGeo.RING), Gravity.CENTER))
+        fabWrap.addView(fab, FrameLayout.LayoutParams(dp(BarGeo.BUTTON), dp(BarGeo.BUTTON), Gravity.CENTER))
+        center.addView(fabWrap, lp(dp(BarGeo.RING), dp(BarGeo.RING)))
         status = label("Not connected", 11.5f, C.onAccent, true)
         status.gravity = Gravity.CENTER
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
-        center.addView(status, lp(MATCH, WRAP).also { it.topMargin = dp(3) })
+        center.addView(status, lp(MATCH, WRAP))
         pillSpeed = label("Tap to connect", 10.5f, 0xE6FFFFFF.toInt(), true)
         pillSpeed.gravity = Gravity.CENTER
         pillSpeed.maxLines = 1; pillSpeed.ellipsize = TextUtils.TruncateAt.END
@@ -310,7 +319,7 @@ class MainActivity : Base() {
         pillUsage.gravity = Gravity.CENTER
         pillUsage.maxLines = 1; pillUsage.ellipsize = TextUtils.TruncateAt.END
         center.addView(pillUsage, lp(MATCH, WRAP))
-        // only the round button itself is tappable, so Logs/Speedtest beside it never get blocked
+        // only the round button itself is tappable, so Usage/Logs beside it never get blocked
         fab.setOnClickListener { toggle() }
         fab.setOnTouchListener { _, e ->
             when (e.actionMasked) {
@@ -322,12 +331,12 @@ class MainActivity : Base() {
             }
             false
         }
-        barWrap.addView(center, FrameLayout.LayoutParams(dp(176), WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-        root.addView(barWrap, lp(MATCH, dp(138)).also { it.setMargins(dp(12), dp(2), dp(12), dp(12)) })
+        barWrap.addView(center, FrameLayout.LayoutParams(dp(168), WRAP, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        root.addView(barWrap, lp(MATCH, dp(BarGeo.WRAP_H)).also { it.setMargins(dp(12), dp(2), dp(12), dp(12)) })
         drawSegments()
         barWrap.enterAnim()
 
-        // 🎮 Game mode stays floating above the bar's right end (speed test is in the bar now)
+        // 🎮 Game mode stays floating above the bar's right end, clear of the raised button
         val gm = label("🎮", 19f, C.text, true)
         gm.gravity = Gravity.CENTER
         gm.elevation = dp(8).toFloat()
@@ -335,11 +344,12 @@ class MainActivity : Base() {
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
-        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(24), dp(162)) })
+        frame.addView(gm, FrameLayout.LayoutParams(dp(44), dp(44), Gravity.BOTTOM or Gravity.END).also { it.setMargins(0, 0, dp(24), dp(186)) })
         drawGame()
         frameRef = frame
         // overlay pages stop above the bottom bar so Home always stays visible/tappable
-        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(152) }) }
+        // overlay stops exactly above the bar area: no gap, no shadow strip
+        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(172) }) }
 
         drawerView = buildDrawer(frame)
         frame.safeArea()
@@ -526,7 +536,6 @@ class MainActivity : Base() {
         item("bolt", "Ping all", "Real delay through each config", C.green) { pingAll() }
         sec("Tools")
         item("globe", "IP + DNS leak test", "Public IP, country, ISP and DNS check") { myIp() }
-        item("gauge", "Speed test", "Ping, jitter, download and upload", C.green) { speedTest() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
         item("log", "Logs") { showLogs(true) }
         item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
@@ -577,7 +586,6 @@ class MainActivity : Base() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (drawerView?.visibility == View.VISIBLE) { drawer(false); return }
-        if (speedVisible) { closeSpeed(); return }
         if (logsVisible) { showLogs(false); return }
         @Suppress("DEPRECATION") super.onBackPressed()
     }
@@ -592,7 +600,10 @@ class MainActivity : Base() {
         }
     }
 
-    override fun onResume() { super.onResume(); Core.listen(onCore); reload(); drawState(); ui.post(tick); drawGame(); autoUsage() }
+    override fun onResume() {
+        super.onResume(); Core.listen(onCore); reload(); drawState(true); ui.post(tick); drawGame(); autoUsage()
+        if (::fabRing.isInitialized) fabRing.setAnimating(true)
+    }
 
     /** Data used / limit / days left from the panel, refreshed quietly (configs are not touched). */
     private fun autoUsage() {
@@ -614,7 +625,11 @@ class MainActivity : Base() {
             }
         }
     }
-    override fun onPause() { super.onPause(); Core.unlisten(onCore); ui.removeCallbacks(tick); ui.removeCallbacks(logFlush); logPending = false }
+    override fun onPause() {
+        super.onPause(); Core.unlisten(onCore); ui.removeCallbacks(tick); ui.removeCallbacks(logFlush); logPending = false
+        if (::fabRing.isInitialized) fabRing.setAnimating(false)   // button animation sleeps with the screen
+        fabSpin.animate().cancel()
+    }
     override fun onDestroy() {
         // app cleared/closed while disconnected: logs go with it (never while connected)
         if (isFinishing && Core.shouldClearLogsOnTaskRemoved(Core.state)) Core.clearLogs()
@@ -772,7 +787,6 @@ class MainActivity : Base() {
 
     /** Home segment (normal tap): close overlays, back to the Default page. */
     private fun homeTap() {
-        if (speedVisible) closeSpeed()
         if (logsVisible) showLogs(false)
         selectTab("default", true)
         drawSegments()
@@ -781,10 +795,10 @@ class MainActivity : Base() {
     /** Logs overlay page in/out (slide + fade); capsule stays visible below it. */
     private fun showLogs(show: Boolean) {
         val o = logsOverlay ?: return
-        if (show && speedVisible) closeSpeed()
         if (show) {
             logsVisible = true
             logAd.refresh()   // one snapshot on open; live updates are coalesced in onCore
+            logEmptyView?.visibility = if (logAd.count == 0) View.VISIBLE else View.GONE
             o.visibility = View.VISIBLE
             o.alpha = 0f; o.translationY = dp(28).toFloat()
             o.animate().alpha(1f).translationY(0f).setDuration(220)
@@ -806,9 +820,9 @@ class MainActivity : Base() {
             (seg.getChildAt(1) as? TextView)?.setTextColor(col)
             seg.background = press(if (active) 0x33FFFFFF else 0x00000000, dp(24).toFloat())
         }
-        style(homeSeg, !logsVisible && !speedVisible)
+        style(homeSeg, !logsVisible)
+        style(usageSeg, false)
         style(logsSeg, logsVisible)
-        style(speedSeg, speedVisible)
         style(settingsSeg, false)
     }
 
@@ -925,6 +939,56 @@ class MainActivity : Base() {
         return layers
     }
 
+
+    /** Bottom-bar background: deep brand-purple gradient with a soft top highlight
+     *  and luminous border (depth, not the flat slab of v1.0.10). */
+    private fun barBg(): android.graphics.drawable.GradientDrawable {
+        val g = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF8B5CF6.toInt(), 0xFF6D28D9.toInt(), 0xFF4C1D95.toInt()))
+        g.cornerRadius = dp(36).toFloat()
+        g.setStroke(dp(1), 0x55FFFFFF)
+        return g
+    }
+
+    /** Usage segment: a clean summary from the data the app already keeps —
+     *  this session, the selected config, each subscription, and the phone total. */
+    private fun usageSummary() {
+        val groups = Store.groups(this)
+        val profiles = Store.profiles(this)
+        val sess = Core.sessRx + Core.sessTx
+        val sb = StringBuilder()
+        sb.append(if (Core.state == Core.ON) "● Connected · " + Core.name else "○ Not connected")
+        sb.append("\n\nThis session\n  ↓ ").append(Store.size(Core.sessRx)).append("   ↑ ").append(Store.size(Core.sessTx))
+            .append("   ·   ").append(Store.size(sess))
+        selectedProfile?.let { p ->
+            val total = p.used + if (Core.state == Core.ON) sess else 0
+            sb.append("\n\nSelected config\n  ").append(p.node?.name?.ifEmpty { "No name" } ?: "Config")
+                .append("  ·  ").append(Store.size(total)).append(" on this phone")
+        }
+        val subs = groups.filter { it.id != "default" }
+        if (subs.isNotEmpty()) {
+            sb.append("\n\nSubscriptions")
+            for (g in subs) {
+                val panelUsed = g.up + g.down
+                val cfgUsed = profiles.filter { it.group == g.id }.sumOf { it.used }
+                val used = if (panelUsed > 0 || g.total > 0) panelUsed else cfgUsed
+                sb.append("\n  ").append(g.name).append("  ·  ").append(Store.size(used))
+                if (g.total > 0) sb.append(" / ").append(Store.size(g.total))
+                    .append("  (").append(Store.size((g.total - used).coerceAtLeast(0))).append(" left)")
+                else if (panelUsed > 0) sb.append("  ·  unlimited")
+                if (g.expire > 0) {
+                    val days = (g.expire * 1000 - System.currentTimeMillis()).let {
+                        if (it <= 0) -1 else (it + 86_399_999L) / 86_400_000L }
+                    sb.append(if (days < 0) "  ·  expired" else if (days == 1L) "  ·  ends today" else "  ·  $days days left")
+                }
+            }
+        }
+        sb.append("\n\nAll configs on this phone  ·  ").append(Store.size(profiles.sumOf { it.used }))
+        AlertDialog.Builder(this).setTitle("📊 Usage").setMessage(sb.toString())
+            .setPositiveButton("OK", null).show()
+    }
+
     private fun drawState(force: Boolean = false) {
         // Runs on every core/log event: bail out cheaply when nothing visible changed
         // (no Store.selected decrypt, no row rebuild, no spinner restart per log line).
@@ -932,44 +996,49 @@ class MainActivity : Base() {
         if (!force && listKey == lastListState) return
         lastListState = listKey
         notifyLists()
-        // bar keeps brand purple in every state; only the round button changes colour
-        if (::pill.isInitialized && pillColor != C.accent) {
-            pill.morphBg(pillColor, C.accent, dp(36).toFloat()); pillColor = C.accent
-        }
-        fabRing.mode = when (Core.state) { Core.CONNECTING -> 1; Core.ON -> 2; else -> 0 }
-        fabSpin.animate().cancel(); fabSpin.rotation = 0f
+        // Bar keeps brand purple in every state; only the round button changes colour:
+        // purple START + pulsing halo, blue CONNECTING + orbiting dot, green STOP + halo.
+        fabRing.mode = when (Core.state) { Core.CONNECTING -> 1; Core.ON -> 2; Core.BLOCKED -> 3; else -> 0 }
+        fabSpin.animate().cancel(); fabSpin.alpha = 1f
         fab.animate().cancel(); fab.scaleX = 1f; fab.scaleY = 1f; fab.translationY = 0f
         fab.background = fab3d(when (Core.state) {
-            Core.ON -> 0xFF16A34A.toInt(); Core.CONNECTING -> 0xFFF59E0B.toInt()
+            Core.ON -> 0xFF16A34A.toInt(); Core.CONNECTING -> 0xFF0284C7.toInt()
             Core.BLOCKED -> 0xFFDC2626.toInt(); else -> C.deep
         })
         val connecting = Core.state == Core.CONNECTING
+        fabIcon.kind = if (Core.state == Core.ON || Core.state == Core.BLOCKED) "power" else "plane"
         fabIcon.visibility = if (connecting) View.GONE else View.VISIBLE
         fabSpin.visibility = if (connecting) View.VISIBLE else View.GONE
         when (Core.state) {
             Core.OFF -> {
-                fabLabel.text = "START"; fab.contentDescription = "Connect"
+                fabLabel.text = "START"; fabLabel.letterSpacing = 0.14f; fabLabel.textSize = 11.5f; fab.contentDescription = "Connect"
                 val n = selectedProfile?.node
                 status.text = "Not connected"
                 pillSpeed.text = "Tap to connect"
                 pillUsage.text = n?.name?.takeIf { it.isNotEmpty() } ?: (n?.label ?: "")
             }
             Core.CONNECTING -> {
-                fabLabel.text = "STOP"; fab.contentDescription = "Connecting, tap to stop"
-                fabSpin.animate().rotationBy(3600f).setDuration(9000)
-                    .setInterpolator(android.view.animation.LinearInterpolator())
-                    .withEndAction { if (Core.state == Core.CONNECTING) drawState(true) }.start()
+                fabLabel.text = "CONNECTING"; fabLabel.letterSpacing = 0.02f; fabLabel.textSize = 10f
+                fab.contentDescription = "Connecting, tap to stop"
+                // three dots breathing while the ring dot orbits
+                fabSpin.animate().alpha(0.25f).setDuration(450)
+                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
+                    .withEndAction {
+                        if (Core.state == Core.CONNECTING)
+                            fabSpin.animate().alpha(1f).setDuration(450)
+                                .withEndAction { if (Core.state == Core.CONNECTING) drawState(true) }.start()
+                    }.start()
                 status.text = "Connecting…"
                 pillSpeed.text = Core.name
                 pillUsage.text = ""
             }
             Core.BLOCKED -> {
-                fabLabel.text = "STOP"; fab.contentDescription = "Disconnect and restore internet"
+                fabLabel.text = "STOP"; fabLabel.letterSpacing = 0.14f; fabLabel.textSize = 11.5f; fab.contentDescription = "Disconnect and restore internet"
                 status.text = "🛡 Blocked · kill switch"
                 pillSpeed.text = "Internet blocked — no leak"
                 pillUsage.text = "Tap STOP to disconnect"
             }
-            else -> { fabLabel.text = "STOP"; fab.contentDescription = "Disconnect" }
+            else -> { fabLabel.text = "STOP"; fabLabel.letterSpacing = 0.14f; fabLabel.textSize = 11.5f; fab.contentDescription = "Disconnect" }
         }
         if (drawerView?.visibility == View.VISIBLE) drawHead()
         drawLive()
@@ -980,7 +1049,7 @@ class MainActivity : Base() {
             if (Core.state == Core.ON) {
                 val s = (System.currentTimeMillis() - Core.since) / 1000
                 val pg = if (Core.live || Core.game(this@MainActivity)) "   · " + (if (Core.livePing > 0) "${Core.livePing} ms" else "ping…") else ""
-                status.text = "● Connected · " + fmtElapsed(s) + pg
+                status.text = "● " + fmtElapsed(s) + pg   // short: never ellipsizes against Usage/Logs
                 pillSpeed.text = speedLine(Core.rxSpeed, Core.txSpeed)
                 pillUsage.text = usageLine(Core.sessRx, Core.sessTx)
             } else lastRx = -1
@@ -1351,312 +1420,6 @@ class MainActivity : Base() {
                     .setTitle(if (connected && !viaTunnel) "IP + DNS check" else if (ok) "✅ No leak detected" else "❌ Leak test")
                     .setMessage(msg).setPositiveButton("OK", null)
                     .setNeutralButton("Copy") { _, _ -> copyText(msg) }.show()
-            }
-        }
-    }
-
-    // ---- speed test page (internal full page over the content, capsule stays visible) ----
-    private var speedOverlay: View? = null
-    private var speedGauge: GaugeView? = null
-    private var speedSub: TextView? = null
-    private var speedChip: TextView? = null
-    private var speedGoBox: LinearLayout? = null
-    private var speedGaugeBox: LinearLayout? = null
-    private var speedInfoV: TextView? = null
-    private var speedServerV: TextView? = null
-    private var speedHasResult = false
-    private var speedPingV: TextView? = null
-    private var speedJitterV: TextView? = null
-    private var speedDownV: TextView? = null
-    private var speedUpV: TextView? = null
-    private var speedStartB: TextView? = null
-    private var speedHistBox: LinearLayout? = null
-    private var speedShareRow: LinearLayout? = null
-    private var speedRunning = false
-    @Volatile private var speedCancel = false
-    private var speedGen = 0
-    private var lastSpeedText = ""
-
-    private fun speedTest() {
-        if (logsVisible) showLogs(false)
-        if (speedOverlay == null) {
-            val page = buildSpeedPage()
-            speedOverlay = page
-            // stops above the bottom bar: Home there closes this page and returns to Default
-            frameRef?.addView(page, FrameLayout.LayoutParams(MATCH, MATCH).also { it.bottomMargin = dp(152) })
-            drawerView?.bringToFront()
-        }
-        val connected = Core.state == Core.ON
-        val viaTunnel = connected && Core.testProxyPort > 0
-        // connected-config chip on top (flag + name), like the reference design
-        val code = selectedProfile?.let { flagCode(it, it.node) }
-        speedChip?.text = if (connected) "🛡 " + Geo.flag(code) + "  " + Core.name
-            else "VPN off — direct connection"
-        speedSub?.text = if (viaTunnel) "Through the VPN tunnel"
-            else if (connected) "OpenVPN: direct (app bypasses its own tunnel)" else "Direct connection"
-        if (!speedRunning && !speedHasResult) showGoState()
-        renderSpeedHistory()
-        speedVisible = true
-        val o = speedOverlay!!
-        o.visibility = View.VISIBLE
-        o.alpha = 0f; o.translationY = dp(32).toFloat()
-        o.animate().alpha(1f).translationY(0f).setDuration(240)
-            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
-        drawSegments()
-        // exit identity through the same route the test uses: proves VPN egress on the page
-        pool.execute {
-            val ex = ToolsNet.exitInfo(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass)
-            runOnUiThread {
-                if (isFinishing || speedRunning) return@runOnUiThread
-                if (ex.ip.isNotEmpty()) {
-                    speedInfoV?.text = exitLine(ex.isp, ex.city, ex.country, ex.ip)
-                    if (!speedHasResult) speedServerV?.text =
-                        listOf(ex.isp, listOf(ex.city, ex.country).filter { it.isNotEmpty() }.joinToString(", "))
-                            .filter { it.isNotEmpty() }.joinToString("\n")
-                }
-            }
-        }
-    }
-
-    private fun exitLine(provider: String, city: String, country: String, ip: String): String {
-        val where = listOf(city, country).filter { it.isNotEmpty() }.joinToString(", ")
-        val lines = mutableListOf<String>()
-        if (provider.isNotEmpty() || where.isNotEmpty())
-            lines += "🌐 " + listOf(provider, where).filter { it.isNotEmpty() }.joinToString(" · ")
-        if (ip.isNotEmpty()) lines += "Exit IP  " + ip
-        return lines.joinToString("\n")
-    }
-
-    /** Start state: big GO circle, server/provider under it. */
-    private fun showGoState() {
-        speedGoBox?.visibility = View.VISIBLE
-        speedGaugeBox?.visibility = View.GONE
-        speedStartB?.visibility = View.GONE
-    }
-
-    /** Running/result state: gauge + PING/JITTER/DOWNLOAD/UPLOAD cards. */
-    private fun showGaugeState() {
-        speedGoBox?.visibility = View.GONE
-        speedGaugeBox?.visibility = View.VISIBLE
-        speedStartB?.visibility = View.VISIBLE
-    }
-
-    private fun closeSpeed() {
-        if (speedRunning) {   // leaving the page cancels the test
-            speedCancel = true
-            speedStartB?.text = "Cancelling…"; speedStartB?.alpha = 0.6f
-        }
-        speedVisible = false
-        speedOverlay?.let { o ->
-            o.animate().alpha(0f).translationY(dp(32).toFloat()).setDuration(180)
-                .withEndAction { if (!speedVisible) o.visibility = View.GONE }.start()
-        }
-        drawSegments()
-    }
-
-    private fun buildSpeedPage(): View {
-        val page = LinearLayout(this)
-        page.orientation = LinearLayout.VERTICAL
-        page.background = pageBg()
-        page.isClickable = true
-        page.elevation = dp(10).toFloat()
-        page.visibility = View.GONE
-        val sv = android.widget.ScrollView(this)
-        sv.isVerticalScrollBarEnabled = false
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.setPadding(dp(20), dp(14), dp(20), dp(24))
-        // header: back + gauge icon + title
-        val head = LinearLayout(this)
-        head.gravity = Gravity.CENTER_VERTICAL
-        val back = label("←", 22f, C.text, true)
-        back.gravity = Gravity.CENTER
-        back.contentDescription = "Back"
-        back.background = press(C.card, dp(20).toFloat(), C.line, 1)
-        back.setOnClickListener { closeSpeed() }
-        head.addView(back, lp(dp(42), dp(42)))
-        val headIco = Ico(this, "gauge"); headIco.color = C.accent
-        head.addView(headIco, lp(dp(34), dp(34)).also { it.marginStart = dp(10) })
-        head.addView(label("Speed test", 20f, C.text, true).also { it.setPadding(dp(6), 0, 0, 0) }, lp(0, WRAP, 1f))
-        col.addView(head)
-        // connected config chip, centred
-        val chipRow = LinearLayout(this); chipRow.gravity = Gravity.CENTER
-        speedChip = label("", 12.5f, C.green, true)
-        speedChip!!.background = box((C.green and 0x00FFFFFF) or 0x22000000, dp(16).toFloat())
-        speedChip!!.setPadding(dp(14), dp(6), dp(14), dp(6))
-        chipRow.addView(speedChip)
-        col.addView(chipRow, lp(MATCH, WRAP).also { it.topMargin = dp(14) })
-        speedSub = label("", 12f, C.muted).also { it.gravity = Gravity.CENTER }
-        col.addView(speedSub, lp(MATCH, WRAP).also { it.topMargin = dp(6) })
-
-        // ---- GO start state: big circle, provider/server under it ----
-        val goBox = LinearLayout(this)
-        goBox.orientation = LinearLayout.VERTICAL
-        goBox.gravity = Gravity.CENTER_HORIZONTAL
-        speedGoBox = goBox
-        val go = label("GO", 46f, C.text, true)
-        go.gravity = Gravity.CENTER
-        go.contentDescription = "Start speed test"
-        go.background = press(C.card, dp(120).toFloat(), C.line, dp(2))
-        go.elevation = dp(6).toFloat()
-        go.setOnClickListener {
-            go.animate().scaleX(0.94f).scaleY(0.94f).setDuration(110)
-                .withEndAction { go.animate().scaleX(1f).scaleY(1f).setDuration(200)
-                    .setInterpolator(android.view.animation.OvershootInterpolator(2f)).start() }.start()
-            speedStartTap()
-        }
-        goBox.addView(go, lp(dp(238), dp(238)).also { it.topMargin = dp(34) })
-        speedServerV = label("Server chosen automatically", 14f, C.text, true)
-        speedServerV!!.gravity = Gravity.CENTER
-        goBox.addView(speedServerV, lp(MATCH, WRAP).also { it.topMargin = dp(26) })
-        col.addView(goBox)
-
-        // ---- gauge + cards state ----
-        val gaugeBox = LinearLayout(this)
-        gaugeBox.orientation = LinearLayout.VERTICAL
-        gaugeBox.visibility = View.GONE
-        speedGaugeBox = gaugeBox
-        val gauge = GaugeView(this)
-        speedGauge = gauge
-        gaugeBox.addView(gauge, lp(MATCH, dp(250)).also { it.topMargin = dp(6) })
-        fun card(parent: LinearLayout, title: String, unit: String): TextView {
-            val c = LinearLayout(this)
-            c.orientation = LinearLayout.VERTICAL
-            c.background = glass(C.card, dp(18).toFloat(), C.line, 1)
-            c.elevation = dp(3).toFloat()
-            c.setPadding(dp(16), dp(12), dp(16), dp(12))
-            c.addView(label(title, 11f, C.muted, true))
-            val v = label("—", 26f, C.text, true)
-            c.addView(v)
-            c.addView(label(unit, 11f, C.muted))
-            parent.addView(c, lp(0, WRAP, 1f).also { it.marginEnd = dp(10) })
-            return v
-        }
-        val row1 = LinearLayout(this); row1.orientation = LinearLayout.HORIZONTAL
-        speedPingV = card(row1, "PING", "ms")
-        speedDownV = card(row1, "↓ DOWNLOAD", "Mbps")
-        (row1.getChildAt(1).layoutParams as LinearLayout.LayoutParams).marginEnd = 0
-        gaugeBox.addView(row1, lp(MATCH, WRAP).also { it.topMargin = dp(8) })
-        val row2 = LinearLayout(this); row2.orientation = LinearLayout.HORIZONTAL
-        speedJitterV = card(row2, "JITTER", "ms")
-        speedUpV = card(row2, "↑ UPLOAD", "Mbps")
-        (row2.getChildAt(1).layoutParams as LinearLayout.LayoutParams).marginEnd = 0
-        gaugeBox.addView(row2, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
-        // provider / exit IP / server info under the cards (real, through the tunnel)
-        speedInfoV = label("", 13f, C.text)
-        speedInfoV!!.setLineSpacing(0f, 1.35f)
-        gaugeBox.addView(speedInfoV, lp(MATCH, WRAP).also { it.topMargin = dp(16); it.marginStart = dp(4) })
-        col.addView(gaugeBox)
-
-        val start = button("Cancel", true)
-        speedStartB = start
-        start.visibility = View.GONE
-        start.setOnClickListener { speedStartTap() }
-        col.addView(start, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
-        // copy / share the last result
-        val shareRow = LinearLayout(this)
-        shareRow.orientation = LinearLayout.HORIZONTAL
-        val copyB = button("Copy result", false)
-        copyB.setOnClickListener { if (lastSpeedText.isNotEmpty()) { copyText(lastSpeedText); toast("Copied") } }
-        shareRow.addView(copyB, lp(0, WRAP, 1f).also { it.marginEnd = dp(8) })
-        val shareB = button("Share", false)
-        shareB.setOnClickListener {
-            if (lastSpeedText.isNotEmpty())
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, lastSpeedText), null))
-        }
-        shareRow.addView(shareB, lp(0, WRAP, 1f))
-        shareRow.visibility = View.GONE
-        speedShareRow = shareRow
-        col.addView(shareRow, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
-        col.addView(label("History", 15f, C.text, true).also { it.setPadding(dp(2), dp(22), 0, dp(8)) })
-        val hist = LinearLayout(this)
-        hist.orientation = LinearLayout.VERTICAL
-        speedHistBox = hist
-        col.addView(hist)
-        sv.addView(col)
-        page.addView(sv, lp(MATCH, 0, 1f))
-        return page
-    }
-
-    private fun renderSpeedHistory() {
-        val box = speedHistBox ?: return
-        box.removeAllViews()
-        val lines = Store.str(this, "speed_hist", "").split("\n").filter { it.isNotBlank() }
-        if (lines.isEmpty()) {
-            box.addView(label("No tests yet — tap GO.", 13f, C.muted).also { it.setPadding(dp(2), 0, 0, 0) })
-        } else {
-            if (lastSpeedText.isEmpty()) lastSpeedText = "ReX VPN speed test: " + lines[0].substringAfter("· ").trim()
-            for (line in lines) {
-                val row = label(line, 12.5f, C.text)
-                row.background = glass(C.card, dp(14).toFloat(), C.line, 1)
-                row.setPadding(dp(14), dp(10), dp(14), dp(10))
-                box.addView(row, lp(MATCH, WRAP).also { it.bottomMargin = dp(8) })
-            }
-        }
-        speedShareRow?.visibility = if (lastSpeedText.isNotEmpty()) View.VISIBLE else View.GONE
-    }
-
-    private fun speedStartTap() {
-        if (speedRunning) {
-            if (!speedCancel) {   // Cancel button
-                speedCancel = true
-                speedStartB?.text = "Cancelling…"; speedStartB?.alpha = 0.6f
-            }
-            return
-        }
-        val connected = Core.state == Core.ON
-        val viaTunnel = connected && Core.testProxyPort > 0
-        speedRunning = true; speedCancel = false
-        val gen = ++speedGen
-        showGaugeState()
-        speedStartB?.text = "Cancel"; speedStartB?.alpha = 1f
-        speedPingV?.text = "—"; speedJitterV?.text = "—"; speedDownV?.text = "—"; speedUpV?.text = "—"
-        speedGauge?.reset(); speedGauge?.phase = "Ping"
-        pool.execute {
-            val r = ToolsNet.speed(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass,
-                cancelled = { speedCancel },
-                onProgress = { phase, mbps ->
-                    runOnUiThread {
-                        if (isFinishing || gen != speedGen) return@runOnUiThread
-                        speedGauge?.phase = phase.replaceFirstChar { it.uppercase() }
-                        speedGauge?.setTarget(mbps)   // needle glides to each sample, never jumps
-                        if (phase == "download") speedDownV?.text = "%.1f".format(mbps)
-                        else if (phase == "upload") speedUpV?.text = "%.1f".format(mbps)
-                    }
-                })
-            runOnUiThread {
-                speedRunning = false
-                if (isFinishing) return@runOnUiThread
-                speedStartB?.text = "Test again"; speedStartB?.alpha = 1f
-                if (gen != speedGen) return@runOnUiThread
-                if (speedCancel) {
-                    speedGauge?.phase = ""; speedGauge?.setTarget(0.0)
-                    speedSub?.text = "Cancelled"
-                    if (!speedHasResult) showGoState()
-                    return@runOnUiThread
-                }
-                speedHasResult = true
-                speedGauge?.phase = ""; speedGauge?.setTarget(r.downMbps)
-                speedPingV?.text = if (r.pingMs >= 0) r.pingMs.toString() else "—"
-                speedJitterV?.text = if (r.jitterMs >= 0) r.jitterMs.toString() else "—"
-                val info = exitLine(r.provider, r.city, Geo.countryName(r.countryCode), r.exitIp)
-                speedInfoV?.text = info + (if (r.server.isNotEmpty()) (if (info.isNotEmpty()) "\n" else "") + "⚡ Test server · Cloudflare " + r.server else "")
-                speedDownV?.text = "%.1f".format(r.downMbps)
-                speedUpV?.text = "%.1f".format(r.upMbps)
-                if (r.error.isNotEmpty() && r.downMbps <= 0) {
-                    speedSub?.text = "Failed: " + r.error
-                    return@runOnUiThread
-                }
-                speedSub?.text = (if (viaTunnel) "Through the VPN · " + Core.name else if (connected) "Direct (OpenVPN)" else "Direct connection") +
-                    (if (r.server.isNotEmpty()) " · " + r.server else "")
-                lastSpeedText = "ReX VPN speed test: ping " + r.pingMs + " ms, jitter " + r.jitterMs + " ms, ↓ " + "%.1f".format(r.downMbps) +
-                    " Mbps, ↑ " + "%.1f".format(r.upMbps) + " Mbps" + if (r.city.isNotEmpty()) " (" + r.city + ")" else ""
-                val stamp = java.text.SimpleDateFormat("dd MMM HH:mm", java.util.Locale.US).format(java.util.Date())
-                val entry = stamp + " · Ping " + r.pingMs + " ms · Jitter " + r.jitterMs + " ms · ↓ " + "%.1f".format(r.downMbps) +
-                    " · ↑ " + "%.1f".format(r.upMbps) + " Mbps" + (if (viaTunnel) " · VPN" else " · direct")
-                val old = Store.str(this, "speed_hist", "").split("\n").filter { it.isNotBlank() }
-                Store.setStr(this, "speed_hist", (listOf(entry) + old).take(8).joinToString("\n"))
-                renderSpeedHistory()
             }
         }
     }

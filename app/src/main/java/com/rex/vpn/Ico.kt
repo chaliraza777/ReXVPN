@@ -8,20 +8,22 @@ import android.graphics.RectF
 import android.view.View
 
 /** Simple line icons drawn in code (clear on every screen, same weight everywhere). */
-class Ico(ctx: Context, private val kind: String) : View(ctx) {
+class Ico(ctx: Context, kind: String) : View(ctx) {
+    var kind: String = kind
+        set(v) { if (field != v) { field = v; invalidate() } }
     var color = C.accent
         set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
-        val s = minOf(width, height) * 0.5f
+        val s = minOf(width, height) * 0.88f  // glyph fills its box (was half-size: icons looked tiny)
         val ox = (width - s) / 2f; val oy = (height - s) / 2f
         fun x(v: Float) = ox + v * s / 24f
         fun y(v: Float) = oy + v * s / 24f
         p.color = color
         p.style = Paint.Style.STROKE
-        p.strokeWidth = s / 12f
+        p.strokeWidth = s / 13f
         p.strokeCap = Paint.Cap.ROUND
         p.strokeJoin = Paint.Join.ROUND
         when (kind) {
@@ -91,12 +93,16 @@ class Ico(ctx: Context, private val kind: String) : View(ctx) {
                 c.drawLine(x(10f), y(10.5f), x(10f), y(17f), p); c.drawLine(x(14f), y(10.5f), x(14f), y(17f), p)
             }
             "gear" -> {
-                c.drawCircle(x(12f), y(12f), s * 0.13f, p)
-                c.drawCircle(x(12f), y(12f), s * 0.29f, p)
-                for (i in 0 until 8) {
-                    val a = Math.toRadians(i * 45.0); val cx = Math.cos(a).toFloat(); val sy = Math.sin(a).toFloat()
-                    c.drawLine(x(12f + cx * 7f), y(12f + sy * 7f), x(12f + cx * 10f), y(12f + sy * 10f), p)
+                val r = Path()
+                for (i in 0 until 16) {
+                    val a = Math.toRadians(i * 22.5 - 11.25)
+                    val rad = if (i % 2 == 0) 10.2f else 7.6f
+                    val px = x(12f + Math.cos(a).toFloat() * rad)
+                    val py = y(12f + Math.sin(a).toFloat() * rad)
+                    if (i == 0) r.moveTo(px, py) else r.lineTo(px, py)
                 }
+                r.close(); c.drawPath(r, p)
+                c.drawCircle(x(12f), y(12f), s * 0.14f, p)
             }
             "globe" -> {
                 c.drawCircle(x(12f), y(12f), s * 0.38f, p)
@@ -142,17 +148,18 @@ class Ico(ctx: Context, private val kind: String) : View(ctx) {
                 val f = Path(); f.moveTo(x(14.5f), y(3f)); f.lineTo(x(14.5f), y(7.5f)); f.lineTo(x(19f), y(7.5f)); c.drawPath(f, p)
                 for ((yy, x2) in listOf(12f to 15.5f, 15.5f to 15.5f, 19f to 12.5f)) c.drawLine(x(9f), y(yy), x(x2), y(yy), p)
             }
-            "gauge" -> {
-                // speedometer: semicircular dial, tick marks, needle (Ookla-meter style, own drawing)
-                c.drawArc(RectF(x(3f), y(4f), x(21f), y(22f)), 180f, 180f, false, p)
-                for (deg in listOf(180.0, 225.0, 270.0, 315.0, 360.0)) {
-                    val a = Math.toRadians(deg); val ca = Math.cos(a).toFloat(); val sa = Math.sin(a).toFloat()
-                    c.drawLine(x(12f + ca * 7.2f), y(13f + sa * 7.2f), x(12f + ca * 9f), y(13f + sa * 9f), p)
-                }
-                val na = Math.toRadians(305.0)
-                c.drawLine(x(12f), y(13f), x(12f + Math.cos(na).toFloat() * 6.2f), y(13f + Math.sin(na).toFloat() * 6.2f), p)
-                p.style = Paint.Style.FILL; c.drawCircle(x(12f), y(13f), s / 16f, p)
-                c.drawLine(x(5f), y(19.5f), x(19f), y(19.5f), p)
+            "usage" -> {
+                // pie chart with a separated slice (data usage)
+                c.drawArc(RectF(x(3f), y(4f), x(19f), y(20f)), 55f, 290f, false, p)
+                c.drawLine(x(11f), y(12f), x(18.6f), y(8.4f), p)
+                c.drawLine(x(11f), y(12f), x(14.6f), y(18.6f), p)
+                val r = Path()
+                r.moveTo(x(14.5f), y(3f)); r.lineTo(x(21f), y(3f)); r.lineTo(x(21f), y(9.5f))
+                r.lineTo(x(15.8f), y(7.2f)); r.close(); c.drawPath(r, p)
+            }
+            "power" -> {
+                c.drawArc(RectF(x(5f), y(6f), x(19f), y(20f)), -55f, 290f, false, p)
+                c.drawLine(x(12f), y(2.5f), x(12f), y(11f), p)
             }
             "plane" -> {
                 val r = Path()

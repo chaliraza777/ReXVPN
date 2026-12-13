@@ -73,7 +73,7 @@ object Core {
     internal fun shouldBlock(killOn: Boolean, manualStop: Boolean, revoked: Boolean): Boolean =
         killOn && !manualStop && !revoked
 
-    // Authenticated loopback SOCKS inbound (Xray) used ONLY by this app's leak/speed tests,
+    // Authenticated loopback SOCKS inbound (Xray) used ONLY by this app's leak test,
     // because the app process itself is excluded from its own TUN. Random per-session
     // credentials on 127.0.0.1; cleared when the session ends.
     @Volatile var testProxyPort = 0
@@ -181,7 +181,7 @@ object Core {
             if (share) ins.put(JSONObject().put("tag", "http").put("listen", "0.0.0.0")
                 .put("port", httpPort).put("protocol", "http")
                 .put("settings", tetherHttpSettings(shareAuth, acct)).put("sniffing", sniff))
-            // Leak/speed tests from this app (excluded from its own TUN) go through this
+            // Leak test from this app (excluded from its own TUN) go through this
             // authenticated loopback SOCKS inbound, forced via the proxy outbound below.
             if (testProxyPort > 0) ins.put(JSONObject().put("tag", "rex-test").put("listen", "127.0.0.1")
                 .put("port", testProxyPort).put("protocol", "socks")

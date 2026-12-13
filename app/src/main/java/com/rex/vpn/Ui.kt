@@ -292,124 +292,105 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
         .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
 }
 
-/** Ookla-style semicircular speed gauge (own design): arc + needle + big Mbps number.
- *  Scale is log-ish so both 1 Mbps and 500 Mbps read well. Feed samples with [setTarget]:
- *  the displayed value eases toward each sample at display refresh rate, so the needle
- *  glides smoothly instead of jumping between the ~4 samples/s the test produces. */
-class GaugeView(c: Context) : View(c) {
-    /** Currently displayed (animated) value. Setting it directly jumps instantly. */
-    var mbps: Double = 0.0
-        set(v) { field = v.coerceAtLeast(0.0); invalidate() }
-    var phase: String = ""
-        set(v) { field = v; invalidate() }
-    private var target = 0.0
-    private var anim: android.animation.ValueAnimator? = null
 
-    /** Smoothly chase [v]: ease from the current displayed value over ~650 ms. A new
-     *  sample mid-flight restarts the ease from wherever the needle currently is. */
-    fun setTarget(v: Double) {
-        target = v.coerceAtLeast(0.0)
-        anim?.cancel()
-        val from = mbps
-        if (kotlin.math.abs(target - from) < 0.05) { mbps = target; return }
-        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 650
-            interpolator = android.view.animation.DecelerateInterpolator(1.6f)
-            addUpdateListener { mbps = from + (target - from) * (it.animatedValue as Float) }
-            start()
-        }
-    }
-
-    fun reset() {
-        anim?.cancel(); anim = null; target = 0.0; mbps = 0.0; phase = ""
-    }
-
-    override fun onDetachedFromWindow() {
-        anim?.cancel(); anim = null
-        super.onDetachedFromWindow()
-    }
-
-    private val arc = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
-    private val txt = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = android.graphics.Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD }
-    private fun fracOf(v: Double) = (kotlin.math.log10(v + 1) / kotlin.math.log10(101.0)).toFloat().coerceIn(0f, 1f)   // 0–100 Mbps dial like a meter; number shows the real value above 100
-    override fun onDraw(cv: android.graphics.Canvas) {
-        val w = width.toFloat(); val h = height.toFloat()
-        val r = minOf(w, h * 1.7f) / 2f - context.dp(16)
-        val cx = w / 2f; val cy = h - context.dp(26)
-        val rect = android.graphics.RectF(cx - r, cy - r, cx + r, cy + r)
-        arc.strokeWidth = context.dp(17).toFloat()
-        arc.color = C.line; cv.drawArc(rect, 180f, 180f, false, arc)
-        val frac = fracOf(mbps)
-        arc.color = when (phase) { "Upload" -> C.accent; "Ping" -> C.amber; else -> C.green }
-        if (frac > 0f) cv.drawArc(rect, 180f, 180f * frac, false, arc)
-        // scale ticks like a speedometer dial: 0 · 1 · 5 · 10 · 20 · 30 · 50 · 75 · 100
-        txt.textSize = context.dp(11).toFloat(); txt.color = C.muted
-        arc.strokeWidth = context.dp(2).toFloat(); arc.color = C.muted
-        for (v in doubleArrayOf(0.0, 1.0, 5.0, 10.0, 20.0, 30.0, 50.0, 75.0, 100.0)) {
-            val ang = Math.toRadians(180.0 + 180.0 * fracOf(v))
-            val ca = kotlin.math.cos(ang).toFloat(); val sa = kotlin.math.sin(ang).toFloat()
-            cv.drawLine(cx + (r - context.dp(14)) * ca, cy + (r - context.dp(14)) * sa,
-                        cx + (r - context.dp(20)) * ca, cy + (r - context.dp(20)) * sa, arc)
-            cv.drawText(v.toInt().toString(), cx + (r - context.dp(36)) * ca, cy + (r - context.dp(36)) * sa + context.dp(4), txt)
-        }
-        // needle
-        val ang = Math.toRadians(180.0 + 180.0 * frac)
-        val nx = cx + (r - context.dp(24)) * kotlin.math.cos(ang).toFloat()
-        val ny = cy + (r - context.dp(24)) * kotlin.math.sin(ang).toFloat()
-        arc.strokeWidth = context.dp(7).toFloat(); arc.color = C.text
-        cv.drawLine(cx, cy, nx, ny, arc)
-        arc.strokeWidth = context.dp(3).toFloat(); arc.color = C.muted
-        cv.drawLine(cx, cy, cx + (r - context.dp(46)) * kotlin.math.cos(ang).toFloat(), cy + (r - context.dp(46)) * kotlin.math.sin(ang).toFloat(), arc)
-        arc.style = android.graphics.Paint.Style.FILL
-        cv.drawCircle(cx, cy, context.dp(7).toFloat(), arc)
-        arc.style = android.graphics.Paint.Style.STROKE
-        txt.color = C.text; txt.textSize = context.dp(36).toFloat()
-        cv.drawText(if (mbps >= 100) "%.0f".format(mbps) else "%.1f".format(mbps), cx, cy - context.dp(20), txt)
-        txt.textSize = context.dp(12).toFloat(); txt.color = C.muted
-        cv.drawText("Mbps" + if (phase.isNotEmpty()) " · $phase" else "", cx, cy - context.dp(4), txt)
+/**
+ * Bottom-bar geometry (dp), shared by MainActivity and unit-tested so the raised
+ * connect button can never be clipped by the bar again (the v1.0.10 bug: pill
+ * elevation 16 sat above button elevation 12 and cut the START label).
+ * Bar area [WRAP_H] tall; pill [PILL_H] at its bottom; ring box [RING] at the top
+ * with the [BUTTON] circle centred in it; three text lines under the button.
+ */
+object BarGeo {
+    const val WRAP_H = 158
+    const val PILL_H = 76
+    const val RING = 100
+    const val BUTTON = 84
+    const val ICON = 34
+    const val PILL_ELEV = 6
+    const val CENTER_ELEV = 18
+    val pillTop get() = WRAP_H - PILL_H
+    val buttonTop get() = (RING - BUTTON) / 2
+    val buttonBottom get() = buttonTop + BUTTON
+    val textTop get() = RING
+    /** Segment width at a screen width: 4 segments (0.9) + centre spacer (1.55),
+     *  bar margins 12+12 and pill padding 6+6. */
+    fun segmentWidth(screenDp: Int): Double {
+        val inner = screenDp - 24 - 12
+        return inner * 0.9 / (4 * 0.9 + 1.55)
     }
 }
 
-/** Ring around the round connect button: while connecting a bright arc spins
- *  around it (gol gol border); connected it rests as a calm full green ring. */
-class SpinRingView(c: Context) : View(c) {
-    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-        style = android.graphics.Paint.Style.STROKE
-        strokeCap = android.graphics.Paint.Cap.ROUND
-        strokeWidth = c.dp(4).toFloat()
-    }
-    private var anim: android.animation.ObjectAnimator? = null
-    /** 0 = hidden, 1 = spinning (connecting), 2 = calm full ring (connected). */
+/**
+ * Animated ring around the round connect button, like the reference bar:
+ *  - mode 0 (disconnected): soft purple halo gently pulsing
+ *  - mode 1 (connecting): pale track ring with a bright blue dot orbiting it
+ *  - mode 2 (connected): soft green halo, calm slow pulse
+ *  - mode 3 (kill-switch blocked): soft red halo
+ * Animations pause when the view leaves the window / activity pauses
+ * ([setAnimating] false) so they cost no battery in the background.
+ */
+class ConnectRingView(c: Context) : View(c) {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private var anim: android.animation.ValueAnimator? = null
+    private var phase = 0f          // 0..1 pulse / orbit phase
+    private var running = true
+    /** 0 halo, 1 orbiting dot, 2 green halo, 3 red halo. */
     var mode = 0
-        set(v) {
-            if (field == v) return
-            field = v
-            anim?.cancel(); anim = null; rotation = 0f
-            visibility = if (v == 0) GONE else VISIBLE
-            if (v == 1) {
-                anim = android.animation.ObjectAnimator.ofFloat(this, "rotation", 0f, 360f).apply {
-                    duration = 900
-                    repeatCount = android.animation.ValueAnimator.INFINITE
-                    interpolator = android.view.animation.LinearInterpolator()
-                    start()
-                }
-            }
-            invalidate()
+        set(v) { if (field != v) { field = v; restart() } }
+    init { isClickable = false; isFocusable = false }
+    fun setAnimating(on: Boolean) { if (running != on) { running = on; restart() } }
+    private fun restart() {
+        anim?.cancel(); anim = null; phase = 0f
+        if (!running || !isAttachedToWindow) { invalidate(); return }
+        val dur = when (mode) { 1 -> 1100L; 2 -> 2400L; else -> 1600L }
+        anim = android.animation.ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = dur
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            if (mode != 1) repeatMode = android.animation.ValueAnimator.REVERSE
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+            start()
         }
+        invalidate()
+    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); restart() }
     override fun onDetachedFromWindow() { anim?.cancel(); anim = null; super.onDetachedFromWindow() }
     override fun onDraw(cv: android.graphics.Canvas) {
-        val inset = paint.strokeWidth / 2f + 1f
-        val rect = android.graphics.RectF(inset, inset, width - inset, height - inset)
-        if (mode == 1) {
-            paint.color = 0x40FFFFFF
-            cv.drawArc(rect, 0f, 360f, false, paint)
-            paint.color = 0xFFF59E0B.toInt()
-            cv.drawArc(rect, -90f, 110f, false, paint)
-        } else if (mode == 2) {
-            paint.color = 0x8022C55E.toInt()
-            cv.drawArc(rect, 0f, 360f, false, paint)
+        val cx = width / 2f; val cy = height / 2f
+        val rOut = minOf(width, height) / 2f
+        when (mode) {
+            1 -> {
+                // pale track + orbiting blue dot with a short trailing arc
+                val r = rOut - context.dp(7)
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = context.dp(3).toFloat()
+                paint.color = 0x5538BDF8
+                cv.drawCircle(cx, cy, r, paint)
+                val ang = -90f + phase * 360f
+                paint.color = 0xFF0284C7.toInt()
+                paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                cv.drawArc(android.graphics.RectF(cx - r, cy - r, cx + r, cy + r), ang - 55f, 55f, false, paint)
+                val a = Math.toRadians(ang.toDouble())
+                paint.style = android.graphics.Paint.Style.FILL
+                cv.drawCircle(cx + r * kotlin.math.cos(a).toFloat(), cy + r * kotlin.math.sin(a).toFloat(),
+                    context.dp(6).toFloat(), paint)
+            }
+            else -> {
+                val col = when (mode) { 2 -> 0xFF22C55E.toInt(); 3 -> 0xFFEF4444.toInt(); else -> 0xFF8B5CF6.toInt() }
+                val pulse = 0.5f + 0.5f * kotlin.math.sin(phase * Math.PI).toFloat()
+                // two soft halo rings breathing outward
+                paint.style = android.graphics.Paint.Style.STROKE
+                for (i in 0..1) {
+                    val f = (pulse + i * 0.45f) % 1f
+                    val r = rOut - context.dp(16) + f * context.dp(13)
+                    paint.strokeWidth = context.dp(7 - i * 2).toFloat()
+                    paint.color = (col and 0x00FFFFFF) or (((1f - f) * 90).toInt() shl 24)
+                    cv.drawCircle(cx, cy, r, paint)
+                }
+                paint.strokeWidth = context.dp(2).toFloat()
+                paint.color = (col and 0x00FFFFFF) or 0x66000000
+                cv.drawCircle(cx, cy, rOut - context.dp(15), paint)
+            }
         }
     }
 }

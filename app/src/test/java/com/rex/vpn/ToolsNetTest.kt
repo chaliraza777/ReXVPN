@@ -6,44 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Pure logic behind the Tools leak/speed tests: rate math, ping median, the leak
+ * Pure logic behind the Tools IP + DNS leak test: the leak
  * verdict, and the hand-rolled DNS TXT query/response codec. The network probes
  * themselves need a real server/proxy, so they are exercised on-device, not here.
  */
 class ToolsNetTest {
 
-    // ---- ToolsNet.mbps ----
 
-    @Test fun mbpsMath() {
-        assertEquals(10.0, ToolsNet.mbps(1_250_000, 1_000), 0.0001)    // 1.25 MB in 1 s
-        assertEquals(10.0, ToolsNet.mbps(10_000_000, 8_000), 0.0001)   // the 10 MB download in 8 s
-        assertEquals(80.0, ToolsNet.mbps(5_000_000, 500), 0.0001)      // the 5 MB upload in 0.5 s
-        assertEquals(0.0, ToolsNet.mbps(0, 1_000), 0.0)
-        assertEquals(0.0, ToolsNet.mbps(1_000_000, 0), 0.0)
-        assertEquals(0.0, ToolsNet.mbps(-5, -5), 0.0)
-    }
 
-    // ---- ToolsNet.medianMs ----
-
-    @Test fun medianPing() {
-        assertEquals(-1, ToolsNet.medianMs(emptyList()))
-        assertEquals(42, ToolsNet.medianMs(listOf(42)))
-        assertEquals(30, ToolsNet.medianMs(listOf(50, 10, 30, 20, 40)))
-        assertEquals(25, ToolsNet.medianMs(listOf(40, 10, 20, 30)))     // mean of 20 and 30
-        assertEquals(16, ToolsNet.medianMs(listOf(10, 21)))             // 15.5 rounds up
-        assertEquals(20, ToolsNet.medianMs(listOf(-1, 20, -9)))         // junk samples dropped
-        assertEquals(-1, ToolsNet.medianMs(listOf(-1, -2)))
-    }
-
-    // ---- ToolsNet.jitterMs ----
-
-    @Test fun jitterMath() {
-        assertEquals(-1, ToolsNet.jitterMs(emptyList()))
-        assertEquals(-1, ToolsNet.jitterMs(listOf(50)))
-        assertEquals(0, ToolsNet.jitterMs(listOf(50, 50, 50)))
-        assertEquals(10, ToolsNet.jitterMs(listOf(50, 60, 50)))       // |+10|, |-10| -> mean 10
-        assertEquals(8, ToolsNet.jitterMs(listOf(40, 50, 45, 55)))    // diffs 10,5,10 -> mean 8.33 -> 8
-    }
 
     // ---- ToolsNet.verdict ----
 
@@ -172,17 +142,4 @@ class ToolsNetTest {
         assertEquals(emptyList<String>(), ToolsNet.parseDnsTxt(liar))
     }
 
-    @Test fun speedWindowMath() {
-        // 2 MB in the first second, then 1 MB/s: window 1s..3s = 2 MB / 2 s = 8 Mbps
-        val samples = listOf(0L to 0L, 1000L to 2_000_000L, 2000L to 3_000_000L, 3000L to 4_000_000L)
-        assertEquals(8.0, ToolsNet.windowMbps(samples, 1000, 3000), 0.001)
-        assertEquals(2_500_000.0, ToolsNet.bytesAtMs(samples, 1500), 0.001)
-        assertEquals(0.0, ToolsNet.bytesAtMs(samples, -5), 0.001)
-        assertEquals(4_000_000.0, ToolsNet.bytesAtMs(samples, 9999), 0.001)
-        // rolling last 1.5 s ending at 3 s: bytes 2.5 MB -> 4 MB over 1.5 s = 8 Mbps
-        assertEquals(8.0, ToolsNet.rollingMbps(samples, 1500), 0.001)
-        assertEquals(0.0, ToolsNet.windowMbps(emptyList(), 0, 1000), 0.001)
-        assertEquals(0.0, ToolsNet.windowMbps(samples, 3000, 1000), 0.001)
-        assertEquals(0.0, ToolsNet.rollingMbps(listOf(0L to 0L), 1500), 0.001)
-    }
 }

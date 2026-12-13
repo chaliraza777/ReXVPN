@@ -13,24 +13,25 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 ReXUI panels, any V2Ray panel, and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.10</b></p>
+<b>Latest public release: v1.0.11</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.10**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.11**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - ReX VPN (`com.rex.vpn`) installs side-by-side with ReX Tunnel
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.10
+## 🆕 What's new in v1.0.11
 
-- **🎛️ New bottom bar** — **Home | Logs | Connect | Speedtest | Settings** in ReX brand purple (light and dark); only the round connect button changes colour — amber with a spinning ring while connecting, green when connected. Professional line icons, a speedometer gauge icon for Speedtest, and a big raised **3D Connect button** in the centre with live **↓ ↑ speed and Usage under it**. Home returns to the Default page.
-- **⏱️ GO speed test** — big GO circle with your connected config chip and provider/server; tap GO for a 0–100 Mbps gauge with smooth needle and **PING / JITTER / DOWNLOAD / UPLOAD** cards, provider, city and exit IP below. Measured natively **through the VPN tunnel** when connected (no WebView), full-speed parallel streams, no data cap.
-- From before: **kill switch**, **IP + DNS leak test**, smooth free swipe across subscriptions, logs page, battery-friendly notification, selected config green border, in-app update popup.
+- **🎛️ Professional bottom bar** — **Home | Usage | Connect | Logs | Settings** in ReX brand purple gradient, with **bigger icons** and a clean active highlight. The raised round Connect button is **fully visible** (never clipped) and animated like a proper VPN bar: purple **START** with a soft pulsing halo, blue **CONNECTING** with breathing dots and a dot orbiting the ring, green **STOP** with a calm green halo when connected. Live **↓ ↑ speed and Usage** sit under the button; only the button changes colour, the bar stays purple. **Usage** opens a clean data summary (session, selected config, subscriptions, phone total).
+- **📜 Logs page fixed** — the dark shadow strip above the capsule is gone; header, actions and an empty state are clean and professional.
+- **⏱️ Speed test removed** — completely, as requested: page, engine and bar item are gone. The **IP + DNS leak test** stays.
+- From before: **kill switch**, smooth free swipe across subscriptions, battery-friendly notification, selected config green border, in-app update popup.
 
 ## ✨ Highlights
 
@@ -41,7 +42,7 @@ Get the latest signed APK (currently **v1.0.10**) from the [**Releases**](https:
 - **Locked configs** for providers, bound to the original app signature and format version
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
 - **Game mode**, per-app proxy, proxy tethering, rules, widget + Quick Settings tile, Switch popup
-- **Kill switch**, **IP + DNS leak test** and an **Ookla-style speed test** built in
+- **Kill switch** and **IP + DNS leak test** built in
 - **Private by default** — configs encrypted on the phone, IPv6 tunnelled or blocked, no trackers
 
 ## 🔌 Protocols
