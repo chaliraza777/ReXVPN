@@ -4,7 +4,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Step 4: NekoBox-style config row — protocol label and ↑/↓ usage persistence. */
+/** Config row: name/address/user:pass on top; bottom line = protocol chip,
+ *  then separate small coloured boxes [ms] [usage] [plain rectangular flag],
+ *  icons right. No left round flag, no top-right ms/usage duplicates. */
 class ConfigRowTest {
     private fun node(type: String, net: String = "tcp", sec: String = "none"): Node =
         Node().apply { this.type = type; this.net = net; this.sec = sec }
@@ -58,7 +60,37 @@ class ConfigRowTest {
     }
 
     @Test fun compactMetrics() {
-        assertEquals(30, RowStyle.FLAG_DP); assertEquals(30, RowStyle.ICON_DP)
-        assertTrue(RowStyle.PING_SP < 12.5f && RowStyle.USAGE_SP < 10.5f)
+        assertEquals(27, RowStyle.ICON_DP)
+        assertTrue(RowStyle.PROTO_SP <= 10f && RowStyle.PING_SP <= 10f && RowStyle.USAGE_SP <= 10f)
+        assertTrue(RowStyle.FLAG_SP in 12f..14f)   // plain flag emoji, small
+        assertTrue(RowStyle.CHIP_RADIUS_DP in 4..8) // small rounded rectangle, not a circle/pill
+    }
+
+    @Test fun bottomLineBoxOrder() {
+        // protocol chip first, then ms, usage and the plain flag beside it
+        assertEquals(listOf("proto", "ping", "usage", "flag"), RowStyle.BOTTOM_BOXES)
+    }
+
+    @Test fun pingBoxLabels() {
+        assertEquals("40 ms", RowStyle.pingLabel(40, null))
+        assertEquals("… ms", RowStyle.pingLabel(-2, null))
+        assertEquals("timeout", RowStyle.pingLabel(0, null))
+        assertEquals("– ms", RowStyle.pingLabel(-1, null))
+        assertEquals("no reply", RowStyle.pingLabel(-1, "no reply"))
+    }
+
+    @Test fun usageBoxIsOneCompactTotal() {
+        val gb = 1024L * 1024 * 1024
+        assertEquals("100 GB", RowStyle.usageLabel(40 * gb, 60 * gb, 100 * gb))
+        assertEquals("0 B", RowStyle.usageLabel(0, 0, 0))
+        // pre-split lifetime total shows as-is, never invented split
+        assertEquals(Store.size(777), RowStyle.usageLabel(0, 0, 777))
+    }
+
+    @Test fun flagBoxShowsPlainRectangularEmoji() {
+        // the bottom-line flag is the plain flag emoji itself (globe unknown),
+        // rendered in a small rectangular box — no round bitmap/clip involved
+        assertEquals("🇩🇪", Geo.flag("DE"))
+        assertEquals(Geo.GLOBE, Geo.flag(null))
     }
 }

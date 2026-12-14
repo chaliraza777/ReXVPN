@@ -138,7 +138,7 @@ class EditActivity : Base() {
             .also { it.setPadding(dp(4), dp(if (compact) 9 else 14), 0, dp(if (compact) 4 else 5)) })
     private fun note(t: String) = pane.addView(label(t, 12f, C.muted).also { it.setPadding(dp(4), dp(4), 0, 0) })
 
-    /** [compact]/[highlight] are the SSH editor's NetMod spacing; defaults keep every other protocol as before. */
+    /** [compact]/[highlight] are the NetMod spacing/highlight (SSH editor, Address+Port pair); defaults keep other fields as before. */
     private fun field(k: String, title: String, v: String, num: Boolean = false, hint: String = "",
                       compact: Boolean = false, highlight: Boolean = false, lines: Int = 1) {
         title(title, compact, highlight)
@@ -238,9 +238,8 @@ class EditActivity : Base() {
         field("name", "Remarks", n.name, hint = "My server", compact = n.type == "ssh")
         if (n.type in Node.TUNNELS) { drawUdp(); return }   // DNS tunnels: no address / port, the domain is enough
         if (n.type == "udp") { drawUdp(); return }   // UDP Custom: one paste line, no separate server/port
-        if (n.type == "ssh") { sshAddrPort(); drawSsh(); return }   // NetMod style: Address + Port side by side
-        field("addr", "Address", n.addr, hint = "vpn.example.com")
-        field("port", "Port", n.port.toString(), true)
+        if (n.type == "ssh") { addrPort(); drawSsh(); return }   // NetMod style: Address + Port side by side
+        addrPort()   // same highlighted Address + Port pair for every protocol that has them
         if (n.type == "hy2" || n.type == "wg") { drawUdp(); return }
         when (n.type) {
             "vless" -> { field("id", "UUID", n.id); field("flow", "Flow (empty or xtls-rprx-vision)", n.flow); field("venc", "Encryption (none, or the VLESS Encryption key from your panel)", n.venc.ifEmpty { "none" }) }
@@ -291,8 +290,8 @@ class EditActivity : Base() {
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }
 
-    /** SSH only: two compact fields side by side (Address+Port, Proxy host+port). */
-    private fun sshPair(k1: String, t1: String, v1: String, hint1: String,
+    /** Two compact fields side by side: wide host/address + numeric port (Address+Port, Proxy host+port). */
+    private fun addrPortPair(k1: String, t1: String, v1: String, hint1: String,
                         k2: String, t2: String, v2: String, highlight: Boolean = false) {
         val row = LinearLayout(this)
         fun col(k: String, t: String, v: String, hint: String, num: Boolean, weight: Float): LinearLayout {
@@ -314,8 +313,9 @@ class EditActivity : Base() {
         pane.addView(row, lp(MATCH, WRAP))
     }
 
-    private fun sshAddrPort() =
-        sshPair("addr", "Address", n.addr, "vpn.example.com", "port", "Port", n.port.toString(), highlight = true)
+    /** Highlighted Address (wide) + Port pair, same design for SSH and every other protocol with addr/port. */
+    private fun addrPort() =
+        addrPortPair("addr", "Address", n.addr, "vpn.example.com", "port", "Port", n.port.toString(), highlight = true)
 
     /**
      * SSH (WS/TLS/PROXY), compact NetMod layout: Remarks / Address+Port are drawn above,
@@ -370,7 +370,7 @@ class EditActivity : Base() {
             n.sec = if (t) "tls" else "none"
         }
         choice("Proxy type", listOf("none" to "none", "http" to "http"), if (proxy) "http" else "none", compact = true) { setMode(tls, it == "http") }
-        if (proxy) sshPair("proxyhost", "Proxy host", n.proxyHost, "proxy.example.com",
+        if (proxy) addrPortPair("proxyhost", "Proxy host", n.proxyHost, "proxy.example.com",
             "proxyport", "Proxy port", n.proxyPort.toString())
         choice("TLS type", listOf("none" to "none", "tls" to "tls"), if (tls) "tls" else "none", compact = true) { setMode(it == "tls", proxy) }
         if (tls) field("sni", "SNI", n.sni, hint = "any host, empty = address", compact = true)

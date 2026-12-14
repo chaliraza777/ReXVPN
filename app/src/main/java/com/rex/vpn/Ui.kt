@@ -411,14 +411,34 @@ object RowStyle {
         }
     }
 
-    /** Compact row metrics (Ali: ms/usage/flag/icons sab small, card height kam). */
-    const val FLAG_DP = 30
-    const val ICON_DP = 30
+    /** Compact row metrics (Ali: bottom line = protocol chip, then apne apne
+     *  colour ke small boxes [ms] [usage] [plain rectangular flag]; icons right). */
+    const val ICON_DP = 27
     const val NAME_SP = 14f
     const val HOST_SP = 11.5f
     const val PROTO_SP = 9.5f
-    const val PING_SP = 11f
+    const val PING_SP = 9.5f
     const val USAGE_SP = 9.5f
+    const val FLAG_SP = 13f
+    const val CHIP_RADIUS_DP = 6
+    const val CHIP_GAP_DP = 4
+
+    /** Bottom-line box order, left to right, before the action icons. */
+    val BOTTOM_BOXES = listOf("proto", "ping", "usage", "flag")
+
+    /** Ping box text: measured ms, measuring, error, timeout, or not measured yet. */
+    fun pingLabel(ping: Int, why: String?): String = when {
+        ping == -2 -> "… ms"
+        ping > 0 -> "$ping ms"
+        why != null -> why
+        ping == 0 -> "timeout"
+        else -> "– ms"
+    }
+
+    /** Usage box text: one compact total, e.g. "100 GB". A pre-split lifetime
+     *  total (no up/down split yet) is shown as-is, never invented. */
+    fun usageLabel(up: Long, down: Long, total: Long): String =
+        Store.size(if (up == 0L && down == 0L && total > 0) total else up + down)
 
     /** Server address:port, same style for every protocol. Locked configs
      *  reveal nothing. DNS tunnels fall back to the tunnel domain. */

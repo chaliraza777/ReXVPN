@@ -10,7 +10,6 @@ import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.Network
@@ -617,7 +616,7 @@ class TunService : VpnService() {
     @Volatile private var flagBusy = false
 
     /** Country code for the notification flag: name first, cached lookup next, locked = name only.
-     *  Null = unknown, shown as a round globe. */
+     *  Null = unknown, shown as the plain globe. */
     private fun notifFlagCode(): String? {
         val prof = Store.selected(this)
         val n = prof?.node
@@ -642,22 +641,18 @@ class TunService : VpnService() {
     private var flagBmpKey = ""
     private var flagBmp: Bitmap? = null
 
-    /** Small flat round flag for the card's right side (Ali: small, flat, shona,
-     *  no green border): flag emoji clipped to a circle, no ring at all.
-     *  Cached — redrawn only when the flag or theme changes, never per second. */
-    private fun roundFlag(emoji: String, waiting: Boolean, night: Boolean): Bitmap? {
-        val key = emoji + "|" + night
-        if (key == flagBmpKey) flagBmp?.let { return it }
+    /** Small plain rectangular flag for the card's right side (Ali: plain
+     *  flag, not round, no border): the flag emoji drawn as-is on a
+     *  transparent rectangle — no circle clip, no disc, no ring.
+     *  Cached — redrawn only when the flag changes, never per second. */
+    private fun plainFlag(emoji: String): Bitmap? {
+        if (emoji == flagBmpKey) flagBmp?.let { return it }
         val bmp = try {
-            val s = 96; val c = s / 2f
-            val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+            val w = 128; val h = 96   // rectangular, like a real flag
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val cv = Canvas(b)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
-            p.color = if (night) 0xFF2A2F3A.toInt() else 0xFFE8EBF2.toInt()
-            cv.drawCircle(c, c, c - 2f, p)
-            cv.save()
-            cv.clipPath(Path().apply { addCircle(c, c, c - 2f, Path.Direction.CW) })
-            p.textSize = s.toFloat()
+            p.textSize = h.toFloat()
             var glyph = emoji
             var bounds = Rect().also { p.getTextBounds(glyph, 0, glyph.length, it) }
             if (bounds.width() <= 0) {   // glyph missing on this device: globe instead
@@ -665,21 +660,20 @@ class TunService : VpnService() {
                 bounds = Rect().also { p.getTextBounds(glyph, 0, glyph.length, it) }
             }
             if (bounds.width() > 0 && bounds.height() > 0) {
-                // Cover-scale: the flag fills the whole circle (sides cropped, centre
-                // kept), the clip rounds it — a full-bleed round flag, NekoBox-style.
-                val scale = maxOf((s - 2f) / bounds.width(), (s - 2f) / bounds.height())
-                cv.translate(c, c); cv.scale(scale, scale)
+                // Fit the whole emoji inside the rectangle (contain, never
+                // cropped into a circle) and centre it.
+                val scale = minOf(w.toFloat() / bounds.width(), h.toFloat() / bounds.height())
+                cv.translate(w / 2f, h / 2f); cv.scale(scale, scale)
                 cv.drawText(glyph, -bounds.exactCenterX(), -bounds.exactCenterY(), p)
             }
-            cv.restore()
             b
         } catch (e: Throwable) { null }
-        flagBmpKey = key; flagBmp = bmp
+        flagBmpKey = emoji; flagBmp = bmp
         return bmp
     }
 
     /** Custom notification card, NekoBox-style: config name + Proxy/Direct lines on the
-     *  left, round flag on the right. Totals + timer stay in the decorated header
+     *  left, plain rectangular flag on the right. Totals + timer stay in the decorated header
      *  (subText + chronometer), so the card carries no redundant totals line.
      *  Text colours are set explicitly for the system dark/light card (defaults rendered too dark). */
     private fun cardViews(name: String, text: String, waiting: Boolean = false): RemoteViews {
@@ -690,7 +684,7 @@ class TunService : VpnService() {
         rv.setTextViewText(R.id.n_text, text)
         rv.setTextColor(R.id.n_title, if (night) 0xFFFFFFFF.toInt() else 0xFF14181F.toInt())
         rv.setTextColor(R.id.n_text, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
-        roundFlag(Geo.flag(notifFlagCode()), waiting, night)?.let { rv.setImageViewBitmap(R.id.n_flag, it) }
+        plainFlag(Geo.flag(notifFlagCode()))?.let { rv.setImageViewBitmap(R.id.n_flag, it) }
         return rv
     }
     @Volatile private var directRx = 0L

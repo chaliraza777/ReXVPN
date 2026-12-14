@@ -1522,25 +1522,13 @@ class MainActivity : Base() {
         return cached?.code   // stale answer beats the globe while the refresh runs
     }
 
-    /** Round flag bitmaps, cached per country+theme: a row bind never re-renders
-     *  the emoji (swipe stays cheap); the same bitmap is shared by every row. */
-    private val flagBitmaps = HashMap<String, android.graphics.Bitmap>()
-    private fun flagBitmap(code: String?): android.graphics.Bitmap {
-        val key = (code ?: "") + "|" + C.light
-        flagBitmaps[key]?.let { return it }
-        val s = dp(RowStyle.FLAG_DP)
-        val bm = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888)
-        val cv = android.graphics.Canvas(bm)
-        val clip = android.graphics.Path().apply { addCircle(s / 2f, s / 2f, s / 2f, android.graphics.Path.Direction.CW) }
-        cv.clipPath(clip)
-        cv.drawColor((C.accent and 0x00FFFFFF) or 0x1F000000)
-        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = dp(21).toFloat(); textAlign = android.graphics.Paint.Align.CENTER
-        }
-        val fm = paint.fontMetrics
-        cv.drawText(Geo.flag(code), s / 2f, s / 2f - (fm.ascent + fm.descent) / 2f, paint)
-        flagBitmaps[key] = bm
-        return bm
+    /** Small coloured box for one bottom-line item (protocol / ms / usage / flag):
+     *  each item gets its own colour — soft tint fill, same-colour thin edge,
+     *  small rounded rectangle, never a circle. */
+    private fun smallBox(t: TextView, color: Int) {
+        t.setTextColor(color)
+        t.background = box((color and 0x00FFFFFF) or 0x26000000,
+            dp(RowStyle.CHIP_RADIUS_DP).toFloat(), (color and 0x00FFFFFF) or 0x59000000, 1)
     }
 
     /** Row action chip: line icon on a soft accent-tint rounded square (a little highlighted). */
@@ -1607,7 +1595,7 @@ class MainActivity : Base() {
     private class RowHolder(
         val wrap: FrameLayout, val card: LinearLayout,
         val name: TextView, val host: TextView, val cred: TextView, val proto: TextView,
-        val ping: TextView, val usage: TextView, val flag: ImageView,
+        val ping: TextView, val usage: TextView, val flag: TextView,
         val watchB: View, val shareB: View, val editB: View, val lockB: View, val trashB: View
     ) {
         var profile: Profile? = null
@@ -1626,9 +1614,11 @@ class MainActivity : Base() {
         override fun getItem(position: Int): Any = items[position]
         override fun getItemId(position: Int) = position.toLong()
 
-        /** NekoBox-style inner row inside our glass card: round flag left, bold name +
-         *  address, usage ↑/↓ and ping right, coloured protocol chip below-left,
-         *  stopwatch/edit/share/delete chips below-right. */
+        /** Compact row inside our glass card (Ali): name, address:port and
+         *  user:pass on top; bottom line = protocol chip, then separate small
+         *  coloured boxes [ms] [usage] [plain rectangular flag], then the
+         *  watch/edit/share/lock/delete icons on the right. No flag on the
+         *  left, no ms/usage duplicates at the top-right. */
         private fun buildRow(): RowHolder {
             val c = this@MainActivity
             val card = LinearLayout(c)
@@ -1636,47 +1626,44 @@ class MainActivity : Base() {
             card.elevation = dp(2).toFloat()
             card.setPadding(dp(10), dp(8), dp(10), dp(8))
 
-            val top = LinearLayout(c)
-            top.gravity = Gravity.CENTER_VERTICAL
-            val flag = ImageView(c)
-            flag.scaleType = ImageView.ScaleType.CENTER_CROP
-            flag.setPadding(dp(1), dp(1), dp(1), dp(1))
-            top.addView(flag, lp(dp(RowStyle.FLAG_DP), dp(RowStyle.FLAG_DP)))
-            val col = LinearLayout(c)
-            col.orientation = LinearLayout.VERTICAL
-            col.setPadding(dp(9), 0, dp(6), 0)
             val nm = label("", RowStyle.NAME_SP, C.text, true)
             nm.maxLines = 1; nm.ellipsize = TextUtils.TruncateAt.END
-            col.addView(nm)
-            val hostRow = LinearLayout(c)
-            hostRow.gravity = Gravity.CENTER_VERTICAL
-            val proto = label("", RowStyle.PROTO_SP, C.accent, true)
-            proto.maxLines = 1; proto.ellipsize = TextUtils.TruncateAt.END
-            hostRow.addView(proto)
+            card.addView(nm, lp(MATCH, WRAP))
             val h = label("", RowStyle.HOST_SP, C.muted)
             h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
-            hostRow.addView(h, lp(0, WRAP, 1f).also { it.marginStart = dp(6) })
-            col.addView(hostRow, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
+            card.addView(h, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
             val cred = label("", 11f, C.muted)
             cred.maxLines = 1; cred.ellipsize = TextUtils.TruncateAt.END
             cred.visibility = View.GONE
-            col.addView(cred, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
-            top.addView(col, lp(0, WRAP, 1f))
-            val right = LinearLayout(c)
-            right.orientation = LinearLayout.VERTICAL
-            right.gravity = Gravity.END
-            val usage = label("", RowStyle.USAGE_SP, C.muted)
-            usage.gravity = Gravity.END; usage.maxLines = 1
-            right.addView(usage)
-            val ping = label("", RowStyle.PING_SP, C.green, true)
-            ping.gravity = Gravity.END; ping.maxLines = 1; ping.ellipsize = TextUtils.TruncateAt.END
-            ping.maxWidth = dp(118)
-            right.addView(ping, lp(WRAP, WRAP).also { it.topMargin = dp(1) })
-            top.addView(right, lp(WRAP, WRAP))
-            card.addView(top, lp(MATCH, WRAP))
+            card.addView(cred, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
+
+            // Bottom line: each item its own small coloured box, compact.
+            fun bottomBox(size: Float, color: Int, bold: Boolean, maxDp: Int): TextView {
+                val t = label("", size, color, bold)
+                t.maxLines = 1; t.ellipsize = TextUtils.TruncateAt.END
+                t.gravity = Gravity.CENTER
+                t.maxWidth = dp(maxDp)
+                t.setPadding(dp(5), dp(3), dp(5), dp(3))
+                smallBox(t, color)
+                return t
+            }
+            // Protocol box shrinks (ellipsises) first on narrow screens so
+            // ms/usage/flag and the right-side icons are never clipped.
+            val screenDp = (c.resources.displayMetrics.widthPixels /
+                c.resources.displayMetrics.density).toInt()
+            val protoMax = (screenDp - 44 - 124 - 12 - 30 - 44 - 50).coerceIn(32, 104)
+            val proto = bottomBox(RowStyle.PROTO_SP, C.accent, true, protoMax)
+            val ping = bottomBox(RowStyle.PING_SP, C.green, true, 56)
+            val usage = bottomBox(RowStyle.USAGE_SP, C.gold, true, 60)
+            // Plain rectangular flag emoji in its own box — no circle, no ring.
+            val flag = bottomBox(RowStyle.FLAG_SP, C.coral, false, 44)
+            flag.setPadding(dp(5), dp(1), dp(5), dp(1))
 
             val bottom = LinearLayout(c)
-            bottom.gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            bottom.gravity = Gravity.CENTER_VERTICAL
+            for ((i, b) in listOf(proto, ping, usage, flag).withIndex())
+                bottom.addView(b, lp(WRAP, WRAP).also { if (i > 0) it.marginStart = dp(RowStyle.CHIP_GAP_DP) })
+            bottom.addView(View(c), lp(0, 1, 1f))   // spacer: icons stay right
             val watchB = rowChip("watch", C.green, "Ping this config")
             val editB = rowChip("edit", C.accent, "Edit config")
             val shareB = rowChip("share", C.accent, "Share config")
@@ -1684,7 +1671,7 @@ class MainActivity : Base() {
             val trashB = rowChip("trash", C.red, "Delete config")
             for (b in listOf(watchB, editB, shareB, lockB, trashB))
                 bottom.addView(b, lp(dp(RowStyle.ICON_DP), dp(RowStyle.ICON_DP)).also { it.marginStart = dp(5) })
-            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(4) })
+            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(5) })
 
             val wrap = FrameLayout(c)
             wrap.setPadding(0, dp(4), 0, dp(4))
@@ -1731,49 +1718,44 @@ class MainActivity : Base() {
             val credText = if (locked) "" else RowStyle.credLine(n)
             holder.cred.text = credText
             holder.cred.visibility = if (credText.isEmpty()) View.GONE else View.VISIBLE
-            // protocol written inline ahead of the address, small, e.g. VLESS TCP TLS
+            // Bottom line, left to right: protocol chip, [ms] box, [usage]
+            // box, [plain rectangular flag] box — each its own colour.
             val protoText = RowStyle.protoLabel(n)
-            if (holder.lastProtoText != protoText) {
-                holder.lastProtoText = protoText
+            val protoColor = RowStyle.protoColor(n)
+            if (holder.lastProtoText != protoText + protoColor) {
+                holder.lastProtoText = protoText + protoColor
                 holder.proto.text = protoText
-                holder.proto.setTextColor(RowStyle.protoColor(n))
+                smallBox(holder.proto, protoColor)
                 holder.proto.visibility = if (protoText.isEmpty()) View.GONE else View.VISIBLE
             }
-            // ping right, green when measured
+            // ms box: green when measured, amber timeout, red error, muted otherwise
             val why = errs[p.id]
-            val (pingText, pingColor) = when {
-                p.ping == -2 -> "… ms" to C.muted
-                p.ping > 0 -> "${p.ping} ms" to C.green
-                why != null -> why to C.red
-                p.ping == 0 -> "timeout" to C.amber
-                else -> "– ms" to C.muted
+            val pingText = RowStyle.pingLabel(p.ping, why)
+            val pingColor = when {
+                p.ping > 0 -> C.green
+                why != null && p.ping != -2 -> C.red
+                p.ping == 0 -> C.amber
+                else -> C.muted
             }
             if (holder.lastPingText != pingText + pingColor) {
                 holder.lastPingText = pingText + pingColor
                 holder.ping.text = pingText
-                holder.ping.setTextColor(pingColor)
+                smallBox(holder.ping, pingColor)
             }
-            // usage ↑/↓ right side (live session folded in for the connected config;
-            // a pre-split lifetime total with no split yet shows as ⇅ total)
+            // usage box: one compact total (live session folded in for the
+            // connected config; a pre-split lifetime total shows as-is)
             val live = sel && Core.state == Core.ON
             val up = p.usedUp + if (live) Core.sessTx else 0
             val down = p.usedDown + if (live) Core.sessRx else 0
-            holder.usage.text = if (up == 0L && down == 0L && p.used > 0)
-                "⇅ " + Store.size(p.used)
-            else "↑ " + Store.size(up) + " ↓ " + Store.size(down)
-            // round flag left; tap says the country. Locked configs: name-only flag,
-            // their server is never looked up (flagCode enforces it).
+            holder.usage.text = RowStyle.usageLabel(up, down, p.used)
+            // Plain rectangular flag emoji in its own box (no circle, no ring);
+            // tap says the country. Locked configs: name-only flag, their
+            // server is never looked up (flagCode enforces it).
             val code = flagCode(p, n)
             holder.flagCode = code
-            val fk = (code ?: "") + "|" + sel
-            if (holder.flagKey != fk) {
-                holder.flagKey = fk
-                holder.flag.setImageBitmap(flagBitmap(code))
-                holder.flag.background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.OVAL
-                    setColor(0)
-                    setStroke(dp(if (sel) 2 else 1), if (sel) C.green else C.line)
-                }
+            if (holder.flagKey != (code ?: "")) {
+                holder.flagKey = code ?: ""
+                holder.flag.text = Geo.flag(code)
                 holder.flag.contentDescription = Geo.countryName(code).ifEmpty { "Server country unknown" }
             }
             // locked configs can't be shared/edited, only viewed and deleted
