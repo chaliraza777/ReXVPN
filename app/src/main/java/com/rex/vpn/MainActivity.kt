@@ -1528,14 +1528,14 @@ class MainActivity : Base() {
     private fun flagBitmap(code: String?): android.graphics.Bitmap {
         val key = (code ?: "") + "|" + C.light
         flagBitmaps[key]?.let { return it }
-        val s = dp(44)
+        val s = dp(RowStyle.FLAG_DP)
         val bm = android.graphics.Bitmap.createBitmap(s, s, android.graphics.Bitmap.Config.ARGB_8888)
         val cv = android.graphics.Canvas(bm)
         val clip = android.graphics.Path().apply { addCircle(s / 2f, s / 2f, s / 2f, android.graphics.Path.Direction.CW) }
         cv.clipPath(clip)
         cv.drawColor((C.accent and 0x00FFFFFF) or 0x1F000000)
         val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = dp(30).toFloat(); textAlign = android.graphics.Paint.Align.CENTER
+            textSize = dp(21).toFloat(); textAlign = android.graphics.Paint.Align.CENTER
         }
         val fm = paint.fontMetrics
         cv.drawText(Geo.flag(code), s / 2f, s / 2f - (fm.ascent + fm.descent) / 2f, paint)
@@ -1547,11 +1547,11 @@ class MainActivity : Base() {
     private fun rowChip(kind: String, color: Int, desc: String): View {
         val v = Ico(this, kind)
         v.color = color
-        v.glyphScale = 0.58f
+        v.glyphScale = 0.56f
         v.contentDescription = desc
-        v.background = press((color and 0x00FFFFFF) or 0x24000000, dp(11).toFloat(),
+        v.background = press((color and 0x00FFFFFF) or 0x24000000, dp(9).toFloat(),
             (color and 0x00FFFFFF) or 0x59000000, 1)
-        v.layoutParams = lp(dp(38), dp(38))
+        v.layoutParams = lp(dp(RowStyle.ICON_DP), dp(RowStyle.ICON_DP))
         return v
     }
 
@@ -1606,7 +1606,7 @@ class MainActivity : Base() {
      *  holder's current profile, so a recycled row can never act on a stale config. */
     private class RowHolder(
         val wrap: FrameLayout, val card: LinearLayout,
-        val name: TextView, val host: TextView, val proto: TextView,
+        val name: TextView, val host: TextView, val cred: TextView, val proto: TextView,
         val ping: TextView, val usage: TextView, val flag: ImageView,
         val watchB: View, val shareB: View, val editB: View, val lockB: View, val trashB: View
     ) {
@@ -1634,57 +1634,62 @@ class MainActivity : Base() {
             val card = LinearLayout(c)
             card.orientation = LinearLayout.VERTICAL
             card.elevation = dp(2).toFloat()
-            card.setPadding(dp(12), dp(10), dp(12), dp(10))
+            card.setPadding(dp(10), dp(8), dp(10), dp(8))
 
             val top = LinearLayout(c)
             top.gravity = Gravity.CENTER_VERTICAL
             val flag = ImageView(c)
             flag.scaleType = ImageView.ScaleType.CENTER_CROP
-            flag.setPadding(dp(2), dp(2), dp(2), dp(2))   // ring (background) stays visible around the bitmap
-            top.addView(flag, lp(dp(44), dp(44)))
+            flag.setPadding(dp(1), dp(1), dp(1), dp(1))
+            top.addView(flag, lp(dp(RowStyle.FLAG_DP), dp(RowStyle.FLAG_DP)))
             val col = LinearLayout(c)
             col.orientation = LinearLayout.VERTICAL
-            col.setPadding(dp(11), 0, dp(8), 0)
-            val nm = label("", 15.5f, C.text, true)
+            col.setPadding(dp(9), 0, dp(6), 0)
+            val nm = label("", RowStyle.NAME_SP, C.text, true)
             nm.maxLines = 1; nm.ellipsize = TextUtils.TruncateAt.END
             col.addView(nm)
-            val h = label("", 12.5f, C.muted)
+            val hostRow = LinearLayout(c)
+            hostRow.gravity = Gravity.CENTER_VERTICAL
+            val proto = label("", RowStyle.PROTO_SP, C.accent, true)
+            proto.maxLines = 1; proto.ellipsize = TextUtils.TruncateAt.END
+            hostRow.addView(proto)
+            val h = label("", RowStyle.HOST_SP, C.muted)
             h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
-            col.addView(h, lp(WRAP, WRAP).also { it.topMargin = dp(2) })
+            hostRow.addView(h, lp(0, WRAP, 1f).also { it.marginStart = dp(6) })
+            col.addView(hostRow, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
+            val cred = label("", 11f, C.muted)
+            cred.maxLines = 1; cred.ellipsize = TextUtils.TruncateAt.END
+            cred.visibility = View.GONE
+            col.addView(cred, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
             top.addView(col, lp(0, WRAP, 1f))
             val right = LinearLayout(c)
             right.orientation = LinearLayout.VERTICAL
             right.gravity = Gravity.END
-            val usage = label("", 10.5f, C.muted)
-            usage.gravity = Gravity.END; usage.maxLines = 2
+            val usage = label("", RowStyle.USAGE_SP, C.muted)
+            usage.gravity = Gravity.END; usage.maxLines = 1
             right.addView(usage)
-            val ping = label("", 12.5f, C.green, true)
+            val ping = label("", RowStyle.PING_SP, C.green, true)
             ping.gravity = Gravity.END; ping.maxLines = 1; ping.ellipsize = TextUtils.TruncateAt.END
             ping.maxWidth = dp(118)
-            right.addView(ping, lp(WRAP, WRAP).also { it.topMargin = dp(3) })
+            right.addView(ping, lp(WRAP, WRAP).also { it.topMargin = dp(1) })
             top.addView(right, lp(WRAP, WRAP))
             card.addView(top, lp(MATCH, WRAP))
 
             val bottom = LinearLayout(c)
-            bottom.gravity = Gravity.CENTER_VERTICAL
-            val proto = label("", 10.5f, C.accent, true)
-            proto.maxLines = 1; proto.ellipsize = TextUtils.TruncateAt.END
-            proto.setPadding(dp(8), dp(3), dp(8), dp(3))
-            bottom.addView(proto, lp(WRAP, WRAP))
-            bottom.addView(View(c), lp(0, dp(1), 1f))
+            bottom.gravity = Gravity.CENTER_VERTICAL or Gravity.END
             val watchB = rowChip("watch", C.green, "Ping this config")
             val editB = rowChip("edit", C.accent, "Edit config")
             val shareB = rowChip("share", C.accent, "Share config")
             val lockB = rowChip("lock", C.amber, "Locked config info")
             val trashB = rowChip("trash", C.red, "Delete config")
             for (b in listOf(watchB, editB, shareB, lockB, trashB))
-                bottom.addView(b, lp(dp(38), dp(38)).also { it.marginStart = dp(6) })
-            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(8) })
+                bottom.addView(b, lp(dp(RowStyle.ICON_DP), dp(RowStyle.ICON_DP)).also { it.marginStart = dp(5) })
+            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(4) })
 
             val wrap = FrameLayout(c)
-            wrap.setPadding(0, dp(5), 0, dp(5))
+            wrap.setPadding(0, dp(4), 0, dp(4))
             wrap.addView(card)
-            val holder = RowHolder(wrap, card, nm, h, proto, ping, usage, flag, watchB, shareB, editB, lockB, trashB)
+            val holder = RowHolder(wrap, card, nm, h, cred, proto, ping, usage, flag, watchB, shareB, editB, lockB, trashB)
             wrap.tag = holder
             flag.setOnClickListener { toast(Geo.countryName(holder.flagCode).ifEmpty { "Server country unknown" }) }
             watchB.setOnClickListener { holder.profile?.let { pingOne(it) } }
@@ -1722,16 +1727,16 @@ class MainActivity : Base() {
             val sel = selectedId == p.id   // cached selection, never Store.selected() per row
             val locked = n?.locked == true || Lock.isLockedLink(p.link)
             holder.name.text = n?.name?.ifEmpty { "No name" } ?: "Unknown link"
-            holder.host.text = if (locked) "🔒 Locked config" else if (n == null) "" else n.addr + ":" + n.port
-            // coloured protocol chip below-left, e.g. VLESS TCP TLS
+            holder.host.text = if (locked) "🔒 Locked config" else RowStyle.addrLine(n)
+            val credText = if (locked) "" else RowStyle.credLine(n)
+            holder.cred.text = credText
+            holder.cred.visibility = if (credText.isEmpty()) View.GONE else View.VISIBLE
+            // protocol written inline ahead of the address, small, e.g. VLESS TCP TLS
             val protoText = RowStyle.protoLabel(n)
             if (holder.lastProtoText != protoText) {
                 holder.lastProtoText = protoText
-                val pc = RowStyle.protoColor(n)
                 holder.proto.text = protoText
-                holder.proto.setTextColor(pc)
-                holder.proto.background = box((pc and 0x00FFFFFF) or 0x26000000, dp(8).toFloat(),
-                    (pc and 0x00FFFFFF) or 0x4D000000, 1)
+                holder.proto.setTextColor(RowStyle.protoColor(n))
                 holder.proto.visibility = if (protoText.isEmpty()) View.GONE else View.VISIBLE
             }
             // ping right, green when measured
@@ -1754,8 +1759,8 @@ class MainActivity : Base() {
             val up = p.usedUp + if (live) Core.sessTx else 0
             val down = p.usedDown + if (live) Core.sessRx else 0
             holder.usage.text = if (up == 0L && down == 0L && p.used > 0)
-                "⇅ " + Store.size(p.used) + "\n"
-            else "↑ " + Store.size(up) + "\n↓ " + Store.size(down)
+                "⇅ " + Store.size(p.used)
+            else "↑ " + Store.size(up) + " ↓ " + Store.size(down)
             // round flag left; tap says the country. Locked configs: name-only flag,
             // their server is never looked up (flagCode enforces it).
             val code = flagCode(p, n)
@@ -1821,6 +1826,20 @@ class MainActivity : Base() {
             t.gravity = if (kind == LogStyle.Kind.SEPARATOR) android.view.Gravity.CENTER
                         else android.view.Gravity.START
             t.text = s; t.setTextColor(col); t.setOnClickListener(null)
+            // Zaroori cheezein bold + coloured inside the line: server:port,
+            // config name, Connected, DNS, proxy address, SNI, numbers.
+            val hls = LogStyle.highlights(s)
+            if (hls.isNotEmpty()) {
+                val sp = android.text.SpannableString(s)
+                val hc = if (kind == LogStyle.Kind.SUCCESS) C.green else C.accent
+                for (hl in hls) {
+                    sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                        hl.start, hl.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    sp.setSpan(android.text.style.ForegroundColorSpan(hc),
+                        hl.start, hl.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                t.text = sp
+            }
             // Server banner HTML (panels send coloured markup) renders in colour, NetMod-style.
             val marker = "Server message: "
             val at = s.indexOf(marker)

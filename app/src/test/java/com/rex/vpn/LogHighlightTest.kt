@@ -108,4 +108,21 @@ class LogHighlightTest {
         assertFalse(copied.contains("<font"))
         assertFalse(copied.contains("&amp;"))
     }
+
+    private fun hl(body: String): List<String> {
+        val line = "[12:04:24] " + body
+        return LogStyle.highlights(line).map { line.substring(it.start, it.end) }
+    }
+
+    @Test fun importantThingsHighlighted() {
+        val a = hl("Using config My Server, address vpn.example.com:443, protocol ssh")
+        assertTrue(a.contains("My Server")); assertTrue(a.contains("vpn.example.com:443"))
+        assertTrue(hl("Connected").contains("Connected"))
+        assertTrue(hl("SSL handshakes · SNI cdn.example.com").contains("cdn.example.com"))
+        assertTrue(hl("Using custom DNS [1.1.1.1, 1.0.0.1]").any { it.contains("1.1.1.1") })
+        assertTrue(hl("Proxy tethering · Type: HTTP, Address: 10.0.0.5:10809").contains("10.0.0.5:10809"))
+        assertTrue(hl("Ping 92 ms").contains("92 ms"))
+        assertTrue(hl("INFO: server support UDP (UDPGW port 7300)").contains("port 7300"))
+        assertTrue(hl("Server message: hello 1.2.3.4:443").isEmpty())  // banner colours speak
+    }
 }

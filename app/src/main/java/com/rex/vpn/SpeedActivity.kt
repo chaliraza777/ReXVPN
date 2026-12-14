@@ -10,6 +10,11 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.SslErrorHandler
+import android.net.http.SslError
+import android.os.Handler
+import android.os.Looper
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -48,6 +53,15 @@ class SpeedActivity : Base() {
     private lateinit var bar: ProgressBar
     private lateinit var status: android.widget.TextView
     private lateinit var errBox: LinearLayout
+    private lateinit var loadBox: LinearLayout
+    private lateinit var loadPct: android.widget.TextView
+    private lateinit var loadBar: ProgressBar
+    private var shownPct = 0
+    private var pageDone = false
+    private val watchdog = Handler(Looper.getMainLooper())
+    private val timeout = Runnable {
+        if (!pageDone && !isFinishing && !isDestroyed) showError()
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -73,7 +87,7 @@ class SpeedActivity : Base() {
         val reload = label("⟳", 20f, C.accent, true)
         reload.gravity = Gravity.CENTER
         reload.contentDescription = "Reload"
-        reload.setOnClickListener { web?.reload() }
+        reload.setOnClickListener { retry() }
         head.addView(reload, lp(dp(44), dp(44)))
         root.addView(head)
 
@@ -102,8 +116,7 @@ class SpeedActivity : Base() {
         }
         w.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                bar.progress = newProgress
-                bar.visibility = if (newProgress in 1..99) View.VISIBLE else View.GONE
+                showProgress(newProgress)
             }
         }
         w.webViewClient = object : WebViewClient() {
@@ -114,14 +127,44 @@ class SpeedActivity : Base() {
                 try { startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                 return true
             }
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                if (url != null && url != "about:blank") { pageDone = false; showProgress(1); armWatchdog() }
+            }
             override fun onReceivedError(view: WebView?, req: WebResourceRequest?, err: WebResourceError?) {
-                if (req?.isForMainFrame == true) errBox.visibility = View.VISIBLE
+                if (req?.isForMainFrame == true) showError()
+            }
+            override fun onReceivedHttpError(view: WebView?, req: WebResourceRequest?, resp: WebResourceResponse?) {
+                if (req?.isForMainFrame == true && (resp?.statusCode ?: 0) >= 400) showError()
+            }
+            override fun onReceivedSslError(view: WebView?, handler: SslErrorHandler?, err: SslError?) {
+                handler?.cancel(); showError()
             }
             override fun onPageFinished(view: WebView?, url: String?) {
-                if (url != null && url != "about:blank") errBox.visibility = View.GONE
+                if (url != null && url != "about:blank") {
+                    pageDone = true; watchdog.removeCallbacks(timeout)
+                    errBox.visibility = View.GONE; showProgress(100)
+                }
             }
         }
         frame.addView(w, FrameLayout.LayoutParams(MATCH, MATCH))
+
+        // Professional loading: big % counting 0 -> 100 until fast.com is
+        // fully loaded, then the page shows. Monotonic, never jumps back.
+        loadBox = LinearLayout(this)
+        loadBox.orientation = LinearLayout.VERTICAL
+        loadBox.gravity = Gravity.CENTER
+        loadBox.setPadding(dp(36), dp(36), dp(36), dp(36))
+        loadBox.background = pageBg()
+        loadBox.addView(label("⚡", 34f, C.accent, true).also { it.gravity = Gravity.CENTER })
+        loadPct = label("0%", 44f, C.text, true).also { it.gravity = Gravity.CENTER }
+        loadBox.addView(loadPct)
+        loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        loadBar.max = 100
+        loadBox.addView(loadBar, lp(MATCH, dp(6)).also { it.topMargin = dp(14) })
+        loadBox.addView(label("Loading fast.com…", 13f, C.muted).also {
+            it.gravity = Gravity.CENTER; it.setPadding(0, dp(12), 0, 0)
+        })
+        frame.addView(loadBox, FrameLayout.LayoutParams(MATCH, MATCH))
 
         errBox = LinearLayout(this)
         errBox.orientation = LinearLayout.VERTICAL
@@ -137,13 +180,43 @@ class SpeedActivity : Base() {
             it.gravity = Gravity.CENTER
             it.background = box(C.accent, dp(14).toFloat())
             it.setPadding(dp(26), dp(12), dp(26), dp(12))
-            it.setOnClickListener { errBox.visibility = View.GONE; web?.reload() }
+            it.setOnClickListener { retry() }
         })
         frame.addView(errBox, FrameLayout.LayoutParams(MATCH, MATCH))
         root.addView(frame, lp(MATCH, 0, 1f))
         root.safeArea()
         setContentView(root)
         start()
+    }
+
+    /** 0→100 loading overlay; only moves forward, hides at 100. */
+    private fun showProgress(p: Int) {
+        shownPct = SpeedLoad.next(shownPct, p)
+        bar.progress = shownPct
+        bar.visibility = if (shownPct in 1..99) View.VISIBLE else View.GONE
+        if (::loadBox.isInitialized) {
+            loadPct.text = "$shownPct%"
+            loadBar.progress = shownPct
+            loadBox.visibility = if (shownPct >= 100) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun armWatchdog() {
+        watchdog.removeCallbacks(timeout)
+        watchdog.postDelayed(timeout, 35_000)
+    }
+
+    private fun showError() {
+        watchdog.removeCallbacks(timeout)
+        if (::loadBox.isInitialized) loadBox.visibility = View.GONE
+        errBox.visibility = View.VISIBLE
+    }
+
+    private fun retry() {
+        errBox.visibility = View.GONE
+        pageDone = false; shownPct = 0; showProgress(1); armWatchdog()
+        val w = web ?: return
+        if (w.url.isNullOrEmpty() || w.url == "about:blank") start() else w.reload()
     }
 
     private fun start() {
@@ -160,10 +233,10 @@ class SpeedActivity : Base() {
                 if (port <= 0) { status.text = "Could not start the tunnel route — opening in browser"; openBrowser(); finish(); return }
                 proxy = p
                 status.text = "fast.com · through your VPN" + if (Core.name.isNotEmpty()) " · " + Core.name else ""
-                val cfg = ProxyConfig.Builder().addProxyRule("socks://127.0.0.1:$port").build()
+                val cfg = ProxyConfig.Builder().addProxyRule(SpeedLoad.proxyRule(port)).build()
                 ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
                     proxyApplied = true
-                    runOnUiThread { if (!isFinishing && !isDestroyed) w.loadUrl("https://fast.com") }
+                    runOnUiThread { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl("https://fast.com") } }
                 }
             }
             connected -> {
@@ -174,7 +247,7 @@ class SpeedActivity : Base() {
             }
             else -> {
                 status.text = "fast.com · VPN off — this measures your direct connection"
-                clearProxy { if (!isFinishing && !isDestroyed) w.loadUrl("https://fast.com") }
+                clearProxy { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl("https://fast.com") } }
             }
         }
     }
@@ -197,6 +270,7 @@ class SpeedActivity : Base() {
     }
 
     override fun onDestroy() {
+        watchdog.removeCallbacks(timeout)
         web?.let { w ->
             w.stopLoading()
             w.loadUrl("about:blank")
@@ -213,6 +287,20 @@ class SpeedActivity : Base() {
         super.onDestroy()
     }
 
+}
+
+/** Loading % + proxy rule, pure and unit-tested. */
+internal object SpeedLoad {
+    /** Monotonic 0..100: never jumps back, clamps bad values. */
+    fun next(shown: Int, incoming: Int): Int =
+        maxOf(shown.coerceIn(0, 100), incoming.coerceIn(0, 100))
+
+    /**
+     * The loopback hop is an HTTP CONNECT proxy (LocalConnectProxy), so the
+     * WebView rule must be http:// — a socks:// rule made WebView speak
+     * SOCKS5 to an HTTP proxy and fast.com never loaded.
+     */
+    fun proxyRule(port: Int): String = "http://127.0.0.1:$port"
 }
 
 /** Navigation stays on fast.com / Netflix; subresources are not restricted here. */

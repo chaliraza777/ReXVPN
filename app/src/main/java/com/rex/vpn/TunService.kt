@@ -642,14 +642,14 @@ class TunService : VpnService() {
     private var flagBmpKey = ""
     private var flagBmp: Bitmap? = null
 
-    /** Round flag for the card's right side: the flag emoji (globe when unknown) drawn
-     *  big enough to fill a circle and clipped to it, with a green/amber status ring.
-     *  Cached — redrawn only when the flag, state or theme changes, never per second. */
+    /** Small flat round flag for the card's right side (Ali: small, flat, shona,
+     *  no green border): flag emoji clipped to a circle, no ring at all.
+     *  Cached — redrawn only when the flag or theme changes, never per second. */
     private fun roundFlag(emoji: String, waiting: Boolean, night: Boolean): Bitmap? {
-        val key = emoji + "|" + waiting + "|" + night
+        val key = emoji + "|" + night
         if (key == flagBmpKey) flagBmp?.let { return it }
         val bmp = try {
-            val s = 128; val c = s / 2f
+            val s = 96; val c = s / 2f
             val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
             val cv = Canvas(b)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -672,9 +672,6 @@ class TunService : VpnService() {
                 cv.drawText(glyph, -bounds.exactCenterX(), -bounds.exactCenterY(), p)
             }
             cv.restore()
-            p.style = Paint.Style.STROKE; p.strokeWidth = 5f
-            p.color = if (waiting) 0xFFF0B44C.toInt() else 0xFF22C55E.toInt()
-            cv.drawCircle(c, c, c - 4f, p)
             b
         } catch (e: Throwable) { null }
         flagBmpKey = key; flagBmp = bmp

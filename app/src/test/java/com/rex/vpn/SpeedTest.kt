@@ -30,4 +30,18 @@ class SpeedTest {
         assertFalse(SpeedHosts.isFastHost("evilfast.com"))
         assertFalse(SpeedHosts.isFastHost(null))
     }
+
+    @Test fun proxyRuleIsHttpConnectNotSocks() {
+        // LocalConnectProxy speaks HTTP CONNECT; socks:// broke fast.com.
+        assertEquals("http://127.0.0.1:18080", SpeedLoad.proxyRule(18080))
+    }
+
+    @Test fun loadingPercentMonotonic() {
+        assertEquals(0, SpeedLoad.next(0, 0))
+        assertEquals(40, SpeedLoad.next(0, 40))
+        assertEquals(40, SpeedLoad.next(40, 10))   // never jumps back
+        assertEquals(100, SpeedLoad.next(99, 100))
+        assertEquals(100, SpeedLoad.next(100, 140))
+        assertEquals(5, SpeedLoad.next(5, -3))
+    }
 }

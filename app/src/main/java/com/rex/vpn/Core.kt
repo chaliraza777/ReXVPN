@@ -652,4 +652,42 @@ object LogStyle {
 
     /** Every important kind renders bold; ordinary lines stay regular. */
     fun bold(line: String): Boolean = kind(line) != Kind.NORMAL
+
+    /** A highlighted range inside a log line (offsets into the full line). */
+    data class Hl(val start: Int, val end: Int)
+
+    private val HOST_PORT = Regex("""\b(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}:\d{1,5}\b|\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b|\[::[0-9A-Fa-f:]*\](?::\d{1,5})?""")
+    private val NUMBERS = Regex("""\b\d+(?:\.\d+)?\s?(?:ms|KB/s|MB/s|GB/s|B/s|KB|MB|GB|%)\b|\bport\s+\d{1,5}\b|\bMTU\s+\d+\b""", RegexOption.IGNORE_CASE)
+    private val KEYWORDS = Regex("""\b(?:Connected|Reconnected|Disconnected|login OK|SSL|TLS 1\.[23]|SNI|DNS|Proxy|SOCKS|UDP|UDPGW|Fingerprint|INFO|Error|Failed|BLOCKED)\b""")
+    private val AFTER = listOf(
+        Regex("""Using config (.+?), address"""),
+        Regex("""Starting · (.+?) ·"""),
+        Regex("""SNI[: ]+([A-Za-z0-9.-]+)"""),
+        Regex("""custom DNS \[([^\]]+)\]"""),
+        Regex("""DNS resolution of outbound connection via \(([^)]+)\)"""),
+        Regex("""Proxy tethering · Type: \w+, Address: (\S+)"""),
+        Regex("""listening on (\S+)"""),
+        Regex("""Ping (\d+ ms)""")
+    )
+
+    /**
+     * Zaroori cheezein inside a line: server:port, config name, Connected,
+     * DNS, proxy address, SNI and important numbers. Pure ranges; the log UI
+     * paints them bold + accent. Server-message banner lines are skipped —
+     * the banner's own colours speak there.
+     */
+    fun highlights(line: String): List<Hl> {
+        if (body(line).startsWith("Server message:")) return emptyList()
+        val out = mutableListOf<Hl>()
+        fun add(a: Int, b: Int) {
+            if (a < 0 || b <= a || b > line.length) return
+            if (out.any { a < it.end && b > it.start }) return   // no overlaps
+            out.add(Hl(a, b))
+        }
+        for (r in AFTER) r.find(line)?.groups?.get(1)?.let { add(it.range.first, it.range.last + 1) }
+        for (m in HOST_PORT.findAll(line)) add(m.range.first, m.range.last + 1)
+        for (m in KEYWORDS.findAll(line)) add(m.range.first, m.range.last + 1)
+        for (m in NUMBERS.findAll(line)) add(m.range.first, m.range.last + 1)
+        return out.sortedBy { it.start }
+    }
 }

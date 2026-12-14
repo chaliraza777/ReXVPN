@@ -1,7 +1,6 @@
 # ReX VPN — test build 🧪
 
-- 🔔 New notification design
-- ✏️ SSH editor simple aur compact
-- 📜 Logs clear aur colourful
-- 🎨 Config design behtar
+- 🎨 Config compact design
+- ⚡ Speed test loading fix
+- 📜 Logs clear
 - 🛡 Bug fixes

@@ -411,6 +411,37 @@ object RowStyle {
         }
     }
 
+    /** Compact row metrics (Ali: ms/usage/flag/icons sab small, card height kam). */
+    const val FLAG_DP = 30
+    const val ICON_DP = 30
+    const val NAME_SP = 14f
+    const val HOST_SP = 11.5f
+    const val PROTO_SP = 9.5f
+    const val PING_SP = 11f
+    const val USAGE_SP = 9.5f
+
+    /** Server address:port, same style for every protocol. Locked configs
+     *  reveal nothing. DNS tunnels fall back to the tunnel domain. */
+    fun addrLine(n: Node?): String {
+        if (n == null || n.locked || n.type == "locked") return ""
+        val host = n.addr.trim().ifEmpty { n.ns.trim() }
+        if (host.isEmpty()) return ""
+        val h = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
+        return if (n.port in 1..65535) "$h:${n.port}" else h
+    }
+
+    /** user:pass line under the address, only where the config really has a
+     *  username:password pair (SSH, DNS tunnels, UDP Custom, SOCKS/HTTP,
+     *  Hysteria2 auth). UUID/password-only protocols show nothing, and a
+     *  locked config never reveals credentials. */
+    fun credLine(n: Node?): String {
+        if (n == null || n.locked || n.type == "locked") return ""
+        if (n.type !in setOf("ssh", "dnstt", "vay", "slip", "udp", "socks", "http", "hy2")) return ""
+        val id = n.id.trim()
+        return if (id.contains(':') && id.substringBefore(':').isNotEmpty() &&
+            id.substringAfter(':').isNotEmpty()) id else ""
+    }
+
     /** One steady colour per protocol family (theme-aware via C). */
     fun protoColor(n: Node?): Int = when (n?.type) {
         "vless" -> C.accent
