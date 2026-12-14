@@ -40,16 +40,17 @@ class UdpCustom(private val c: Context, private val n: Node) : Helper {
         }.start()
         val t0 = System.currentTimeMillis()
         while (System.currentTimeMillis() - t0 < 12000) {
-            if (!p.isAlive) { stop(); throw Exception("UDP Custom stopped (wrong user, password or server?)") }
+            if (!p.isAlive) { stop(); throw Exception(if (authFailed) AuthFail.message("UDP Custom") else "UDP Custom stopped (wrong user, password or server?)") }
             if (dead) throw Exception("stopped")
             if (open(port) && connected) return
             Thread.sleep(200)
         }
         stop()
-        throw Exception("UDP Custom did not connect")
+        throw Exception(if (authFailed) AuthFail.message("UDP Custom") else "UDP Custom did not connect")
     }
 
     @Volatile private var connected = false
+    @Volatile private var authFailed = false
 
     /** Hysteria's log: keep the useful lines, mark when it is connected. */
     private fun line(l: String) {
@@ -57,7 +58,8 @@ class UdpCustom(private val c: Context, private val n: Node) : Helper {
         if (s.isEmpty()) return
         if (s.contains("Connected", true) && !s.contains("Disconnected", true)) connected = true
         val msg = Regex("msg=\"?([^\"]+)\"?").find(s)?.groupValues?.get(1) ?: s
-        if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) Core.log("UDP Custom: " + msg.take(160))
+        if (AuthFail.isAuth(s)) { authFailed = true; Core.log(AuthFail.message("UDP Custom")) }
+        else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) Core.log("UDP Custom: " + msg.take(160))
     }
 
     override fun stop() {

@@ -24,6 +24,14 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /**
+ * Notification Switch: the new session may begin only after the old teardown
+ * finished, only for the newest switch, and only if nothing else started.
+ * A STOP or a newer Switch bumps the sequence and cancels a pending begin.
+ */
+internal fun switchShouldBegin(beginToken: Int?, switchSeq: Int, on: Boolean): Boolean =
+    beginToken != null && beginToken == switchSeq && !on
+
+/**
  * The VPN. Xray configs: Android makes the TUN device, Xray reads it (its own TUN inbound). OpenVPN configs: the
  * OpenVPN engine asks for the TUN device itself (see [Ovpn]).
  *
@@ -37,6 +45,8 @@ class TunService : VpnService() {
     private var ovpn: Ovpn? = null
     @Volatile private var on = false
     @Volatile private var gen = 0
+    /** Notification Switch sequence: only the newest switch may begin after teardown. */
+    @Volatile private var switchSeq = 0
     private val lock = Any()
     private val events = LinkedBlockingQueue<String>()
     private var netCb: ConnectivityManager.NetworkCallback? = null
@@ -75,12 +85,19 @@ class TunService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            STOP -> { shutdown("Disconnected by user", manual = true); return START_NOT_STICKY }
+            STOP -> { switchSeq++; shutdown("Disconnected by user", manual = true); return START_NOT_STICKY }
             RESTART -> { foreground("Reconnecting…"); if (on && Core.state != Core.BLOCKED) events.offer("restart") else begin(); return START_STICKY }
             SWITCH -> {
-                if (on) shutdown("Switching config…", manual = true)
+                // Root cause of "Switch from notification does not connect":
+                // shutdown() stops the old engines on a background thread, and
+                // begin() used to run at once, so the old teardown (Xray
+                // stopLoop / helper stop / TUN close) landed on the NEW
+                // session and killed it. Now the new session begins only
+                // after the old teardown has fully finished (see shutdown).
+                val token = ++switchSeq
                 foreground("Connecting…")
-                begin()
+                if (on) shutdown("Switching config…", manual = true, keepForeground = true, beginToken = token)
+                else begin()
                 return START_STICKY
             }
         }
@@ -173,7 +190,8 @@ class TunService : VpnService() {
             } catch (e: Stopped) { return
             } catch (e: Throwable) {
                 if (!alive(g)) return
-                Core.log("Error: " + (e.message ?: e.javaClass.simpleName))
+                val em = e.message ?: e.javaClass.simpleName
+                Core.log(if (AuthFail.isAuth(em)) em else "Error: " + em)
                 if (e is Fatal || !Core.auto(this)) { shutdown(null, retry = e !is Fatal); return }
                 tries++
                 Core.go(Core.CONNECTING)
@@ -210,7 +228,8 @@ class TunService : VpnService() {
             core ?: Libv2ray.newCoreController(object : CoreCallbackHandler {
                 override fun startup(): Long { return 0 }
                 override fun shutdown(): Long { return 0 }
-                override fun onEmitStatus(p0: Long, p1: String?): Long { if (!p1.isNullOrEmpty()) Core.log(p1); return 0 }
+                override fun onEmitStatus(p0: Long, p1: String?): Long {
+                    if (!p1.isNullOrEmpty()) Core.log(AuthFail.clearOrNull("proxy", p1) ?: p1); return 0 }
             }).also { core = it }
         }
         try { if (c.isRunning) c.stopLoop() } catch (e: Throwable) { }
@@ -320,7 +339,7 @@ class TunService : VpnService() {
                 h.stop()
                 if (!alive(g)) throw Stopped()
                 val m = e.message ?: e.javaClass.simpleName
-                if (m.contains("missing") || m.contains("public key", true)) throw Fatal(m)
+                if (AuthFail.isAuth(m) || m.contains("missing") || m.contains("public key", true)) throw Fatal(m)
                 last = e
                 Core.log("Try $t: $m")
                 if (!pause(g, 2000)) throw Stopped()
@@ -344,7 +363,7 @@ class TunService : VpnService() {
             o.stop()
             if (!alive(g)) throw Stopped()
             val m = e.message ?: "OpenVPN failed"
-            if (m.contains("missing") || m.contains("not supported") || m.contains("Options error")) throw Fatal(m)
+            if (AuthFail.isAuth(m) || m.contains("missing") || m.contains("not supported") || m.contains("Options error")) throw Fatal(m)
             throw e
         }
         if (!alive(g)) { o.stop(); throw Stopped() }
@@ -443,7 +462,8 @@ class TunService : VpnService() {
             catch (e: Throwable) {
                 if (!alive(g)) return
                 t++
-                Core.log("Reconnect failed: " + (e.message ?: "") + " · again in 3 s (try $t)")
+                val rm = e.message ?: ""
+                Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: " + rm + " · again in 3 s (try $t)")
                 if (e is Fatal) { shutdown(null, retry = false); return }
                 if (!pause(g, 3000)) return
             }
@@ -746,7 +766,8 @@ class TunService : VpnService() {
      * Disconnect. The session ends at once (state, notification, buttons); engines and Xray are stopped on a
      * background thread, so a slow engine can never freeze the app. Every engine program is killed for sure.
      */
-    private fun shutdown(why: String?, manual: Boolean = false, revoked: Boolean = false, retry: Boolean = true) {
+    private fun shutdown(why: String?, manual: Boolean = false, revoked: Boolean = false, retry: Boolean = true,
+                         keepForeground: Boolean = false, beginToken: Int? = null) {
         // Kill switch: an unplanned drop keeps the TUN up blackholing traffic (engines stopped,
         // routes retained) instead of leaking direct. Manual disconnect always releases it.
         if (Core.shouldBlock(Core.killSwitch(this), manual, revoked) && (tun != null || sessionNode != null)) {
@@ -800,10 +821,12 @@ class TunService : VpnService() {
             if (why != null) Core.log(why)
             Core.logDisconnectSeparator()
         }
-        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Throwable) { }
-        // Explicit cancel too: speed reposts use nm.notify(1), which can
-        // outlive stopForeground and stand there after disconnect.
-        try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1) } catch (e: Throwable) { }
+        if (!keepForeground) {
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Throwable) { }
+            // Explicit cancel too: speed reposts use nm.notify(1), which can
+            // outlive stopForeground and stand there after disconnect.
+            try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1) } catch (e: Throwable) { }
+        }
         lastNotifKey = ""
         QuickTile.refresh(this)
         RexWidget.refresh(this)
@@ -812,9 +835,17 @@ class TunService : VpnService() {
             try { o?.stop() } catch (e: Throwable) { }
             try { c?.stopLoop() } catch (e: Throwable) { }
             try { t?.close() } catch (e: Throwable) { }
-            if (!on) Procs.stopAll()
-            if (!on) try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1) } catch (e: Throwable) { }
-            if (!on) try { stopSelf() } catch (e: Throwable) { }
+            // Switch: old engines are fully stopped now, so the new config
+            // can connect without the teardown killing it. A STOP (or a
+            // newer Switch) meanwhile bumps switchSeq and cancels this.
+            if (switchShouldBegin(beginToken, switchSeq, on)) {
+                foreground("Connecting…")
+                begin()
+            } else if (!on) {
+                Procs.stopAll()
+                try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1) } catch (e: Throwable) { }
+                try { stopSelf() } catch (e: Throwable) { }
+            }
         }.start()
     }
 

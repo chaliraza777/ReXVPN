@@ -606,6 +606,33 @@ object Core {
 }
 
 /**
+ * Wrong username/password detection, shared by every protocol that can tell.
+ * The clear line never carries the password itself, and callers treat it as
+ * fatal: retrying with the same wrong login only buries the reason in logs.
+ */
+object AuthFail {
+    private val PATTERNS = listOf(
+        "auth fail", "authentication failed", "authentication failure",
+        "permission denied", "login failed", "invalid username", "invalid password",
+        "invalid user", "wrong username", "wrong password", "wrong user",
+        "userauth", "auth_failed", "verification failed", "proxy authentication",
+        "407", "unauthorized", "bad credentials", "credentials rejected"
+    )
+    fun isAuth(msg: String?): Boolean {
+        val m = msg?.lowercase() ?: return false
+        if (m.contains("authentication failed")) return true
+        return PATTERNS.any { m.contains(it) }
+    }
+    /** The one clear log line for a wrong login. No secret values, ever. */
+    fun message(protocol: String): String =
+        "\u274C Authentication failed \u2014 wrong username or password ($protocol). " +
+        "Check the user:pass in this config, then connect again."
+    /** Clear line if [msg] is an auth failure, else null. */
+    fun clearOrNull(protocol: String, msg: String?): String? =
+        if (isAuth(msg)) message(protocol) else null
+}
+
+/**
  * Which log lines are "zaroori" (important) and how strongly they stand out.
  * Pure classification of a stored "[HH:mm:ss] …" line; the log UI maps each kind
  * to a theme colour + bold. Classification keys off the start of the message, not
@@ -629,7 +656,8 @@ object LogStyle {
             b.startsWith("Server message:") -> Kind.KEY
             // Before SUCCESS: "Disconnected" contains "Connected".
             b.startsWith("Disconnected") || b.endsWith(": disconnected") -> Kind.DISCONNECTED
-            b.startsWith("Error") || b.startsWith("Failed") || b.startsWith("Locked:") ||
+            b.contains("Authentication failed") || b.startsWith("\u274C") ||
+                b.startsWith("Error") || b.startsWith("Failed") || b.startsWith("Locked:") ||
                 b.startsWith("No config") || b.startsWith("No internet") ||
                 b.startsWith("Could not") || b.startsWith("Connection lost") ||
                 b.startsWith("VPN permission was taken") ||
@@ -658,7 +686,7 @@ object LogStyle {
 
     private val HOST_PORT = Regex("""\b(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,}:\d{1,5}\b|\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b|\[::[0-9A-Fa-f:]*\](?::\d{1,5})?""")
     private val NUMBERS = Regex("""\b\d+(?:\.\d+)?\s?(?:ms|KB/s|MB/s|GB/s|B/s|KB|MB|GB|%)\b|\bport\s+\d{1,5}\b|\bMTU\s+\d+\b""", RegexOption.IGNORE_CASE)
-    private val KEYWORDS = Regex("""\b(?:Connected|Reconnected|Disconnected|login OK|SSL|TLS 1\.[23]|SNI|DNS|Proxy|SOCKS|UDP|UDPGW|Fingerprint|INFO|Error|Failed|BLOCKED)\b""")
+    private val KEYWORDS = Regex("""\b(?:Connected|Reconnected|Disconnected|login OK|Authentication failed|wrong username or password|SSL|TLS 1\.[23]|SNI|DNS|Proxy|SOCKS|UDP|UDPGW|Fingerprint|INFO|Error|Failed|BLOCKED)\b""")
     private val AFTER = listOf(
         Regex("""Using config (.+?), address"""),
         Regex("""Starting · (.+?) ·"""),

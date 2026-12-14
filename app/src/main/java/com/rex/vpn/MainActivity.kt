@@ -1696,7 +1696,7 @@ class MainActivity : Base() {
                 val p = holder.profile ?: return@setOnClickListener
                 Store.select(c, p.id)
                 selectedId = p.id; selectedProfile = p   // cache, no decrypt on redraw
-                if (Core.state != Core.OFF) { toast("Switching to " + (holder.node?.name ?: "")); TunService.stop(c); ui.postDelayed({ TunService.start(c) }, 700) }
+                if (Core.state != Core.OFF) { toast("Switching to " + (holder.node?.name ?: "")); TunService.switchTo(c) }
                 drawState()
             }
             return holder

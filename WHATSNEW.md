@@ -1,5 +1,5 @@
-# ReX VPN v1.0.25
+# ReX VPN
 
-- 🎨 Compact design
-- ⚡ Speed test: fast.com inside the app, through the VPN
+- 🔀 Notification Switch fix
+- 🔑 Wrong password clear in logs
 - 🛡 Bug fixes

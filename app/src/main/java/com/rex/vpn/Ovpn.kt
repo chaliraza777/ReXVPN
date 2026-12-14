@@ -175,7 +175,7 @@ class Ovpn(
                     "RECONNECTING" -> { connected = false; onState("RECONNECTING") }
                 }
             }
-            l.startsWith(">PASSWORD:Verification Failed") -> failed = "OpenVPN login failed"
+            l.startsWith(">PASSWORD:Verification Failed") -> failed = AuthFail.message("OpenVPN")
             l.startsWith(">PASSWORD:Need") -> failed = "This .ovpn file needs a username / password or a key passphrase (not supported)"
             l.startsWith(">FATAL:") -> failed = "OpenVPN: " + l.substringAfter(':').take(150)
         }
@@ -187,7 +187,8 @@ class Ovpn(
         if (l.isEmpty()) return
         val keep = listOf("ERROR", "error", "failed", "Failed", "refused", "timeout", "Timeout", "TLS Error", "AUTH_FAILED", "Initialization Sequence Completed",
             "Peer Connection Initiated", "Restart", "Connection reset", "Data Channel:", "Exiting", "Options error", "Cannot")
-        if (keep.any { l.contains(it) }) Core.log("OpenVPN: " + l.take(170))
+        if (l.contains("AUTH_FAILED")) Core.log(AuthFail.message("OpenVPN"))
+        else if (keep.any { l.contains(it) }) Core.log("OpenVPN: " + l.take(170))
         if (l.contains("Options error")) failed = "OpenVPN: " + l.substringAfter("Options error:").trim().take(150)
     }
 

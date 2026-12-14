@@ -38,14 +38,19 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
 
     override fun start() {
         val rs = n.resList
+        val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
         val ts = (0 until n.par.coerceIn(1, 4)).map { i ->
             val h = DnsSsh(c, n, rs[i % rs.size], tag = " #" + (i + 1)).also { all.add(it) }
-            Thread { try { h.start() } catch (e: Exception) { Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed")) } } to h
+            Thread { try { h.start() } catch (e: Exception) {
+                errors.add(e.message ?: "failed")
+                Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed"))
+            } } to h
         }
         ts.forEach { it.first.start() }
         ts.forEach { it.first.join(70000) }
         list.clear(); list.addAll(ts.map { it.second }.filter { it.alive })
-        if (list.isEmpty()) { stop(); throw Exception("No tunnel started") }
+        if (list.isEmpty()) { stop()
+            throw Exception(errors.firstOrNull { AuthFail.isAuth(it) } ?: "No tunnel started") }
         if (list.size < ts.size) Core.log("Using " + list.size + " of " + ts.size + " tunnels")
         ts.map { it.second }.filter { !it.alive }.forEach { it.stop() }
     }
@@ -73,6 +78,7 @@ class SocksHelper(private val c: android.content.Context, private val n: Node,
     private fun openTcp(host: String, destPort: Int): TcpConn {
         val s = java.net.Socket()
         s.tcpNoDelay = true
+        s.soTimeout = 15000
         s.connect(java.net.InetSocketAddress(n.addr, n.port), 15000)
         val i = s.getInputStream(); val o = s.getOutputStream()
         val user = n.id.substringBefore(':'); val pw = n.id.substringAfter(':', "")
@@ -83,8 +89,8 @@ class SocksHelper(private val c: android.content.Context, private val n: Node,
             if (m == 2) {
                 val u = user.toByteArray(Charsets.UTF_8); val p = pw.toByteArray(Charsets.UTF_8)
                 o.write(byteArrayOf(1, u.size.toByte()) + u + byteArrayOf(p.size.toByte()) + p); o.flush()
-                if (i.read() != 1 || i.read() != 0) throw Exception("SOCKS5 login failed")
-            } else if (m != 0) throw Exception("SOCKS5 auth method refused")
+                if (i.read() != 1 || i.read() != 0) throw Exception(AuthFail.message("SOCKS5"))
+            } else if (m != 0) throw Exception(AuthFail.message("SOCKS5"))
         } else {
             o.write(byteArrayOf(5, 1, 0)); o.flush()
             if (i.read() != 5 || i.read() != 0) throw Exception("SOCKS5 server did not answer")
@@ -136,6 +142,13 @@ class SocksHelper(private val c: android.content.Context, private val n: Node,
 
     override fun start() {
         if (!quiet) Core.log("SOCKS5 · " + (if (n.locked) "•••" else n.addr + ":" + n.port))
+        // Wrong SOCKS login must show at connect time, not as a silent dead
+        // tunnel later: run the login handshake once now (auth only, the
+        // CONNECT target reply does not matter here).
+        if (n.id.substringBefore(':').isNotEmpty()) {
+            try { openTcp(n.addr, n.port).close() }
+            catch (e: Exception) { if (AuthFail.isAuth(e.message)) throw e }
+        }
         val ss = SshSocks({ null }, openTcp = { h, p -> openTcp(h, p) }, relay = relay)
         ss.start()
         socks = ss

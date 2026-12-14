@@ -117,7 +117,8 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         ses.setServerAliveInterval(20000)
         ses.setServerAliveCountMax(4)
         session = ses   // before connect, so stop() can interrupt a login still in progress
-        try { ses.connect(45000) } catch (e: Exception) { session = null; stop(); throw Exception("SSH login over " + nm + ": " + (e.message ?: "failed")) }
+        try { ses.connect(45000) } catch (e: Exception) { session = null; stop()
+            throw Exception(AuthFail.clearOrNull("SSH over " + nm, e.message) ?: ("SSH login over " + nm + ": " + (e.message ?: "failed"))) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         say("SSH login OK$tag · $user (" + nm + ")")
         val ss = SshSocks({ session })

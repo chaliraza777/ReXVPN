@@ -1026,7 +1026,8 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         ses.setServerAliveInterval(20000)
         ses.setServerAliveCountMax(4)
         session = ses   // before connect, so stop() can interrupt a login still in progress
-        try { ses.connect(45000) } catch (e: Exception) { session = null; throw Exception(label + " login: " + (e.message ?: "failed")) }
+        try { ses.connect(45000) } catch (e: Exception) { session = null
+            throw Exception(AuthFail.clearOrNull(label, e.message) ?: (label + " login: " + (e.message ?: "failed"))) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
             ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
