@@ -13,23 +13,24 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 any V2Ray panel and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.25</b></p>
+<b>Latest public release: v1.0.26</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.25**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK (currently **v1.0.26**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - Package `com.rex.vpn`
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.25
+## 🆕 What's new in v1.0.26
 
-- 🎨 Compact design
-- ⚡ Speed test: fast.com inside the app, through the VPN
+- 🔀 Notification Switch fix
+- 🔑 Wrong password clear in logs
+- 🧪 Test updates toggle in Settings
 - 🛡 Bug fixes
 
 ## ✨ Highlights

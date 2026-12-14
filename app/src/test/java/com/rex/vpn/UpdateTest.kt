@@ -8,8 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Update check: GitHub releases answers simulated as JSON. Pre-releases must be seen
- * (ReX VPN ships test pre-releases; /releases/latest would hide them), a broken answer
+ * Update check: GitHub releases answers simulated as JSON. Pre-releases are seen only
+ * with Test updates ON; OFF (default) offers public releases only. A broken answer
  * must come back null ("could not check"), never as "you are on the latest".
  */
 class UpdateTest {
@@ -20,7 +20,7 @@ class UpdateTest {
         """{"tag_name":"$tag","name":"ReX VPN $tag","prerelease":$pre,"draft":$draft,"html_url":"$url","body":"$body"}"""
 
     @Test fun prereleaseNewerThanInstalledPrerelease() {
-        val info = Update.parse("[${rel("v0.1.9", pre = true)},${rel("v0.1.10", pre = true)}]", "0.1.9")
+        val info = Update.parse("[${rel("v0.1.9", pre = true)},${rel("v0.1.10", pre = true)}]", "0.1.9", includePre = true)
         assertNotNull(info)
         assertEquals("0.1.10", info!!.latest)
         assertTrue(info.newer)
@@ -28,19 +28,19 @@ class UpdateTest {
     }
 
     @Test fun stableNewerThanPrereleaseInstall() {
-        val info = Update.parse("[${rel("v1.0.0")},${rel("v0.1.10", pre = true)}]", "0.1.10")
+        val info = Update.parse("[${rel("v1.0.0")},${rel("v0.1.10", pre = true)}]", "0.1.10", includePre = true)
         assertEquals("1.0.0", info!!.latest)
         assertTrue(info.newer)
     }
 
     @Test fun equalAndOlderAreNotNewer() {
         assertFalse(Update.parse("[${rel("v1.0.0")}]", "1.0.0")!!.newer)
-        assertFalse(Update.parse("[${rel("v0.1.9", pre = true)}]", "1.0.0")!!.newer)
+        assertFalse(Update.parse("[${rel("v0.1.9", pre = true)}]", "1.0.0", includePre = true)!!.newer)
         assertFalse(Update.parse("[${rel("v1.0.0")}]", "1.0.1")!!.newer)
     }
 
     @Test fun highestVersionWinsNotListOrder() {
-        val info = Update.parse("[${rel("v0.2.0", pre = true)},${rel("v1.0.0")},${rel("v0.9.9")}]", "0.1.0")
+        val info = Update.parse("[${rel("v0.2.0", pre = true)},${rel("v1.0.0")},${rel("v0.9.9")}]", "0.1.0", includePre = true)
         assertEquals("1.0.0", info!!.latest)
     }
 
@@ -55,7 +55,7 @@ class UpdateTest {
         assertFalse(Update.newer("1.0.0-beta2", "1.0.0"))
         assertTrue(Update.newer("1.0.0-beta2", "1.0.0-beta1"))
         assertTrue(Update.newer("1.0.0-beta10", "1.0.0-beta2"))
-        val info = Update.parse("[${rel("v1.0.0-beta2", pre = true)},${rel("v1.0.0")}]", "1.0.0-beta2")
+        val info = Update.parse("[${rel("v1.0.0-beta2", pre = true)},${rel("v1.0.0")}]", "1.0.0-beta2", includePre = true)
         assertEquals("1.0.0", info!!.latest)
         assertTrue(info.newer)
     }
@@ -132,5 +132,20 @@ class UpdateTest {
         val h = Update.highlights("# Title\n\n- **Fast** swipe\n- Wave `smooth`\nplain line\n- three\n- four\n- five")
         assertEquals("• Fast swipe\n• Wave smooth\n• three\n• four", h)
         assertEquals("", Update.highlights("no bullets here"))
+    }
+
+    @Test fun testUpdatesOffOffersPublicOnly() {
+        // default OFF: a newer pre-release is invisible, public wins / nothing newer
+        val both = "[${rel("v1.0.26")},${rel("v0.1.99", pre = true)},${rel("v9.9.9", pre = true)}]"
+        assertEquals("1.0.26", Update.parse(both, "1.0.25")!!.latest)
+        assertFalse(Update.parse("[${rel("v1.0.25")},${rel("v9.9.9", pre = true)}]", "1.0.25")!!.newer)
+        assertNull(Update.parse("[${rel("v9.9.9", pre = true)}]", "1.0.25"))
+    }
+
+    @Test fun testUpdatesOnOffersPrereleases() {
+        val both = "[${rel("v1.0.26")},${rel("v9.9.9", pre = true)}]"
+        val info = Update.parse(both, "1.0.25", includePre = true)
+        assertEquals("9.9.9", info!!.latest)
+        assertTrue(info.newer)
     }
 }

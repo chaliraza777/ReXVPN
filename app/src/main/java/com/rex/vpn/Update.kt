@@ -9,9 +9,9 @@ import java.net.URL
 
 /** Checks GitHub Releases for a newer ReX VPN and reports the version + download page. */
 object Update {
-    // NOT /releases/latest: that endpoint skips pre-releases, and ReX VPN ships test
-    // pre-releases (v0.1.x) — with /latest they would never be offered as an update,
-    // and a repo with only pre-releases answers 404 there.
+    // NOT /releases/latest: that endpoint skips pre-releases, and with the Settings
+    // "Test updates" toggle ON they must be offered too. OFF (default) filters them
+    // out in parse(), so users only ever see public releases.
     private const val API = "https://api.github.com/repos/chaliraza777/ReXVPN/releases?per_page=10"
     private const val PAGE = "https://github.com/chaliraza777/ReXVPN/releases/latest"
 
@@ -61,8 +61,9 @@ object Update {
         return if (ok) u else PAGE
     }
 
-    private fun infoOf(o: JSONObject, cur: String): Info? {
+    private fun infoOf(o: JSONObject, cur: String, includePre: Boolean): Info? {
         if (o.optBoolean("draft")) return null
+        if (!includePre && o.optBoolean("prerelease")) return null
         val tag = o.optString("tag_name").trim().ifEmpty { o.optString("name").trim() }
         val v = parseVer(tag) ?: return null
         val latest = v.first.joinToString(".") + if (v.second.isEmpty()) "" else "-" + v.second
@@ -71,17 +72,18 @@ object Update {
 
     /**
      * Parse a GitHub releases answer (the list endpoint; a single release object is also
-     * accepted). Picks the highest version, pre-releases included. Null when the answer
-     * holds no usable release — the UI must say "could not check", never "latest".
+     * accepted). Picks the highest version; pre-releases only when [includePre] (the
+     * Settings "Test updates" toggle, default OFF). Null when the answer holds no usable
+     * release — the UI must say "could not check", never "latest".
      */
-    internal fun parse(body: String, cur: String): Info? = if (parseVer(cur) == null) null else try {
+    internal fun parse(body: String, cur: String, includePre: Boolean = false): Info? = if (parseVer(cur) == null) null else try {
         val t = body.trim()
         val list = when {
             t.startsWith("[") -> JSONArray(t).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
             t.startsWith("{") -> listOf(JSONObject(t))
             else -> listOf()
         }
-        list.mapNotNull { infoOf(it, cur) }.maxWithOrNull { a, b -> compareVer(a.latest, b.latest) }
+        list.mapNotNull { infoOf(it, cur, includePre) }.maxWithOrNull { a, b -> compareVer(a.latest, b.latest) }
     } catch (e: Throwable) { null }
 
     const val CHECK_EVERY_MS = 6 * 60 * 60_000L        // auto-check at most every 6 hours
@@ -118,7 +120,7 @@ object Update {
                         while (out.size() < 1_048_576) { val k = inp.read(buf, 0, minOf(buf.size, 1_048_576 - out.size())); if (k < 0) break; out.write(buf, 0, k) }
                         String(out.toByteArray(), Charsets.UTF_8)
                     }
-                    parse(body, cur)
+                    parse(body, cur, Store.flag(c, "testupd", false))
                 } finally { h.disconnect() }
             } catch (e: Throwable) { null }
             Core.main.post { post(info) }

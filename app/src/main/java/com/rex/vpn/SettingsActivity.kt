@@ -350,6 +350,7 @@ class SettingsActivity : Base() {
         sec("Appearance")
         row("Theme", if (C.light) "Light" else "Dark", null) { Store.setFlag(this, "light", !C.light); recreate() }
         sec("About")
+        tog("testupd", false, "Test updates", "Off: only public releases are offered. On: pre-release test builds are offered too")
         row("ReX VPN " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }), "github.com/chaliraza777/ReXVPN", null) {
             try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/chaliraza777/ReXVPN"))) } catch (e: Exception) { }
         }
