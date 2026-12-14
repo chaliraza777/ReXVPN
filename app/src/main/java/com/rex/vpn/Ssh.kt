@@ -192,8 +192,9 @@ object SshLog {
  * `<br><font size="6"><big><b>🚀 <font color="#0ea5e9">R</font>… Panel 🚀</b></big></font><br>`.
  * NetMod renders that in colour; we parse a safe subset into plain text + style spans for
  * the log UI — no WebView, no JS, no external resources, ever. Supported: <br>, <b>/<strong>,
- * <i>/<em>, <u>, <big>, <small>, <font color/size>, <span style="color:…">. Every other tag
- * is stripped (script/style content dropped entirely); malformed markup degrades to clean
+ * <i>/<em>, <u>, <big>, <small>, <font color/size>, <span style="color/font-weight/…">,
+ * block tags as line breaks, HTML entities decoded. Every other tag
+ * is stripped (script/style/comment content dropped entirely); malformed markup degrades to clean
  * plain text and never throws. Pure Kotlin, unit-tested in SshLogTest.
  */
 object BannerHtml {
@@ -206,7 +207,10 @@ object BannerHtml {
                              val italic: Boolean = false, val underline: Boolean = false,
                              val scale: Float = 1f)
 
-    private val TAG = Regex("""<\s*(/?)\s*([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>""")
+    // Quoted attribute values may contain '>' without ending the tag early.
+    private val TAG = Regex("""<\s*(/?)\s*([a-zA-Z][a-zA-Z0-9]*)\b((?:[^>"']|"[^"]*"|'[^']*')*)>""")
+    private val BLOCK = setOf("p", "div", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6",
+        "blockquote", "section", "article", "header", "footer", "table", "ul", "ol")
     private val ATTR = Regex("""([a-zA-Z-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))""")
     private val NAMED = mapOf(
         "red" to 0xFFE53935.toInt(), "green" to 0xFF43A047.toInt(), "blue" to 0xFF1E88E5.toInt(),
@@ -214,12 +218,27 @@ object BannerHtml {
         "pink" to 0xFFEC407A.toInt(), "cyan" to 0xFF00ACC1.toInt(), "teal" to 0xFF00897B.toInt(),
         "lime" to 0xFF7CB342.toInt(), "white" to 0xFFFFFFFF.toInt(), "black" to 0xFF000000.toInt(),
         "gray" to 0xFF757575.toInt(), "grey" to 0xFF757575.toInt(), "gold" to 0xFFFFB300.toInt(),
-        "magenta" to 0xFFD81B60.toInt(), "brown" to 0xFF6D4C41.toInt())
+        "magenta" to 0xFFD81B60.toInt(), "brown" to 0xFF6D4C41.toInt(),
+        "aqua" to 0xFF00ACC1.toInt(), "fuchsia" to 0xFFD81B60.toInt(), "silver" to 0xFFBDBDBD.toInt(),
+        "maroon" to 0xFF7F1D1D.toInt(), "olive" to 0xFF827717.toInt(), "navy" to 0xFF1A237E.toInt(),
+        "violet" to 0xFF8B5CF6.toInt(), "indigo" to 0xFF3949AB.toInt(), "crimson" to 0xFFC62828.toInt(),
+        "coral" to 0xFFFF7043.toInt(), "salmon" to 0xFFFF8A65.toInt(), "khaki" to 0xFFC0CA33.toInt(),
+        "turquoise" to 0xFF26A69A.toInt(), "skyblue" to 0xFF29B6F6.toInt(),
+        "lightgreen" to 0xFF66BB6A.toInt(), "darkred" to 0xFFB71C1C.toInt(),
+        "lightblue" to 0xFF4FC3F7.toInt(), "hotpink" to 0xFFEC407A.toInt())
 
-    /** "#rgb" / "#rrggbb" / "#aarrggbb" / a basic colour name -> ARGB int, else null. */
+    /** "#rgb" / "#rrggbb" / "#aarrggbb" / rgb() / rgba() / a colour name -> ARGB int, else null.
+     *  Entities in the attribute (color="&#35;0ea5e9") are decoded first. */
     fun parseColor(v: String): Int? {
-        val t = v.trim().lowercase()
+        val t = decodeEntities(v).trim().lowercase().trim('"', '\'')
         NAMED[t]?.let { return it }
+        Regex("""rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*([\d.]+))?\s*\)""")
+            .matchEntire(t)?.let { m ->
+                val (r, g, b) = m.groupValues.drop(1).take(3).map { it.toInt().coerceIn(0, 255) }
+                val a = m.groupValues[4].toFloatOrNull()?.let { (it.coerceIn(0f, 1f) * 255).toInt() } ?: 255
+                // A fully transparent banner colour would hide the text: treat as opaque.
+                return ((if (a == 0) 255 else a) shl 24) or (r shl 16) or (g shl 8) or b
+            }
         if (!t.startsWith("#")) return null
         val h = t.substring(1)
         if (h.isEmpty() || h.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
@@ -235,26 +254,98 @@ object BannerHtml {
         } catch (e: Exception) { null }
     }
 
+    private val ENTITIES = mapOf(
+        "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'",
+        "nbsp" to " ", "copy" to "©", "reg" to "®", "trade" to "™",
+        "hellip" to "…", "mdash" to "—", "ndash" to "–", "bull" to "•",
+        "middot" to "·", "laquo" to "«", "raquo" to "»", "deg" to "°",
+        "plusmn" to "±", "times" to "×", "divide" to "÷", "euro" to "€",
+        "pound" to "£", "yen" to "¥", "cent" to "¢", "sect" to "§",
+        "check" to "✓", "cross" to "✗", "star" to "★", "heart" to "♥",
+        "rarr" to "→", "larr" to "←", "uarr" to "↑", "darr" to "↓",
+        "iexcl" to "¡", "iquest" to "¿", "szlig" to "ß", "micro" to "µ",
+        "sup2" to "²", "sup3" to "³", "frac12" to "½", "ensp" to " ", "emsp" to " ")
+
+    /**
+     * Decode HTML entities so none show raw in the log: named (known ones; an
+     * unknown &name; is dropped rather than shown broken), decimal/hex numeric
+     * (emoji included), with or without the trailing ';' panels often omit.
+     * A bare '&' that is not entity-shaped ("R&D fast") is kept as-is, and
+     * decoding is single-pass: &amp;lt; becomes the literal text &lt;.
+     */
     private fun decodeEntities(s: String): String {
         if (!s.contains('&')) return s
-        return Regex("""&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);""").replace(s) { m ->
+        return Regex("""&(#x[0-9a-fA-F]+|#[0-9]+|[a-zA-Z][a-zA-Z0-9]{1,31});?""").replace(s) { m ->
             val e = m.groupValues[1]
+            val closed = m.value.endsWith(";")
             when {
-                e.startsWith("#x", true) -> e.substring(2).toIntOrNull(16)
-                    ?.takeIf { it in 32..0x10FFFF }?.let { String(Character.toChars(it)) } ?: ""
-                e.startsWith("#") -> e.substring(1).toIntOrNull()
-                    ?.takeIf { it in 32..0x10FFFF }?.let { String(Character.toChars(it)) } ?: ""
-                else -> when (e.lowercase()) {
-                    "amp" -> "&"; "lt" -> "<"; "gt" -> ">"; "quot" -> "\""; "apos" -> "'"
-                    "nbsp" -> " "; "copy" -> "©"; "reg" -> "®"; "trade" -> "™"
-                    "hellip" -> "…"; "mdash" -> "—"; "ndash" -> "–"; "bull" -> "•"
-                    else -> m.value
-                }
+                e.startsWith("#x", true) -> codePoint(e.substring(2).toIntOrNull(16))
+                e.startsWith("#") -> codePoint(e.substring(1).toIntOrNull())
+                else -> ENTITIES[e.lowercase()] ?: if (closed) "" else m.value
             }
         }
     }
 
-    fun parse(html: String): Parsed {
+    private fun codePoint(cp: Int?): String =
+        cp?.takeIf { it in 32..0x10FFFF && it !in 0xD800..0xDFFF }
+            ?.let { String(Character.toChars(it)) } ?: ""
+
+    /**
+     * A banner colour that would be invisible on this theme (near-white text on
+     * the light theme, near-black on dark) falls back to the normal log text
+     * colour; every other panel colour is kept exactly as sent.
+     */
+    fun readableColor(color: Int, lightTheme: Boolean, fallback: Int): Int {
+        val r = (color shr 16) and 0xFF; val g = (color shr 8) and 0xFF; val b = color and 0xFF
+        val lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+        return if ((lightTheme && lum > 0.92) || (!lightTheme && lum < 0.08)) fallback else color
+    }
+
+    /** <font size="1..7">, also relative size="+2" / "-1" around the base 3. */
+    private fun fontScale(size: String?): Float {
+        val t = size?.trim().orEmpty()
+        val n = when {
+            t.startsWith("+") -> 3 + (t.drop(1).toIntOrNull() ?: 0)
+            t.startsWith("-") -> 3 - (t.drop(1).toIntOrNull() ?: 0)
+            else -> t.toIntOrNull() ?: 3
+        }.coerceIn(1, 7)
+        return when (n) { 1 -> 0.75f; 2 -> 0.85f; 3 -> 1f; 4 -> 1.15f; 5 -> 1.35f; 6 -> 1.6f; else -> 1.9f }
+    }
+
+    /** <span style="color:…;font-weight:bold;font-style:italic;…"> safe subset. */
+    private fun spanStyle(style: String?): Style {
+        val st = style.orEmpty()
+        fun prop(name: String): String? =
+            Regex(name + """\s*:\s*([^;]+)""", RegexOption.IGNORE_CASE)
+                .find(st)?.groupValues?.get(1)?.trim()?.lowercase()
+        val size = prop("font-size")
+        val scale = when {
+            size == null -> 1f
+            size.endsWith("px") -> ((size.dropLast(2).toFloatOrNull() ?: 14f) / 14f).coerceIn(0.6f, 2.2f)
+            size.endsWith("em") || size.endsWith("%") ->
+                (size.dropLast(if (size.endsWith("em")) 2 else 1).toFloatOrNull()
+                    ?.let { if (size.endsWith("%")) it / 100f else it } ?: 1f).coerceIn(0.6f, 2.2f)
+            size == "large" || size == "x-large" || size == "xx-large" -> 1.3f
+            size == "small" || size == "x-small" -> 0.85f
+            else -> 1f
+        }
+        val weight = prop("font-weight")
+        return Style(
+            color = prop("color")?.let { parseColor(it) },
+            bold = weight == "bold" || weight == "bolder" || (weight?.toIntOrNull() ?: 0) >= 600,
+            italic = prop("font-style") == "italic" || prop("font-style") == "oblique",
+            underline = prop("text-decoration")?.contains("underline") == true,
+            scale = scale)
+    }
+
+    fun parse(html0: String): Parsed {
+        // A length cap can cut the banner mid-tag or mid-entity: drop that broken
+        // tail instead of showing raw markup. A lone '<' in text is untouched.
+        var html = html0.replace(Regex("""<\s*/?\s*[a-zA-Z][^>]*$"""), "")
+        Regex("""&([a-zA-Z]{2,})$""").find(html)?.let { m ->
+            if (ENTITIES.keys.any { it.startsWith(m.groupValues[1].lowercase()) && it != m.groupValues[1].lowercase() })
+                html = html.substring(0, m.range.first)
+        }
         val out = StringBuilder()
         val spans = ArrayList<Span>()
         val stack = ArrayList<Pair<String, Style>>()   // open supported tags, innermost last
@@ -274,12 +365,22 @@ object BannerHtml {
             val st = current()
             if (st != Style()) spans.add(Span(start, out.length, st.color, st.bold, st.italic, st.underline, st.scale))
         }
+        fun newline() { if (!out.endsWith("\n\n")) text("\n") }
+        // Block boundary: one line break, never a blank line from open+close pairs.
+        fun blockNewline() { if (out.isNotEmpty() && !out.endsWith("\n")) text("\n") }
         var i = 0
         var skipUntil: String? = null   // inside <script>/<style>: drop everything
         while (i < html.length) {
             val lt = html.indexOf('<', i)
             if (lt < 0) { if (skipUntil == null) text(html.substring(i)); break }
             if (lt > i && skipUntil == null) text(html.substring(i, lt))
+            if (skipUntil == null && (html.startsWith("<!--", lt) || html.startsWith("<!", lt) ||
+                    html.startsWith("<?", lt))) {
+                val end = if (html.startsWith("<!--", lt)) html.indexOf("-->", lt + 4)
+                          else html.indexOf('>', lt + 2)
+                i = if (end < 0) html.length else end + if (html.startsWith("<!--", lt)) 3 else 1
+                continue
+            }
             val m = TAG.find(html, lt)
             if (m == null || m.range.first != lt) {   // a lone '<' is just text
                 if (skipUntil == null) text("<")
@@ -299,7 +400,8 @@ object BannerHtml {
             }
             when {
                 !closing && (tag == "script" || tag == "style") -> skipUntil = tag
-                tag == "br" || tag == "hr" -> if (!closing) text("\n")
+                tag == "br" || tag == "hr" -> if (!closing) newline()
+                tag in BLOCK -> blockNewline()
                 closing -> {   // pop to the matching open tag; stray closers are ignored
                     val idx = stack.indexOfLast { it.first == tag }
                     if (idx >= 0) while (stack.size > idx) stack.removeAt(stack.size - 1)
@@ -313,14 +415,8 @@ object BannerHtml {
                         "small" -> Style(scale = 0.85f)
                         "font" -> Style(
                             color = attrs["color"]?.let { parseColor(it) },
-                            scale = when (attrs["size"]?.trim()?.toIntOrNull()) {
-                                1 -> 0.75f; 2 -> 0.85f; 3 -> 1f; 4 -> 1.15f
-                                5 -> 1.35f; 6 -> 1.6f; 7 -> 1.9f; else -> 1f
-                            })
-                        "span" -> Style(color = attrs["style"]?.let { st ->
-                            Regex("""color\s*:\s*([^;]+)""", RegexOption.IGNORE_CASE)
-                                .find(st)?.groupValues?.get(1)?.let { parseColor(it) }
-                        })
+                            scale = fontScale(attrs["size"]))
+                        "span" -> spanStyle(attrs["style"])
                         else -> null   // unknown tag: strip it, keep its text
                     }
                     if (delta != null && !m.groupValues[3].trimEnd().endsWith("/"))

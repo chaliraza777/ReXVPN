@@ -190,7 +190,8 @@ class SshLinkTest {
         assertEquals("", n.payload)
         assertEquals("", n.hostKey)
         assertFalse(n.wsRaw)
-        assertFalse(n.insecure)
+        // No insecure param: SSH TLS cert is not checked by default (insecure=1).
+        assertTrue(n.insecure)
     }
 
     @Test
@@ -205,9 +206,11 @@ class SshLinkTest {
         n.path = "/"
         // proxyHost empty, proxyPort at its 8080 default, everything else empty/false.
         val link = n.toLink()
-        for (param in listOf("proxy=", "path=", "host=", "sni=", "payload=", "raw=", "insecure=", "hk=")) {
+        for (param in listOf("proxy=", "path=", "host=", "sni=", "payload=", "raw=", "hk=")) {
             assertFalse("default/empty param $param should be omitted from $link", link.contains(param))
         }
+        // insecure is always written explicitly so insecure=0 survives a round-trip.
+        assertTrue(link, link.contains("insecure=0"))
         assertSameNode(n, Node.parse(link))
     }
 
@@ -366,14 +369,15 @@ class SshLinkTest {
         assertTrue(link, link.contains("hk="))
         assertSameNode(n, Node.parse(link))
 
-        // Absent flags stay false and are not written back.
+        // Absent raw/hk stay off/empty and are not written back; absent insecure
+        // defaults to cert-not-checked and is written back as insecure=1.
         val plain = Node.parse("rexssh://wstls/ali:secret@ssh.example.com:443#Plain")
         assertNotNull(plain)
         assertFalse(plain!!.wsRaw)
-        assertFalse(plain.insecure)
+        assertTrue(plain.insecure)
         assertEquals("", plain.hostKey)
         assertFalse(plain.toLink().contains("raw="))
-        assertFalse(plain.toLink().contains("insecure="))
+        assertTrue(plain.toLink().contains("insecure=1"))
         assertFalse(plain.toLink().contains("hk="))
     }
 
@@ -492,5 +496,50 @@ class SshLinkTest {
         assertTrue(m.toLink().contains("host=h.other.net"))
         assertTrue(m.toLink().contains("proxy=px.other.net:3128"))
         assertEquals(m.toLink(), Node.parse(m.toLink())!!.toLink())
+    }
+
+    @Test
+    fun passwordWithColonsSplitsOnFirstColonOnly() {
+        // Single user:password field: only the first colon separates user/pass.
+        val n = Node.parse("rexssh://tls/ali:p:a:s:s@ssh.example.com:443?sni=cdn.other.net#Colon")!!
+        assertEquals("ali:p:a:s:s", n.id)
+        assertEquals("ali", n.id.substringBefore(':'))
+        assertEquals("p:a:s:s", n.id.substringAfter(':'))
+        assertSameNode(n, Node.parse(n.toLink()))
+        assertEquals(n.toLink(), Node.parse(n.toLink())!!.toLink())
+        // And a node built in the editor (id typed as user:pass:with:colons) round-trips.
+        val m = Node()
+        m.type = "ssh"; m.sshMode = "ssh"; m.name = "C"; m.addr = "ssh.example.com"; m.port = 22
+        m.id = "ali:p:a"; m.path = "/"; m.insecure = true
+        assertEquals("ali:p:a", Node.parse(m.toLink())!!.id)
+    }
+
+    @Test
+    fun insecureDefaultsOnAndExplicitZeroIsPreserved() {
+        // Editor has no Skip TLS field: default is cert-not-checked...
+        val d = Node.parse("rexssh://tls/ali:secret@ssh.example.com:443?sni=free.other.net#D")!!
+        assertTrue(d.insecure)
+        assertTrue(d.toLink().contains("insecure=1"))
+        assertTrue(Node.parse(d.toLink())!!.insecure)
+        // ...but an old link that explicitly asked for verification keeps it.
+        val v = Node.parse("rexssh://tls/ali:secret@ssh.example.com:443?insecure=0#V")!!
+        assertFalse(v.insecure)
+        assertTrue(v.toLink().contains("insecure=0"))
+        assertFalse(Node.parse(v.toLink())!!.insecure)
+        assertEquals(v.toLink(), Node.parse(v.toLink())!!.toLink())
+    }
+
+    @Test
+    fun hiddenRawAndHostKeySurviveRoundTrip() {
+        // Raw / SHA256 fingerprint are no longer shown in the editor, but an old
+        // link carrying them must parse and save back with the values intact.
+        val n = Node.parse("rexssh://ws/ali:secret@ssh.example.com:80?raw=1" +
+            "&hk=SHA256%3ALPJNul%2Bwow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ#Old")!!
+        assertTrue(n.wsRaw)
+        assertEquals("SHA256:LPJNul+wow4m6DsqxbninhsWHlwfp0JecwQzYpOLmCQ", n.hostKey)
+        val again = Node.parse(n.toLink())!!
+        assertTrue(again.wsRaw)
+        assertEquals(n.hostKey, again.hostKey)
+        assertEquals(n.toLink(), again.toLink())
     }
 }

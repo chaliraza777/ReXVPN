@@ -1,4 +1,7 @@
 # ReX VPN — test build 🧪
 
-- ⚡ Speed test: fast.com inside the app, through the VPN
+- 🔔 New notification design
+- ✏️ SSH editor simple aur compact
+- 📜 Logs clear aur colourful
+- 🎨 Config design behtar
 - 🛡 Bug fixes

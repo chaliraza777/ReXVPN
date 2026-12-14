@@ -259,6 +259,9 @@ object NotifGate {
 /** Notification / switch title with the server flag in front, globe when unknown. */
 fun flagTitle(code: String?, title: String): String = Geo.flag(code) + "  " + title
 
+/** NekoBox-style notification speed line, e.g. "Proxy:  12 KB/s↑  1.5 MB/s↓". */
+fun notifSpeedLine(label: String, up: String, down: String): String = "$label:  $up↑  $down↓"
+
 /** Professional glass update popup: logo, new version, highlights, Update now / Later / Skip. */
 fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onSkip: () -> Unit) {
     val d = android.app.Dialog(this)
@@ -371,6 +374,55 @@ object CapsuleGeo {
     /** Left edge of the power button inside the capsule. */
     fun buttonLeft(screenDp: Int): Double =
         ringLeft(screenDp) + (ringSize(screenDp) - buttonSize(screenDp)) / 2.0
+}
+
+/** Config-row protocol label + colour (NekoBox-style inner row, our card):
+ *  e.g. "VLESS TCP TLS", "SSH WS TLS", "HYSTERIA2". Pure, unit-tested. */
+object RowStyle {
+    fun protoLabel(n: Node?): String {
+        n ?: return ""
+        if (n.locked || n.type == "locked") return "LOCKED"
+        return when (n.type) {
+            "vless", "vmess", "trojan", "ss" -> {
+                val t = mapOf("vless" to "VLESS", "vmess" to "VMESS", "trojan" to "TROJAN", "ss" to "SHADOWSOCKS")[n.type]
+                val net = when (n.net.lowercase()) {
+                    "tcp", "raw", "" -> "TCP"; "ws" -> "WS"; "grpc" -> "GRPC"
+                    "xhttp" -> "XHTTP"; "httpupgrade" -> "HTTP-UP"; "kcp" -> "KCP"
+                    else -> n.net.uppercase()
+                }
+                val sec = when {
+                    n.sec == "tls" -> " TLS"
+                    n.sec == "reality" -> " REALITY"
+                    n.type == "vless" && n.venc.isNotEmpty() && n.venc != "none" -> " ENCRYPTION"
+                    else -> ""
+                }
+                "$t $net$sec"
+            }
+            "hy2" -> "HYSTERIA2" + if (n.hop.isNotEmpty()) " HOP" else ""
+            "wg" -> "WIREGUARD"
+            "ovpn" -> "OPENVPN " + n.net.uppercase().ifEmpty { "UDP" }
+            "udp" -> "UDP CUSTOM"
+            "v2dns" -> "V2RAY DNS"
+            "ssh" -> (Node.SSH_MODES[n.sshMode] ?: "SSH").uppercase()
+            "socks" -> "SOCKS5" + if (n.sec == "tls") " TLS" else ""
+            "http" -> "HTTP PROXY" + if (n.sec == "tls") " TLS" else ""
+            in Node.DNS -> "SSH " + (Node.DNS[n.type] ?: "").uppercase()
+            else -> n.type.uppercase()
+        }
+    }
+
+    /** One steady colour per protocol family (theme-aware via C). */
+    fun protoColor(n: Node?): Int = when (n?.type) {
+        "vless" -> C.accent
+        "vmess" -> C.coral
+        "trojan" -> C.amber
+        "ss" -> C.green
+        "hy2" -> C.gold
+        "wg" -> C.green
+        "ssh", "dnstt", "vay", "slip" -> C.accent
+        "locked" -> C.amber
+        else -> if (n?.locked == true) C.amber else C.muted
+    }
 }
 
 /** Settings toggle behaviour (pure, unit-tested): a toggle flips in place and

@@ -113,7 +113,9 @@ class Node {
             if (respStatus.isNotEmpty()) q["resp"] = respStatus
             if (respPos == "pre_request") q["rpos"] = respPos
             if (wsRaw) q["raw"] = "1"
-            if (insecure) q["insecure"] = "1"
+            // SSH TLS cert is not checked by default (insecure=1, NetMod style, free SNI);
+            // written explicitly so an old link's insecure=0 also survives a round-trip.
+            q["insecure"] = if (insecure) "1" else "0"
             if (hostKey.isNotEmpty()) q["hk"] = hostKey
             val ui = id.split(':', limit = 2).joinToString(":") { enc(it) }
             // proxy stays readable as host:port (documented format); the parser URL-decodes either form.
@@ -684,7 +686,9 @@ class Node {
             n.respStatus = q["resp"] ?: ""
             n.respPos = if (q["rpos"] == "pre_request") "pre_request" else "post_request"
             n.wsRaw = q["raw"] == "1"
-            n.insecure = q["insecure"] == "1"
+            // No insecure param = cert not checked (default); only an explicit
+            // insecure=0 in an old link asks for verification, and is preserved.
+            n.insecure = q["insecure"] != "0"
             n.hostKey = q["hk"] ?: ""
             n.pcs = pin(q["pcs"] ?: q["pinSHA256"] ?: "")
             n.sec = if (n.sshMode in SSH_TLS_MODES) "tls" else "none"

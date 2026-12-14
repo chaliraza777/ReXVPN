@@ -7,6 +7,11 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.VpnService
@@ -593,7 +598,7 @@ class TunService : VpnService() {
     @Synchronized private fun saveUsage(g: Int = gen) {
         if (g != gen || profId.isEmpty()) return
         val total = Core.sessRx + Core.sessTx
-        Store.addUsed(this, profId, total - savedBytes)
+        Store.addUsed(this, profId, Core.sessRx - savedRx, Core.sessTx - savedTx)   // ↓/↑ split for the config row
         savedBytes = total
         // Same deltas into the daily history (server/protocol split for the
         // Usage card). Locked configs record only a generic name.
@@ -611,16 +616,17 @@ class TunService : VpnService() {
     @Volatile private var flagForId = ""
     @Volatile private var flagBusy = false
 
-    /** Country flag for the notification: name first, cached lookup next, locked = name only. */
-    private fun notifFlag(): String {
+    /** Country code for the notification flag: name first, cached lookup next, locked = name only.
+     *  Null = unknown, shown as a round globe. */
+    private fun notifFlagCode(): String? {
         val prof = Store.selected(this)
         val n = prof?.node
-        Geo.codeFromName(n?.name)?.let { return Geo.flag(it) }
-        if (prof == null || n == null || n.locked || Lock.isLockedLink(prof.link)) return Geo.GLOBE
-        if (flagForId == prof.id) flagCodeCache?.let { return Geo.flag(it) }
-        val host = n.addr.trim(); if (host.isEmpty()) return Geo.GLOBE
+        Geo.codeFromName(n?.name)?.let { return it }
+        if (prof == null || n == null || n.locked || Lock.isLockedLink(prof.link)) return null
+        if (flagForId == prof.id) flagCodeCache?.let { return it }
+        val host = n.addr.trim(); if (host.isEmpty()) return null
         val cached = Store.geoCache(this, host)
-        if (cached?.code != null) { flagForId = prof.id; flagCodeCache = cached.code; return Geo.flag(cached.code) }
+        if (cached?.code != null) { flagForId = prof.id; flagCodeCache = cached.code; return cached.code }
         if (!flagBusy) {
             flagBusy = true
             Thread {
@@ -630,61 +636,107 @@ class TunService : VpnService() {
                 if (Core.state == Core.ON) notifySpeed()
             }.start()
         }
-        return Geo.flag(cached?.code)
+        return cached?.code
     }
 
-    /** Custom notification card: flag title, speed text, one elegant static gradient line.
-     *  No per-second bitmap: the line is a drawable, so posting the card costs almost nothing.
+    private var flagBmpKey = ""
+    private var flagBmp: Bitmap? = null
+
+    /** Round flag for the card's right side: the flag emoji (globe when unknown) drawn
+     *  big enough to fill a circle and clipped to it, with a green/amber status ring.
+     *  Cached — redrawn only when the flag, state or theme changes, never per second. */
+    private fun roundFlag(emoji: String, waiting: Boolean, night: Boolean): Bitmap? {
+        val key = emoji + "|" + waiting + "|" + night
+        if (key == flagBmpKey) flagBmp?.let { return it }
+        val bmp = try {
+            val s = 128; val c = s / 2f
+            val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+            val cv = Canvas(b)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.color = if (night) 0xFF2A2F3A.toInt() else 0xFFE8EBF2.toInt()
+            cv.drawCircle(c, c, c - 2f, p)
+            cv.save()
+            cv.clipPath(Path().apply { addCircle(c, c, c - 2f, Path.Direction.CW) })
+            p.textSize = s.toFloat()
+            var glyph = emoji
+            var bounds = Rect().also { p.getTextBounds(glyph, 0, glyph.length, it) }
+            if (bounds.width() <= 0) {   // glyph missing on this device: globe instead
+                glyph = Geo.GLOBE
+                bounds = Rect().also { p.getTextBounds(glyph, 0, glyph.length, it) }
+            }
+            if (bounds.width() > 0 && bounds.height() > 0) {
+                // Cover-scale: the flag fills the whole circle (sides cropped, centre
+                // kept), the clip rounds it — a full-bleed round flag, NekoBox-style.
+                val scale = maxOf((s - 2f) / bounds.width(), (s - 2f) / bounds.height())
+                cv.translate(c, c); cv.scale(scale, scale)
+                cv.drawText(glyph, -bounds.exactCenterX(), -bounds.exactCenterY(), p)
+            }
+            cv.restore()
+            p.style = Paint.Style.STROKE; p.strokeWidth = 5f
+            p.color = if (waiting) 0xFFF0B44C.toInt() else 0xFF22C55E.toInt()
+            cv.drawCircle(c, c, c - 4f, p)
+            b
+        } catch (e: Throwable) { null }
+        flagBmpKey = key; flagBmp = bmp
+        return bmp
+    }
+
+    /** Custom notification card, NekoBox-style: config name + Proxy/Direct lines on the
+     *  left, round flag on the right. Totals + timer stay in the decorated header
+     *  (subText + chronometer), so the card carries no redundant totals line.
      *  Text colours are set explicitly for the system dark/light card (defaults rendered too dark). */
-    private fun cardViews(title: String, text: String, sub: String, waiting: Boolean = false): RemoteViews {
+    private fun cardViews(name: String, text: String, waiting: Boolean = false): RemoteViews {
         val rv = RemoteViews(packageName, R.layout.notif_wave)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        rv.setTextViewText(R.id.n_title, title)
+        rv.setTextViewText(R.id.n_title, name)
         rv.setTextViewText(R.id.n_text, text)
-        rv.setTextViewText(R.id.n_sub, sub)
         rv.setTextColor(R.id.n_title, if (night) 0xFFFFFFFF.toInt() else 0xFF14181F.toInt())
         rv.setTextColor(R.id.n_text, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
-        rv.setTextColor(R.id.n_sub, if (night) 0xFFB9C2D4.toInt() else 0xFF5A6274.toInt())
-        rv.setImageViewResource(R.id.n_line, if (waiting) R.drawable.notif_line_wait else R.drawable.notif_line)
+        roundFlag(Geo.flag(notifFlagCode()), waiting, night)?.let { rv.setImageViewBitmap(R.id.n_flag, it) }
         return rv
     }
     @Volatile private var directRx = 0L
     @Volatile private var directTx = 0L
 
-    /** "[Group] config name" (no group shown for the Default list). */
-    private fun title(): String {
+    /** "[Group] config name" (no group shown for the Default list) — the card's name line. */
+    private fun nameTitle(): String {
         val p = Store.selected(this)
         val g = p?.group?.let { id -> if (id == "default") null else Store.groups(this).firstOrNull { it.id == id }?.name }
         val n = Core.name.ifEmpty { "ReX VPN" }
-        val t = if (g.isNullOrEmpty()) n else "[$g] $n"
-        return notifFlag() + "  " + t
+        return if (g.isNullOrEmpty()) n else "[$g] $n"
     }
+
+    /** Flag emoji + name, for the plain (non-custom-card) notification title. */
+    private fun title(): String = Geo.flag(notifFlagCode()) + "  " + nameTitle()
 
     private var lastNotifKey = ""
 
     private fun notifySpeed() {
         if (!on || !NotifGate.shouldShow(Core.state)) return
-        val dn = Core.rxSpeed; val up = Core.txSpeed
-        val sp = maxOf(dn, up); if (sp > peak) peak = sp
-        val px = "Proxy:  ↑ " + Store.size(up) + "/s   ↓ " + Store.size(dn) + "/s" + if (Core.livePing > 0) "   · " + Core.livePing + " ms" else ""
-        val dc = "Direct:  ↑ " + Store.size(directTx) + "/s   ↓ " + Store.size(directRx) + "/s"
-        val sub = "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
-        val t = title()
-        // Battery: no notification work while the screen is off, none for unchanged content.
-        val key = t + "|" + px + "|" + dc + "|" + sub
+        // Battery: no notification work at all while the screen is off (the system
+        // chronometer keeps the timer by itself); lastNotifKey stays stale, so the
+        // first tick after screen-on reposts fresh content.
         val interactive = try {
             (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
         } catch (e: Throwable) { true }
+        if (!interactive) return
+        val dn = Core.rxSpeed; val up = Core.txSpeed
+        val sp = maxOf(dn, up); if (sp > peak) peak = sp
+        val px = notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
+        val dc = notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
+        val sub = "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
+        val t = title()
+        // …and none for unchanged content.
+        val key = t + "|" + px + "|" + dc + "|" + sub
         if (!NotifGate.shouldPost(interactive, key != lastNotifKey)) return
         lastNotifKey = key
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val b = builder(t, px)
-        b.setSubText(sub)
+        b.setSubText(sub)   // header keeps session totals; chronometer keeps the timer
         if (Store.flag(this, "nspeed", true)) {
-            // Static gradient line under the speed text (battery-friendly, no bitmap).
             try {
-                val rv = cardViews(t, px + "\n" + dc, sub)
+                val rv = cardViews(nameTitle(), px + "\n" + dc)
                 b.setStyle(Notification.DecoratedCustomViewStyle())
                     .setCustomContentView(rv).setCustomBigContentView(rv)
             } catch (e: Throwable) {
@@ -748,7 +800,15 @@ class TunService : VpnService() {
         Core.running = null
         Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = ""
         Core.rxSpeed = 0; Core.txSpeed = 0; Core.livePing = -1
-        if (Core.state != Core.OFF) { Core.go(Core.OFF); if (why != null) Core.log(why) }
+        // Session over: reason line, then the separator line once, so the next
+        // connect's logs are visibly a new session. Repeated shutdowns (state
+        // already OFF) add nothing; the kill-switch BLOCKED path above returns
+        // earlier without a separator because that session has not ended yet.
+        if (Core.state != Core.OFF) {
+            Core.go(Core.OFF)
+            if (why != null) Core.log(why)
+            Core.logDisconnectSeparator()
+        }
         try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Throwable) { }
         // Explicit cancel too: speed reposts use nm.notify(1), which can
         // outlive stopForeground and stand there after disconnect.
@@ -788,7 +848,7 @@ class TunService : VpnService() {
         val t = if (Core.name.isEmpty()) "ReX VPN" else title()
         val b = builder(t, text)
         if (Store.flag(this, "nspeed", true)) try {
-            val rv = cardViews(t, text, "", waiting = Core.state != Core.ON)
+            val rv = cardViews(if (Core.name.isEmpty()) "ReX VPN" else nameTitle(), text, waiting = Core.state != Core.ON)
             b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv)
         } catch (e: Throwable) { }
         val n = b.build()

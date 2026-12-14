@@ -344,7 +344,7 @@ class SettingsActivity : Base() {
         row("Data used on all configs", Store.size(used), null) { }
         row("Reset data usage", "Set every config's usage back to 0", null) {
             AlertDialog.Builder(this).setMessage("Reset data usage of all configs?").setPositiveButton("Reset") { _, _ ->
-                val l = Store.profiles(this); l.forEach { it.used = 0 }; Store.saveProfiles(this, l); Store.clearUsageHist(this); draw()
+                val l = Store.profiles(this); l.forEach { it.used = 0; it.usedUp = 0; it.usedDown = 0 }; Store.saveProfiles(this, l); Store.clearUsageHist(this); draw()
             }.setNegativeButton("Cancel", null).show()
         }
         sec("Appearance")

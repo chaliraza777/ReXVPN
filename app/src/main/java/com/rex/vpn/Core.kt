@@ -54,6 +54,29 @@ object Core {
     fun shouldClearLogsOnTaskRemoved(state: Int): Boolean = state == OFF
     fun clearLogs() { synchronized(logs) { logs.clear() }; changed() }
 
+    /** Session separator appended once when a session ends, so the next connect's
+     *  logs start visibly below a line ("ye alag, wo alag"). Stored as a normal log
+     *  line, so copy-log keeps it as plain text and the recents-clear rule above
+     *  applies to it exactly like every other line. */
+    const val DISCONNECT_SEPARATOR = "──────── Disconnected ────────"
+
+    /** Pure append decision (unit-tested): no separator on an empty log, and never
+     *  two in a row when disconnect fires repeatedly. Returns true if appended. */
+    internal fun addSeparatorTo(list: MutableList<String>, stamp: String): Boolean {
+        if (list.isEmpty()) return false
+        if (list.last().endsWith(DISCONNECT_SEPARATOR)) return false
+        list.add(stamp + DISCONNECT_SEPARATOR)
+        while (list.size > 400) list.removeAt(0)
+        return true
+    }
+
+    /** Append the disconnect separator once. Bypasses quiet/mask on purpose: it is a
+     *  short status line, like "Disconnected" itself, and carries no config data. */
+    fun logDisconnectSeparator() {
+        val added = synchronized(logs) { addSeparatorTo(logs, "[" + fmt.format(Date()) + "] ") }
+        if (added) changed()
+    }
+
     // ---- settings ----
     fun mtu(c: Context) = (Store.str(c, "mtu", "1500").toIntOrNull() ?: 1500).coerceIn(1280, 1500)   // as labelled in Settings.let { if (game(c)) minOf(it, 1400) else it }
 
@@ -580,4 +603,53 @@ object Core {
         var seen = ""
         return Node.parseMany(get(pinningTm { seen = it })) to seen
     }
+}
+
+/**
+ * Which log lines are "zaroori" (important) and how strongly they stand out.
+ * Pure classification of a stored "[HH:mm:ss] …" line; the log UI maps each kind
+ * to a theme colour + bold. Classification keys off the start of the message, not
+ * substrings anywhere, so a payload/banner line that merely mentions "error" or
+ * "Connected" is not painted as one. Copy-log stays plain text regardless.
+ */
+object LogStyle {
+    enum class Kind { NORMAL, KEY, INFO, SUCCESS, WARN, ERROR, DISCONNECTED, SEPARATOR }
+
+    private val STAMP = Regex("""^\[\d\d:\d\d:\d\d\] """)
+
+    /** Message without its "[HH:mm:ss] " stamp. */
+    fun body(line: String): String = line.replaceFirst(STAMP, "")
+
+    fun kind(line: String): Kind {
+        val b = body(line)
+        return when {
+            b == Core.DISCONNECT_SEPARATOR -> Kind.SEPARATOR
+            // Banner text is panel-controlled: its own colours speak, even if it
+            // happens to contain the word "failed".
+            b.startsWith("Server message:") -> Kind.KEY
+            // Before SUCCESS: "Disconnected" contains "Connected".
+            b.startsWith("Disconnected") || b.endsWith(": disconnected") -> Kind.DISCONNECTED
+            b.startsWith("Error") || b.startsWith("Failed") || b.startsWith("Locked:") ||
+                b.startsWith("No config") || b.startsWith("No internet") ||
+                b.startsWith("Could not") || b.startsWith("Connection lost") ||
+                b.startsWith("VPN permission was taken") ||
+                b.contains(" failed", true) || b.contains("mismatched", true) ||
+                b.contains("BLOCKED") -> Kind.ERROR
+            b == "Connected" || b.startsWith("Connected ") || b.startsWith("Connected ·") ||
+                b == "Reconnected" || b.startsWith("SSH login OK") -> Kind.SUCCESS
+            b.startsWith("Reconnect") || b.startsWith("Kill switch") ||
+                b.contains("certificate verification OFF") ||
+                b.contains("timed out", true) || b.startsWith("Network changed") -> Kind.WARN
+            b.startsWith("INFO:") || b.startsWith("INFO ") -> Kind.INFO
+            b.startsWith("Starting") || b.startsWith("Using config") ||
+                b.startsWith("Connecting to") || b.startsWith("SSL handshake") ||
+                b.startsWith("SSL version") || b.startsWith("Fingerprint:") ||
+                b.startsWith("Server version:") || b.startsWith("Server message:") ||
+                b.startsWith("Checking UDP") || b.startsWith("VPN service started") -> Kind.KEY
+            else -> Kind.NORMAL
+        }
+    }
+
+    /** Every important kind renders bold; ordinary lines stay regular. */
+    fun bold(line: String): Boolean = kind(line) != Kind.NORMAL
 }

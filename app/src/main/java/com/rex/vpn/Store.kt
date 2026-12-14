@@ -5,7 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-class Profile(val id: String, var group: String, var link: String, var ping: Int = -1, var used: Long = 0) {
+class Profile(val id: String, var group: String, var link: String, var ping: Int = -1, var used: Long = 0,
+              var usedUp: Long = 0, var usedDown: Long = 0) {   // used = lifetime total; up/down split (older saves have total only)
     val node: Node? get() = Node.parse(link)
 }
 
@@ -93,7 +94,7 @@ object Store {
     /** Pure JSON round-trip (unit-tested). Corrupt / half-written entries are dropped, not shown as empty configs. */
     internal fun encodeProfiles(l: List<Profile>): String {
         val a = JSONArray()
-        for (x in l) a.put(JSONObject().put("id", x.id).put("g", x.group).put("link", x.link).put("ping", x.ping).put("used", x.used))
+        for (x in l) a.put(JSONObject().put("id", x.id).put("g", x.group).put("link", x.link).put("ping", x.ping).put("used", x.used).put("up", x.usedUp).put("down", x.usedDown))
         return a.toString()
     }
 
@@ -101,7 +102,8 @@ object Store {
         val a = try { JSONArray(json) } catch (e: Exception) { return mutableListOf() }
         val seen = HashSet<String>()
         return (0 until a.length()).mapNotNull { a.optJSONObject(it) }
-            .map { Profile(it.optString("id"), it.optString("g", "default").ifEmpty { "default" }, it.optString("link"), it.optInt("ping", -1), it.optLong("used", 0).coerceAtLeast(0)) }
+            .map { Profile(it.optString("id"), it.optString("g", "default").ifEmpty { "default" }, it.optString("link"), it.optInt("ping", -1), it.optLong("used", 0).coerceAtLeast(0),
+                it.optLong("up", 0).coerceAtLeast(0), it.optLong("down", 0).coerceAtLeast(0)) }
             .filter { it.id.isNotEmpty() && it.link.isNotEmpty() && seen.add(it.id) }
             .toMutableList()
     }
@@ -181,11 +183,13 @@ object Store {
     fun select(c: Context, id: String) = p(c).edit().putString("sel", id).apply()
     var tab: String = "default"
 
-    /** Add bytes used through a config (kept per config, shown on its row). */
-    @Synchronized fun addUsed(c: Context, id: String, bytes: Long) {
-        if (bytes <= 0) return
+    /** Add bytes used through a config (kept per config, shown ↑/↓ on its row). */
+    @Synchronized fun addUsed(c: Context, id: String, down: Long, up: Long) {
+        if (down <= 0 && up <= 0) return
         val l = profiles(c); val x = l.firstOrNull { it.id == id } ?: return
-        x.used += bytes; saveProfiles(c, l)
+        x.used += down.coerceAtLeast(0) + up.coerceAtLeast(0)
+        x.usedDown += down.coerceAtLeast(0); x.usedUp += up.coerceAtLeast(0)
+        saveProfiles(c, l)
     }
 
     /** Daily usage history for the Usage card. Encrypted like profiles:

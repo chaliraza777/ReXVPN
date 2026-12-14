@@ -176,6 +176,14 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
                 c.drawLine(x(12f), y(14f), x(17f), y(8.5f), p)
                 p.style = Paint.Style.FILL; c.drawCircle(x(12f), y(14f), s / 14f, p); p.style = Paint.Style.STROKE
             }
+            "watch" -> {
+                // stopwatch: top button, round dial, one hand (ping this config)
+                c.drawLine(x(9.5f), y(2.5f), x(14.5f), y(2.5f), p)
+                c.drawLine(x(12f), y(2.5f), x(12f), y(5.5f), p)
+                c.drawCircle(x(12f), y(14f), s * 0.34f, p)
+                c.drawLine(x(12f), y(14f), x(12f), y(9.5f), p)
+                c.drawLine(x(12f), y(14f), x(15.5f), y(16f), p)
+            }
             "apps" -> for ((a, b) in listOf(4f to 4f, 14f to 4f, 4f to 14f, 14f to 14f)) c.drawRoundRect(RectF(x(a), y(b), x(a + 6f), y(b + 6f)), s / 16f, s / 16f, p)
         }
     }

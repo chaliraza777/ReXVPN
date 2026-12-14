@@ -84,7 +84,12 @@ class EditActivity : Base() {
         if (f.containsKey("port")) { val v = g("port")?.toIntOrNull(); portBad = v == null; v?.let { n.port = it } }
         // id is a password (trojan/ss/hy2) or user:password (socks/http/DNS-SSH) for these: keep it exact.
         // UUIDs and keys (vless/vmess/v2dns/wg) are trimmed, pasted spaces and all.
-        if (n.type in setOf("trojan", "ss", "hy2", "socks", "http", "dnstt", "vay", "slip")) raw("id")?.let { n.id = it } else g("id")?.let { n.id = it }
+        // SSH uses the same single user:password field; split on the FIRST colon only,
+        // so a password may itself contain colons. Username is trimmed, password exact.
+        if (n.type == "ssh") raw("id")?.let { v ->
+            n.id = if (v.contains(':')) v.substringBefore(':').trim() + ":" + v.substringAfter(':') else v.trim()
+        }
+        else if (n.type in setOf("trojan", "ss", "hy2", "socks", "http", "dnstt", "vay", "slip")) raw("id")?.let { n.id = it } else g("id")?.let { n.id = it }
         g("method")?.let { n.method = it }
         g("flow")?.let { n.flow = it }
         g("venc")?.let { n.venc = it.ifEmpty { "none" } }
@@ -114,8 +119,8 @@ class EditActivity : Base() {
         g("mode")?.let { n.mode = it }
         g("spx")?.let { n.spx = it }
         g("extra")?.let { n.extra = it }
-        if (f.containsKey("sshuser") || f.containsKey("sshpass")) n.id = (g("sshuser") ?: "") + ":" + (raw("sshpass") ?: "")
-        g("hk")?.let { n.hostKey = it }
+        // SSH raw / host-key fingerprint / insecure have no editor fields any more:
+        // values from an old link stay on the node untouched and are saved back as-is.
         g("plugin")?.let { n.plugin = it }
         g("reserved")?.let { n.reserved = it.replace(" ", "") }
         g("wgkeep")?.toIntOrNull()?.let { n.wgKeep = it.coerceIn(0, 3600) }
@@ -128,23 +133,30 @@ class EditActivity : Base() {
         }
     }
 
-    private fun title(t: String) = pane.addView(label(t, 13f, C.text, true).also { it.setPadding(dp(4), dp(14), 0, dp(5)) })
+    private fun title(t: String, compact: Boolean = false, highlight: Boolean = false) =
+        pane.addView(label(t, 13f, if (highlight) C.accent else C.text, true)
+            .also { it.setPadding(dp(4), dp(if (compact) 9 else 14), 0, dp(if (compact) 4 else 5)) })
     private fun note(t: String) = pane.addView(label(t, 12f, C.muted).also { it.setPadding(dp(4), dp(4), 0, 0) })
 
-    private fun field(k: String, title: String, v: String, num: Boolean = false, hint: String = "") {
-        title(title)
+    /** [compact]/[highlight] are the SSH editor's NetMod spacing; defaults keep every other protocol as before. */
+    private fun field(k: String, title: String, v: String, num: Boolean = false, hint: String = "",
+                      compact: Boolean = false, highlight: Boolean = false, lines: Int = 1) {
+        title(title, compact, highlight)
         val e = input(hint, v, if (num) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+        if (compact) e.setPadding(dp(12), dp(9), dp(12), dp(9))
+        if (highlight) e.background = glass(C.sel, dp(12).toFloat(), C.accent, 2)
+        if (lines > 1) e.minLines = lines
         f[k] = e
         pane.addView(e)
     }
 
     /** One box with the current choice; tap it to pick another (like a dropdown). */
-    private fun choice(title: String, opts: List<Pair<String, String>>, cur: String, set: (String) -> Unit) {
-        title(title)
+    private fun choice(title: String, opts: List<Pair<String, String>>, cur: String, compact: Boolean = false, set: (String) -> Unit) {
+        title(title, compact)
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
         r.background = press(C.card, dp(12).toFloat(), C.line, 1)
-        r.setPadding(dp(14), dp(13), dp(14), dp(13))
+        r.setPadding(dp(14), dp(if (compact) 10 else 13), dp(14), dp(if (compact) 10 else 13))
         r.addView(label(opts.firstOrNull { it.first == cur }?.second ?: cur, 15f, C.text), lp(0, WRAP, 1f))
         val chev = label("⌄", 26f, C.accent, true)
         chev.gravity = Gravity.CENTER
@@ -207,7 +219,7 @@ class EditActivity : Base() {
         choice("Protocol", listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "udp" to "UDP Custom",
             "ssh" to "SSH (WS/TLS/PROXY)",
             "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS"),
-            if (n.type == "ssh") "ssh" else n.type) {
+            if (n.type == "ssh") "ssh" else n.type, compact = n.type == "ssh") {
             val def = mapOf("wg" to 51820, "udp" to 36712, "socks" to 1080, "http" to 8080)
             if (it == "ssh") {
                 if (!sshTouched) { n.sshMode = "ssh"; n.port = Node.sshDefaultPort("ssh"); n.insecure = true; sshTouched = true }   // new SSH config: payload empty = no WS, TLS/proxy none, skip TLS verification ON
@@ -223,12 +235,12 @@ class EditActivity : Base() {
                 if (it == "trojan" && prev != "trojan" && n.sec == "none") n.sec = "tls"
             }
         }
-        field("name", "Remarks", n.name, hint = "My server")
+        field("name", "Remarks", n.name, hint = "My server", compact = n.type == "ssh")
         if (n.type in Node.TUNNELS) { drawUdp(); return }   // DNS tunnels: no address / port, the domain is enough
         if (n.type == "udp") { drawUdp(); return }   // UDP Custom: one paste line, no separate server/port
+        if (n.type == "ssh") { sshAddrPort(); drawSsh(); return }   // NetMod style: Address + Port side by side
         field("addr", "Address", n.addr, hint = "vpn.example.com")
         field("port", "Port", n.port.toString(), true)
-        if (n.type == "ssh") { drawSsh(); return }
         if (n.type == "hy2" || n.type == "wg") { drawUdp(); return }
         when (n.type) {
             "vless" -> { field("id", "UUID", n.id); field("flow", "Flow (empty or xtls-rprx-vision)", n.flow); field("venc", "Encryption (none, or the VLESS Encryption key from your panel)", n.venc.ifEmpty { "none" }) }
@@ -279,10 +291,39 @@ class EditActivity : Base() {
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }
 
+    /** SSH only: two compact fields side by side (Address+Port, Proxy host+port). */
+    private fun sshPair(k1: String, t1: String, v1: String, hint1: String,
+                        k2: String, t2: String, v2: String, highlight: Boolean = false) {
+        val row = LinearLayout(this)
+        fun col(k: String, t: String, v: String, hint: String, num: Boolean, weight: Float): LinearLayout {
+            val c = LinearLayout(this)
+            c.orientation = LinearLayout.VERTICAL
+            c.addView(label(t, 13f, if (highlight) C.accent else C.text, true)
+                .also { it.setPadding(dp(4), dp(9), 0, dp(4)) })
+            val e = input(hint, v, if (num) InputType.TYPE_CLASS_NUMBER
+                else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            e.setPadding(dp(12), dp(9), dp(12), dp(9))
+            if (highlight) e.background = glass(C.sel, dp(12).toFloat(), C.accent, 2)
+            f[k] = e
+            c.addView(e)
+            row.addView(c, lp(0, WRAP, weight))
+            return c
+        }
+        col(k1, t1, v1, hint1, false, 2.2f).also { it.setPadding(0, 0, dp(8), 0) }
+        col(k2, t2, v2, "", true, 1f)
+        pane.addView(row, lp(MATCH, WRAP))
+    }
+
+    private fun sshAddrPort() =
+        sshPair("addr", "Address", n.addr, "vpn.example.com", "port", "Port", n.port.toString(), highlight = true)
+
     /**
-     * SSH (WS/TLS/PROXY), injector layout: Remarks / Address+Port are drawn above, then
-     * Username, Password, Payload, Response status/position, Proxy type, TLS type, and
-     * Skip TLS verification at the very end. There is NO WS button and no WS path / Host
+     * SSH (WS/TLS/PROXY), compact NetMod layout: Remarks / Address+Port are drawn above,
+     * then one Username:password field (same as SOCKS/HTTP/DNS-SSH), Payload, Response
+     * status/position, Proxy type, TLS type, SNI. No helper text, and no Raw / host-key
+     * fingerprint / Skip TLS verification fields: raw defaults off, the TLS certificate
+     * is not checked (insecure=1 by default), and values already on an old config/link
+     * are preserved untouched on save. There is NO WS button and no WS path / Host
      * header fields: the payload alone decides WebSocket — payload written = WS on by
      * itself, payload empty = no WS. An old WS config with no payload gets its saved
      * path/Host folded into a visible default payload, so it stays WS until the user
@@ -297,11 +338,9 @@ class EditActivity : Base() {
             if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
             n.sshMode = m
         }
-        field("sshuser", "Username", n.id.substringBefore(':'), hint = "username")
-        field("sshpass", "Password", n.id.substringAfter(':', ""), hint = "password")
-        field("payload", "Payload (HTTP Request Header)", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]")
-        note("Payload likho to WebSocket khud on ho jata hai; payload empty = no WebSocket. " +
-            "Free payload, NetMod / HTTP Custom style. Placeholders: [protocol] [method] [crlf] [cr] [lf] [host] [port] [host_port] [proxy_host] [proxy_port] [proxy_host_port] [split].")
+        field("id", "Username:password", n.id, hint = "user:password", compact = true, highlight = true)
+        field("payload", "Payload", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
+            compact = true, highlight = true, lines = 2)
         // Typing/clearing the payload flips WS on/off by itself (mode + default port follow).
         f["payload"]?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -318,9 +357,10 @@ class EditActivity : Base() {
             }
         })
         choice("Response status", listOf("" to "Any (101 / 200)", "101 Switching Protocols" to "101 Switching Protocols",
-            "200 Connection established" to "200 Connection established", "200 OK" to "200 OK", "302 Found" to "302 Found"), n.respStatus) { n.respStatus = it }
-        choice("Response position", listOf("post_request" to "post_request", "pre_request" to "pre_request"), n.respPos) { n.respPos = it }
-        note("post_request: response is read after the whole payload. pre_request: with [split] in the payload, the response is read between the two parts.")
+            "200 Connection established" to "200 Connection established", "200 OK" to "200 OK", "302 Found" to "302 Found"),
+            n.respStatus, compact = true) { n.respStatus = it }
+        choice("Response position", listOf("post_request" to "post_request", "pre_request" to "pre_request"),
+            n.respPos, compact = true) { n.respPos = it }
         val (_, tls, proxy) = Node.sshParts(n.sshMode)
         fun setMode(t: Boolean, px: Boolean) {
             // WS part comes from the payload alone; TLS/Proxy dropdowns never change it.
@@ -329,31 +369,24 @@ class EditActivity : Base() {
             n.sshMode = m
             n.sec = if (t) "tls" else "none"
         }
-        choice("Proxy type", listOf("none" to "none", "http" to "http"), if (proxy) "http" else "none") { setMode(tls, it == "http") }
-        if (proxy) {
-            field("proxyhost", "Proxy host", n.proxyHost, hint = "proxy.example.com")
-            field("proxyport", "Proxy port", n.proxyPort.toString(), true)
-            note("The SSH connection is opened through this HTTP proxy (CONNECT).")
-        }
-        choice("TLS type", listOf("none" to "none", "tls" to "tls"), if (tls) "tls" else "none") { setMode(it == "tls", proxy) }
-        if (tls) field("sni", "SNI (any host, empty = address)", n.sni)
-        toggle("Raw after upgrade", "Only with a payload: server speaks plain SSH after the payload headers (no WebSocket framing). Turn on only if the normal mode fails.", n.wsRaw) { n.wsRaw = it }
-        field("hk", "SSH host-key fingerprint (optional)", n.hostKey, hint = "SHA256:…")
-        note("Empty = the first key your server sends is pinned and shown in the log; a different key later is refused.")
-        toggle("Skip TLS verification", "ON by default for new SSH configs. The certificate is then not checked at all — turn off to verify it against the SNI name.", n.insecure) { n.insecure = it }
+        choice("Proxy type", listOf("none" to "none", "http" to "http"), if (proxy) "http" else "none", compact = true) { setMode(tls, it == "http") }
+        if (proxy) sshPair("proxyhost", "Proxy host", n.proxyHost, "proxy.example.com",
+            "proxyport", "Proxy port", n.proxyPort.toString())
+        choice("TLS type", listOf("none" to "none", "tls" to "tls"), if (tls) "tls" else "none", compact = true) { setMode(it == "tls", proxy) }
+        if (tls) field("sni", "SNI", n.sni, hint = "any host, empty = address", compact = true)
         msg = label("", 13f, C.red)
-        msg.setPadding(dp(4), dp(14), 0, 0)
+        msg.setPadding(dp(4), dp(10), 0, 0)
         pane.addView(msg)
         val raw = label("", 11f, C.muted)
         raw.typeface = android.graphics.Typeface.MONOSPACE
         raw.setTextIsSelectable(true)
-        raw.setPadding(dp(4), dp(14), 0, 0)
+        raw.setPadding(dp(4), dp(6), 0, 0)
         raw.text = try { n.toLink() } catch (e: Exception) { "" }
-        pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(16), 0, 0) })
+        pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(12), 0, 0) })
         pane.addView(raw)
         val b = button("✓  Save", true)
         b.setOnClickListener { save() }
-        pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
+        pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(14) })
     }
 
     /** Hysteria2 and WireGuard (UDP, run by Xray). */

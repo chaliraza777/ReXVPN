@@ -206,6 +206,99 @@ class SshLogTest {
     }
 
     @Test
+    fun bannerHtmlNetModColouredAliStyle() {
+        // Generic NetMod-style panel banner: nested font/big/b, per-letter colours,
+        // emoji, entities — clean text, colours kept, no broken markup.
+        val html = "<br><font size=\"6\"><big><b>🚀 <font color=\"#0ea5e9\">A</font>" +
+            "<font color=\"#22c55e\">L</font><font color=\"#f97316\">I</font> " +
+            "<font color=\"#8b5cf6\">Panel</font> 🚀</b></big></font><br>" +
+            "<font color=\"red\">Fast &amp; Free</font> &bull; No logs &#128640;"
+        val p = BannerHtml.parse(html)
+        assertEquals("🚀 ALI Panel 🚀\nFast & Free • No logs 🚀", p.text)
+        assertFalse(p.text.contains("<"))
+        assertFalse(p.text.contains("&amp;"))
+        assertEquals(0xFF0EA5E9.toInt(),
+            p.spans.first { p.text.substring(it.start, it.end) == "A" }.color)
+        assertTrue(p.spans.first { p.text.substring(it.start, it.end) == "A" }.bold)
+        assertEquals(0xFFE53935.toInt(),
+            p.spans.first { p.text.substring(it.start, it.end) == "Fast & Free" }.color)
+    }
+
+    @Test
+    fun bannerHtmlEntitiesDecodedClean() {
+        assertEquals("Fish & Chips", BannerHtml.plain("Fish &amp; Chips"))
+        assertEquals("Fish & Chips", BannerHtml.plain("Fish &amp Chips"))       // missing ';'
+        assertEquals("a < b > c", BannerHtml.plain("a &lt; b &gt; c"))
+        assertEquals("\"quoted\" 'x'", BannerHtml.plain("&quot;quoted&quot; &#39;x&#x27;"))
+        assertEquals("🚀", BannerHtml.plain("&#128640;"))
+        assertEquals("🚀", BannerHtml.plain("&#x1F680;"))
+        assertEquals("R&D fast", BannerHtml.plain("R&D fast"))                   // bare & kept
+        assertEquals("Tom &Jerry", BannerHtml.plain("Tom &Jerry"))              // not an entity
+        assertEquals("&lt;", BannerHtml.plain("&amp;lt;"))                      // single-pass
+        assertEquals("clean", BannerHtml.plain("clean&unknownentity;"))         // unknown dropped
+        assertEquals("a b", BannerHtml.plain("a&nbsp;b"))
+    }
+
+    @Test
+    fun bannerHtmlNestedFontResumesOuterColour() {
+        val p = BannerHtml.parse(
+            "<font color=\"#111111\">outer <font color=\"#22c55e\">inner</font> back</font>")
+        assertEquals("outer inner back", p.text)
+        assertEquals(0xFF22C55E.toInt(),
+            p.spans.first { p.text.substring(it.start, it.end) == "inner" }.color)
+        assertEquals(0xFF111111.toInt(),
+            p.spans.first { p.text.substring(it.start, it.end) == " back" }.color)
+        // Stray closer does not kill the outer style.
+        val q = BannerHtml.parse("<font color=\"#22c55e\">a</b>b</font>")
+        assertEquals("ab", q.text)
+        assertTrue(q.spans.all { it.color == 0xFF22C55E.toInt() })
+    }
+
+    @Test
+    fun bannerHtmlBlockTagsAndStrayMarkup() {
+        assertEquals("one\ntwo", BannerHtml.plain("<p>one</p><p>two</p>"))
+        assertEquals("one\ntwo", BannerHtml.plain("<div>one</div><div>two</div>"))
+        assertEquals("Title\nbody", BannerHtml.plain("<h2>Title</h2>body"))
+        assertEquals("safe", BannerHtml.plain("<!-- panel note -->safe"))
+        assertEquals("safe", BannerHtml.plain("<!DOCTYPE html>safe"))
+        // Truncated by a length cap: broken tail dropped, no raw markup.
+        assertEquals("Welcome", BannerHtml.plain("Welcome<font color=\"#0ea5e9\""))
+        assertEquals("Welcome", BannerHtml.plain("Welcome &am"))
+        // '>' inside a quoted attribute does not end the tag.
+        assertEquals("x", BannerHtml.plain("<font color=\"#22c55e\" title=\"a>b\">x</font>"))
+        // Blank lines capped at one empty line.
+        assertEquals("a\n\nb", BannerHtml.plain("a<br><br><br><br>b"))
+    }
+
+    @Test
+    fun bannerHtmlSpanStyleAndRgbColours() {
+        val p = BannerHtml.parse(
+            "<span style=\"color: rgb(14,165,233); font-weight: bold\">ALI</span> " +
+                "<span style=\"color:#22c55e;font-style:italic;text-decoration:underline\">Panel</span>")
+        assertEquals("ALI Panel", p.text)
+        val ali = p.spans.first { p.text.substring(it.start, it.end) == "ALI" }
+        assertEquals(0xFF0EA5E9.toInt(), ali.color); assertTrue(ali.bold)
+        val panel = p.spans.first { p.text.substring(it.start, it.end) == "Panel" }
+        assertEquals(0xFF22C55E.toInt(), panel.color)
+        assertTrue(panel.italic); assertTrue(panel.underline)
+        assertEquals(0xFF0EA5E9.toInt(), BannerHtml.parseColor("&#35;0ea5e9"))
+        assertEquals(0xFF29B6F6.toInt(), BannerHtml.parseColor("skyblue"))
+    }
+
+    @Test
+    fun bannerHtmlReadableColourCorrection() {
+        val fallback = 0xFF1E1537.toInt()
+        // Near-white on light theme / near-black on dark would be invisible.
+        assertEquals(fallback, BannerHtml.readableColor(0xFFFFFFFF.toInt(), lightTheme = true, fallback))
+        assertEquals(fallback, BannerHtml.readableColor(0xFF000000.toInt(), lightTheme = false, fallback))
+        // Real panel colours kept exactly, and white is fine on dark.
+        assertEquals(0xFF0EA5E9.toInt(),
+            BannerHtml.readableColor(0xFF0EA5E9.toInt(), lightTheme = true, fallback))
+        assertEquals(0xFFFFFFFF.toInt(),
+            BannerHtml.readableColor(0xFFFFFFFF.toInt(), lightTheme = false, fallback))
+    }
+
+    @Test
     fun displayNameFallsBackToUsernameNotConfig() {
         val n = Node(); n.type = "ssh"; n.sshMode = "tls"; n.id = "aliuser:secret"; n.addr = "ssh.example.com"
         assertEquals("aliuser · SSH TLS", n.displayName)
