@@ -67,6 +67,12 @@ class PillGlassTest {
         assertTrue(!Core.shouldClearLogsOnTaskRemoved(Core.BLOCKED))   // kill-switch holding: keep log
     }
 
+    @Test fun logsOverlayFlushWithCapsuleTop() {
+        // No gap strip above the capsule where config cards peek through
+        // (the glitch line Ali saw): overlay bottom == capsule top edge.
+        assertEquals(CapsuleGeo.HEIGHT + CapsuleGeo.BOTTOM, CapsuleGeo.OVERLAY_BOTTOM)
+    }
+
     @Test fun capsuleGeometryFitsButtonAndText() {
         // Screenshot capsule: HOME | glowing button + status/speed/config | LOGS
         assertTrue(CapsuleGeo.HEIGHT <= 102)                        // compact capsule, not tall

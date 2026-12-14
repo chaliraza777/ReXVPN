@@ -66,6 +66,17 @@ class ConfigRowTest {
         assertTrue(RowStyle.CHIP_RADIUS_DP in 4..8) // small rounded rectangle, not a circle/pill
     }
 
+    @Test fun credUnderRemarksEvenWithoutProxyPort() {
+        // Ali: user:pass directly under remarks/name, highlighted, shown
+        // even when the config has no proxy/port line of its own.
+        assertEquals(listOf("name", "cred", "host"), RowStyle.TOP_LINES)
+        val sshNoProxy = Node().apply { type = "ssh"; addr = ""; port = 0; id = "u1:p1" }
+        assertEquals("u1:p1", RowStyle.credLine(sshNoProxy))
+        assertEquals("", RowStyle.addrLine(sshNoProxy))
+        val socksNoLogin = Node().apply { type = "socks"; addr = "h"; port = 1080; id = "" }
+        assertEquals("", RowStyle.credLine(socksNoLogin))
+    }
+
     @Test fun bottomLineBoxOrder() {
         // protocol chip first, then ms, usage and the plain flag beside it
         assertEquals(listOf("proto", "ping", "usage", "flag"), RowStyle.BOTTOM_BOXES)

@@ -399,7 +399,7 @@ class MainActivity : Base() {
         // speed/TOTAL and config text sit in the middle, never to a side
         pill.addView(stack, FrameLayout.LayoutParams(pillW, WRAP,
             Gravity.START or Gravity.CENTER_VERTICAL).also { it.leftMargin = dp(CapsuleGeo.stackLeft(screenDp).toInt()) })
-        root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(CapsuleGeo.EDGE), dp(2), dp(CapsuleGeo.EDGE), dp(12)) })
+        root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(CapsuleGeo.EDGE), dp(2), dp(CapsuleGeo.EDGE), dp(CapsuleGeo.BOTTOM)) })
         drawSegments()
         pill.enterAnim()
 
@@ -416,8 +416,10 @@ class MainActivity : Base() {
         drawGame()
         frameRef = frame
         // overlay pages stop above the bottom bar so Home always stays visible/tappable
-        // overlay stops exactly above the bar area: no gap, no shadow strip
-        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(CapsuleGeo.HEIGHT + 14) }) }
+        // Overlay bottom is flush with the capsule top (HEIGHT + BOTTOM):
+        // the old +14 left a 2dp gap strip where config cards underneath
+        // peeked through as a glitch line above the capsule (Ali).
+        logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(CapsuleGeo.OVERLAY_BOTTOM) }) }
 
         drawerView = buildDrawer(frame)
         frame.safeArea()
@@ -1614,11 +1616,12 @@ class MainActivity : Base() {
         override fun getItem(position: Int): Any = items[position]
         override fun getItemId(position: Int) = position.toLong()
 
-        /** Compact row inside our glass card (Ali): name, address:port and
-         *  user:pass on top; bottom line = protocol chip, then separate small
-         *  coloured boxes [ms] [usage] [plain rectangular flag], then the
-         *  watch/edit/share/lock/delete icons on the right. No flag on the
-         *  left, no ms/usage duplicates at the top-right. */
+        /** Compact row inside our glass card (Ali): name, highlighted
+         *  user:pass directly under it, then address:port; bottom line =
+         *  protocol chip, then separate small coloured boxes [ms] [usage]
+         *  [plain rectangular flag], then the watch/edit/share/lock/delete
+         *  icons on the right. No flag on the left, no ms/usage duplicates
+         *  at the top-right, no duplicate user:pass line. */
         private fun buildRow(): RowHolder {
             val c = this@MainActivity
             val card = LinearLayout(c)
@@ -1629,13 +1632,17 @@ class MainActivity : Base() {
             val nm = label("", RowStyle.NAME_SP, C.text, true)
             nm.maxLines = 1; nm.ellipsize = TextUtils.TruncateAt.END
             card.addView(nm, lp(MATCH, WRAP))
+            // user:pass directly under the remarks/name, highlighted in its
+            // own small accent box (Ali) — even with no proxy/port line.
+            val cred = label("", 11f, C.accent, true)
+            cred.maxLines = 1; cred.ellipsize = TextUtils.TruncateAt.END
+            cred.setPadding(dp(5), dp(2), dp(5), dp(2))
+            smallBox(cred, C.accent)
+            cred.visibility = View.GONE
+            card.addView(cred, lp(WRAP, WRAP).also { it.topMargin = dp(2) })
             val h = label("", RowStyle.HOST_SP, C.muted)
             h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
-            card.addView(h, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
-            val cred = label("", 11f, C.muted)
-            cred.maxLines = 1; cred.ellipsize = TextUtils.TruncateAt.END
-            cred.visibility = View.GONE
-            card.addView(cred, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
+            card.addView(h, lp(MATCH, WRAP).also { it.topMargin = dp(2) })
 
             // Bottom line: each item its own small coloured box, compact.
             fun bottomBox(size: Float, color: Int, bold: Boolean, maxDp: Int): TextView {

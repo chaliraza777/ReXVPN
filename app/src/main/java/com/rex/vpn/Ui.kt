@@ -310,6 +310,11 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
 object CapsuleGeo {
     const val HEIGHT = 100       // compact capsule, like Ali's reference
     const val EDGE = 6           // capsule side margin
+    const val BOTTOM = 12        // capsule bottom margin
+    /** Logs overlay bottom margin: flush with the capsule top edge
+     *  (HEIGHT + BOTTOM). Any larger leaves a gap strip where the config
+     *  list underneath peeks through — the glitch line Ali saw. */
+    const val OVERLAY_BOTTOM = HEIGHT + BOTTOM
     const val BUTTON = 52        // big round power button, easy to press
     const val RING = 58          // single glowing ring frame around the button
     const val ICON = 32          // icon box; capsule glyph scale makes it ~26dp
@@ -426,6 +431,11 @@ object RowStyle {
     /** Bottom-line box order, left to right, before the action icons. */
     val BOTTOM_BOXES = listOf("proto", "ping", "usage", "flag")
 
+    /** Top lines, top to bottom (Ali): remarks/name, then the highlighted
+     *  user:pass directly under it, then address:port. user:pass shows
+     *  even when the config has no proxy/port line of its own. */
+    val TOP_LINES = listOf("name", "cred", "host")
+
     /** Ping box text: measured ms, measuring, error, timeout, or not measured yet. */
     fun pingLabel(ping: Int, why: String?): String = when {
         ping == -2 -> "… ms"
@@ -450,10 +460,11 @@ object RowStyle {
         return if (n.port in 1..65535) "$h:${n.port}" else h
     }
 
-    /** user:pass line under the address, only where the config really has a
-     *  username:password pair (SSH, DNS tunnels, UDP Custom, SOCKS/HTTP,
-     *  Hysteria2 auth). UUID/password-only protocols show nothing, and a
-     *  locked config never reveals credentials. */
+    /** user:pass line directly under the remarks/name, highlighted, only
+     *  where the config really has a username:password pair (SSH, DNS
+     *  tunnels, UDP Custom, SOCKS/HTTP, Hysteria2 auth) — shown whether
+     *  or not it has a proxy/port. UUID/password-only protocols show
+     *  nothing, and a locked config never reveals credentials. */
     fun credLine(n: Node?): String {
         if (n == null || n.locked || n.type == "locked") return ""
         if (n.type !in setOf("ssh", "dnstt", "vay", "slip", "udp", "socks", "http", "hy2")) return ""
