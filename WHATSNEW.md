@@ -1,5 +1,5 @@
 # ReX VPN
 
-- ⚡ Speed test: OpenSpeedTest, no ads
-- 🔒 WakeLock, compact logs, TLS type
+- 📜 Logs sidha order, Rex Toggle add fix
+- 🧪 Test updates beta fix
 - 🛡 Bug fixes

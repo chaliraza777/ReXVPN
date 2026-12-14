@@ -16,8 +16,8 @@ class UpdateTest {
 
     private fun rel(tag: String, pre: Boolean = false, draft: Boolean = false,
                     url: String = "https://github.com/chaliraza777/ReXVPN/releases/tag/$tag",
-                    body: String = "notes"): String =
-        """{"tag_name":"$tag","name":"ReX VPN $tag","prerelease":$pre,"draft":$draft,"html_url":"$url","body":"$body"}"""
+                    body: String = "notes", pub: String = ""): String =
+        """{"tag_name":"$tag","name":"ReX VPN $tag","prerelease":$pre,"draft":$draft,"html_url":"$url","body":"$body","published_at":"$pub"}"""
 
     @Test fun prereleaseNewerThanInstalledPrerelease() {
         val info = Update.parse("[${rel("v0.1.9", pre = true)},${rel("v0.1.10", pre = true)}]", "0.1.9", includePre = true)
@@ -147,5 +147,26 @@ class UpdateTest {
         val info = Update.parse(both, "1.0.25", includePre = true)
         assertEquals("9.9.9", info!!.latest)
         assertTrue(info.newer)
+    }
+
+    @Test fun betaNewerThanPublicOfferedWithTestUpdatesOn() {
+        // Real tags: public v1.0.26, then beta v0.1.58 published LATER.
+        // Version order alone hides the beta; publish order must win.
+        val list = "[" + rel("v0.1.58", pre = true, pub = "2026-12-15T00:40:00Z") + "," +
+            rel("v1.0.26", pub = "2026-12-14T16:51:00Z") + "]"
+        val fromPublic = Update.parse(list, "1.0.26", includePre = true)
+        assertEquals("0.1.58", fromPublic!!.latest); assertTrue(fromPublic.newer)
+        val fromBeta = Update.parse(list, "0.1.57", includePre = true)
+        assertEquals("0.1.58", fromBeta!!.latest); assertTrue(fromBeta.newer)
+        // already on that beta: not newer
+        assertFalse(Update.parse(list, "0.1.58", includePre = true)!!.newer)
+        // OFF: beta invisible, and the older public is NOT offered as a downgrade to a beta install
+        assertFalse(Update.parse(list, "1.0.26")!!.newer)
+        assertFalse(Update.parse(list, "0.1.57")!!.newer)
+        // a public release published after the beta is offered to beta users (test ON)
+        val pubLater = "[" + rel("v1.0.27", pub = "2026-12-16T10:00:00Z") + "," +
+            rel("v0.1.58", pre = true, pub = "2026-12-15T00:40:00Z") + "]"
+        val info = Update.parse(pubLater, "0.1.58", includePre = true)
+        assertEquals("1.0.27", info!!.latest); assertTrue(info.newer)
     }
 }

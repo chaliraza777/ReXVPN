@@ -353,21 +353,28 @@ class SettingsActivity : Base() {
         sec("Appearance")
         row("Theme", if (C.light) "Light" else "Dark", null) { Store.setFlag(this, "light", !C.light); recreate() }
         sec("About")
-        tog("testupd", false, "Test updates", "Off: only public releases are offered. On: pre-release test builds are offered too")
+        togRow("testupd", false, "Test updates", "Off: only public releases are offered. On: pre-release test builds are offered too") {
+            // Turning it on must offer the beta NOW, not after the 6 h throttle /
+            // a day's snooze / an old skip: clear those and check straight away.
+            Store.setStr(this, "upchk", "0"); Store.setStr(this, "upsnooze", "0"); Store.setStr(this, "upskip", "")
+            if (Store.flag(this, "testupd", false)) checkUpdates()
+        }
         row("ReX VPN " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }), "github.com/chaliraza777/ReXVPN", null) {
             try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/chaliraza777/ReXVPN"))) } catch (e: Exception) { }
         }
-        row("Check for updates", "Look for a newer version on GitHub", null) {
-            toast("Checking…")
-            Update.check(this) { info ->
-                if (isFinishing) return@check
-                when {
-                    info == null -> toast("Could not check (no internet?)")
-                    info.newer -> updatePopup(info,
-                        onLater = { Store.setStr(this, "upsnooze", (System.currentTimeMillis() + Update.SNOOZE_MS).toString()) },
-                        onSkip = { Store.setStr(this, "upskip", info.latest) })
-                    else -> toast("You're on the latest version (v" + info.current + ")")
-                }
+        row("Check for updates", "Look for a newer version on GitHub", null) { checkUpdates() }
+    }
+
+    private fun checkUpdates() {
+        toast("Checking\u2026")
+        Update.check(this) { info ->
+            if (isFinishing) return@check
+            when {
+                info == null -> toast("Could not check (no internet?)")
+                info.newer -> updatePopup(info,
+                    onLater = { Store.setStr(this, "upsnooze", (System.currentTimeMillis() + Update.SNOOZE_MS).toString()) },
+                    onSkip = { Store.setStr(this, "upskip", info.latest) })
+                else -> toast("You're on the latest version (v" + info.current + ")")
             }
         }
     }

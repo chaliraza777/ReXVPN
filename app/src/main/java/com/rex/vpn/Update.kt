@@ -12,10 +12,10 @@ object Update {
     // NOT /releases/latest: that endpoint skips pre-releases, and with the Settings
     // "Test updates" toggle ON they must be offered too. OFF (default) filters them
     // out in parse(), so users only ever see public releases.
-    private const val API = "https://api.github.com/repos/chaliraza777/ReXVPN/releases?per_page=10"
+    private const val API = "https://api.github.com/repos/chaliraza777/ReXVPN/releases?per_page=30"
     private const val PAGE = "https://github.com/chaliraza777/ReXVPN/releases/latest"
 
-    data class Info(val latest: String, val current: String, val newer: Boolean, val url: String, val notes: String)
+    data class Info(val latest: String, val current: String, val newer: Boolean, val url: String, val notes: String, val published: Long = 0)
 
     // v1.2.3, 1.2, v0.1.10-beta2 … anything else (dates, words) is not a version.
     private val VER = Regex("""^[vV]?(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$""")
@@ -61,13 +61,17 @@ object Update {
         return if (ok) u else PAGE
     }
 
+    private fun publishedAt(o: JSONObject): Long = try {
+        java.time.Instant.parse(o.optString("published_at").ifEmpty { o.optString("created_at") }).toEpochMilli()
+    } catch (e: Exception) { 0L }
+
     private fun infoOf(o: JSONObject, cur: String, includePre: Boolean): Info? {
         if (o.optBoolean("draft")) return null
         if (!includePre && o.optBoolean("prerelease")) return null
         val tag = o.optString("tag_name").trim().ifEmpty { o.optString("name").trim() }
         val v = parseVer(tag) ?: return null
         val latest = v.first.joinToString(".") + if (v.second.isEmpty()) "" else "-" + v.second
-        return Info(latest, cur, newer(latest, cur), trustedPage(o.optString("html_url")), o.optString("body").take(1000))
+        return Info(latest, cur, newer(latest, cur), trustedPage(o.optString("html_url")), o.optString("body").take(1000), publishedAt(o))
     }
 
     /**
@@ -83,7 +87,28 @@ object Update {
             t.startsWith("{") -> listOf(JSONObject(t))
             else -> listOf()
         }
-        list.mapNotNull { infoOf(it, cur, includePre) }.maxWithOrNull { a, b -> compareVer(a.latest, b.latest) }
+        // Beta tags are 0.1.x, public tags 1.0.x: plain version order would ALWAYS
+        // hide a newer beta behind the older public release (Ali: Test updates ON,
+        // beta update never came). So with test updates ON the candidate is the
+        // most recently PUBLISHED release, and "newer" is judged by publish time
+        // against the installed release's own publish time when it is in the list.
+        val eligible = list.mapNotNull { infoOf(it, cur, includePre) }
+        val cand = if (includePre) eligible.maxWithOrNull(
+            compareBy<Info> { it.published }.thenComparator { a, b -> compareVer(a.latest, b.latest) })
+        else eligible.maxWithOrNull { a, b -> compareVer(a.latest, b.latest) }
+        if (cand == null) null else {
+        val curPub = list.mapNotNull { infoOf(it, cur, true) }
+            .firstOrNull { compareVer(it.latest, cur) == 0 }?.published ?: 0L
+        // Beta install (0.1.x) whose own release is gone from the list: a public
+        // release older than the newest beta in the list is a downgrade, not an update.
+        val betaLineAhead = !includePre && (parseVer(cur)?.first?.firstOrNull() ?: 1L) == 0L &&
+            list.mapNotNull { infoOf(it, cur, true) }.any { it.published > cand.published && cand.published > 0 }
+        val isNewer = cand.latest != cur && !betaLineAhead && when {
+            curPub > 0 && cand.published > 0 -> cand.published > curPub
+            else -> newer(cand.latest, cur)
+        }
+        cand.copy(newer = isNewer)
+        }
     } catch (e: Throwable) { null }
 
     const val CHECK_EVERY_MS = 6 * 60 * 60_000L        // auto-check at most every 6 hours

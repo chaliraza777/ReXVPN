@@ -488,21 +488,37 @@ class MainActivity : Base() {
      *  is kept out of its own TUN). */
     private fun openFast() { startActivity(Intent(this, SpeedActivity::class.java)) }
 
-    /** Logo hold: ask the launcher to pin the Rex Toggle shortcut on the home screen. */
+    /** Logo hold / drawer item: pin Rex Toggle on the home screen.
+     *  Uses the EXISTING manifest shortcut (a fresh ShortcutInfo with the same
+     *  id is silently refused by some launchers) and a result callback, so we
+     *  only claim success when the launcher actually pinned it. */
     private fun pinRexToggle() {
         try {
             val sm = getSystemService(android.content.pm.ShortcutManager::class.java)
             if (sm != null && sm.isRequestPinShortcutSupported) {
-                val info = android.content.pm.ShortcutInfo.Builder(this, "toggle")
+                val pinned = sm.getShortcuts(android.content.pm.ShortcutManager.FLAG_MATCH_PINNED)
+                if (pinned.any { it.id == "toggle" }) { toast("Rex Toggle is already on your home screen"); return }
+                val existing = sm.getShortcuts(
+                    android.content.pm.ShortcutManager.FLAG_MATCH_MANIFEST or
+                    android.content.pm.ShortcutManager.FLAG_MATCH_DYNAMIC).firstOrNull { it.id == "toggle" }
+                val info = existing ?: android.content.pm.ShortcutInfo.Builder(this, "rex_toggle_pin")
                     .setShortLabel("Rex Toggle")
                     .setLongLabel("Connect or stop the VPN")
                     .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_sc))
-                    .setIntent(Intent(this, MainActivity::class.java).setAction(TOGGLE))
+                    .setIntent(Intent(this, MainActivity::class.java).setAction(TOGGLE)
+                        .addCategory(Intent.CATEGORY_DEFAULT))
                     .build()
-                if (sm.requestPinShortcut(info, null)) { toast("Rex Toggle: confirm to add it to your home screen"); return }
+                val cb = android.app.PendingIntent.getBroadcast(this, 77,
+                    Intent(this, ShortcutPinReceiver::class.java).setAction("com.rex.vpn.PINNED"),
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE)
+                if (sm.requestPinShortcut(info, cb.intentSender)) {
+                    toast("Rex Toggle: tap Add on the launcher prompt"); return
+                }
             }
         } catch (e: Exception) { }
-        toast("Hold the ReX VPN app icon on the home screen, then drag Rex Toggle out")
+        AlertDialog.Builder(this).setTitle("Add Rex Toggle")
+            .setMessage("Your launcher did not accept the add request.\n\n1. Go to the home screen\n2. Hold the ReX VPN app icon\n3. Hold and drag \u201cConnect / Stop\u201d (Rex Toggle) onto the home screen")
+            .setPositiveButton("OK", null).show()
     }
 
     private fun ico(kind: String, go: () -> Unit): View {
@@ -629,6 +645,7 @@ class MainActivity : Base() {
         sec("Tools")
         item("globe", "IP + DNS leak test", "Public IP, country, ISP and DNS check") { myIp() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
+        item("tile", "Add Rex Toggle", "Connect / stop shortcut on the home screen") { pinRexToggle() }
         item("log", "Logs") { showLogs(true) }
         item("usage", "Usage", "Day, week and month usage card") { startActivity(Intent(this, UsageActivity::class.java)) }
         item("speed", "Speed test", "OpenSpeedTest inside the app, through the VPN") { openFast() }
@@ -1790,7 +1807,7 @@ class MainActivity : Base() {
         /** Cached snapshot, refreshed once per (coalesced) notify: getCount/getItem/getView are O(1). */
         private var snap: List<String> = listOf()
         fun refresh() {
-            snap = synchronized(Core.logs) { Core.logs.reversed() }   // latest logs first
+            snap = synchronized(Core.logs) { ArrayList(Core.logs) }   // sidha: chronological, oldest top, newest bottom
             notifyDataSetChanged()
         }
         override fun getCount() = snap.size
