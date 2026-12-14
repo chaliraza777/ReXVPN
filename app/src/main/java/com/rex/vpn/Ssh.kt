@@ -656,7 +656,17 @@ private class WsInputStream(private val inp: InputStream, private val onPing: (B
 }
 
 /** Builds the layered socket for one SSH mode. JSch calls this instead of opening TCP itself. */
-class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = false) : SocketFactory {
+/** Settings TLS type -> SSLSocket protocols. Auto/null = platform default. Pure, unit-tested. */
+internal object TlsType {
+    fun protocols(setting: String?): Array<String>? = when (setting?.trim()) {
+        "TLSv1.3" -> arrayOf("TLSv1.3")
+        "TLSv1.2" -> arrayOf("TLSv1.2")
+        else -> null
+    }
+}
+
+class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = false,
+                           private val tlsType: String = "TLSv1.3") : SocketFactory {
     /** True once the real "SSH-…" identification line was seen (and logged) on the transport. */
     @Volatile var bannerLogged = false
         private set
@@ -713,6 +723,10 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 if (sni.isNotEmpty() && !sni.all { it.isDigit() || it == '.' }) params.serverNames = listOf(SNIHostName(sni))
                 if (!n.insecure) params.endpointIdentificationAlgorithm = "HTTPS"
                 if (useWs && android.os.Build.VERSION.SDK_INT >= 29) params.applicationProtocols = arrayOf("http/1.1")
+                TlsType.protocols(tlsType)?.let { want ->
+                    val ok = want.filter { it in tls.supportedProtocols }
+                    if (ok.isNotEmpty()) tls.enabledProtocols = ok.toTypedArray()
+                }
                 tls.sslParameters = params
                 tls.soTimeout = 30000
                 log("SSL handshakes" + if (!n.locked && sni.isNotEmpty()) " · SNI " + sni else "")
@@ -1015,7 +1029,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
             if (!quiet) for (line in SshLog.serverMessageLines(msg, listOf(pw, user)))
                 if (seenMessages.add(line)) Core.log(line)
         }
-        val factory = LayeredSocketFactory(n, quiet)
+        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "TLSv1.3"))
         ses.setSocketFactory(factory)
         ses.setConfig("StrictHostKeyChecking", "yes")
         ses.setConfig("PreferredAuthentications", "password,keyboard-interactive")

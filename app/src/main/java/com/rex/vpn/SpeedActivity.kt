@@ -32,7 +32,7 @@ import java.net.Socket
 import java.util.concurrent.Executors
 
 /**
- * Speed test: fast.com (Netflix) inside the app.
+ * Speed test: OpenSpeedTest inside the app.
  *
  * This app is excluded from its own TUN (its engines dial out directly), so a
  * plain WebView would measure the direct connection, not the VPN. When
@@ -99,7 +99,7 @@ class SpeedActivity : Base() {
         val w = WebView(this)
         web = w
         w.settings.apply {
-            javaScriptEnabled = true              // fast.com needs JS; no JS bridge is exposed
+            javaScriptEnabled = true              // OpenSpeedTest needs JS; no JS bridge is exposed
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
@@ -122,7 +122,7 @@ class SpeedActivity : Base() {
         w.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, req: WebResourceRequest?): Boolean {
                 val u = req?.url ?: return false
-                if (u.scheme == "https" && SpeedHosts.isFastHost(u.host)) return false
+                if (u.scheme == "https" && SpeedHosts.isSpeedHost(u.host)) return false
                 // Anything else (help links etc.) goes to the real browser.
                 try { startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { }
                 return true
@@ -148,7 +148,7 @@ class SpeedActivity : Base() {
         }
         frame.addView(w, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // Professional loading: big % counting 0 -> 100 until fast.com is
+        // Professional loading: big % counting 0 -> 100 until OpenSpeedTest is
         // fully loaded, then the page shows. Monotonic, never jumps back.
         loadBox = LinearLayout(this)
         loadBox.orientation = LinearLayout.VERTICAL
@@ -161,7 +161,7 @@ class SpeedActivity : Base() {
         loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         loadBar.max = 100
         loadBox.addView(loadBar, lp(MATCH, dp(6)).also { it.topMargin = dp(14) })
-        loadBox.addView(label("Loading fast.com…", 13f, C.muted).also {
+        loadBox.addView(label("Loading OpenSpeedTest…", 13f, C.muted).also {
             it.gravity = Gravity.CENTER; it.setPadding(0, dp(12), 0, 0)
         })
         frame.addView(loadBox, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -172,7 +172,7 @@ class SpeedActivity : Base() {
         errBox.setPadding(dp(28), dp(28), dp(28), dp(28))
         errBox.visibility = View.GONE
         errBox.background = pageBg()
-        errBox.addView(label("fast.com could not load", 17f, C.text, true).also { it.gravity = Gravity.CENTER })
+        errBox.addView(label("OpenSpeedTest could not load", 17f, C.text, true).also { it.gravity = Gravity.CENTER })
         errBox.addView(label("Check the connection, then try again.", 13f, C.muted).also {
             it.gravity = Gravity.CENTER; it.setPadding(0, dp(8), 0, dp(18))
         })
@@ -232,29 +232,29 @@ class SpeedActivity : Base() {
                 val port = p.start()
                 if (port <= 0) { status.text = "Could not start the tunnel route — opening in browser"; openBrowser(); finish(); return }
                 proxy = p
-                status.text = "fast.com · through your VPN" + if (Core.name.isNotEmpty()) " · " + Core.name else ""
+                status.text = "OpenSpeedTest · through your VPN" + if (Core.name.isNotEmpty()) " · " + Core.name else ""
                 val cfg = ProxyConfig.Builder().addProxyRule(SpeedLoad.proxyRule(port)).build()
                 ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
                     proxyApplied = true
-                    runOnUiThread { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl("https://fast.com") } }
+                    runOnUiThread { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl(SpeedHosts.URL) } }
                 }
             }
             connected -> {
                 // OpenVPN: no loopback inbound, and this app bypasses its own TUN,
                 // so an in-app page would measure direct. The browser is tunnelled.
-                status.text = "OpenVPN: opening fast.com in your browser (through the VPN)"
+                status.text = "OpenVPN: opening OpenSpeedTest in your browser (through the VPN)"
                 openBrowser(); finish()
             }
             else -> {
-                status.text = "fast.com · VPN off — this measures your direct connection"
-                clearProxy { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl("https://fast.com") } }
+                status.text = "OpenSpeedTest · VPN off — this measures your direct connection"
+                clearProxy { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl(SpeedHosts.URL) } }
             }
         }
     }
 
     private fun openBrowser() {
-        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://fast.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (e: Exception) { toast("No browser found to open fast.com") }
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SpeedHosts.URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        catch (e: Exception) { toast("No browser found to open OpenSpeedTest") }
     }
 
     private fun clearProxy(done: () -> Unit) {
@@ -298,16 +298,17 @@ internal object SpeedLoad {
     /**
      * The loopback hop is an HTTP CONNECT proxy (LocalConnectProxy), so the
      * WebView rule must be http:// — a socks:// rule made WebView speak
-     * SOCKS5 to an HTTP proxy and fast.com never loaded.
+     * SOCKS5 to an HTTP proxy and the speed page never loaded.
      */
     fun proxyRule(port: Int): String = "http://127.0.0.1:$port"
 }
 
-/** Navigation stays on fast.com / Netflix; subresources are not restricted here. */
+/** Navigation stays on OpenSpeedTest (ad-free, direct); subresources are not restricted here. */
 internal object SpeedHosts {
-    fun isFastHost(host: String?): Boolean {
+    const val URL = "https://openspeedtest.com/"
+    fun isSpeedHost(host: String?): Boolean {
         val h = host?.lowercase() ?: return false
-        return h == "fast.com" || h.endsWith(".fast.com") || h == "netflix.com" || h.endsWith(".netflix.com")
+        return h == "openspeedtest.com" || h.endsWith(".openspeedtest.com")
     }
 }
 

@@ -483,10 +483,27 @@ class MainActivity : Base() {
     private val geoCodes = HashMap<String, String?>()   // host -> country code (null = asked, unknown)
     private val geoBusy = HashSet<String>()             // hosts with a lookup already running
 
-    /** Speed test = fast.com (Netflix) inside the app (see SpeedActivity: routed
+    /** Speed test = OpenSpeedTest inside the app (see SpeedActivity: routed
      *  through the tunnel via the loopback SOCKS inbound, since this app itself
      *  is kept out of its own TUN). */
     private fun openFast() { startActivity(Intent(this, SpeedActivity::class.java)) }
+
+    /** Logo hold: ask the launcher to pin the Rex Toggle shortcut on the home screen. */
+    private fun pinRexToggle() {
+        try {
+            val sm = getSystemService(android.content.pm.ShortcutManager::class.java)
+            if (sm != null && sm.isRequestPinShortcutSupported) {
+                val info = android.content.pm.ShortcutInfo.Builder(this, "toggle")
+                    .setShortLabel("Rex Toggle")
+                    .setLongLabel("Connect or stop the VPN")
+                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_sc))
+                    .setIntent(Intent(this, MainActivity::class.java).setAction(TOGGLE))
+                    .build()
+                if (sm.requestPinShortcut(info, null)) { toast("Rex Toggle: confirm to add it to your home screen"); return }
+            }
+        } catch (e: Exception) { }
+        toast("Hold the ReX VPN app icon on the home screen, then drag Rex Toggle out")
+    }
 
     private fun ico(kind: String, go: () -> Unit): View {
         val v = Ico(this, kind)
@@ -586,6 +603,8 @@ class MainActivity : Base() {
         logo.setImageResource(R.drawable.logo)   // rounded-square vector; no extra chip/padding (that made square corners stick out)
         logo.scaleType = ImageView.ScaleType.FIT_CENTER
         logo.contentDescription = "ReX VPN"
+        // Hold the logo: pin the Rex Toggle shortcut to the home screen.
+        logo.setOnLongClickListener { pinRexToggle(); true }
         hr.addView(logo, lp(dp(46), dp(46)))
         val tc = LinearLayout(this)
         tc.orientation = LinearLayout.VERTICAL
@@ -612,7 +631,7 @@ class MainActivity : Base() {
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
         item("log", "Logs") { showLogs(true) }
         item("usage", "Usage", "Day, week and month usage card") { startActivity(Intent(this, UsageActivity::class.java)) }
-        item("speed", "Speed test", "fast.com inside the app, through the VPN") { openFast() }
+        item("speed", "Speed test", "OpenSpeedTest inside the app, through the VPN") { openFast() }
         item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
         sec("App")
         item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme") { Store.setFlag(this, "light", !C.light); recreate() }
@@ -1771,7 +1790,7 @@ class MainActivity : Base() {
         /** Cached snapshot, refreshed once per (coalesced) notify: getCount/getItem/getView are O(1). */
         private var snap: List<String> = listOf()
         fun refresh() {
-            snap = synchronized(Core.logs) { Core.logs.toList() }
+            snap = synchronized(Core.logs) { Core.logs.reversed() }   // latest logs first
             notifyDataSetChanged()
         }
         override fun getCount() = snap.size
@@ -1792,8 +1811,9 @@ class MainActivity : Base() {
                 LogStyle.Kind.SEPARATOR -> C.muted
                 LogStyle.Kind.NORMAL -> C.logc
             }
-            val t = (convertView as? TextView) ?: label(s, 12f, col).also {
-                it.setPadding(0, dp(5), 0, dp(5))
+            val t = (convertView as? TextView) ?: label(s, 11f, col).also {
+                it.setPadding(0, dp(2), 0, dp(2))   // compact logs
+                it.setLineSpacing(0f, 1.0f)
                 it.setTextIsSelectable(false)   // selectable text ate horizontal swipes; copy button copies all
             }
             // Server-message lines: only the label is bold (below); the banner

@@ -1,6 +1,5 @@
 # ReX VPN
 
-- 🔀 Notification Switch fix
-- 🔑 Wrong password clear in logs
-- 🧪 Test updates toggle in Settings
+- ⚡ Speed test: OpenSpeedTest, no ads
+- 🔒 WakeLock, compact logs, TLS type
 - 🛡 Bug fixes

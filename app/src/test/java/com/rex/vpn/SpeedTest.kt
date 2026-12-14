@@ -22,17 +22,25 @@ class SpeedTest {
         assertNull(LocalConnectProxy.parseTarget("GET", "/relative"))
     }
 
-    @Test fun fastHostsOnly() {
-        assertTrue(SpeedHosts.isFastHost("fast.com"))
-        assertTrue(SpeedHosts.isFastHost("api.fast.com"))
-        assertTrue(SpeedHosts.isFastHost("www.netflix.com"))
-        assertFalse(SpeedHosts.isFastHost("fast.com.evil.example"))
-        assertFalse(SpeedHosts.isFastHost("evilfast.com"))
-        assertFalse(SpeedHosts.isFastHost(null))
+    @Test fun speedHostsOnly() {
+        assertTrue(SpeedHosts.isSpeedHost("openspeedtest.com"))
+        assertTrue(SpeedHosts.isSpeedHost("www.openspeedtest.com"))
+        assertFalse(SpeedHosts.isSpeedHost("openspeedtest.com.evil.example"))
+        assertFalse(SpeedHosts.isSpeedHost("evilopenspeedtest.com"))
+        assertFalse(SpeedHosts.isSpeedHost(null))
+        assertEquals("https://openspeedtest.com/", SpeedHosts.URL)
+    }
+
+    @Test fun tlsTypeProtocols() {
+        assertEquals(listOf("TLSv1.3"), TlsType.protocols("TLSv1.3")?.toList())
+        assertEquals(listOf("TLSv1.2"), TlsType.protocols("TLSv1.2")?.toList())
+        assertNull(TlsType.protocols("Auto"))
+        assertNull(TlsType.protocols(null))
+        assertNull(TlsType.protocols("junk"))
     }
 
     @Test fun proxyRuleIsHttpConnectNotSocks() {
-        // LocalConnectProxy speaks HTTP CONNECT; socks:// broke fast.com.
+        // LocalConnectProxy speaks HTTP CONNECT; socks:// broke the speed page.
         assertEquals("http://127.0.0.1:18080", SpeedLoad.proxyRule(18080))
     }
 

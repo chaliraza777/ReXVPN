@@ -16,6 +16,7 @@ import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.widget.RemoteViews
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
@@ -50,6 +51,26 @@ class TunService : VpnService() {
     private val lock = Any()
     private val events = LinkedBlockingQueue<String>()
     private var netCb: ConnectivityManager.NetworkCallback? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** WakeLock (Settings, default ON): partial lock while a session runs,
+     *  released on disconnect/stop/failure so it never drains idle battery. */
+    private fun acquireWakeLock() {
+        if (!Store.flag(this, "wakelock", true)) return
+        try {
+            val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ReXVPN:vpn").also {
+                    it.setReferenceCounted(false); wakeLock = it
+                }
+            if (!wl.isHeld) { wl.acquire(12 * 60 * 60 * 1000L); Core.log("WakeLock acquired") }
+        } catch (e: Exception) { }
+    }
+
+    private fun releaseWakeLock() {
+        try {
+            wakeLock?.let { if (it.isHeld) { it.release(); Core.log("WakeLock released") } }
+        } catch (e: Exception) { }
+    }
 
     private class Stopped : Exception("stopped")
     /** A problem that trying again will not fix (no engine, locked config, missing key…). */
@@ -132,6 +153,7 @@ class TunService : VpnService() {
             Core.testProxyPass = java.util.UUID.randomUUID().toString().replace("-", "")
         }
         events.clear()
+        acquireWakeLock()
         Thread { session(g) }.start()
     }
 
@@ -809,6 +831,7 @@ class TunService : VpnService() {
         unwatchNetwork()
         unwatchScreen()
         events.clear()
+        releaseWakeLock()
         Core.running = null
         Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = ""
         Core.rxSpeed = 0; Core.txSpeed = 0; Core.livePing = -1
