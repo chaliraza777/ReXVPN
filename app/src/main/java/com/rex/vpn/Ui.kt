@@ -431,10 +431,10 @@ object RowStyle {
     /** Bottom-line box order, left to right, before the action icons. */
     val BOTTOM_BOXES = listOf("proto", "ping", "usage", "flag")
 
-    /** Top lines, top to bottom (Ali): remarks/name, then the highlighted
-     *  user:pass directly under it, then address:port. user:pass shows
-     *  even when the config has no proxy/port line of its own. */
-    val TOP_LINES = listOf("name", "cred", "host")
+    /** Top lines (Ali): remarks/name, then address:port. user:pass is
+     *  NEVER shown in the config list — sharing a screenshot of the
+     *  design must not leak the password. */
+    val TOP_LINES = listOf("name", "host")
 
     /** Ping box text: measured ms, measuring, error, timeout, or not measured yet. */
     fun pingLabel(ping: Int, why: String?): String = when {
@@ -460,19 +460,6 @@ object RowStyle {
         return if (n.port in 1..65535) "$h:${n.port}" else h
     }
 
-    /** user:pass line directly under the remarks/name, highlighted, only
-     *  where the config really has a username:password pair (SSH, DNS
-     *  tunnels, UDP Custom, SOCKS/HTTP, Hysteria2 auth) — shown whether
-     *  or not it has a proxy/port. UUID/password-only protocols show
-     *  nothing, and a locked config never reveals credentials. */
-    fun credLine(n: Node?): String {
-        if (n == null || n.locked || n.type == "locked") return ""
-        if (n.type !in setOf("ssh", "dnstt", "vay", "slip", "udp", "socks", "http", "hy2")) return ""
-        val id = n.id.trim()
-        return if (id.contains(':') && id.substringBefore(':').isNotEmpty() &&
-            id.substringAfter(':').isNotEmpty()) id else ""
-    }
-
     /** One steady colour per protocol family (theme-aware via C). */
     fun protoColor(n: Node?): Int = when (n?.type) {
         "vless" -> C.accent
@@ -485,6 +472,13 @@ object RowStyle {
         "locked" -> C.amber
         else -> if (n?.locked == true) C.amber else C.muted
     }
+}
+
+/** Manual config editor field order (Ali): where a protocol has a
+ *  user:pass, that field sits directly under Remarks. Pure, unit-tested. */
+object EditorStyle {
+    fun credUnderRemarks(type: String): Boolean =
+        type in setOf("ssh", "socks", "http", "hy2", "udp", "dnstt", "vay", "slip")
 }
 
 /** Settings toggle behaviour (pure, unit-tested): a toggle flips in place and

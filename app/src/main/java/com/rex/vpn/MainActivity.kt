@@ -1596,7 +1596,7 @@ class MainActivity : Base() {
      *  holder's current profile, so a recycled row can never act on a stale config. */
     private class RowHolder(
         val wrap: FrameLayout, val card: LinearLayout,
-        val name: TextView, val host: TextView, val cred: TextView, val proto: TextView,
+        val name: TextView, val host: TextView, val proto: TextView,
         val ping: TextView, val usage: TextView, val flag: TextView,
         val watchB: View, val shareB: View, val editB: View, val lockB: View, val trashB: View
     ) {
@@ -1616,12 +1616,12 @@ class MainActivity : Base() {
         override fun getItem(position: Int): Any = items[position]
         override fun getItemId(position: Int) = position.toLong()
 
-        /** Compact row inside our glass card (Ali): name, highlighted
-         *  user:pass directly under it, then address:port; bottom line =
-         *  protocol chip, then separate small coloured boxes [ms] [usage]
-         *  [plain rectangular flag], then the watch/edit/share/lock/delete
-         *  icons on the right. No flag on the left, no ms/usage duplicates
-         *  at the top-right, no duplicate user:pass line. */
+        /** Compact row inside our glass card (Ali): remarks/name, then
+         *  address:port below; bottom line = protocol chip, then separate
+         *  small coloured boxes [ms] [usage] [plain rectangular flag], then
+         *  the watch/edit/share/lock/delete icons on the right. user:pass
+         *  is NEVER shown in the list — a shared screenshot must not leak
+         *  the password; it lives only in the editor, under Remarks. */
         private fun buildRow(): RowHolder {
             val c = this@MainActivity
             val card = LinearLayout(c)
@@ -1632,14 +1632,6 @@ class MainActivity : Base() {
             val nm = label("", RowStyle.NAME_SP, C.text, true)
             nm.maxLines = 1; nm.ellipsize = TextUtils.TruncateAt.END
             card.addView(nm, lp(MATCH, WRAP))
-            // user:pass directly under the remarks/name, highlighted in its
-            // own small accent box (Ali) — even with no proxy/port line.
-            val cred = label("", 11f, C.accent, true)
-            cred.maxLines = 1; cred.ellipsize = TextUtils.TruncateAt.END
-            cred.setPadding(dp(5), dp(2), dp(5), dp(2))
-            smallBox(cred, C.accent)
-            cred.visibility = View.GONE
-            card.addView(cred, lp(WRAP, WRAP).also { it.topMargin = dp(2) })
             val h = label("", RowStyle.HOST_SP, C.muted)
             h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
             card.addView(h, lp(MATCH, WRAP).also { it.topMargin = dp(2) })
@@ -1683,7 +1675,7 @@ class MainActivity : Base() {
             val wrap = FrameLayout(c)
             wrap.setPadding(0, dp(4), 0, dp(4))
             wrap.addView(card)
-            val holder = RowHolder(wrap, card, nm, h, cred, proto, ping, usage, flag, watchB, shareB, editB, lockB, trashB)
+            val holder = RowHolder(wrap, card, nm, h, proto, ping, usage, flag, watchB, shareB, editB, lockB, trashB)
             wrap.tag = holder
             flag.setOnClickListener { toast(Geo.countryName(holder.flagCode).ifEmpty { "Server country unknown" }) }
             watchB.setOnClickListener { holder.profile?.let { pingOne(it) } }
@@ -1722,9 +1714,6 @@ class MainActivity : Base() {
             val locked = n?.locked == true || Lock.isLockedLink(p.link)
             holder.name.text = n?.name?.ifEmpty { "No name" } ?: "Unknown link"
             holder.host.text = if (locked) "🔒 Locked config" else RowStyle.addrLine(n)
-            val credText = if (locked) "" else RowStyle.credLine(n)
-            holder.cred.text = credText
-            holder.cred.visibility = if (credText.isEmpty()) View.GONE else View.VISIBLE
             // Bottom line, left to right: protocol chip, [ms] box, [usage]
             // box, [plain rectangular flag] box — each its own colour.
             val protoText = RowStyle.protoLabel(n)

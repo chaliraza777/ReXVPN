@@ -236,6 +236,8 @@ class EditActivity : Base() {
             }
         }
         field("name", "Remarks", n.name, hint = "My server", compact = n.type == "ssh")
+        // Ali: manual config banate waqt user:pass Remarks ke bilkul neeche.
+        if (EditorStyle.credUnderRemarks(n.type)) credField()
         if (n.type in Node.TUNNELS) { drawUdp(); return }   // DNS tunnels: no address / port, the domain is enough
         if (n.type == "udp") { drawUdp(); return }   // UDP Custom: one paste line, no separate server/port
         if (n.type == "ssh") { addrPort(); drawSsh(); return }   // NetMod style: Address + Port side by side
@@ -243,7 +245,7 @@ class EditActivity : Base() {
         if (n.type == "hy2" || n.type == "wg") { drawUdp(); return }
         when (n.type) {
             "vless" -> { field("id", "UUID", n.id); field("flow", "Flow (empty or xtls-rprx-vision)", n.flow); field("venc", "Encryption (none, or the VLESS Encryption key from your panel)", n.venc.ifEmpty { "none" }) }
-            "socks", "http" -> { field("id", "Username:password (empty = no login)", n.id, hint = "user:password"); choice("Security", listOf("none" to "None", "tls" to "TLS"), n.sec) { n.sec = it }; if (n.sec == "tls") field("sni", "SNI (any host, empty = address)", n.sni) }
+            "socks", "http" -> { choice("Security", listOf("none" to "None", "tls" to "TLS"), n.sec) { n.sec = it }; if (n.sec == "tls") field("sni", "SNI (any host, empty = address)", n.sni) }
             "vmess" -> { field("id", "UUID", n.id); field("method", "Security (auto, aes-128-gcm, chacha20-poly1305, none)", n.method.ifEmpty { "auto" }) }
             "trojan" -> field("id", "Password", n.id)
             "ss" -> { field("method", "Method", n.method); field("id", "Password", n.id); field("plugin", "Plugin (SIP003, empty = none; kept for sharing)", n.plugin) }
@@ -290,6 +292,21 @@ class EditActivity : Base() {
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }
 
+    /** user:pass directly under Remarks (Ali), same field/key as before for
+     *  every protocol that has one; UDP Custom keeps its one paste line. */
+    private fun credField() {
+        when (n.type) {
+            "ssh" -> field("id", "Username:password", n.id, hint = "user:password", compact = true, highlight = true)
+            "socks", "http" -> field("id", "Username:password (empty = no login)", n.id, hint = "user:password", highlight = true)
+            "hy2" -> field("id", "Password (user:password)", n.id, highlight = true)
+            "udp" -> {
+                val line = if (n.addr.isNotEmpty()) n.addr + ":" + n.port + "@" + n.id else ""
+                field("udpline", "UDP Custom line", line, hint = "host:1-65535@user:pass", highlight = true)
+            }
+            else -> field("id", "SSH username:password", n.id, hint = "user:password", highlight = true)   // DNS tunnels
+        }
+    }
+
     /** Two compact fields side by side: wide host/address + numeric port (Address+Port, Proxy host+port). */
     private fun addrPortPair(k1: String, t1: String, v1: String, hint1: String,
                         k2: String, t2: String, v2: String, highlight: Boolean = false) {
@@ -319,7 +336,7 @@ class EditActivity : Base() {
 
     /**
      * SSH (WS/TLS/PROXY), compact NetMod layout: Remarks / Address+Port are drawn above,
-     * then one Username:password field (same as SOCKS/HTTP/DNS-SSH), Payload, Response
+     * Username:password is drawn directly under Remarks above; then Payload, Response
      * status/position, Proxy type, TLS type, SNI. No helper text, and no Raw / host-key
      * fingerprint / Skip TLS verification fields: raw defaults off, the TLS certificate
      * is not checked (insecure=1 by default), and values already on an old config/link
@@ -338,7 +355,6 @@ class EditActivity : Base() {
             if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
             n.sshMode = m
         }
-        field("id", "Username:password", n.id, hint = "user:password", compact = true, highlight = true)
         field("payload", "Payload", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
             compact = true, highlight = true, lines = 2)
         // Typing/clearing the payload flips WS on/off by itself (mode + default port follow).
@@ -392,15 +408,12 @@ class EditActivity : Base() {
     /** Hysteria2 and WireGuard (UDP, run by Xray). */
     private fun drawUdp() {
         if (n.type == "hy2") {
-            field("id", "Password (user:password)", n.id)
             field("sni", "SNI (any host, empty = address)", n.sni)
             field("hop", "Port hopping (empty = off, e.g. 20000-30000)", n.hop)
             field("obfs", "Obfuscation password (salamander, empty = off)", n.obfs)
             field("pcs", "Certificate pin SHA-256 (self-signed server)", n.pcs)
             toggle("Skip TLS verification", "For a self-signed server certificate: its fingerprint is fetched and pinned on first connect.", n.insecure) { n.insecure = it }
         } else if (n.type == "udp") {
-            val line = if (n.addr.isNotEmpty()) n.addr + ":" + n.port + "@" + n.id else ""
-            field("udpline", "UDP Custom line", line, hint = "host:1-65535@user:pass")
             note("Paste the whole UDP Custom line from your panel — server, ports and login all in one. Speed is in Settings → UDP Custom.")
         } else if (n.type in Node.TUNNELS) {
             field("ns", "Tunnel domain", n.ns, hint = "t.example.com")
@@ -436,7 +449,7 @@ class EditActivity : Base() {
                 }
             }
             if (n.type == "v2dns") { field("id", "UUID", n.id); note("The V2Ray UUID of your DNS user. Tip: copy its vless:// link and tap the paste icon at the top.") }
-            else field("id", "SSH username:password", n.id, hint = "user:password")
+            // SSH username:password already drawn directly under Remarks.
         } else {
             field("id", "Private key", n.id)
             field("wgip", "Address (e.g. 10.66.0.2/32)", n.wgIp)

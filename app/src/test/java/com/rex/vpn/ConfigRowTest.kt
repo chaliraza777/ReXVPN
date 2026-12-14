@@ -4,7 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Config row: name/address/user:pass on top; bottom line = protocol chip,
+/** Config row: name/address on top (user:pass never shown — screenshot leak); bottom line = protocol chip,
  *  then separate small coloured boxes [ms] [usage] [plain rectangular flag],
  *  icons right. No left round flag, no top-right ms/usage duplicates. */
 class ConfigRowTest {
@@ -41,22 +41,16 @@ class ConfigRowTest {
         assertEquals(0L, back.usedDown)
     }
 
-    @Test fun addrAndCredLines() {
+    @Test fun addrLines() {
         val ssh = Node().apply { type = "ssh"; addr = "vpn.example.com"; port = 443; id = "user1:pass1" }
         assertEquals("vpn.example.com:443", RowStyle.addrLine(ssh))
-        assertEquals("user1:pass1", RowStyle.credLine(ssh))
         val vless = Node().apply { type = "vless"; addr = "1.2.3.4"; port = 8443; id = "uuid-here" }
         assertEquals("1.2.3.4:8443", RowStyle.addrLine(vless))
-        assertEquals("", RowStyle.credLine(vless))          // UUID is not user:pass
         val trojan = Node().apply { type = "trojan"; addr = "h.example.com"; port = 443; id = "onlypass" }
-        assertEquals("", RowStyle.credLine(trojan))
         val locked = Node().apply { type = "ssh"; addr = "h"; port = 443; id = "u:p"; lockBlob = "rexv://x" }
         assertEquals("", RowStyle.addrLine(locked))          // sealed: nothing revealed
-        assertEquals("", RowStyle.credLine(locked))
-        assertEquals("", RowStyle.addrLine(null)); assertEquals("", RowStyle.credLine(null))
         val dns = Node().apply { type = "dnstt"; ns = "t.example.com"; port = 53; id = "u:p" }
         assertEquals("t.example.com:53", RowStyle.addrLine(dns))
-        assertEquals("u:p", RowStyle.credLine(dns))
     }
 
     @Test fun compactMetrics() {
@@ -66,15 +60,14 @@ class ConfigRowTest {
         assertTrue(RowStyle.CHIP_RADIUS_DP in 4..8) // small rounded rectangle, not a circle/pill
     }
 
-    @Test fun credUnderRemarksEvenWithoutProxyPort() {
-        // Ali: user:pass directly under remarks/name, highlighted, shown
-        // even when the config has no proxy/port line of its own.
-        assertEquals(listOf("name", "cred", "host"), RowStyle.TOP_LINES)
-        val sshNoProxy = Node().apply { type = "ssh"; addr = ""; port = 0; id = "u1:p1" }
-        assertEquals("u1:p1", RowStyle.credLine(sshNoProxy))
-        assertEquals("", RowStyle.addrLine(sshNoProxy))
-        val socksNoLogin = Node().apply { type = "socks"; addr = "h"; port = 1080; id = "" }
-        assertEquals("", RowStyle.credLine(socksNoLogin))
+    @Test fun credNeverInListButUnderRemarksInEditor() {
+        // Ali: list mein user:pass show na ho (screenshot se password leak);
+        // manual editor mein user:pass Remarks ke bilkul neeche ho.
+        assertEquals(listOf("name", "host"), RowStyle.TOP_LINES)
+        for (t in listOf("ssh", "socks", "http", "hy2", "udp", "dnstt", "vay", "slip"))
+            assertTrue(t, EditorStyle.credUnderRemarks(t))
+        for (t in listOf("vless", "vmess", "trojan", "ss", "wg", "ovpn", "v2dns"))
+            assertTrue(t, !EditorStyle.credUnderRemarks(t))
     }
 
     @Test fun bottomLineBoxOrder() {
