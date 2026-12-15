@@ -254,7 +254,7 @@ class SettingsActivity : Base() {
         tog("kill", false, "🛡 Kill switch", "If the VPN drops, internet stays blocked inside the VPN (no leak) until it reconnects or you disconnect yourself. App-level: for system-level blocking also turn on Always-on VPN below")
         tog("wakelock", true, "WakeLock", "Keep the CPU awake while the VPN is connected (released on disconnect)")
         sec("SSH options")
-        pick("tlstype", "TLSv1.3", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"))
+        pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"))
         tog("autore", true, "Auto reconnect", "Try again every 3 s after an error, reconnect when Wi-Fi / data changes or the server stops answering")
         togRow("game", false, "🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { TunService.restart(this) }
         row("Quick toggle", "Add ReX VPN to the quick settings panel", null) { QuickTile.askAdd(this) { toast(it) } }

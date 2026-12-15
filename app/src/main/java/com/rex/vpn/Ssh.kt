@@ -666,7 +666,7 @@ internal object TlsType {
 }
 
 class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = false,
-                           private val tlsType: String = "TLSv1.3") : SocketFactory {
+                           private val tlsType: String = "Auto") : SocketFactory {
     /** True once the real "SSH-…" identification line was seen (and logged) on the transport. */
     @Volatile var bannerLogged = false
         private set
@@ -1030,7 +1030,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
             if (!quiet) for (line in SshLog.serverMessageLines(msg, listOf(pw, user)))
                 if (seenMessages.add(line)) Core.log(line)
         }
-        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "TLSv1.3"))
+        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "Auto"))
         ses.setSocketFactory(factory)
         ses.setConfig("StrictHostKeyChecking", "yes")
         ses.setConfig("PreferredAuthentications", "password,keyboard-interactive")
