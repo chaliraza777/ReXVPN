@@ -116,6 +116,7 @@ class MainActivity : Base() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        publishRexToggle()
         Store.tab = Store.str(this, "tab", "default")   // remember the last subscription tab across restarts
         maybeCheckUpdate()
         val frame = FrameLayout(this)
@@ -483,10 +484,29 @@ class MainActivity : Base() {
     private val geoCodes = HashMap<String, String?>()   // host -> country code (null = asked, unknown)
     private val geoBusy = HashSet<String>()             // hosts with a lookup already running
 
-    /** Speed test = OpenSpeedTest inside the app (see SpeedActivity: routed
+    /** Speed test inside the app (see SpeedActivity: routed
      *  through the tunnel via the loopback SOCKS inbound, since this app itself
      *  is kept out of its own TUN). */
     private fun openFast() { startActivity(Intent(this, SpeedActivity::class.java)) }
+
+    /** Publish the long-press "Rex Toggle" as a dynamic shortcut with the SAME id,
+     *  icon and label as the manifest one, but carrying this app's token and aimed
+     *  at ToggleActivity -> RexWidget.toggle(): the exact widget click action
+     *  (connect/stop without opening the app). Dragging it out pins this intent. */
+    private fun publishRexToggle() {
+        try {
+            val sm = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+            val info = android.content.pm.ShortcutInfo.Builder(this, "toggle")
+                .setShortLabel("Rex Toggle")
+                .setLongLabel("Rex Toggle")
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_toggle_off))
+                .setIntent(Intent(this, ToggleActivity::class.java).setAction(TOGGLE)
+                    .putExtra("rx_token", Store.internalToken(this))
+                    .addCategory(Intent.CATEGORY_DEFAULT))
+                .build()
+            sm.dynamicShortcuts = listOf(info)
+        } catch (e: Exception) { }
+    }
 
     /** Logo hold / drawer item: pin Rex Toggle on the home screen.
      *  Uses the EXISTING manifest shortcut (a fresh ShortcutInfo with the same
@@ -505,7 +525,8 @@ class MainActivity : Base() {
                     .setShortLabel("Rex Toggle")
                     .setLongLabel("Rex Toggle")
                     .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_toggle_off))
-                    .setIntent(Intent(this, MainActivity::class.java).setAction(TOGGLE)
+                    .setIntent(Intent(this, ToggleActivity::class.java).setAction(TOGGLE)
+                        .putExtra("rx_token", Store.internalToken(this))
                         .addCategory(Intent.CATEGORY_DEFAULT))
                     .build()
                 val cb = android.app.PendingIntent.getBroadcast(this, 77,
@@ -648,7 +669,7 @@ class MainActivity : Base() {
         item("tile", "Add Rex Toggle", "Connect / stop shortcut on the home screen") { pinRexToggle() }
         item("log", "Logs") { showLogs(true) }
         item("usage", "Usage", "Day, week and month usage card") { startActivity(Intent(this, UsageActivity::class.java)) }
-        item("speed", "Speed test", "OpenSpeedTest inside the app, through the VPN") { openFast() }
+        item("speed", "Speed test", "Inside the app, through the VPN") { openFast() }
         item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
         sec("App")
         item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme") { Store.setFlag(this, "light", !C.light); recreate() }

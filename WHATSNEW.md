@@ -1,4 +1,5 @@
 # ReX VPN
 
-- 👆 Rex Toggle shortcut same as widget
+- ⚡ Speed test updated
+- 👆 Rex Toggle fix
 - 🛡 Bug fixes

@@ -20,7 +20,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import androidx.webkit.WebViewFeature
@@ -32,7 +31,8 @@ import java.net.Socket
 import java.util.concurrent.Executors
 
 /**
- * Speed test: OpenSpeedTest inside the app.
+ * Speed test inside the app. No address or site name is ever shown:
+ * the loading screen is only a 0-100% count, then the page opens.
  *
  * This app is excluded from its own TUN (its engines dial out directly), so a
  * plain WebView would measure the direct connection, not the VPN. When
@@ -50,12 +50,9 @@ class SpeedActivity : Base() {
     private var web: WebView? = null
     private var proxy: LocalConnectProxy? = null
     private var proxyApplied = false
-    private lateinit var bar: ProgressBar
-    private lateinit var status: android.widget.TextView
     private lateinit var errBox: LinearLayout
     private lateinit var loadBox: LinearLayout
     private lateinit var loadPct: android.widget.TextView
-    private lateinit var loadBar: ProgressBar
     private var shownPct = 0
     private var pageDone = false
     private val watchdog = Handler(Looper.getMainLooper())
@@ -70,36 +67,11 @@ class SpeedActivity : Base() {
         root.orientation = LinearLayout.VERTICAL
         root.background = pageBg()
 
-        val head = LinearLayout(this)
-        head.gravity = Gravity.CENTER_VERTICAL
-        head.setPadding(dp(8), dp(12), dp(8), dp(2))
-        val back = label("←", 22f, C.accent, true)
-        back.gravity = Gravity.CENTER
-        back.contentDescription = "Back"
-        back.setOnClickListener { finish() }
-        head.addView(back, lp(dp(44), dp(44)))
-        val titles = LinearLayout(this)
-        titles.orientation = LinearLayout.VERTICAL
-        titles.addView(label("Speed test", 18f, C.text, true))
-        status = label("", 12f, C.muted)
-        titles.addView(status)
-        head.addView(titles, lp(0, WRAP, 1f))
-        val reload = label("⟳", 20f, C.accent, true)
-        reload.gravity = Gravity.CENTER
-        reload.contentDescription = "Reload"
-        reload.setOnClickListener { retry() }
-        head.addView(reload, lp(dp(44), dp(44)))
-        root.addView(head)
-
-        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        bar.max = 100
-        root.addView(bar, lp(MATCH, dp(3)))
-
         val frame = FrameLayout(this)
         val w = WebView(this)
         web = w
         w.settings.apply {
-            javaScriptEnabled = true              // OpenSpeedTest needs JS; no JS bridge is exposed
+            javaScriptEnabled = true              // the speed page needs JS; no JS bridge is exposed
             domStorageEnabled = true
             databaseEnabled = true
             mediaPlaybackRequiresUserGesture = false
@@ -148,22 +120,13 @@ class SpeedActivity : Base() {
         }
         frame.addView(w, FrameLayout.LayoutParams(MATCH, MATCH))
 
-        // Professional loading: big % counting 0 -> 100 until OpenSpeedTest is
-        // fully loaded, then the page shows. Monotonic, never jumps back.
+        // Loading screen: ONLY the 0-100% count. No line, no icon, no name.
         loadBox = LinearLayout(this)
         loadBox.orientation = LinearLayout.VERTICAL
         loadBox.gravity = Gravity.CENTER
-        loadBox.setPadding(dp(36), dp(36), dp(36), dp(36))
         loadBox.background = pageBg()
-        loadBox.addView(label("⚡", 34f, C.accent, true).also { it.gravity = Gravity.CENTER })
-        loadPct = label("0%", 44f, C.text, true).also { it.gravity = Gravity.CENTER }
+        loadPct = label("0%", 56f, C.text, true).also { it.gravity = Gravity.CENTER }
         loadBox.addView(loadPct)
-        loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        loadBar.max = 100
-        loadBox.addView(loadBar, lp(MATCH, dp(6)).also { it.topMargin = dp(14) })
-        loadBox.addView(label("Loading OpenSpeedTest…", 13f, C.muted).also {
-            it.gravity = Gravity.CENTER; it.setPadding(0, dp(12), 0, 0)
-        })
         frame.addView(loadBox, FrameLayout.LayoutParams(MATCH, MATCH))
 
         errBox = LinearLayout(this)
@@ -172,7 +135,7 @@ class SpeedActivity : Base() {
         errBox.setPadding(dp(28), dp(28), dp(28), dp(28))
         errBox.visibility = View.GONE
         errBox.background = pageBg()
-        errBox.addView(label("OpenSpeedTest could not load", 17f, C.text, true).also { it.gravity = Gravity.CENTER })
+        errBox.addView(label("Could not load", 17f, C.text, true).also { it.gravity = Gravity.CENTER })
         errBox.addView(label("Check the connection, then try again.", 13f, C.muted).also {
             it.gravity = Gravity.CENTER; it.setPadding(0, dp(8), 0, dp(18))
         })
@@ -192,11 +155,8 @@ class SpeedActivity : Base() {
     /** 0→100 loading overlay; only moves forward, hides at 100. */
     private fun showProgress(p: Int) {
         shownPct = SpeedLoad.next(shownPct, p)
-        bar.progress = shownPct
-        bar.visibility = if (shownPct in 1..99) View.VISIBLE else View.GONE
         if (::loadBox.isInitialized) {
             loadPct.text = "$shownPct%"
-            loadBar.progress = shownPct
             loadBox.visibility = if (shownPct >= 100) View.GONE else View.VISIBLE
         }
     }
@@ -225,14 +185,12 @@ class SpeedActivity : Base() {
         when {
             connected && Core.testProxyPort > 0 -> {
                 if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
-                    status.text = "This phone's WebView cannot use the tunnel — opening in browser"
                     openBrowser(); finish(); return
                 }
                 val p = LocalConnectProxy(Core.testProxyPort, Core.testProxyUser, Core.testProxyPass)
                 val port = p.start()
-                if (port <= 0) { status.text = "Could not start the tunnel route — opening in browser"; openBrowser(); finish(); return }
+                if (port <= 0) { openBrowser(); finish(); return }
                 proxy = p
-                status.text = "OpenSpeedTest · through your VPN" + if (Core.name.isNotEmpty()) " · " + Core.name else ""
                 val cfg = ProxyConfig.Builder().addProxyRule(SpeedLoad.proxyRule(port)).build()
                 ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
                     proxyApplied = true
@@ -242,11 +200,9 @@ class SpeedActivity : Base() {
             connected -> {
                 // OpenVPN: no loopback inbound, and this app bypasses its own TUN,
                 // so an in-app page would measure direct. The browser is tunnelled.
-                status.text = "OpenVPN: opening OpenSpeedTest in your browser (through the VPN)"
                 openBrowser(); finish()
             }
             else -> {
-                status.text = "OpenSpeedTest · VPN off — this measures your direct connection"
                 clearProxy { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl(SpeedHosts.URL) } }
             }
         }
@@ -254,7 +210,7 @@ class SpeedActivity : Base() {
 
     private fun openBrowser() {
         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SpeedHosts.URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (e: Exception) { toast("No browser found to open OpenSpeedTest") }
+        catch (e: Exception) { toast("No browser found") }
     }
 
     private fun clearProxy(done: () -> Unit) {
@@ -303,12 +259,12 @@ internal object SpeedLoad {
     fun proxyRule(port: Int): String = "http://127.0.0.1:$port"
 }
 
-/** Navigation stays on OpenSpeedTest (ad-free, direct); subresources are not restricted here. */
+/** Navigation stays on the speed-test host and its subdomains; anything else goes to the browser. */
 internal object SpeedHosts {
-    const val URL = "https://openspeedtest.com/"
+    const val URL = "https://interprefy.speedtestcustom.com/"
     fun isSpeedHost(host: String?): Boolean {
         val h = host?.lowercase() ?: return false
-        return h == "openspeedtest.com" || h.endsWith(".openspeedtest.com")
+        return h == "speedtestcustom.com" || h.endsWith(".speedtestcustom.com")
     }
 }
 

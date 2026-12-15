@@ -23,12 +23,12 @@ class SpeedTest {
     }
 
     @Test fun speedHostsOnly() {
-        assertTrue(SpeedHosts.isSpeedHost("openspeedtest.com"))
-        assertTrue(SpeedHosts.isSpeedHost("www.openspeedtest.com"))
-        assertFalse(SpeedHosts.isSpeedHost("openspeedtest.com.evil.example"))
-        assertFalse(SpeedHosts.isSpeedHost("evilopenspeedtest.com"))
+        assertTrue(SpeedHosts.isSpeedHost("interprefy.speedtestcustom.com"))
+        assertTrue(SpeedHosts.isSpeedHost("speedtestcustom.com"))
+        assertFalse(SpeedHosts.isSpeedHost("speedtestcustom.com.evil.example"))
+        assertFalse(SpeedHosts.isSpeedHost("evilspeedtestcustom.com"))
         assertFalse(SpeedHosts.isSpeedHost(null))
-        assertEquals("https://openspeedtest.com/", SpeedHosts.URL)
+        assertEquals("https://interprefy.speedtestcustom.com/", SpeedHosts.URL)
     }
 
     @Test fun tlsTypeProtocols() {
