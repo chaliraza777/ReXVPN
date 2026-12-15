@@ -202,6 +202,10 @@ class SpeedActivity : Base() {
                 // so an in-app page would measure direct. The browser is tunnelled.
                 openBrowser(); finish()
             }
+            Core.state == Core.CONNECTING || Core.state == Core.BLOCKED -> {
+                // Never silently measure direct while connecting/blocked (kill switch).
+                toast("VPN is not connected yet"); finish()
+            }
             else -> {
                 clearProxy { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl(SpeedHosts.URL) } }
             }

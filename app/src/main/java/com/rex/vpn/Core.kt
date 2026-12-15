@@ -78,7 +78,8 @@ object Core {
     }
 
     // ---- settings ----
-    fun mtu(c: Context) = (Store.str(c, "mtu", "1500").toIntOrNull() ?: 1500).coerceIn(1280, 1500)   // as labelled in Settings.let { if (game(c)) minOf(it, 1400) else it }
+    fun mtu(c: Context) = (Store.str(c, "mtu", "1500").toIntOrNull() ?: 1500).coerceIn(1280, 1500)   // as labelled in Settings
+        .let { if (game(c)) minOf(it, 1400) else it }   // game mode: smaller packets
 
     /** Game mode: low ping first. Mux, Fragment and the QUIC block are skipped, smaller packets (MTU 1400). */
     fun game(c: Context) = Store.flag(c, "game", false)
@@ -616,11 +617,12 @@ object AuthFail {
         "permission denied", "login failed", "invalid username", "invalid password",
         "invalid user", "wrong username", "wrong password", "wrong user",
         "userauth", "auth_failed", "verification failed", "proxy authentication",
-        "407", "unauthorized", "bad credentials", "credentials rejected"
+        "unauthorized", "bad credentials", "credentials rejected"
     )
     fun isAuth(msg: String?): Boolean {
         val m = msg?.lowercase() ?: return false
         if (m.contains("authentication failed")) return true
+        if (Regex("http/1\\.[01] 407\\b").containsMatchIn(m)) return true   // proxy auth status, not any "407" substring
         return PATTERNS.any { m.contains(it) }
     }
     /** The one clear log line for a wrong login. No secret values, ever. */

@@ -720,7 +720,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 // certificate is verified against the SNI host, NetMod / HTTP Custom style.
                 val tls = ctx.socketFactory.createSocket(raw, sni.ifEmpty { n.addr }, n.port, true) as SSLSocket
                 val params = tls.sslParameters
-                if (sni.isNotEmpty() && !sni.all { it.isDigit() || it == '.' }) params.serverNames = listOf(SNIHostName(sni))
+                if (sni.isNotEmpty() && !sni.all { it.isDigit() || it == '.' })
+                    try { params.serverNames = listOf(SNIHostName(sni)) } catch (e: Exception) { /* free-form SNI the platform rejects: connect without SNI instead of crashing */ }
                 if (!n.insecure) params.endpointIdentificationAlgorithm = "HTTPS"
                 if (useWs && android.os.Build.VERSION.SDK_INT >= 29) params.applicationProtocols = arrayOf("http/1.1")
                 TlsType.protocols(tlsType)?.let { want ->
@@ -1045,7 +1046,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
             ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
-        if (!quiet) Core.log("SSH login OK · $user ($label)")
+        if (!quiet) Core.log("SSH login OK ($label)")
         val ss = SshSocks({ session }, relay = relay)
         ss.start()
         socks = ss

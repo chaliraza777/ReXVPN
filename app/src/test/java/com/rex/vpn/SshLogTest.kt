@@ -299,13 +299,13 @@ class SshLogTest {
     }
 
     @Test
-    fun displayNameFallsBackToUsernameNotConfig() {
+    fun displayNameNeverLeaksUsername() {
         val n = Node(); n.type = "ssh"; n.sshMode = "tls"; n.id = "aliuser:secret"; n.addr = "ssh.example.com"
-        assertEquals("aliuser · SSH TLS", n.displayName)
+        assertEquals("SSH TLS", n.displayName)
         n.name = "Germany"
         assertEquals("Germany", n.displayName)
         val v = Node(); v.type = "vless"; v.addr = "de.example.com"
-        assertEquals("de.example.com", v.displayName)
+        assertFalse(v.displayName.contains("de.example.com"))
         assertFalse(SshLog.usingConfig(n.displayName, n.addr, 443, "ssh", false).contains("config config"))
     }
 

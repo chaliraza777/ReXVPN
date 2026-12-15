@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
-    <shortcut android:shortcutId="toggle" android:enabled="true" android:icon="@drawable/ic_toggle_off"
-        android:shortcutShortLabel="@string/sc_toggle" android:shortcutLongLabel="@string/sc_toggle_long">
-        <intent android:action="com.rex.vpn.TOGGLE" android:targetPackage="com.rex.vpn" android:targetClass="com.rex.vpn.ToggleActivity" />
-    </shortcut>
     <shortcut android:shortcutId="ping" android:enabled="true" android:icon="@drawable/ic_sc_ping"
         android:shortcutShortLabel="@string/sc_ping" android:shortcutLongLabel="@string/sc_ping">
         <intent android:action="com.rex.vpn.PING" android:targetPackage="com.rex.vpn" android:targetClass="com.rex.vpn.MainActivity" />

@@ -293,7 +293,7 @@ class SettingsActivity : Base() {
             val ips = myIps()
             if (ips.isEmpty()) row("Turn on the hotspot", "No hotspot / Wi-Fi address found yet (tap to check again)", null) { draw() }
             if (Store.flag(this, "share_auth", false))
-                row("Proxy login", Store.shareUser(this) + " / " + Store.sharePass(this) + "  (tap to copy)", null) { copy(Store.shareUser(this) + ":" + Store.sharePass(this)) }
+                row("Proxy login", Store.shareUser(this) + " / \u2022\u2022\u2022\u2022  (tap to copy)", null) { copy(Store.shareUser(this) + ":" + Store.sharePass(this)) }
             else
                 row("⚠ No password", "Anyone on your hotspot/Wi-Fi can use this proxy. Turn on Require password above to lock it", null) { }
             for (ip in ips) {

@@ -495,30 +495,32 @@ class EditActivity : Base() {
         }
     }
 
+    private fun err(t: String) { msg.text = t; toast(t) }
+
     private fun save() {
         read()
-        if (n.type == "udp" && udpBad) { msg.text = "Write the UDP Custom line: host:port@username:password"; return }
-        if (n.type in Node.TUNNELS && n.ns.isEmpty()) { msg.text = "Write the tunnel domain"; return }
+        if (n.type == "udp" && udpBad) { err("Write the UDP Custom line: host:port@username:password"); return }
+        if (n.type in Node.TUNNELS && n.ns.isEmpty()) { err("Write the tunnel domain"); return }
         if (n.type in Node.TUNNELS) { n.addr = n.ns; if (n.port !in 1..65535) n.port = 22 }
-        if (n.addr.isEmpty()) { msg.text = "Write the server address"; return }
-        if (n.addr.any { it.isWhitespace() } || n.addr.contains("://") || n.addr.contains('/')) { msg.text = "Address is a hostname or IP only (no https://, no path)"; return }
-        if (portBad || n.port !in 1..65535) { msg.text = "Port must be 1 to 65535"; return }
-        if (n.type == "ss" && n.method.isEmpty()) { msg.text = "Write the Shadowsocks method"; return }
-        if (n.type == "wg" && n.mtu !in 576..9000) { msg.text = "MTU must be 576 to 9000"; return }
-        if (n.id.isEmpty() && n.type !in setOf("socks", "http")) { msg.text = when (n.type) { "vless", "vmess", "v2dns" -> "Write the UUID"; "wg" -> "Write the private key"; else -> "Write the password" }; return }
-        if (n.type == "wg" && (n.pbk.isEmpty() || n.wgIp.isEmpty())) { msg.text = "Write the address and the peer public key"; return }
-        if ((n.type == "udp" || n.type == "ssh" || n.type in Node.DNS) && !n.id.contains(':')) { msg.text = "Write username:password"; return }
-        if (n.type == "ssh" && (n.id.substringBefore(':').isEmpty() || n.id.substringAfter(':', "").isEmpty())) { msg.text = "Write the SSH username and password"; return }
+        if (n.addr.isEmpty()) { err("Write the server address"); return }
+        if (n.addr.any { it.isWhitespace() } || n.addr.contains("://") || n.addr.contains('/')) { err("Address is a hostname or IP only (no https://, no path)"); return }
+        if (portBad || n.port !in 1..65535) { err("Port must be 1 to 65535"); return }
+        if (n.type == "ss" && n.method.isEmpty()) { err("Write the Shadowsocks method"); return }
+        if (n.type == "wg" && n.mtu !in 576..9000) { err("MTU must be 576 to 9000"); return }
+        if (n.id.isEmpty() && n.type !in setOf("socks", "http")) { err(when (n.type) { "vless", "vmess", "v2dns" -> "Write the UUID"; "wg" -> "Write the private key"; else -> "Write the password" }); return }
+        if (n.type == "wg" && (n.pbk.isEmpty() || n.wgIp.isEmpty())) { err("Write the address and the peer public key"); return }
+        if ((n.type == "udp" || n.type == "ssh" || n.type in Node.DNS) && !n.id.contains(':')) { err("Write username:password"); return }
+        if (n.type == "ssh" && (n.id.substringBefore(':').isEmpty() || n.id.substringAfter(':', "").isEmpty())) { err("Write the SSH username and password"); return }
         if (n.type == "ssh") {   // payload alone decides WS: written = WS on, empty = no WS
             n.sshMode = Node.sshModeWithPayload(n.sshMode, n.payload)
             n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
         }
-        if (n.type == "ssh" && n.sshMode in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { msg.text = "Write the proxy host and port"; return }
+        if (n.type == "ssh" && n.sshMode in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { err("Write the proxy host and port"); return }
         if (n.type == "ssh" && n.path.isEmpty()) n.path = "/"
-        if (n.type in Node.TUNNELS && n.type != "slip" && n.pbk.isEmpty()) { msg.text = "Write the public key"; return }
+        if (n.type in Node.TUNNELS && n.type != "slip" && n.pbk.isEmpty()) { err("Write the public key"); return }
         n.sni = n.sni.trim(); n.host = n.host.trim()
         if (!validHostName(n.sni) || !validHostName(n.host)) {
-            msg.text = "Host and SNI must be a hostname without spaces (any domain is allowed)"; return
+            err("Host and SNI must be a hostname without spaces (any domain is allowed)"); return
         }
         val l = Store.profiles(this)
         val link = n.toLink()

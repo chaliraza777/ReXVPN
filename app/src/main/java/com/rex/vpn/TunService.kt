@@ -804,7 +804,9 @@ class TunService : VpnService() {
             unwatchNetwork(); unwatchScreen(); events.clear()
             Core.running = null
             Core.rxSpeed = 0; Core.txSpeed = 0; Core.livePing = -1
+            releaseWakeLock()
             if (why != null) Core.log(why)
+            Core.name = ""; Core.quiet = false; Core.mask = listOf()
             Core.go(Core.BLOCKED)
             Core.log("🛡 Kill switch: VPN dropped — internet is BLOCKED (no leak). " +
                 if (retry && Core.auto(this)) "Reconnecting…" else "Tap disconnect to restore internet, or connect again.")
@@ -844,6 +846,7 @@ class TunService : VpnService() {
             if (why != null) Core.log(why)
             Core.logDisconnectSeparator()
         }
+        Core.name = ""; Core.quiet = false; Core.mask = listOf()
         if (!keepForeground) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Throwable) { }
             // Explicit cancel too: speed reposts use nm.notify(1), which can

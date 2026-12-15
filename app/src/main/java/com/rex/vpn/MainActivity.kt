@@ -116,7 +116,7 @@ class MainActivity : Base() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        publishRexToggle()
+        clearHoldToggle()
         Store.tab = Store.str(this, "tab", "default")   // remember the last subscription tab across restarts
         maybeCheckUpdate()
         val frame = FrameLayout(this)
@@ -489,22 +489,12 @@ class MainActivity : Base() {
      *  is kept out of its own TUN). */
     private fun openFast() { startActivity(Intent(this, SpeedActivity::class.java)) }
 
-    /** Publish the long-press "Rex Toggle" as a dynamic shortcut with the SAME id,
-     *  icon and label as the manifest one, but carrying this app's token and aimed
-     *  at ToggleActivity -> RexWidget.toggle(): the exact widget click action
-     *  (connect/stop without opening the app). Dragging it out pins this intent. */
-    private fun publishRexToggle() {
+    /** No long-press Rex Toggle shortcut (Ali asked to remove it): clear any
+     *  dynamic one an older build published. The widget Rex Toggle stays. */
+    private fun clearHoldToggle() {
         try {
             val sm = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
-            val info = android.content.pm.ShortcutInfo.Builder(this, "toggle")
-                .setShortLabel("Rex Toggle")
-                .setLongLabel("Rex Toggle")
-                .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_toggle_off))
-                .setIntent(Intent(this, ToggleActivity::class.java).setAction(TOGGLE)
-                    .putExtra("rx_token", Store.internalToken(this))
-                    .addCategory(Intent.CATEGORY_DEFAULT))
-                .build()
-            sm.dynamicShortcuts = listOf(info)
+            sm.removeDynamicShortcuts(listOf("toggle"))
         } catch (e: Exception) { }
     }
 
@@ -517,7 +507,7 @@ class MainActivity : Base() {
             val sm = getSystemService(android.content.pm.ShortcutManager::class.java)
             if (sm != null && sm.isRequestPinShortcutSupported) {
                 val pinned = sm.getShortcuts(android.content.pm.ShortcutManager.FLAG_MATCH_PINNED)
-                if (pinned.any { it.id == "toggle" }) { toast("Rex Toggle is already on your home screen"); return }
+                if (pinned.any { it.id == "toggle" || it.id == "rex_toggle_pin" }) { toast("Rex Toggle is already on your home screen"); return }
                 val existing = sm.getShortcuts(
                     android.content.pm.ShortcutManager.FLAG_MATCH_MANIFEST or
                     android.content.pm.ShortcutManager.FLAG_MATCH_DYNAMIC).firstOrNull { it.id == "toggle" }
@@ -538,7 +528,7 @@ class MainActivity : Base() {
             }
         } catch (e: Exception) { }
         AlertDialog.Builder(this).setTitle("Add Rex Toggle")
-            .setMessage("Your launcher did not accept the add request.\n\n1. Go to the home screen\n2. Hold the ReX VPN app icon\n3. Hold and drag \u201cRex Toggle\u201d onto the home screen")
+            .setMessage("Your launcher did not accept the add request.\n\nAdd the Rex Toggle widget instead:\n1. Hold an empty spot on the home screen\n2. Tap Widgets\n3. Choose ReX VPN \u2192 Rex Toggle")
             .setPositiveButton("OK", null).show()
     }
 

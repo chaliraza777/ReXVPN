@@ -19,6 +19,8 @@ class AuthSwitchTest {
         assertTrue(AuthFail.isAuth(AuthFail.message("SSH")))
         assertFalse(AuthFail.isAuth("Connection refused"))
         assertFalse(AuthFail.isAuth("timeout"))
+        assertFalse(AuthFail.isAuth("connect to port 4070 timed out"))
+        assertTrue(AuthFail.isAuth("HTTP/1.1 407 Proxy Authentication Required"))
         assertFalse(AuthFail.isAuth(null))
         assertFalse(AuthFail.isAuth(""))
     }
