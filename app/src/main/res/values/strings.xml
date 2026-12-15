@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ReX VPN</string>
-    <string name="sc_toggle">Toggle</string>
-    <string name="sc_toggle_long">Toggle</string>
+    <string name="sc_toggle">Rex Toggle</string>
+    <string name="sc_toggle_long">Rex Toggle</string>
     <string name="sc_ping">Ping all</string>
 </resources>

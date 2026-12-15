@@ -503,8 +503,8 @@ class MainActivity : Base() {
                     android.content.pm.ShortcutManager.FLAG_MATCH_DYNAMIC).firstOrNull { it.id == "toggle" }
                 val info = existing ?: android.content.pm.ShortcutInfo.Builder(this, "rex_toggle_pin")
                     .setShortLabel("Rex Toggle")
-                    .setLongLabel("Connect or stop the VPN")
-                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_sc))
+                    .setLongLabel("Rex Toggle")
+                    .setIcon(android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_toggle_off))
                     .setIntent(Intent(this, MainActivity::class.java).setAction(TOGGLE)
                         .addCategory(Intent.CATEGORY_DEFAULT))
                     .build()
@@ -517,7 +517,7 @@ class MainActivity : Base() {
             }
         } catch (e: Exception) { }
         AlertDialog.Builder(this).setTitle("Add Rex Toggle")
-            .setMessage("Your launcher did not accept the add request.\n\n1. Go to the home screen\n2. Hold the ReX VPN app icon\n3. Hold and drag \u201cToggle\u201d onto the home screen")
+            .setMessage("Your launcher did not accept the add request.\n\n1. Go to the home screen\n2. Hold the ReX VPN app icon\n3. Hold and drag \u201cRex Toggle\u201d onto the home screen")
             .setPositiveButton("OK", null).show()
     }
 

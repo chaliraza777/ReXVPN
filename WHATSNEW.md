@@ -1,4 +1,4 @@
 # ReX VPN
 
-- 👆 Toggle shortcut on long press
+- 👆 Rex Toggle shortcut same as widget
 - 🛡 Bug fixes
