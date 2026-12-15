@@ -517,7 +517,7 @@ class MainActivity : Base() {
             }
         } catch (e: Exception) { }
         AlertDialog.Builder(this).setTitle("Add Rex Toggle")
-            .setMessage("Your launcher did not accept the add request.\n\n1. Go to the home screen\n2. Hold the ReX VPN app icon\n3. Hold and drag \u201cConnect / Stop\u201d (Rex Toggle) onto the home screen")
+            .setMessage("Your launcher did not accept the add request.\n\n1. Go to the home screen\n2. Hold the ReX VPN app icon\n3. Hold and drag \u201cToggle\u201d onto the home screen")
             .setPositiveButton("OK", null).show()
     }
 
