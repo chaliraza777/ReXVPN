@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
  * A STOP or a newer Switch bumps the sequence and cancels a pending begin.
  */
 /**
- * Reconnect back-off: quick at first (most drops are a short network blip), then slower
+ * Reconnect back-off: quick at first (most drops are a short network blip), then slower,
  * so a server that is down for hours does not keep the radio and CPU busy. Pure, unit-tested.
  */
 internal object RetryWait {
