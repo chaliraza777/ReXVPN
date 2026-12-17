@@ -59,13 +59,16 @@ class SubRefreshTest {
         assertEquals("other", out[0].group)
     }
 
-    @Test fun retryBackOff() {
-        assertEquals(3_000L, RetryWait.ms(1))
-        assertEquals(3_000L, RetryWait.ms(3))
-        assertEquals(5_000L, RetryWait.ms(4))
-        assertEquals(10_000L, RetryWait.ms(10))
-        assertEquals(30_000L, RetryWait.ms(11))
-        assertEquals(30_000L, RetryWait.ms(500))
+    @Test fun retrySettings() {
+        assertEquals(3_000L, RetryWait.waitMs("3 s"))
+        assertEquals(5_000L, RetryWait.waitMs("5 s"))
+        assertEquals(10_000L, RetryWait.waitMs("10 s"))
+        assertEquals(3_000L, RetryWait.waitMs("junk"))
+        assertEquals(10, RetryWait.maxTries("10"))
+        assertEquals(0, RetryWait.maxTries("Unlimited"))
+        assertFalse(RetryWait.exhausted(9, 10))
+        assertTrue(RetryWait.exhausted(10, 10))
+        assertFalse(RetryWait.exhausted(5000, 0))   // unlimited never runs out
         assertFalse(RetryWait.longWait(10))
         assertTrue(RetryWait.longWait(11))
     }

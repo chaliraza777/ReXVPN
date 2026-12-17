@@ -113,9 +113,10 @@ class UsageHistTest {
     @Test fun settingsToggleLogic() {
         assertTrue(ToggleUi.next(false)); assertTrue(!ToggleUi.next(true))
         // plain toggles repaint in place; only dependent-row toggles redraw
-        for (k in listOf("boot", "nspeed", "kill", "autore", "ipv6", "lan", "quic", "sniff", "mux", "game"))
+        for (k in listOf("boot", "nspeed", "kill", "ipv6", "lan", "quic", "sniff", "mux", "game"))
             assertTrue(k, !ToggleUi.needsRedraw(k))
         assertTrue(ToggleUi.needsRedraw("frag"))
         assertTrue(ToggleUi.needsRedraw("share"))
+        assertTrue(ToggleUi.needsRedraw("autore"))   // shows / hides Reconnect tries + Wait rows
     }
 }

@@ -255,7 +255,11 @@ class SettingsActivity : Base() {
         tog("wakelock", true, "WakeLock", "Keep the CPU awake while the VPN is connected (released on disconnect)")
         sec("SSH options")
         pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"))
-        tog("autore", true, "Auto reconnect", "Try again every 3 s after an error, reconnect when Wi-Fi / data changes or the server stops answering")
+        tog("autore", true, "Auto reconnect", "Try again after an error, reconnect when Wi-Fi / data changes or the server stops answering")
+        if (Core.auto(this)) {
+            pick("retry_max", "10", "Reconnect tries", listOf("10", "Unlimited"))
+            pick("retry_wait", "3 s", "Wait between tries", listOf("3 s", "5 s", "10 s"))
+        }
         togRow("game", false, "🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { TunService.restart(this) }
         row("Quick toggle", "Add ReX VPN to the quick settings panel", null) { QuickTile.askAdd(this) { toast(it) } }
         row("Always-on VPN", "Android setting: keep the VPN on / block without VPN", null) {

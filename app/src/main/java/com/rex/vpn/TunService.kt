@@ -30,18 +30,19 @@ import java.util.concurrent.TimeUnit
  * A STOP or a newer Switch bumps the sequence and cancels a pending begin.
  */
 /**
- * Reconnect back-off: quick at first (most drops are a short network blip), then slower,
- * so a server that is down for hours does not keep the radio and CPU busy. Pure, unit-tested.
+ * Reconnect tries and wait, from Settings (Ali's design): "Reconnect tries" 10 (default) or
+ * Unlimited, "Wait between tries" 3 s (default), 5 s or 10 s. Pure parts unit-tested.
  */
 internal object RetryWait {
-    fun ms(tries: Int): Long = when {
-        tries <= 3 -> 3_000L
-        tries <= 6 -> 5_000L
-        tries <= 10 -> 10_000L
-        else -> 30_000L
-    }
-    /** From this try on the WakeLock is let go between tries (taken again once connected). */
+    fun waitMs(setting: String): Long = when (setting.trim()) { "5 s" -> 5_000L; "10 s" -> 10_000L; else -> 3_000L }
+    /** 0 = unlimited. */
+    fun maxTries(setting: String): Int = if (setting.trim().equals("Unlimited", true)) 0 else 10
+    /** Out of tries? */
+    fun exhausted(tries: Int, max: Int): Boolean = max > 0 && tries >= max
+    /** Unlimited tries in a long outage: let the WakeLock go between tries (taken again once connected). */
     fun longWait(tries: Int): Boolean = tries > 10
+    fun ms(c: android.content.Context): Long = waitMs(Store.str(c, "retry_wait", "3 s"))
+    fun max(c: android.content.Context): Int = maxTries(Store.str(c, "retry_max", "10"))
 }
 
 internal fun switchShouldBegin(beginToken: Int?, switchSeq: Int, on: Boolean): Boolean =
@@ -231,9 +232,12 @@ class TunService : VpnService() {
                 Core.log(if (AuthFail.isAuth(em)) em else "Error: " + em)
                 if (e is Fatal || !Core.auto(this)) { shutdown(null, retry = e !is Fatal); return }
                 tries++
+                if (RetryWait.exhausted(tries, RetryWait.max(this))) {
+                    shutdown("Could not connect after $tries tries. Tap connect to try again (Settings → Reconnect tries).", retry = false); return
+                }
                 Core.go(Core.CONNECTING)
                 foreground("Reconnecting… (try $tries)")
-                val wait = RetryWait.ms(tries)
+                val wait = RetryWait.ms(this)
                 Core.log("Reconnecting in ${wait / 1000} s… (try $tries)")
                 stopEngines()
                 if (RetryWait.longWait(tries)) releaseWakeLock()   // long outage: let the phone sleep between tries
@@ -508,9 +512,13 @@ class TunService : VpnService() {
                 if (!alive(g)) return
                 t++
                 val rm = e.message ?: ""
-                val wait = RetryWait.ms(t)
+                val wait = RetryWait.ms(this)
+                if (e is Fatal) { Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: $rm"); shutdown(null, retry = false); return }
+                if (RetryWait.exhausted(t, RetryWait.max(this))) {
+                    Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: $rm")
+                    shutdown("Could not reconnect after $t tries. Tap connect to try again (Settings → Reconnect tries).", retry = false); return
+                }
                 Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: " + rm + " · again in ${wait / 1000} s (try $t)")
-                if (e is Fatal) { shutdown(null, retry = false); return }
                 if (RetryWait.longWait(t)) releaseWakeLock()
                 if (!pause(g, wait, wakeOnNet = true)) return
                 events.removeIf { it == "net" || it == "wake" }
