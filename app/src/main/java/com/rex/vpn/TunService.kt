@@ -29,6 +29,21 @@ import java.util.concurrent.TimeUnit
  * finished, only for the newest switch, and only if nothing else started.
  * A STOP or a newer Switch bumps the sequence and cancels a pending begin.
  */
+/**
+ * Reconnect back-off: quick at first (most drops are a short network blip), then slower
+ * so a server that is down for hours does not keep the radio and CPU busy. Pure, unit-tested.
+ */
+internal object RetryWait {
+    fun ms(tries: Int): Long = when {
+        tries <= 3 -> 3_000L
+        tries <= 6 -> 5_000L
+        tries <= 10 -> 10_000L
+        else -> 30_000L
+    }
+    /** From this try on the WakeLock is let go between tries (taken again once connected). */
+    fun longWait(tries: Int): Boolean = tries > 10
+}
+
 internal fun switchShouldBegin(beginToken: Int?, switchSeq: Int, on: Boolean): Boolean =
     beginToken != null && beginToken == switchSeq && !on
 
@@ -218,12 +233,16 @@ class TunService : VpnService() {
                 tries++
                 Core.go(Core.CONNECTING)
                 foreground("Reconnecting… (try $tries)")
-                Core.log("Reconnecting in 3 s… (try $tries)")
+                val wait = RetryWait.ms(tries)
+                Core.log("Reconnecting in ${wait / 1000} s… (try $tries)")
                 stopEngines()
-                if (!pause(g, 3000)) return
+                if (RetryWait.longWait(tries)) releaseWakeLock()   // long outage: let the phone sleep between tries
+                if (!pause(g, wait, wakeOnNet = true)) return
+                events.removeIf { it == "net" || it == "wake" }   // this pause already reacted to them
             }
         }
         if (!alive(g)) return
+        acquireWakeLock()
         events.removeIf { it != "restart" }   // network news from while it was connecting is already handled
         meter(g)
         val ms = if (ovpn != null) -1 else Core.tunnelPing(this)
@@ -232,9 +251,13 @@ class TunService : VpnService() {
     }
 
     /** Wait up to [ms]; false if the session ended meanwhile. Network events are kept for supervise(). */
-    private fun pause(g: Int, ms: Long): Boolean {
+    private fun pause(g: Int, ms: Long, wakeOnNet: Boolean = false): Boolean {
         val t0 = System.currentTimeMillis()
-        while (alive(g) && System.currentTimeMillis() - t0 < ms) Thread.sleep(100)
+        while (alive(g) && System.currentTimeMillis() - t0 < ms) {
+            // network back / screen on: try at once instead of waiting out a long back-off
+            if (wakeOnNet && events.any { it == "net" || it == "wake" }) break
+            Thread.sleep(100)
+        }
         return alive(g)
     }
 
@@ -479,15 +502,18 @@ class TunService : VpnService() {
         var t = 0
         while (alive(g)) {
             stopEngines()
-            try { connectOnce(g, n); Core.log("Reconnected"); return }
+            try { connectOnce(g, n); acquireWakeLock(); Core.log("Reconnected"); return }
             catch (e: Stopped) { return }
             catch (e: Throwable) {
                 if (!alive(g)) return
                 t++
                 val rm = e.message ?: ""
-                Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: " + rm + " · again in 3 s (try $t)")
+                val wait = RetryWait.ms(t)
+                Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: " + rm + " · again in ${wait / 1000} s (try $t)")
                 if (e is Fatal) { shutdown(null, retry = false); return }
-                if (!pause(g, 3000)) return
+                if (RetryWait.longWait(t)) releaseWakeLock()
+                if (!pause(g, wait, wakeOnNet = true)) return
+                events.removeIf { it == "net" || it == "wake" }
             }
         }
     }

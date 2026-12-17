@@ -23,12 +23,18 @@ class SpeedTest {
     }
 
     @Test fun speedHostsOnly() {
-        assertTrue(SpeedHosts.isSpeedHost("interprefy.speedtestcustom.com"))
-        assertTrue(SpeedHosts.isSpeedHost("speedtestcustom.com"))
-        assertFalse(SpeedHosts.isSpeedHost("speedtestcustom.com.evil.example"))
-        assertFalse(SpeedHosts.isSpeedHost("evilspeedtestcustom.com"))
+        assertTrue(SpeedHosts.isSpeedHost("fast.com"))
+        assertTrue(SpeedHosts.isSpeedHost("api.fast.com"))
+        assertFalse(SpeedHosts.isSpeedHost("fast.com.evil.example"))
+        assertFalse(SpeedHosts.isSpeedHost("evilfast.com"))
         assertFalse(SpeedHosts.isSpeedHost(null))
-        assertEquals("https://interprefy.speedtestcustom.com/", SpeedHosts.URL)
+        assertEquals("https://fast.com/", SpeedHosts.URL)
+        // the loopback proxy only carries fast.com and Netflix test servers
+        assertTrue(SpeedHosts.proxyAllowed("ipv4-c001-jed001-ix.1.oca.nflxvideo.net"))
+        assertTrue(SpeedHosts.proxyAllowed("api.fast.com"))
+        assertFalse(SpeedHosts.proxyAllowed("example.com"))
+        assertFalse(SpeedHosts.proxyAllowed("127.0.0.1"))
+        assertFalse(SpeedHosts.proxyAllowed("nflxvideo.net.evil.example"))
     }
 
     @Test fun tlsTypeProtocols() {

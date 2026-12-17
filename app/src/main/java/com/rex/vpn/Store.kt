@@ -120,6 +120,58 @@ object Store {
         return nodes.size
     }
 
+    /**
+     * Subscription refresh: the group's configs become [nodes], but a config that is still
+     * there keeps its id (matched by exact link, then by type + name + server), so the chosen
+     * config, its usage and the user's order of other groups stay. Ping is kept only for an
+     * unchanged link. Returns true when the chosen config was in this group and is gone
+     * (then the group's first config is chosen).
+     */
+    @Synchronized fun replaceGroup(c: Context, group: String, nodes: List<Node>): Boolean {
+        val all = profiles(c)
+        val sel = p(c).getString("sel", "") ?: ""
+        val selWasHere = all.any { it.id == sel && it.group == group }
+        val l = mergeGroup(all, group, nodes.map { it.toLink() }, { subKey(it) }) { UUID.randomUUID().toString() }
+        saveProfiles(c, l)
+        if (l.none { it.id == sel }) {
+            (l.firstOrNull { it.group == group } ?: l.firstOrNull())?.let { select(c, it.id) }
+            return selWasHere
+        }
+        return false
+    }
+
+    /** Same config across refreshes even if one field changed: protocol + name + server. */
+    internal fun subKey(link: String): String =
+        try { Node.parse(link)?.let { n -> n.type + "|" + n.name + "|" + n.addr + ":" + n.port } } catch (e: Exception) { null } ?: link
+
+    /** Pure merge behind [replaceGroup] (unit-tested). */
+    internal fun mergeGroup(all: List<Profile>, group: String, links: List<String>,
+                            key: (String) -> String, newId: () -> String): MutableList<Profile> {
+        val old = all.filter { it.group == group }
+        val byLink = HashMap<String, ArrayDeque<Profile>>()
+        val byKey = HashMap<String, ArrayDeque<Profile>>()
+        for (p in old) { byLink.getOrPut(p.link) { ArrayDeque() }.add(p); byKey.getOrPut(key(p.link)) { ArrayDeque() }.add(p) }
+        val taken = HashSet<String>()
+        fun take(m: Map<String, ArrayDeque<Profile>>, k: String): Profile? {
+            val q = m[k] ?: return null
+            while (q.isNotEmpty()) { val p = q.removeFirst(); if (taken.add(p.id)) return p }
+            return null
+        }
+        val fresh = links.map { link ->
+            val p = take(byLink, link) ?: take(byKey, key(link))
+            if (p == null) Profile(newId(), group, link)
+            else Profile(p.id, group, link, if (p.link == link) p.ping else -1, p.used, p.usedUp, p.usedDown)
+        }
+        val out = mutableListOf<Profile>()
+        var placed = false
+        for (p in all) {
+            if (p.group != group) out.add(p)
+            else if (!placed) { out.addAll(fresh); placed = true }
+        }
+        if (!placed) out.addAll(fresh)
+        return out
+    }
+
     internal fun encodeGroups(l: List<Group>): String {
         val a = JSONArray()
         for (g in l) if (g.id != "default" && g.id.isNotEmpty()) a.put(JSONObject().put("id", g.id).put("name", g.name).put("url", g.url).put("pin", g.pin).put("up", g.up).put("down", g.down).put("total", g.total).put("expire", g.expire))

@@ -263,12 +263,24 @@ internal object SpeedLoad {
     fun proxyRule(port: Int): String = "http://127.0.0.1:$port"
 }
 
-/** Navigation stays on the speed-test host and its subdomains; anything else goes to the browser. */
+/**
+ * fast.com (Netflix) only: the page stays on fast.com, and the loopback proxy
+ * carries nothing but fast.com and the Netflix test servers it measures
+ * against, so no other app can use this hop to reach anything else.
+ */
 internal object SpeedHosts {
-    const val URL = "https://interprefy.speedtestcustom.com/"
+    const val URL = "https://fast.com/"
+    private val PROXY_SUFFIXES = listOf("fast.com", "nflxvideo.net", "nflxext.com", "nflximg.net", "nflxso.net")
+    private fun under(h: String, d: String) = h == d || h.endsWith(".$d")
+    /** Page navigation: fast.com and its subdomains. */
     fun isSpeedHost(host: String?): Boolean {
-        val h = host?.lowercase() ?: return false
-        return h == "speedtestcustom.com" || h.endsWith(".speedtestcustom.com")
+        val h = host?.lowercase()?.trimEnd('.') ?: return false
+        return under(h, "fast.com")
+    }
+    /** Loopback proxy targets: fast.com plus Netflix's test-server domains. */
+    fun proxyAllowed(host: String?): Boolean {
+        val h = host?.lowercase()?.trimEnd('.') ?: return false
+        return PROXY_SUFFIXES.any { under(h, it) }
     }
 }
 
@@ -310,6 +322,9 @@ internal class LocalConnectProxy(private val socksPort: Int, private val user: S
             if (parts.size < 2) return
             val target = parseTarget(parts[0], parts[1]) ?: run {
                 client.getOutputStream().write("HTTP/1.1 405 Method Not Allowed\r\n\r\n".toByteArray()); return
+            }
+            if (!SpeedHosts.proxyAllowed(target.first)) {
+                client.getOutputStream().write("HTTP/1.1 403 Forbidden\r\n\r\n".toByteArray()); return
             }
             val up = Socket("127.0.0.1", socksPort)
             upstream = up

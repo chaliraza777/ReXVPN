@@ -1260,6 +1260,8 @@ class MainActivity : Base() {
             val r = try { synchronized(Core) { Core.fetchSub(g.url, g.pin).also { info = Core.subInfo } } }
                 catch (e: Core.CertConfirm) { certPin = e.pin; null to "certificate" }
                 catch (e: Throwable) { null to (e.message ?: "error") }
+            // Save on this worker thread (decrypt/encrypt of every config must not stall the screen).
+            val saved: String? = r.first?.let { nodes -> saveSubResult(g, nodes, r.second, info) }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 pageViews.values.forEach { it.swipe.isRefreshing = false }
@@ -1279,21 +1281,29 @@ class MainActivity : Base() {
                 }
                 val nodes = r.first
                 if (nodes == null) { Core.log("Update failed: " + r.second); toast("Update failed: " + r.second); return@runOnUiThread }
-                if (g.pin.isEmpty() && r.second.isNotEmpty()) {
-                    val gs = Store.groups(this); gs.firstOrNull { it.id == g.id }?.pin = r.second; Store.saveGroups(this, gs)
-                    Core.log("Saved the panel certificate of " + g.name)
-                }
-                info?.let { u ->
-                    val gs = Store.groups(this); gs.firstOrNull { it.id == g.id }?.let { x -> x.up = u[0]; x.down = u[1]; x.total = u[2]; x.expire = u[3] }; Store.saveGroups(this, gs)
-                }
-                val l = Store.profiles(this).filter { it.group != g.id }.toMutableList()
-                Store.saveProfiles(this, l)
-                Store.add(this, g.id, nodes)
-                Core.log(g.name + ": " + nodes.size + " config(s)")
-                toast(g.name + ": " + nodes.size + " config(s)")
+                val msg = saved ?: return@runOnUiThread
+                Core.log(msg)
+                toast(msg)
                 reload()
             }
         }
+    }
+
+    /**
+     * Store a fresh subscription download. Configs keep their id (so the chosen config, its
+     * usage and ping survive, see Store.replaceGroup); an empty download keeps the old configs;
+     * a subscription deleted meanwhile is not brought back. Returns the line for log/toast.
+     */
+    private fun saveSubResult(g: Group, nodes: List<Node>, pin: String, info: LongArray?): String {
+        val c = applicationContext
+        val gs = Store.groups(c)
+        val x = gs.firstOrNull { it.id == g.id } ?: return g.name + ": subscription was removed, update ignored"
+        if (g.pin.isEmpty() && pin.isNotEmpty() && x.pin.isEmpty()) { x.pin = pin; Core.log("Saved the panel certificate of " + g.name) }
+        info?.let { u -> x.up = u[0]; x.down = u[1]; x.total = u[2]; x.expire = u[3] }
+        Store.saveGroups(c, gs)
+        if (nodes.isEmpty()) return g.name + ": the panel sent no configs, kept the old ones"
+        val changed = Store.replaceGroup(c, g.id, nodes)
+        return g.name + ": " + nodes.size + " config(s)" + if (changed) " · your chosen config is no longer in it, picked the first one" else ""
     }
 
     /** Edit a subscription's name and link together; configs, usage and the tab stay as they are. */
