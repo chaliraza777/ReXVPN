@@ -125,7 +125,7 @@ Found a bug or have an idea? Open an [**issue**](https://github.com/chaliraza777
 
 ## 📄 License & credits
 
-**ReX VPN is free and open-source software**, released under the [**GNU General Public License v3.0**](LICENSE) (GPL-3.0) — © 2026 chaliraza777. 💜
+**ReX VPN is free and open-source software**, released under the [**GNU General Public License v3.0**](LICENSE) (GPL-3.0) — © 2026 Ali (chaliraza777). 💜 Credit terms (GPL section 7b) are in [NOTICE](NOTICE).
 
 That means, in simple words:
 
