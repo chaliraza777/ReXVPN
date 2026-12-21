@@ -148,7 +148,6 @@ class MainActivity : Base() {
             it.setPadding(dp(8), 0, 0, 0); it.maxLines = 1
             it.setAutoSizeTextTypeUniformWithConfiguration(13, 19, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }, lp(0, dp(30), 1f))
-        bar.addView(ico("speed") { openFast() }.also { it.contentDescription = "Speed test" })
         bar.addView(ico("paste") { importClipboard() })
         bar.addView(ico("qr") { scanQr() })
         bar.addView(ico("pulse") { pingAll() })
@@ -438,6 +437,8 @@ class MainActivity : Base() {
         // peeked through as a glitch line above the capsule (Ali).
         logsOverlay?.let { frame.addView(it, FrameLayout.LayoutParams(MATCH, MATCH).also { p -> p.bottomMargin = dp(CapsuleGeo.OVERLAY_BOTTOM) }) }
 
+        // Settings changed while connected and not applied yet: the same Apply bar, above the capsule.
+        applyBar = ApplyBar(this, frame, dp(CapsuleGeo.OVERLAY_BOTTOM))
         drawerView = buildDrawer(frame)
         frame.safeArea()
         setContentView(frame)
@@ -506,11 +507,6 @@ class MainActivity : Base() {
     private val errs = HashMap<String, String>()
     private val geoCodes = HashMap<String, String?>()   // host -> country code (null = asked, unknown)
     private val geoBusy = HashSet<String>()             // hosts with a lookup already running
-
-    /** Speed test inside the app (see SpeedActivity: routed
-     *  through the tunnel via the loopback SOCKS inbound, since this app itself
-     *  is kept out of its own TUN). */
-    private fun openFast() { startActivity(Intent(this, SpeedActivity::class.java)) }
 
     /** No long-press Rex Toggle shortcut (Ali asked to remove it): clear any
      *  dynamic one an older build published. The widget Rex Toggle stays. */
@@ -695,7 +691,6 @@ class MainActivity : Base() {
         item("tile", "Add Rex Toggle", "Connect / stop shortcut on the home screen") { pinRexToggle() }
         item("log", "Logs") { showLogs(true) }
         item("usage", "Usage", "Day, week and month usage card") { startActivity(Intent(this, UsageActivity::class.java)) }
-        item("speed", "Speed test", "Inside the app, through the VPN") { openFast() }
         item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
         sec("App")
         item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme") { Store.setFlag(this, "light", !C.light); recreate() }
@@ -748,7 +743,9 @@ class MainActivity : Base() {
         if (logsVisible) { showLogs(false); return }
         @Suppress("DEPRECATION") super.onBackPressed()
     }
+    private var applyBar: ApplyBar? = null
     private val onCore: () -> Unit = {
+        applyBar?.sync()
         drawState()
         // Coalesce log redraws: only while logs are on screen, at most every ~200 ms.
         // Hidden logs cost nothing; the snapshot refreshes when the overlay opens.
@@ -760,7 +757,7 @@ class MainActivity : Base() {
     }
 
     override fun onResume() {
-        super.onResume(); Core.listen(onCore); reload(); drawState(true); ui.post(tick); drawGame(); autoUsage(); autoAdList()
+        super.onResume(); Core.listen(onCore); applyBar?.sync(); reload(); drawState(true); ui.post(tick); drawGame(); autoUsage(); autoAdList()
     }
 
     /** Block ads is ON by default: fetch the ad list (~2 MB) once in the background, then apply it. */

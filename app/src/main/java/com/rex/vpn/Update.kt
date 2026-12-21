@@ -162,7 +162,10 @@ object Update {
         val latest = v.first.joinToString(".")
         // The page gives no build number: a beta install (0.1.x) can not be compared with a
         // public tag (1.0.x) safely, so it is never offered there (no downgrade by accident).
-        val isNewer = c.first.firstOrNull() != 0L && newer(latest, cur)
+        // A test build (1.0.31-beta.84) can be NEWER than the public release with the same
+        // number (made earlier, at a lower build): from the page, only a higher number counts.
+        val isNewer = c.first.firstOrNull() != 0L &&
+            (if (c.second.isEmpty()) newer(latest, cur) else newer(latest, c.first.joinToString(".")))
         return Info(latest, cur, isNewer, trustedPage("https://github.com/chaliraza777/ReXVPN/releases/tag/$tag"), "", 0,
             DL + tag + "/ReXVPN-" + latest + ".apk")
     }

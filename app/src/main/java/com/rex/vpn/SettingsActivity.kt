@@ -54,14 +54,27 @@ class SettingsActivity : Base() {
         root.addView(bar)
         pane = LinearLayout(this)
         pane.orientation = LinearLayout.VERTICAL
-        pane.setPadding(0, 0, 0, dp(30))
+        pane.setPadding(0, 0, 0, dp(110))
         sv = ScrollView(this)
         sv.addView(pane)
         root.addView(sv, lp(MATCH, 0, 1f))
-        root.safeArea()
-        setContentView(root)
+        val frame = android.widget.FrameLayout(this)
+        frame.background = pageBg()
+        root.background = null
+        frame.addView(root, android.widget.FrameLayout.LayoutParams(MATCH, MATCH))
+        applyBar = ApplyBar(this, frame, 0)
+        frame.safeArea()
+        setContentView(frame)
         draw()
     }
+
+    private lateinit var applyBar: ApplyBar
+    private val onCore: () -> Unit = { if (::applyBar.isInitialized) applyBar.sync() }
+    override fun onResume() { super.onResume(); Core.listen(onCore); applyBar.sync() }
+    override fun onPause() { super.onPause(); Core.unlisten(onCore) }
+
+    /** A connection setting changed: connected = the "Reconnect to apply changes" bar (Apply reconnects). */
+    private fun changedConn() { applyBar.changed() }
 
     private fun sec(t: String) { pane.addView(label(t, 13f, C.coral, true).also { it.setPadding(dp(18), dp(18), 0, dp(4)) }) }
 
@@ -112,7 +125,7 @@ class SettingsActivity : Base() {
     private val LIVE = setOf("ipv6", "lan", "quic", "dstrat", "sniff", "mux", "frag", "frag_p", "frag_l", "frag_i", "loglevel",
         "mtu", "dns1", "dns2", "udp_up", "udp_down", "udp_pmtu", "tlstype", "wakelock", "testurl")
     private fun applyNow(k: String) {
-        if (k in LIVE && Core.state != Core.OFF) { TunService.restart(this); toast("Reconnecting to use the new setting") }
+        if (k in LIVE) changedConn()
     }
 
     private fun tog(k: String, d: Boolean, t: String, sub: String) {
@@ -141,7 +154,7 @@ class SettingsActivity : Base() {
                 val v = e.text.toString().trim().ifEmpty { d }
                 val bad = SettingCheck.why(v, num, range)
                 if (bad != null) { e.error = bad; toast(bad); return@setOnClickListener }
-                Store.setStr(this, k, v); if (restart) TunService.restart(this) else applyNow(k); dlg.dismiss(); draw()
+                Store.setStr(this, k, v); if (restart) changedConn() else applyNow(k); dlg.dismiss(); draw()
             }
         }
         dlg.show()
@@ -149,7 +162,7 @@ class SettingsActivity : Base() {
 
     /** Sidebar → Rules: what goes through the VPN, straight out, or nowhere. Used on the next connect (reconnects now if connected). */
     private fun drawRules() {
-        pane.addView(label("Changes apply at once (a connected VPN reconnects in a second).", 12f, C.muted).also { it.setPadding(dp(18), dp(6), dp(18), 0) })
+        pane.addView(label("Connected? Tap Apply on the bar at the bottom to use the changes.", 12f, C.muted).also { it.setPadding(dp(18), dp(6), dp(18), 0) })
         sec("Block")
         val ads = Store.flag(this, "r_ads", true)
         row("🚫 Block ads", if (!Core.hasGeo(this)) "Ad and tracker sites, on the phone. Downloads the ad list once (~2 MB)" else "Ad and tracker sites, on the phone", ads) {
@@ -164,11 +177,11 @@ class SettingsActivity : Base() {
                 }
             }.start()
         }
-        togRow("r_bt", true, "🧲 Block torrent", "Torrent downloads (TCP) are blocked. Games are not affected") { TunService.restart(this) }
+        togRow("r_bt", true, "🧲 Block torrent", "Torrent downloads (TCP) are blocked. Games are not affected") { changedConn() }
         list("r_block", "✋ Block these sites", "e.g. tiktok.com, example.org")
         sec("Straight out (not through the VPN)")
-        togRow("r_sa", false, "🇸🇦 Saudi sites direct", "All .sa sites and bank apps go out directly: faster, no VPN warnings") { TunService.restart(this) }
-        togRow("r_pk", false, "🇵🇰 Pakistan sites direct", "All .pk sites go out directly") { TunService.restart(this) }
+        togRow("r_sa", false, "🇸🇦 Saudi sites direct", "All .sa sites and bank apps go out directly: faster, no VPN warnings") { changedConn() }
+        togRow("r_pk", false, "🇵🇰 Pakistan sites direct", "All .pk sites go out directly") { changedConn() }
         list("r_direct", "↗ Direct sites", "e.g. mybank.com, 192.168.50.0/24")
         sec("Always through the VPN")
         list("r_proxy", "🔒 VPN sites", "Wins over the rules above, e.g. a .sa site you want through the VPN")
@@ -196,7 +209,7 @@ class SettingsActivity : Base() {
         }
     }
 
-    private fun applied() { draw(); TunService.restart(this) }
+    private fun applied() { draw(); changedConn() }
 
     /** This phone's addresses on Wi-Fi / hotspot (what other devices type as the proxy). */
     private fun myIps(): List<String> = Core.hotspotIps()
@@ -267,7 +280,7 @@ class SettingsActivity : Base() {
             }
         })
         AlertDialog.Builder(this).setTitle("Choose apps").setView(box)
-            .setPositiveButton("Save") { _, _ -> Store.setStr(this, "apps", chosen.joinToString(",")); if (Core.state != Core.OFF) { TunService.restart(this); toast("Reconnecting with the new app list") }; draw() }
+            .setPositiveButton("Save") { _, _ -> Store.setStr(this, "apps", chosen.joinToString(",")); changedConn(); draw() }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -290,7 +303,7 @@ class SettingsActivity : Base() {
         row("Mode", mapOf("off" to "All apps use the VPN", "only" to "Only selected apps use the VPN", "bypass" to "Selected apps skip the VPN")[mode] ?: "", null) {
             val keys = arrayOf("off", "only", "bypass")
             AlertDialog.Builder(this).setTitle("Per-app proxy")
-                .setSingleChoiceItems(arrayOf("Off (all apps)", "Only selected apps", "Bypass selected apps"), keys.indexOf(mode).coerceAtLeast(0)) { d, w -> Store.setStr(this, "apps_mode", keys[w]); d.dismiss(); if (Core.state != Core.OFF) TunService.restart(this); draw() }
+                .setSingleChoiceItems(arrayOf("Off (all apps)", "Only selected apps", "Bypass selected apps"), keys.indexOf(mode).coerceAtLeast(0)) { d, w -> Store.setStr(this, "apps_mode", keys[w]); d.dismiss(); changedConn(); draw() }
                 .show()
         }
         if (mode != "off") row("Choose apps", if (n == 0) "None selected" else "$n app(s) selected", null) { pickApps() }
@@ -309,7 +322,7 @@ class SettingsActivity : Base() {
             pick("retry_max", "10", "Reconnect tries", listOf("10", "Unlimited"))
             pick("retry_wait", "3 s", "Wait between tries", listOf("3 s", "5 s", "10 s"))
         }
-        togRow("game", false, "🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { TunService.restart(this) }
+        togRow("game", false, "🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { changedConn() }
         row("Quick toggle", "Add ReX VPN to the quick settings panel", null) { QuickTile.askAdd(this) { toast(it) } }
         row("Always-on VPN", "Android setting: keep the VPN on / block without VPN", null) {
             try { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) } catch (e: Exception) { }
@@ -325,7 +338,7 @@ class SettingsActivity : Base() {
         pick("dstrat", "IPIfNonMatch", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"))
         sec("Proxy tethering (hotspot)")
         row("Proxy tethering", "Other devices on your Wi-Fi hotspot use this phone's VPN through its proxy", Store.flag(this, "share", false)) {
-            Store.setFlag(this, "share", !Store.flag(this, "share", false)); TunService.restart(this); draw()
+            Store.setFlag(this, "share", !Store.flag(this, "share", false)); changedConn(); draw()
         }
         if (Store.flag(this, "share", false)) {
             txt("socks", "10808", "SOCKS5 port", true, restart = true, range = 1024..65535)
@@ -346,7 +359,7 @@ class SettingsActivity : Base() {
                 row("SOCKS5  ·  $so", "Tap to copy", null) { copy(so) }
                 row("Copy both", "For sending to the other device", null) { copy("HTTP proxy: $h\nSOCKS5: $so") }
             }
-            row("Note", "Changes reconnect the VPN at once. Works while the VPN is connected.", null) { }
+            row("Note", "Connected? Tap Apply on the bar at the bottom after a change. Works while the VPN is connected.", null) { }
         }
         sec("Network")
         txt("mtu", "1500", "VPN MTU (1280–1500)", true, range = 1280..1500)
@@ -364,7 +377,7 @@ class SettingsActivity : Base() {
                 .setPositiveButton("Save") { _, _ ->
                     val v = e.text.toString().trim().toIntOrNull()
                     if (v == null || v !in 1..65535) toast("Port must be 1–65535")
-                    else { Store.setStr(this, "udpgw", v.toString()); TunService.restart(this); draw() }
+                    else { Store.setStr(this, "udpgw", v.toString()); changedConn(); draw() }
                 }
                 .setNegativeButton("Cancel", null).show()
         }

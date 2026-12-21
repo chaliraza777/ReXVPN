@@ -105,7 +105,6 @@ jobs:
           file app/src/main/jniLibs/*/libovpn.so || true
 
       - name: Slipstream engine (Rust client, Android NDK)
-        continue-on-error: true
         run: |
           set -e
           git init -q /tmp/ssr && git -C /tmp/ssr remote add origin https://github.com/Mygod/slipstream-rust
@@ -131,7 +130,7 @@ jobs:
               rm -rf .picoquic-build
               ANDROID_ABI=$abi cargo ndk -t $abi -P 26 build --release -p slipstream-client --features openssl-vendored,picoquic-minimal-build ) \
               && cp target/$t/release/slipstream-client $GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libslipstream.so \
-              || echo "::warning::Slipstream for $abi did not build"
+              || { echo "::error::Slipstream for $abi did not build: no release without every engine"; exit 1; }
           done
       - name: Version
         id: ver
@@ -192,6 +191,10 @@ jobs:
           S=$(keytool -list -v -keystore "$KS" -storepass "$P" -alias rexvpn 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':')
           if [ -z "$S" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
           RX_KS="$KS" RX_PW="$P" RX_LOCK="$L" RX_SIG="$S" gradle assembleRelease --no-daemon
+
+      # Every protocol needs its engine: a release without one of them is refused.
+      - name: Check every engine is in the APK
+        run: python3 tools/check_apk_engines.py app/build/outputs/apk/release/*.apk
 
       - name: Rename
         run: |

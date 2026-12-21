@@ -222,7 +222,7 @@ class TunService : VpnService() {
         Core.quiet = false
         Core.live = Store.flag(this, "live", false)
         Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
-            .filter { it.length >= 3 }.distinct().sortedByDescending { it.length } else listOf()
+            .filter { it.length >= 3 }.plus(Core.logSecrets(n)).distinct().sortedByDescending { it.length } else Core.logSecrets(n)
         if (n.locked && n.lock == null) {   // legacy file, or this APK failed the signature gate: never decrypted
             Core.log("Locked: " + n.lockWhy.ifEmpty { Lock.ORIGINAL_WHY })
             if (alive(g)) shutdown(null); return
@@ -301,12 +301,24 @@ class TunService : VpnService() {
         return alive(g)
     }
 
+    /** Set by "restart" (Apply in Settings): the next start builds a new VPN interface. */
+    @Volatile private var freshTun = false
+
     /** One full start: VPN interface (kept across retries), local engine if the config needs one, Xray. */
     private fun connectOnce(g: Int, n: Node) {
         if (n.type == "ovpn") { ovpnUp(g, n); return }
         val fd = synchronized(lock) {
             if (!alive(g)) throw Stopped()
-            tun ?: establishXray(n).also { tun = it }
+            val cur = tun
+            if (cur != null && !freshTun) cur
+            else {
+                // New settings (MTU, DNS, app list…): a new VPN interface, then the old one closes.
+                val nf = establishXray(n)
+                freshTun = false
+                tun = nf
+                if (cur != null) try { cur.close() } catch (e: Exception) { }
+                nf
+            }
         }
         val c = synchronized(lock) {
             if (!alive(g)) throw Stopped()
@@ -350,8 +362,30 @@ class TunService : VpnService() {
         connected(n)
     }
 
+    @Volatile private var expChecking = false
+    @Volatile private var nextExpCheck = 0L
+
+    /** Locked config with an end date: ask the internet for the real time (through the tunnel)
+     *  right after connecting and then every 30 minutes, and disconnect once it has expired. */
+    private fun watchExpiry(g: Int, n: Node) {
+        val lk = n.lock ?: return
+        if (lk.optLong("exp", 0) <= 0 || expChecking) return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now < nextExpCheck) return
+        expChecking = true
+        nextExpCheck = now + 30 * 60_000L
+        Thread {
+            try {
+                if (!TrustedClock.sync(this) && alive(g)) { Thread.sleep(5000); if (alive(g)) TrustedClock.sync(this) }
+                if (!alive(g)) return@Thread
+                Lock.expiryWhy(this, lk)?.let { why -> Core.log("Locked: $why"); if (alive(g)) shutdown(null, retry = false) }
+            } catch (e: Throwable) { } finally { expChecking = false }
+        }.start()
+    }
+
     private fun connected(n: Node) {
         Core.go(Core.ON)
+        nextExpCheck = 0L; watchExpiry(gen, n)
         Core.log("VPN service started")
         Core.log("Connected")
         if (Store.flag(this, "share", false) && n.type == "ovpn") Core.log("Proxy tethering works with Xray / SSH configs, not OpenVPN")
@@ -525,6 +559,7 @@ class TunService : VpnService() {
         while (alive(g)) {
             val ev = events.poll(Battery.pollSecs(screenOn()), TimeUnit.SECONDS)   // events still wake it at once
             if (!alive(g)) return
+            if (Core.state == Core.ON) watchExpiry(g, n)
             when (ev) {
                 "lost" -> { Core.go(Core.CONNECTING); foreground("Waiting for internet…"); Core.log("No internet: waiting…"); continue }
                 "net" -> {
@@ -535,7 +570,8 @@ class TunService : VpnService() {
                     // counted like any reconnect: a dead server can not dodge the limit through network changes
                     if (!again("Network changed, reconnecting…")) return; fails = 0; continue
                 }
-                "restart" -> { n = freshNode(n) ?: run { shutdown("The config was removed (subscription refresh): choose another one", retry = false); return }
+                "restart" -> { freshTun = true; Core.pendingApply = false
+                    n = freshNode(n) ?: run { shutdown("The config was removed (subscription refresh): choose another one", retry = false); return }
                     reconnect(g, n, "Reconnecting with the new settings…"); fails = 0; continue }
                 "wake" -> {
                     if (!Core.auto(this) || Core.state != Core.ON) continue

@@ -230,7 +230,7 @@ object Geo {
             val body = Net.fetch("https://ipwho.is/" + ip + "?fields=success,country_code", "ReXVPN") { c ->
                 c.connectTimeout = 5000; c.readTimeout = 5000
                 if (c.responseCode != 200) return@fetch ""
-                c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+                c.inputStream.use { Net.readCapped(it, 65536) }
             }
             if (!body.contains("\"success\":true") && !body.contains("\"success\": true")) return null
             normCode(Regex(""""country_code"\s*:\s*"([A-Za-z]{2})"""").find(body)?.groupValues?.get(1))
@@ -246,7 +246,7 @@ object Geo {
             c.setRequestProperty("Accept", "application/dns-json")
             c.connectTimeout = 5000; c.readTimeout = 5000
             if (c.responseCode != 200) return@fetch ""
-            c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+            c.inputStream.use { Net.readCapped(it, 65536) }
         }
         return Regex(""""type"\s*:\s*1\s*,[^}]*"data"\s*:\s*"([0-9.]+)"""").find(body)?.groupValues?.get(1)
     }

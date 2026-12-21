@@ -34,6 +34,34 @@ object Core {
     fun unlisten(f: () -> Unit) { listeners.remove(f) }
     fun changed() = main.post { listeners.toList().forEach { it() } }
 
+    /** Hide each word of [mask] in a log line. Long ones anywhere; short ones (2 to 5 letters)
+     *  only as a whole word, so a short username never cuts other words apart. Pure, tested. */
+    internal fun maskText(s0: String, mask: List<String>): String {
+        var s = s0
+        for (m in mask) {
+            if (m.length >= 6) s = s.replace(m, "•••", true)
+            else if (m.length >= 2) s = wordRx.getOrPut(m) {
+                Regex("(?<![A-Za-z0-9])" + Regex.escape(m) + "(?![A-Za-z0-9])", RegexOption.IGNORE_CASE) }.replace(s, "•••")
+        }
+        return s
+    }
+    private val wordRx = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+
+    /** Never in the log, for any config: the login (username and password, or the key/UUID)
+     *  and the TLS SNI name. The server address and everything else stay readable. Pure, tested. */
+    internal fun logSecrets(n: Node): List<String> {
+        val l = mutableListOf<String>()
+        val id = n.id
+        if (id.isNotEmpty()) {
+            l.add(id)
+            if (n.type != "ss" && id.contains(':')) { l.add(id.substringBefore(':')); l.add(id.substringAfter(':')) }
+        }
+        val tls = n.sec == "tls" || n.sec == "reality" || (n.type == "ssh" && n.sshMode in Node.SSH_TLS_MODES)
+        val sni = n.sni.ifEmpty { if (tls) n.host else "" }
+        if (sni.isNotEmpty() && !sni.equals(n.addr, true)) l.add(sni)
+        return l.filter { it.length >= 2 }.distinct().sortedByDescending { it.length }
+    }
+
     /** Locked config running: these words are hidden in the log; quiet = only short status lines. */
     @Volatile var mask: List<String> = listOf()
     @Volatile var quiet = false
@@ -42,7 +70,7 @@ object Core {
     fun log(s0: String) {
         if (quiet && QUIET_OK.none { s0.startsWith(it) }) return
         var s = s0
-        for (m in mask) if (m.length >= 3) s = s.replace(m, "•••", true)
+        s = maskText(s, mask)
         synchronized(logs) {
             logs.add("[" + fmt.format(Date()) + "] " + s)
             while (logs.size > 400) logs.removeAt(0)
@@ -50,7 +78,9 @@ object Core {
         changed()
     }
 
-    fun go(s: Int) { state = s; if (s == ON) since = System.currentTimeMillis(); changed() }
+    /** A connection setting changed while connected: the "Reconnect to apply changes" bar shows until Apply (or disconnect). */
+    @Volatile var pendingApply = false
+    fun go(s: Int) { state = s; if (s == ON) since = System.currentTimeMillis(); if (s == OFF) pendingApply = false; changed() }
 
     /** Logs belong to the session: clearing the app from recents while disconnected wipes them,
      *  but a live VPN keeps its log (the service keeps running after the task is swiped away). */

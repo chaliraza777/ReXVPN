@@ -210,6 +210,61 @@ fun android.app.Activity.sheet(title: String, items: List<Item>) {
 
 fun Context.toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
 
+/**
+ * The bar that slides up from the bottom after a connection setting changed while the VPN is
+ * on: "Reconnect to apply changes" + Apply. Apply reconnects with a new VPN interface, so
+ * MTU, DNS and the app list really change. It stays until Apply or until the VPN is off.
+ */
+class ApplyBar(private val a: android.app.Activity, parent: android.widget.FrameLayout, bottomPx: Int) {
+    private val view = LinearLayout(a)
+    private var shown = false
+    init {
+        view.orientation = LinearLayout.HORIZONTAL
+        view.gravity = Gravity.CENTER_VERTICAL
+        view.background = box(C.card2, a.dp(18).toFloat(), C.accent, a.dp(1))
+        view.elevation = a.dp(8).toFloat()
+        view.setPadding(a.dp(16), a.dp(10), a.dp(10), a.dp(10))
+        view.isClickable = true   // taps on the bar never reach the list under it
+        view.addView(a.label("Reconnect to apply changes", 14f, C.text, true), lp(0, WRAP, 1f))
+        val b = a.button("Apply", true)
+        b.setPadding(a.dp(18), a.dp(9), a.dp(18), a.dp(9))
+        b.setOnClickListener { apply() }
+        view.addView(b, lp(WRAP, WRAP))
+        view.visibility = View.GONE
+        parent.addView(view, android.widget.FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM).also {
+            it.leftMargin = a.dp(12); it.rightMargin = a.dp(12); it.bottomMargin = bottomPx + a.dp(12) })
+    }
+
+    /** Show or hide to match the current state (call on resume and on every state change). */
+    fun sync() {
+        val want = Core.pendingApply && Core.state != Core.OFF
+        if (want == shown) return
+        shown = want
+        if (want) {
+            view.visibility = View.VISIBLE
+            view.translationY = a.dp(80).toFloat(); view.alpha = 0f
+            view.animate().translationY(0f).alpha(1f).setDuration(240)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        } else {
+            view.animate().cancel()
+            view.visibility = View.GONE
+        }
+    }
+
+    /** A setting changed: connected = show the bar (nothing restarts until Apply). */
+    fun changed() {
+        if (Core.state == Core.OFF) return
+        Core.pendingApply = true
+        sync()
+    }
+
+    private fun apply() {
+        Core.pendingApply = false
+        sync()
+        if (Core.state != Core.OFF) { TunService.restart(a); a.toast("Reconnecting with the new settings") }
+    }
+}
+
 /** Free Host / SNI (NetMod / HTTP Custom style): any hostname is allowed, on any domain.
  *  Only basic sanity is checked so the value can't break headers or link parsing:
  *  letters, digits, dots, hyphens, underscores, an optional "*." wildcard prefix, an

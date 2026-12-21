@@ -54,6 +54,17 @@ object Net {
         }
         throw last ?: Exception("no internet")
     }
+
+    /** Reads at most [max] bytes as UTF-8 text; a longer answer is refused, never kept growing. */
+    internal fun readCapped(inp: java.io.InputStream, max: Int): String {
+        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(16384)
+        while (true) {
+            val k = inp.read(buf); if (k < 0) break
+            if (out.size() + k > max) throw Exception("answer too large")
+            out.write(buf, 0, k)
+        }
+        return String(out.toByteArray(), Charsets.UTF_8)
+    }
 }
 
 /** Update inside the app: download, install, and the downloaded file is deleted. */
@@ -66,6 +77,20 @@ object Installer {
             return false
         }
         return true
+    }
+
+    /** Update size limit: the real APK is about 70 MB, so anything near this is not ours. */
+    const val MAX_APK_BYTES = 200L * 1024 * 1024
+    /** The whole download must finish within this time (a trickling server can not hold it open for hours). */
+    const val MAX_DOWNLOAD_MS = 20L * 60_000
+
+    /** Why the download must stop now, or null to go on (pure, tested). */
+    internal fun downloadProblem(got: Long, total: Long, elapsedMs: Long): String? = when {
+        total > MAX_APK_BYTES -> "the file is too large"
+        got > MAX_APK_BYTES -> "the file is too large"
+        total > 0 && got > total -> "the file is larger than announced"
+        elapsedMs > MAX_DOWNLOAD_MS -> "the download took too long"
+        else -> null
     }
 
     /** One update download at a time (Settings and the main screen could start two). */
@@ -82,13 +107,17 @@ object Installer {
                 Net.fetch(apk, "ReXVPN-Updater") { h ->
                     if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
                     val total = h.contentLengthLong
+                    downloadProblem(0, total, 0)?.let { throw Exception(it) }
+                    val t0 = android.os.SystemClock.elapsedRealtime()
                     f.delete()
                     h.inputStream.use { inp -> f.outputStream().use { out ->
                         val b = ByteArray(65536); var got = 0L; var last = -2
                         while (true) {
                             if (cancel()) throw Exception("cancelled")
                             val n = inp.read(b); if (n < 0) break
-                            out.write(b, 0, n); got += n
+                            got += n
+                            downloadProblem(got, total, android.os.SystemClock.elapsedRealtime() - t0)?.let { throw Exception(it) }
+                            out.write(b, 0, n)
                             val pct = if (total > 0) (got * 100 / total).toInt() else -1
                             if (pct != last) { last = pct; val g = got; Core.main.post { progress(pct, g) } }
                         }

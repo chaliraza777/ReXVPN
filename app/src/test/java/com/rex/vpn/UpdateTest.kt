@@ -203,5 +203,23 @@ class UpdateTest {
 
     @Test fun releasesPageNeverDowngradesABetaInstall() {
         assertFalse(Update.infoFromTagUrl("https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.31", "0.1.290")!!.newer)
+        // a test build of the same number may be newer than that public release: not offered from the page
+        assertFalse(Update.infoFromTagUrl("https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.31", "1.0.31-beta.84")!!.newer)
+        // a higher public number is offered
+        assertTrue(Update.infoFromTagUrl("https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.32", "1.0.31-beta.84")!!.newer)
+        assertFalse(Update.infoFromTagUrl("https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.30", "1.0.31-beta.84")!!.newer)
+    }
+
+    @Test fun betaBuildNumbersNeverGoBack() {
+        fun rel(tag: String, vc: Int, pre: Boolean) =
+            """{"tag_name":"$tag","prerelease":$pre,"draft":false,"body":"notes\n<!-- vc:$vc -->","assets":[{"name":"ReXVPN-x.apk","browser_download_url":"https://github.com/chaliraza777/ReXVPN/releases/download/$tag/ReXVPN-x.apk"}]}"""
+        val list = "[" + rel("v1.0.31-beta.84", 184, true) + "," + rel("v1.0.31", 190, false) + "," + rel("v1.0.31-beta.83", 183, true) + "]"
+        // beta mode on, build 190 installed: nothing newer
+        assertFalse(Update.parse(list, "1.0.31", includePre = true, curVc = 190)!!.newer)
+        // beta mode on, build 183: newest build (190) offered, never 184 when 190 exists
+        val on = Update.parse(list, "1.0.31-beta.83", includePre = true, curVc = 183)!!
+        assertEquals(190L, on.vc); assertTrue(on.newer)
+        // beta mode off, build 195 test install: public 190 is older, not offered
+        assertFalse(Update.parse(list, "1.0.31-beta.95", includePre = false, curVc = 195)!!.newer)
     }
 }

@@ -24,7 +24,7 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
         contentDescription = mapOf("paste" to "Paste", "pulse" to "Ping all", "bolt" to "Ping", "watch" to "Ping", "edit" to "Edit",
             "share" to "Share", "trash" to "Delete", "lock" to "Locked config", "copy" to "Copy", "qr" to "QR code", "sort" to "Sort",
             "refresh" to "Refresh", "link" to "Add subscription", "log" to "Logs", "power" to "Connect", "menu" to "Menu",
-            "more" to "More", "settings" to "Settings", "add" to "Add", "scan" to "Scan QR", "speed" to "Speed test", "game" to "Game mode")[kind]
+            "more" to "More", "settings" to "Settings", "add" to "Add", "scan" to "Scan QR", "game" to "Game mode")[kind]
             ?: kind.replaceFirstChar { it.uppercase() }
     }
 
@@ -178,12 +178,6 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
                 r.moveTo(x(21f), y(3f)); r.lineTo(x(10.5f), y(13.5f))
                 r.moveTo(x(21f), y(3f)); r.lineTo(x(14f), y(21f)); r.lineTo(x(10.5f), y(13.5f)); r.lineTo(x(3f), y(10f)); r.close()
                 c.drawPath(r, p)
-            }
-            "speed" -> {
-                // own speedometer glyph: open dial, three ticks and a needle
-                c.drawArc(RectF(x(2.5f), y(4.5f), x(21.5f), y(23.5f)), 150f, 240f, false, p)
-                c.drawLine(x(12f), y(14f), x(17f), y(8.5f), p)
-                p.style = Paint.Style.FILL; c.drawCircle(x(12f), y(14f), s / 14f, p); p.style = Paint.Style.STROKE
             }
             "watch" -> {
                 // stopwatch: top button, round dial, one hand (ping this config)

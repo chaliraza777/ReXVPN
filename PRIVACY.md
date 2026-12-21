@@ -20,10 +20,9 @@ ads, no analytics, no account, and no tracking of any kind.
   the latest release version.
 - **Geo domain lists** for the routing rules, downloaded from their public
   GitHub releases when you enable/update them.
-- **fast.com** (Netflix's speed test) opens inside the app only when you
-  tap the speed-test icon, through your VPN tunnel when connected. Like any
-  website, fast.com sees the IP address the test runs from; the app sends it
-  nothing else, and its cookies/cache are cleared when you leave the page.
+- **Time check** (`cloudflare-dns.com`): for a locked config with an end date,
+  the app reads the current time from this HTTPS answer (through your VPN when
+  connected). Nothing about you or your config is sent.
 - DNS lookups go through the tunnel or the resolver you configure in the app.
 
 ## Permissions

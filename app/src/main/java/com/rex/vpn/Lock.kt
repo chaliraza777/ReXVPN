@@ -187,13 +187,18 @@ object Lock {
         return list.isNotEmpty() && mine in list   // a non-blank but unusable id list fails closed
     }
 
+    /** null = not expired (by the trusted clock, not the phone's own clock alone). */
+    fun expiryWhy(c: Context, o: JSONObject): String? {
+        val exp = o.optLong("exp", 0)
+        return if (expired(exp, TrustedClock.now(c))) "This config expired on " + java.text.DateFormat.getDateInstance().format(java.util.Date(exp)) else null
+    }
+
     /** null = allowed, else why this locked config may not run here. */
     fun check(c: Context, o: JSONObject): String? {
         if (!formatOk(o)) return LEGACY_WHY
         if (!original(c)) return ORIGINAL_WHY
         if (o.optBoolean("vm")) virtual(c)?.let { return "This config does not run in $it" }
-        val exp = o.optLong("exp", 0)
-        if (expired(exp, System.currentTimeMillis())) return "This config expired on " + java.text.DateFormat.getDateInstance().format(java.util.Date(exp))
+        expiryWhy(c, o)?.let { return it }
         if (!hwMatches(o.optString("hw"), deviceId(c))) return "This config is locked to another device"
         if (o.optBoolean("root") && rooted(c)) return "This config does not run on rooted phones"
         if (o.optBoolean("snf")) sniffer(c)?.let { return "Remove $it to use this config" }

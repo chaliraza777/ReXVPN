@@ -76,7 +76,6 @@
         <activity android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation" android:name=".EditActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation" android:name=".SettingsActivity" android:exported="false" />
         <activity android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation" android:name=".UsageActivity" android:exported="false" />
-        <activity android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation" android:name=".SpeedActivity" android:exported="false" />
         <!-- Rex Toggle shortcut trampoline: no UI, forwards to the widget toggle action -->
         <activity android:name=".ToggleActivity" android:exported="true"
             android:theme="@android:style/Theme.NoDisplay"

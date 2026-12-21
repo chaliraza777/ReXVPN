@@ -464,6 +464,53 @@ object BannerHtml {
  * through untouched): pre-banner lines are the server message, the "SSH-…" line is the
  * real server version. Stops sniffing after that line (or 8 KB), so it costs nothing later.
  */
+/**
+ * Used only when the WebSocket framing was a guess: the server's "SSH-" line must arrive
+ * within [limitMs] of the first read, or the read times out. A wrong guess then fails in
+ * a few seconds (and the login retries the other way) instead of waiting out the whole
+ * 45 s login timeout. Once "SSH-" has been seen, this is a plain pass-through.
+ */
+class BannerDeadline(
+    private val inp: InputStream,
+    private val timeoutSock: Socket,
+    private val limitMs: Long = 12000,
+) : InputStream() {
+    @Volatile var done = false
+        private set
+    private var start = 0L
+    private var last4 = 0   // the last four bytes read, oldest in the high byte
+
+    private fun feed(b: Byte) {
+        if (done) return
+        last4 = (last4 shl 8) or (b.toInt() and 0xFF)
+        if (last4 == 0x5353482D) done = true   // "SSH-"
+    }
+
+    private inline fun <T> guarded(block: () -> T): T {
+        if (done) return block()
+        if (start == 0L) start = System.currentTimeMillis()
+        val left = limitMs - (System.currentTimeMillis() - start)
+        if (left <= 0) throw java.net.SocketTimeoutException("No SSH answer from the server")
+        val old = try { timeoutSock.soTimeout } catch (e: Exception) { 0 }
+        val cap = left.toInt().coerceAtLeast(1)
+        try { timeoutSock.soTimeout = if (old in 1 until cap) old else cap } catch (e: Exception) { }
+        try { return block() }
+        catch (e: java.net.SocketTimeoutException) { throw java.net.SocketTimeoutException("No SSH answer from the server") }
+        finally { try { timeoutSock.soTimeout = old } catch (e: Exception) { } }
+    }
+
+    override fun read(): Int = guarded { val v = inp.read(); if (v >= 0) feed(v.toByte()); v }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int = guarded {
+        val r = inp.read(b, off, len)
+        for (i in 0 until r) feed(b[off + i])
+        r
+    }
+
+    override fun available(): Int = inp.available()
+    override fun close() = inp.close()
+}
+
 class SshBannerSniffer(
     private val inp: InputStream,
     private val onLine: (String) -> Unit,
@@ -522,7 +569,7 @@ class PinningHostKeyRepository(
             return HostKeyRepository.OK
         }
         if (want == fp) return HostKeyRepository.OK
-        if (!quiet) Core.log("SSH host key CHANGED for $id: pinned $want, server sent $fp — refusing")
+        if (!quiet) Core.log("SSH host key CHANGED for this server: pinned $want, server sent $fp — refusing")
         return HostKeyRepository.CHANGED
     }
 
@@ -772,7 +819,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 }
                 tls.sslParameters = params
                 tls.soTimeout = 30000
-                log("SSL handshakes" + if (!n.locked && sni.isNotEmpty()) " · SNI " + sni else "")
+                log("SSL handshakes")   // the SNI name is never written to the log
                 tls.startHandshake()
                 log(SshLog.sslVersion(tls.session.protocol) + " · cipher " + tls.session.cipherSuite)
                 // Skip TLS verification ON = certificate not checked at all (editor promise,
@@ -838,6 +885,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         }
         raw.soTimeout = 0
         tls?.soTimeout = 0   // disarm the handshake timeout on the TLS layer too
+        // A guessed framing gets a short deadline for the server's "SSH-" line, so a wrong
+        // guess fails fast and the login retries the other way.
+        if (guessed) inp = BannerDeadline(inp, tls ?: raw)
         if (!quiet) inp = SshBannerSniffer(inp) { line ->
             if (line.startsWith("SSH-")) { bannerLogged = true; log("Server version: " + SshLog.sanitize(line, secrets, 120)) }
             else SshLog.serverMessageLines(line, secrets).forEach { log(it) }
