@@ -105,7 +105,9 @@ object Update {
      * Settings "Test updates" toggle, default OFF). Null when the answer holds no usable
      * release — the UI must say "could not check", never "latest".
      */
-    internal fun parse(body: String, cur: String, includePre: Boolean = false, curVc: Long = 0): Info? = if (parseVer(cur) == null) null else try {
+    internal fun parse(body: String, cur: String, includePre: Boolean = false, curVc: Long = 0): Info? {
+        if (parseVer(cur) == null) return null
+        return try {
         val t = body.trim()
         val list = when {
             t.startsWith("[") -> JSONArray(t).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
@@ -145,6 +147,7 @@ object Update {
         cand.copy(newer = isNewer)
         }
     } catch (e: Throwable) { null }
+    }
 
     /** Public release from github.com/…/releases/latest (no API limit): its tag and APK. */
     internal fun latestFromPage(cur: String): Info? = Net.fetch(PAGE, "ReXVPN", follow = false) { h ->

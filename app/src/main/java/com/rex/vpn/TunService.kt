@@ -255,7 +255,7 @@ class TunService : VpnService() {
         watchNetwork(g)
         watchScreen(g)
         var tries = 0
-        var cur = n
+        var cur: Node = n
         while (alive(g)) {
             try {
                 if (tries > 0) cur = freshNode(cur) ?: run { shutdown("The config was removed (subscription refresh): choose another one", retry = false); return }
