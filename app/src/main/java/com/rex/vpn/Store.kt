@@ -12,7 +12,12 @@ class Profile(val id: String, var group: String, var link: String, var ping: Int
 
 class Group(val id: String, var name: String, var url: String, var pin: String = "", var up: Long = 0, var down: Long = 0, var total: Long = 0, var expire: Long = 0,
             /** Configs the user deleted from this subscription (by link and by key): a refresh never brings them back. */
-            val hidden: MutableSet<String> = mutableSetOf())
+            val hidden: MutableSet<String> = mutableSetOf()) {
+    /** When this subscription was last downloaded (epoch ms, 0 = never). */
+    var updated = 0L
+    /** Auto update this subscription (the switch on the Subscriptions screen). */
+    var auto = true
+}
 
 /**
  * Configs, subscription groups and settings, kept in app-private storage.
@@ -211,7 +216,7 @@ object Store {
     internal fun encodeGroups(l: List<Group>): String {
         val a = JSONArray()
         for (g in l) if (g.id != "default" && g.id.isNotEmpty()) a.put(JSONObject().put("id", g.id).put("name", g.name).put("url", g.url).put("pin", g.pin).put("up", g.up).put("down", g.down).put("total", g.total).put("expire", g.expire)
-            .put("hid", JSONArray(g.hidden.toList())))
+            .put("hid", JSONArray(g.hidden.toList())).put("upd", g.updated).put("auto", g.auto))
         return a.toString()
     }
 
@@ -221,7 +226,8 @@ object Store {
         val seen = hashSetOf("default")
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }
             .map { o -> Group(o.optString("id"), o.optString("name"), o.optString("url"), o.optString("pin"), o.optLong("up").coerceAtLeast(0), o.optLong("down").coerceAtLeast(0), o.optLong("total").coerceAtLeast(0), o.optLong("expire").coerceAtLeast(0),
-                o.optJSONArray("hid")?.let { h -> (0 until h.length()).map { h.optString(it) }.filter { it.isNotEmpty() }.toMutableSet() } ?: mutableSetOf()) }
+                o.optJSONArray("hid")?.let { h -> (0 until h.length()).map { h.optString(it) }.filter { it.isNotEmpty() }.toMutableSet() } ?: mutableSetOf())
+                .also { g -> g.updated = o.optLong("upd").coerceAtLeast(0); g.auto = o.optBoolean("auto", true) } }
             .filter { it.id.isNotEmpty() && seen.add(it.id) }
             .forEach { l.add(it) }
         return l

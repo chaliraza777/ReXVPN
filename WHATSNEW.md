@@ -14,3 +14,8 @@
 - **Private logs**: the SSH username, password and TLS SNI never show in the log
 - **Locked configs**: the end date can not be dodged by turning the phone clock back
 - **Fixes**: per-app mode refuses when none of the chosen apps is installed, server flag lookups go through the VPN, locked configs need the real key, OpenVPN export keeps a saved login
+- **Subscriptions screen** in the side bar: each subscription with its link, usage and last update; update, share, edit (name and link) or delete it, and turn its automatic update on or off
+- **Auto update subscription** (Settings > General, on by default): every 1440 minutes, or the time you set
+- **Same ping everywhere**: the config card shows the same number as the log while connected
+- **STOP means stop**: an old notification button or an app update never turns the VPN back on after you stopped it
+- **No long SSH wait**: a server or proxy that does not answer fails in 10 to 15 seconds with a clear reason, then the normal reconnect takes over

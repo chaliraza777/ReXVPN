@@ -141,8 +141,12 @@ class TunService : VpnService() {
                 lastNotifKey = ""; foreground(if (Core.state == Core.ON) "Connected" else "Connecting…"); if (Core.state == Core.ON) notifySpeed()
                 return START_STICKY
             }
-            STOP -> { switchSeq++; shutdown("Disconnected by user", manual = true); return START_NOT_STICKY }
-            RESTART -> { foreground("Reconnecting…"); if (on && Core.state != Core.BLOCKED) events.offer("restart") else begin(); return START_STICKY }
+            STOP -> { switchSeq++; switching = false; shutdown("Disconnected by user", manual = true); return START_NOT_STICKY }
+            RESTART -> {
+                // An old notification's Reconnect button (or a late Apply) after STOP: never starts the VPN again.
+                if (!on) { stopIfIdle(); return START_NOT_STICKY }
+                foreground("Reconnecting…"); if (Core.state != Core.BLOCKED) events.offer("restart") else begin(); return START_STICKY
+            }
             SWITCH -> {
                 // Root cause of "Switch from notification does not connect":
                 // shutdown() stops the old engines on a background thread, and
@@ -150,13 +154,20 @@ class TunService : VpnService() {
                 // stopLoop / helper stop / TUN close) landed on the NEW
                 // session and killed it. Now the new session begins only
                 // after the old teardown has fully finished (see shutdown).
+                // Switch only moves a running VPN to another config. When the VPN is off (an old
+                // notification after STOP) it never starts it; a switch already under way finishes.
+                if (!on && !switching) { stopIfIdle(); return START_NOT_STICKY }
+                // the switch under way starts the config chosen now (begin reads the selection)
+                if (!on) { foreground("Connecting…"); return START_STICKY }
                 val token = ++switchSeq
                 foreground("Connecting…")
                 if (on) shutdown("Switching config…", manual = true, keepForeground = true, beginToken = token)
-                else begin()
                 return START_STICKY
             }
         }
+        // Android brings a killed sticky service back with no intent: reconnect only if the VPN
+        // was on (the user did not stop it). After STOP it stays off.
+        if (intent == null && !on && !Store.flag(this, "was_on", false)) { stopIfIdle(); return START_NOT_STICKY }
         // already connecting / connected: a second tap does not start a second engine
         foreground(if (on && Core.state == Core.ON) "Connected · " + Core.name else "Connecting…")
         if (on && Core.state == Core.BLOCKED) { begin(); return START_STICKY }   // tap while kill-switch blocked = retry now
@@ -194,9 +205,23 @@ class TunService : VpnService() {
         return n
     }
 
+    /** Nothing running: end the service (and its notification) without touching anything else. */
+    private fun stopIfIdle() {
+        if (on || switching) return
+        // Started with startForegroundService: Android wants startForeground once, even to stop at once.
+        try { foreground("Disconnected") } catch (e: Throwable) { }
+        try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (e: Throwable) { }
+        try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1) } catch (e: Throwable) { }
+        try { stopSelf() } catch (e: Throwable) { }
+    }
+
+    /** A Switch teardown is running; its new session begins when the old engines have stopped. */
+    @Volatile private var switching = false
+
     private fun begin() {
         val g: Int
         synchronized(lock) { on = true; g = ++gen }
+        Store.setFlag(this, "was_on", true)   // the VPN is meant to be on (an app update may bring it back)
         // Fresh credentials for the loopback test SOCKS inbound (leak test).
         if (Core.testProxyPort == 0) {
             Core.testProxyPort = try { java.net.ServerSocket(0).use { it.localPort } } catch (e: Exception) { 0 }
@@ -287,6 +312,7 @@ class TunService : VpnService() {
         meter(g)
         val ms = if (ovpn != null) -1 else Core.tunnelPingBounded(this)
         if (ovpn == null) Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
+        if (ms > 0) cardPing(profId, ms)
         supervise(g, cur, ms > 0)
     }
 
@@ -454,6 +480,10 @@ class TunService : VpnService() {
         return b.establish() ?: throw Exception("Android did not give a VPN interface")
     }
 
+    /** The server or proxy did not answer in time (pure). */
+    private fun silent(m: String): Boolean = m.contains("did not answer", true) || m.contains("No answer from", true) ||
+        m.contains("No SSH answer", true) || m.contains("timed out", true) || m.contains("timeout", true)
+
     /** Start the local helper (a few tries) and return its SOCKS port. The helper is known to the session before
      *  it starts, so a disconnect in the middle stops it too. */
     private fun helperUp(g: Int, n: Node): Int {
@@ -474,6 +504,9 @@ class TunService : VpnService() {
                 if (AuthFail.isAuth(m) || m.contains("missing") || m.contains("public key", true)) throw Fatal(m)
                 last = e
                 Core.log("Try $t: $m")
+                // A server that does not answer: no quick extra tries here; the reconnect loop shows
+                // "Reconnecting in … (try N)" and waits between tries.
+                if (silent(m)) throw e
                 if (!pause(g, 2000)) throw Stopped()
             }
         }
@@ -559,7 +592,7 @@ class TunService : VpnService() {
         while (alive(g)) {
             val ev = events.poll(Battery.pollSecs(screenOn()), TimeUnit.SECONDS)   // events still wake it at once
             if (!alive(g)) return
-            if (Core.state == Core.ON) watchExpiry(g, n)
+            if (Core.state == Core.ON) { watchExpiry(g, n); SubSync.autoAll(this) }   // auto update: looks at most every 10 minutes
             when (ev) {
                 "lost" -> { Core.go(Core.CONNECTING); foreground("Waiting for internet…"); Core.log("No internet: waiting…"); continue }
                 "net" -> {
@@ -795,6 +828,14 @@ class TunService : VpnService() {
         }.start()
     }
 
+    /** The config card shows the same ping as the log: saved on the config, and the screen is told. */
+    private fun cardPing(id: String, ms: Int) {
+        if (id.isEmpty() || ms <= 0) return
+        try { synchronized(Store) { val all = Store.profiles(this); all.firstOrNull { it.id == id }?.let { it.ping = ms; Store.saveProfiles(this, all) } } } catch (e: Throwable) { }
+        Core.tunnelPingNews = id to ms
+        Core.changed()
+    }
+
     @Synchronized private fun saveUsage(g: Int = gen) {
         if (g != gen || profId.isEmpty()) return
         val total = Core.sessRx + Core.sessTx
@@ -956,6 +997,9 @@ class TunService : VpnService() {
                          keepForeground: Boolean = false, beginToken: Int? = null) {
         // (The kill switch was removed: a drop always ends cleanly, no timer can start it again after STOP.)
         var t: ParcelFileDescriptor? = null; var c: CoreController? = null; var h: Helper? = null; var o: Ovpn? = null
+        if (beginToken != null) switching = true
+        // Stopped by the user or for good (not a Switch): nothing may bring it back by itself.
+        else Store.setFlag(this, "was_on", false)
         synchronized(lock) {
             if (on) { saveUsage(); profId = "" }
             on = false
@@ -996,10 +1040,12 @@ class TunService : VpnService() {
             // Switch: old engines are fully stopped now, so the new config
             // can connect without the teardown killing it. A STOP (or a
             // newer Switch) meanwhile bumps switchSeq and cancels this.
-            if (switchShouldBegin(beginToken, switchSeq, on)) {
+            val doBegin = switchShouldBegin(beginToken, switchSeq, on)
+            if (beginToken != null && beginToken == switchSeq) switching = false
+            if (doBegin) {
                 foreground("Connecting…")
                 begin()
-            } else if (!on) {
+            } else if (!on && !switching) {
                 Procs.stopAll()
                 try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(1) } catch (e: Throwable) { }
                 try { stopSelf() } catch (e: Throwable) { }

@@ -772,8 +772,12 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             else "Connecting to server " + (if (n.locked) "•••" else SshTransport.hostPort(n.addr, n.port)))
         val raw = Socket()
         raw.tcpNoDelay = true
-        raw.connect(InetSocketAddress(InetAddress.getByName(connectHost), connectPort), 20000)
-        raw.soTimeout = 30000
+        // Short, clear limits: a server that does not answer fails in seconds with a reason,
+        // instead of leaving "Connecting…" on screen for minutes.
+        try { raw.connect(InetSocketAddress(InetAddress.getByName(connectHost), connectPort), 10000) }
+        catch (e: java.net.SocketTimeoutException) { try { raw.close() } catch (x: Exception) {}
+            throw IOException((if (viaProxy) "The proxy" else "The server") + " did not answer within 10 s") }
+        raw.soTimeout = 15000
         try {
             var inp: InputStream = raw.getInputStream()
             var out: OutputStream = raw.getOutputStream()
@@ -818,7 +822,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                     if (ok.isNotEmpty()) tls.enabledProtocols = ok.toTypedArray()
                 }
                 tls.sslParameters = params
-                tls.soTimeout = 30000
+                tls.soTimeout = 15000
                 log("SSL handshakes")   // the SNI name is never written to the log
                 tls.startHandshake()
                 log(SshLog.sslVersion(tls.session.protocol) + " · cipher " + tls.session.cipherSuite)
@@ -836,6 +840,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             return finish(raw, inp, out, useWs, payloadSent = payloadSent)
         } catch (e: Exception) {
             try { raw.close() } catch (x: Exception) {}
+            if (e is java.net.SocketTimeoutException) throw IOException("No answer from " + (if (viaProxy) "the proxy" else "the server") + " within 15 s")
             throw if (e is IOException) e else IOException(e.message ?: "connect failed")
         }
     }
@@ -887,7 +892,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         tls?.soTimeout = 0   // disarm the handshake timeout on the TLS layer too
         // A guessed framing gets a short deadline for the server's "SSH-" line, so a wrong
         // guess fails fast and the login retries the other way.
-        if (guessed) inp = BannerDeadline(inp, tls ?: raw)
+        // Every SSH mode: the server's "SSH-" line must come quickly (a guessed framing: sooner,
+        // so a wrong guess retries the other way at once). A silent server fails with a reason.
+        inp = BannerDeadline(inp, tls ?: raw, if (guessed) 12000 else 15000)
         if (!quiet) inp = SshBannerSniffer(inp) { line ->
             if (line.startsWith("SSH-")) { bannerLogged = true; log("Server version: " + SshLog.sanitize(line, secrets, 120)) }
             else SshLog.serverMessageLines(line, secrets).forEach { log(it) }
@@ -1223,7 +1230,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         ses.setServerAliveInterval(30000)   // battery: fewer radio wake-ups, still well inside NAT timeouts
         ses.setServerAliveCountMax(3)
         session = ses   // before connect, so stop() can interrupt a login still in progress
-        try { ses.connect(45000) } catch (e: Exception) { session = null
+        try { ses.connect(30000) } catch (e: Exception) { session = null
             throw Exception(AuthFail.clearOrNull(label, e.message) ?: (label + " login: " + (e.message ?: "failed"))) }
         return ses to factory
     }

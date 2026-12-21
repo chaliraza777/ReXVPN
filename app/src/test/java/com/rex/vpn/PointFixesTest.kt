@@ -93,4 +93,28 @@ class PointFixesTest {
         val ss = Node().apply { type = "ss"; addr = "1.2.3.4"; id = "aes-256-gcm:pw123456" }
         assertFalse(Core.logSecrets(ss).contains("aes-256-gcm"))
     }
+
+    // Auto update subscription: ON by default, every 1440 minutes.
+    @Test fun subscriptionAutoUpdateDue() {
+        val m = 60_000L; val now = 1_800_000_000_000L
+        assertEquals(1440, SubSync.DEFAULT_EVERY_MIN)
+        assertTrue(SubSync.due(now, now - 1441 * m, 1440, true, true, 0))
+        assertFalse(SubSync.due(now, now - 100 * m, 1440, true, true, 0))
+        assertFalse(SubSync.due(now, 0, 1440, false, true, 0))        // turned off in Settings
+        assertFalse(SubSync.due(now, 0, 1440, true, false, 0))        // turned off for this subscription
+        assertTrue(SubSync.due(now, 0, 1440, true, true, 0))          // never updated
+        assertFalse(SubSync.due(now, 0, 1440, true, true, now - 5 * m))   // tried 5 minutes ago and failed: wait
+        assertTrue(SubSync.due(now, now + 99 * m, 1440, true, true, 0))   // a time in the future (clock moved): due
+    }
+
+    @Test fun groupKeepsLastUpdateAndSwitch() {
+        val g = Group("g1", "Sub", "https://example.com/sub/x")
+        g.updated = 1_800_000_000_000L; g.auto = false
+        val back = Store.decodeGroups(Store.encodeGroups(listOf(g))).first { it.id == "g1" }
+        assertEquals(1_800_000_000_000L, back.updated)
+        assertFalse(back.auto)
+        // older saves without these fields: auto update on, never updated
+        val old = Store.decodeGroups("""[{"id":"g2","name":"Old","url":"https://example.com/s"}]""").first { it.id == "g2" }
+        assertTrue(old.auto); assertEquals(0L, old.updated)
+    }
 }

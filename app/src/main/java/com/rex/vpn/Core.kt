@@ -78,6 +78,13 @@ object Core {
         changed()
     }
 
+    /** The last ping measured through the running tunnel: (config id, ms). The config card shows
+     *  the same number as the log line "Ping … ms". */
+    @Volatile var tunnelPingNews: Pair<String, Int>? = null
+
+    /** Goes up whenever a subscription download saved new configs (screens reload on a change). */
+    @Volatile var subsVersion = 0
+
     /** A connection setting changed while connected: the "Reconnect to apply changes" bar shows until Apply (or disconnect). */
     @Volatile var pendingApply = false
     fun go(s: Int) { state = s; if (s == ON) since = System.currentTimeMillis(); if (s == OFF) pendingApply = false; changed() }

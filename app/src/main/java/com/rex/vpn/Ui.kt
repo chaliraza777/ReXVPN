@@ -566,5 +566,5 @@ object EditorStyle {
  *  rows redraw the list (without entrance animation, keeping scroll). */
 object ToggleUi {
     fun next(current: Boolean): Boolean = !current
-    fun needsRedraw(key: String): Boolean = key in setOf("frag", "share", "autore")
+    fun needsRedraw(key: String): Boolean = key in setOf("frag", "share", "autore", "sub_auto")
 }

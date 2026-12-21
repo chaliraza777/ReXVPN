@@ -13,6 +13,8 @@ class Boot : BroadcastReceiver() {
         if (i.action != Intent.ACTION_BOOT_COMPLETED && i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         Lock.arm(c)
         if (!Store.flag(c, "boot", false) || Store.selected(c) == null || VpnService.prepare(c) != null) return
+        // After an app update: only if the VPN was on when the update came, never after the user stopped it.
+        if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED && !Store.flag(c, "was_on", false)) return
         try { TunService.start(c) } catch (e: Throwable) { }
     }
 }
