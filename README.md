@@ -26,10 +26,13 @@ Get the latest signed APK (currently **v1.0.27**) from the [**Releases**](https:
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.27
+## 🆕 What's new in v1.0.31
 
-- ⚡ Speed test updated
-- 🛡 Bug fixes
+- 🔌 SSH WebSocket modes work again, and a wrong guess no longer makes you wait
+- 🔁 Change a setting while connected, tap **Apply** on the bar at the bottom
+- 🧩 Every protocol's engine is in every build
+- 🔒 Username, password and TLS SNI never show in the log
+- 🎨 Pure white / pure black themes, smoother logs, less battery
 
 ## ✨ Highlights
 
