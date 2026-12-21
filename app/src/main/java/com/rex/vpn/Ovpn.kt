@@ -40,6 +40,17 @@ class Ovpn(
     private var haveTun = false
     private val out = Any()
     private var creds: Pair<String, String>? = null
+    /** Wrong login seen: never send the same password again or release the hold (that looped forever). */
+    @Volatile private var authBad = false
+
+    private fun authFailed() {
+        if (authBad) return
+        authBad = true
+        failed = AuthFail.message("OpenVPN")
+        connected = false
+        if (everConnected) onState("AUTHFAIL")   // while starting, start() itself throws with this reason
+    }
+    @Volatile private var everConnected = false
 
     /** Management protocol quoting: backslash and double quote escaped. */
     private fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
@@ -173,19 +184,20 @@ class Ovpn(
 
     private fun line(l: String) {
         when {
-            l.startsWith(">HOLD:") -> send("hold release\n")   // also after every restart
+            l.startsWith(">HOLD:") -> if (!authBad) send("hold release\n")   // also after every restart (not after a wrong login)
             l.startsWith(">BYTECOUNT:") -> { val p = l.substringAfter(':').split(','); rx = p.getOrNull(0)?.toLongOrNull() ?: rx; tx = p.getOrNull(1)?.toLongOrNull() ?: tx }
             l.startsWith(">STATE:") -> {
                 val st = l.substringAfter(':').split(',').getOrNull(1) ?: return
                 when (st) {
-                    "CONNECTED" -> { connected = true; onState("CONNECTED") }
+                    "CONNECTED" -> { connected = true; everConnected = true; onState("CONNECTED") }
                     "RECONNECTING" -> { connected = false; onState("RECONNECTING") }
                 }
             }
-            l.startsWith(">PASSWORD:Verification Failed") -> failed = AuthFail.message("OpenVPN")
+            l.startsWith(">PASSWORD:Verification Failed") -> authFailed()
             l.startsWith(">PASSWORD:Need 'Auth'") -> {
                 val cr = creds
-                if (cr == null) failed = "This .ovpn file needs a username and password: hold the config → Edit, write them and save"
+                if (authBad) { }
+                else if (cr == null) failed = "This .ovpn file needs a username and password: hold the config → Edit, write them and save"
                 else { send("username \"Auth\" " + q(cr.first) + "\n"); send("password \"Auth\" " + q(cr.second) + "\n") }
             }
             l.startsWith(">PASSWORD:Need") -> failed = "This .ovpn file needs a key passphrase (not supported)"
@@ -199,7 +211,7 @@ class Ovpn(
         if (l.isEmpty()) return
         val keep = listOf("ERROR", "error", "failed", "Failed", "refused", "timeout", "Timeout", "TLS Error", "AUTH_FAILED", "Initialization Sequence Completed",
             "Peer Connection Initiated", "Restart", "Connection reset", "Data Channel:", "Exiting", "Options error", "Cannot")
-        if (l.contains("AUTH_FAILED")) Core.log(AuthFail.message("OpenVPN"))
+        if (l.contains("AUTH_FAILED")) { Core.log(AuthFail.message("OpenVPN")); authFailed() }
         else if (keep.any { l.contains(it) }) Core.log("OpenVPN: " + l.take(170))
         if (l.contains("Options error")) failed = "OpenVPN: " + l.substringAfter("Options error:").trim().take(150)
     }

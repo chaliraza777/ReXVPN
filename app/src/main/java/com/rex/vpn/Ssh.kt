@@ -849,7 +849,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         val old = try { timeoutSock.soTimeout } catch (e: Exception) { 30000 }
         try {
             repeat(3) {
-                try { timeoutSock.soTimeout = 6000 } catch (e: Exception) { }
+                try { timeoutSock.soTimeout = 5000 } catch (e: Exception) { }
                 val b = try { inp.read() } catch (e: java.net.SocketTimeoutException) {
                     log("WebSocket: server waits for us · using " + (if (assumeRaw) "plain SSH" else "WebSocket frames"))
                     return inp to !assumeRaw

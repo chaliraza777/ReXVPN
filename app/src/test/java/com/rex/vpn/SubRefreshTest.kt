@@ -97,4 +97,17 @@ class SubRefreshTest {
         assertEquals(listOf("b", "a", "s1"), Store.moveInGroup(all, "b", Int.MIN_VALUE, whole = true)!!.map { it.id })
         assertEquals(null, Store.moveInGroup(all, "b", 1, whole = true))
     }
+    @Test fun sameServerConfigsNeverSwap() {
+        // two configs of one server (same key), both links change order on the panel
+        val all = listOf(Profile("a", "sub", "vless://x#1"), Profile("b", "sub", "vless://x#2"))
+        val out = Store.mergeGroup(all, "sub", listOf("vless://x#2", "vless://x#1"), key, ::id)
+        assertEquals("vless://x#1", out.first { it.id == "a" }.link)
+        assertEquals("vless://x#2", out.first { it.id == "b" }.link)
+    }
+
+    @Test fun refreshKeepsManualOrderAndAddsNewAtTheEnd() {
+        val all = listOf(Profile("c", "sub", "vless://z#1"), Profile("a", "sub", "vless://x#1"), Profile("b", "sub", "vless://y#1"))
+        val out = Store.mergeGroup(all, "sub", listOf("vless://x#1", "vless://y#1", "vless://z#1", "vless://w#1"), key, ::id)
+        assertEquals(listOf("c", "a", "b", "new1"), out.map { it.id })
+    }
 }

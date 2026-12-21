@@ -25,7 +25,10 @@ object Core {
     val logs = ArrayList<String>()
     private val listeners = ArrayList<() -> Unit>()
     val main: Handler by lazy { Handler(Looper.getMainLooper()) }   // lazy: pure helpers stay JVM-unit-testable
-    private val fmt = SimpleDateFormat("HH:mm:ss", Locale.US)
+    /** Thread-safe clock for log lines (SimpleDateFormat shared by many threads garbled times),
+     *  in the phone's current time zone at the moment of each line. */
+    private object fmt { fun format(d: Date): String = java.time.ZonedDateTime.ofInstant(d.toInstant(), java.time.ZoneId.systemDefault())
+        .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss", Locale.US)) }
 
     fun listen(f: () -> Unit) { listeners.add(f) }
     fun unlisten(f: () -> Unit) { listeners.remove(f) }
@@ -192,8 +195,6 @@ object Core {
 
     /** Pick the tethering ports for this connection and remember them for the log and Settings. */
     fun tetherPorts(c: Context): Pair<Int, Int> {
-        // Require password is off by default: reset it once on phones where it was left on.
-        if (!Store.flag(c, "share_auth_reset1", false)) { Store.setFlag(c, "share_auth", false); Store.setFlag(c, "share_auth_reset1", true) }
         val ws = portOr(Store.str(c, "socks", "10808"), 10808)
         var wh = portOr(Store.str(c, "http", "10809"), 10809)
         if (wh == ws) wh = if (ws < 65535) ws + 1 else ws - 1
@@ -205,15 +206,11 @@ object Core {
         return Pair(s, h)
     }
 
-    /** Proxy-tethering SOCKS5 settings (pure, unit-tested): password only when required. */
-    internal fun tetherSocksSettings(requirePassword: Boolean, accounts: JSONArray): JSONObject =
-        if (requirePassword) JSONObject().put("auth", "password").put("accounts", accounts).put("udp", true).put("userLevel", 8)
-        else JSONObject().put("auth", "noauth").put("udp", true).put("userLevel", 8)
+    /** Proxy-tethering SOCKS5 settings (pure, unit-tested): no password (Ali: proxy password removed). */
+    internal fun tetherSocksSettings(): JSONObject = JSONObject().put("auth", "noauth").put("udp", true).put("userLevel", 8)
 
-    /** Proxy-tethering HTTP settings (pure, unit-tested): accounts only when password required. */
-    internal fun tetherHttpSettings(requirePassword: Boolean, accounts: JSONArray): JSONObject =
-        if (requirePassword) JSONObject().put("accounts", accounts).put("userLevel", 8)
-        else JSONObject().put("userLevel", 8)
+    /** Proxy-tethering HTTP settings (pure, unit-tested): no login. */
+    internal fun tetherHttpSettings(): JSONObject = JSONObject().put("userLevel", 8)
 
     /**
      * Inbound sniffing (pure, unit-tested). routeOnly=false on purpose: the
@@ -252,21 +249,17 @@ object Core {
             val share = Store.flag(c, "share", false) && !tetherSkip
             // The local SOCKS / HTTP ports are opened only for proxy tethering. Otherwise any app on the phone could
             // find them (VPN detection) or use them to get around the per-app choice.
-            // Tethering login is optional (Settings -> Require password, default off at the
-            // owner's request). When on, SOCKS5/HTTP need the generated login; when off,
-            // anyone on the hotspot/Wi-Fi can use the proxy, so Settings shows a warning.
+            // No tethering login (removed at the owner's request): devices on the hotspot just use the proxy.
             val tp = if (share) tetherPorts(c) else Pair(0, 0)   // busy port (another VPN app) = next free one
-            val shareAuth = Store.flag(c, "share_auth", false)
-            val acct = JSONArray().put(JSONObject().put("user", Store.shareUser(c)).put("pass", Store.sharePass(c)))
             val socksPort = tp.first
             val httpPort = tp.second
             if (share) ins.put(JSONObject().put("tag", "socks").put("listen", "0.0.0.0")
                 .put("port", socksPort).put("protocol", "socks")
-                .put("settings", tetherSocksSettings(shareAuth, acct)).put("sniffing", sniff))
+                .put("settings", tetherSocksSettings()).put("sniffing", sniff))
             // HTTP proxy too (phones and TVs on the hotspot often only have an HTTP proxy setting)
             if (share) ins.put(JSONObject().put("tag", "http").put("listen", "0.0.0.0")
                 .put("port", httpPort).put("protocol", "http")
-                .put("settings", tetherHttpSettings(shareAuth, acct)).put("sniffing", sniff))
+                .put("settings", tetherHttpSettings()).put("sniffing", sniff))
             // Leak test from this app (excluded from its own TUN) go through this
             // authenticated loopback SOCKS inbound, forced via the proxy outbound below.
             if (testProxyPort > 0) ins.put(JSONObject().put("tag", "rex-test").put("listen", "127.0.0.1")
@@ -451,6 +444,13 @@ object Core {
     /** The running Xray (set by the VPN service): pings go through it directly, no local port needed. */
     @Volatile var running: libv2ray.CoreController? = null
 
+    private val pingPool = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
+
+    /** Health check with a hard time limit: a stuck measure can never hold the check up for long. */
+    fun tunnelPingBounded(c: Context, maxMs: Long = 8000): Int = try {
+        pingPool.submit<Int> { tunnelPing(c, 1) }.get(maxMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    } catch (e: Throwable) { -1 }
+
     fun tunnelPing(c: Context, tries: Int = 1): Int {
         val k = running ?: return -1
         var best = -1
@@ -458,7 +458,7 @@ object Core {
             try { val ms = k.measureDelay(testUrl(c)).toInt(); if (ms > 0 && (best < 0 || ms < best)) best = ms } catch (e: Throwable) { }
         }
         // measureDelay can fail while the tunnel itself works: try once through our own SOCKS inbound
-        if (best < 0 && testProxyPort > 0) best = ToolsNet.socksPing(testProxyPort, testProxyUser, testProxyPass, testUrl(c))
+        if (best < 0 && testProxyPort > 0) best = ToolsNet.socksPing(testProxyPort, testProxyUser, testProxyPass, testUrl(c), 5000)
         return best
     }
 

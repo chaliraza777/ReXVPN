@@ -47,9 +47,10 @@ object Integrity {
         val ai = c.applicationInfo
         val src = ai.sourceDir ?: return "no APK path"
         if (!(src.startsWith("/data/app/") || src.startsWith("/mnt/expand/"))) return "an APK outside the install folder"
-        val own = setOf(src) + (ai.splitSourceDirs?.toSet() ?: emptySet())
+        fun canon(x: String) = try { java.io.File(x).canonicalPath } catch (e: Exception) { x }
+        val own = (listOf(src) + (ai.splitSourceDirs?.toList() ?: emptyList())).flatMap { listOf(it, canon(it)) }.toSet()
         val mapped = mappedApks(c.packageName) ?: return null   // maps not readable here: no verdict from this check
-        return if (mapped.any { it !in own }) "a different APK than the installed one" else null
+        return if (mapped.any { it !in own && canon(it) !in own }) "a different APK than the installed one" else null
     }
 
     internal fun mappedApks(pkg: String): Set<String>? = try {

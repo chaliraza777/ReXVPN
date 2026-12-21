@@ -44,6 +44,18 @@ class MainActivity : Base() {
         const val ALL = "__all"
     }
     private val pool = Executors.newFixedThreadPool(6)
+    /** Background work that never crashes when it lands after the screen closed
+     *  (a delayed ping / refresh used to hit the stopped pool and crash the app). */
+    private fun bg(job: () -> Unit) {
+        if (isFinishing || isDestroyed || pool.isShutdown) return
+        try { pool.execute { try { job() } catch (e: Throwable) { Core.log("Note: " + (e.message ?: e.javaClass.simpleName)) } } }
+        catch (e: java.util.concurrent.RejectedExecutionException) { }
+    }
+    private fun onUi(job: () -> Unit) = runOnUiThread { if (!isFinishing && !isDestroyed) job() }
+    /** Subscriptions being updated right now: one update per subscription at a time. */
+    private val updating = java.util.Collections.synchronizedSet(HashSet<String>())
+    /** The config as it is saved now (the row's copy can be from before a refresh / edit). */
+    private fun fresh(p: Profile): Profile? = Store.profiles(this).firstOrNull { it.id == p.id }
     private var list = listOf<Profile>()
     private lateinit var tabs: LinearLayout
     private var tabsScroll: HorizontalScrollView? = null
@@ -604,7 +616,12 @@ class MainActivity : Base() {
     private fun sortByPing() {
         val all = Store.profiles(this)
         if (Store.tab == "default" && allInDefault()) {   // Default shows everything: sort everything
-            Store.saveProfiles(this, all.sortedBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }); reload(); return
+            val subs = all.count { it.group != "default" }
+            val go = { Store.saveProfiles(this, all.sortedBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }); reload() }
+            if (subs == 0) go() else AlertDialog.Builder(this).setTitle("Sort all configs?")
+                .setMessage("Default shows every config right now, so this also sorts $subs config(s) from your subscriptions.")
+                .setPositiveButton("Sort all") { _, _ -> go() }.setNegativeButton("Cancel", null).show()
+            return
         }
         val mine = all.filter { it.group == Store.tab }.sortedBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
         Store.saveProfiles(this, all.filter { it.group != Store.tab } + mine)
@@ -614,9 +631,11 @@ class MainActivity : Base() {
     private fun deleteFailed() {
         val bad = list.filter { it.ping == 0 || errs.containsKey(it.id) }
         if (bad.isEmpty()) { toast("Run Ping all first"); return }
-        AlertDialog.Builder(this).setMessage("Delete " + bad.size + " config(s) that failed the ping test?").setPositiveButton("Delete") { _, _ ->
-            val ids = bad.map { it.id }.toSet()
-            Store.saveProfiles(this, Store.profiles(this).filter { it.id !in ids }); reload()
+        val subs = bad.count { it.group != "default" }
+        AlertDialog.Builder(this).setMessage("Delete " + bad.size + " config(s) that failed the ping test?" +
+            if (subs > 0) "\n\n$subs of them are from subscriptions. They stay deleted when the subscription refreshes." else "")
+            .setPositiveButton("Delete") { _, _ ->
+            Store.deleteProfiles(this, bad.map { it.id }.toSet()); reload()
         }.setNegativeButton("Cancel", null).show()
     }
 
@@ -763,7 +782,7 @@ class MainActivity : Base() {
         val due = Store.groups(this).filter { it.id != "default" && it.url.isNotEmpty() && now - (Store.str(this, "usage_at_" + it.id, "0").toLongOrNull() ?: 0) > 30 * 60_000L }
         if (due.isEmpty()) return
         due.forEach { Store.setStr(this, "usage_at_" + it.id, now.toString()) }
-        pool.execute {
+        bg {
             for (g in due) {   // one at a time: Core.subInfo holds the last answer
                 val info = try { synchronized(Core) { Core.fetchSub(g.url, g.pin); Core.subInfo } }
                     catch (e: Core.CertConfirm) { runOnUiThread { if (!isFinishing) toast("Panel certificate changed for " + g.name + " — refresh the subscription to confirm it") }; null }
@@ -783,6 +802,7 @@ class MainActivity : Base() {
     override fun onDestroy() {
         // app cleared/closed while disconnected: logs go with it (never while connected)
         if (isFinishing && Core.shouldClearLogsOnTaskRemoved(Core.state)) Core.clearLogs()
+        ui.removeCallbacksAndMessages(null)
         super.onDestroy(); pool.shutdownNow()
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
@@ -1298,9 +1318,12 @@ class MainActivity : Base() {
     }
 
     private fun update(g: Group) {
+        if (!updating.add(g.id)) { toast(g.name + " is already updating"); return }
         Core.log("Updating " + g.name + "…")
         toast("Updating " + g.name + "…")
-        pool.execute {
+        val selBefore = Store.selected(this)
+        bg {
+            try {
             var info: LongArray? = null
             var certPin: String? = null
             val r = try { synchronized(Core) { Core.fetchSub(g.url, g.pin).also { info = Core.subInfo } } }
@@ -1308,6 +1331,15 @@ class MainActivity : Base() {
                 catch (e: Throwable) { null to (e.message ?: "error") }
             // Save on this worker thread (decrypt/encrypt of every config must not stall the screen).
             val saved: String? = r.first?.let { nodes -> saveSubResult(g, nodes, r.second, info) }
+            // The connected config came from this subscription and changed (or was replaced):
+            // move the VPN to the new one now, not on some later reconnect.
+            val selAfter = Store.selected(applicationContext)
+            val sb = selBefore
+            if (saved != null && Core.state != Core.OFF && sb != null && sb.group == g.id &&
+                (selAfter == null || selAfter.id != sb.id || selAfter.link != sb.link)) {
+                Core.log("Subscription changed the connected config: reconnecting with the new one")
+                TunService.switchTo(applicationContext)
+            }
             runOnUiThread {
                 if (isFinishing) return@runOnUiThread
                 pageViews.values.forEach { it.swipe.isRefreshing = false }
@@ -1332,6 +1364,7 @@ class MainActivity : Base() {
                 toast(msg)
                 reload()
             }
+            } finally { updating.remove(g.id) }
         }
     }
 
@@ -1405,17 +1438,21 @@ class MainActivity : Base() {
         val l = list
         if (l.isEmpty()) return
         Core.log("Ping test: " + l.size + " config(s)")
-        for (p in l) pingOne(p, notify = false)
+        val now = Store.profiles(this).associateBy { it.id }   // read once, not once per config
+        for (p in l) pingOne(p, notify = false, latest = now)
         notifyLists()
     }
 
     /** Stopwatch on a row: real-delay ping of just this config (same locked gating as Ping all). */
-    private fun pingOne(p: Profile, notify: Boolean = true) {
-        if (p.ping == -2) return   // already testing this one
+    private fun pingOne(p0: Profile, notify: Boolean = true, latest: Map<String, Profile>? = null) {
+        if (p0.ping == -2) return   // already testing this one
+        // ping the config as saved now (after a refresh its server can be different)
+        val p = (if (latest != null) latest[p0.id] else fresh(p0))?.also { it.ping = p0.ping } ?: run { if (notify) { toast("This config was removed"); reload() }; return }
+        p0.ping = -2
         p.ping = -2
         errs.remove(p.id)
         if (notify) notifyLists()
-        pool.execute {
+        bg {
             // Pinging connects to the server, so a locked config's rules gate it exactly like connecting.
             val lk = p.node
             val lockedWhy = when {
@@ -1424,8 +1461,8 @@ class MainActivity : Base() {
                 else -> null
             }
             if (lockedWhy != null) {
-                runOnUiThread { errs[p.id] = lockedWhy; p.ping = 0; notifyLists() }
-                return@execute
+                runOnUiThread { errs[p.id] = lockedWhy; p.ping = 0; p0.ping = 0; notifyLists() }
+                return@bg
             }
             val n = Core.pinned(this, p)
             val busy = Core.state == Core.ON && selectedId == p.id && n != null && Helper.needs(n)
@@ -1434,7 +1471,10 @@ class MainActivity : Base() {
                 if (ms <= 0) errs[p.id] = why.ifEmpty { "timeout" } else errs.remove(p.id)
                 val v = if (ms > 0) ms else 0   // 0 = failed (kept), -1 = not tested
                 synchronized(Store) { val all = Store.profiles(this); all.firstOrNull { it.id == p.id }?.ping = v; Store.saveProfiles(this, all) }
-                p.ping = v; notifyLists()
+                p.ping = v; p0.ping = v; notifyLists()
+                // the server's country for the row flag, looked up now (pinging reaches the server anyway),
+                // never while scrolling the list
+                n?.let { lookupFlag(p, it) }
             }
         }
     }
@@ -1453,9 +1493,9 @@ class MainActivity : Base() {
         if (Lock.isLockedLink(p.link)) { toast("Locked config: it can't be shared from this build"); return }   // blob that doesn't open here
         val link = n?.toLink() ?: p.link
         if (n?.type == "ovpn") {   // OpenVPN: the .ovpn file itself
-            // the saved login stays on this phone: files and links go out without it
-            val bare = Node.ovpnStripCreds(n.extra)
-            val shareLink = Node().also { x -> x.type = "ovpn"; x.extra = bare; x.name = n.name }.toLink()
+            // Ali: the saved login goes with the export (many .ovpn files need it); none saved = plain file
+            val bare = n.extra
+            val shareLink = n.toLink()
             sheet(n.name, listOf(
                 Item("edit", "Edit (login, config)") { startActivity(Intent(this, EditActivity::class.java).putExtra("id", p.id)) },
                 Item("log", "Save as .ovpn file") { pendingSave = bare; saveFile.launch(n.name.replace(Regex("[^A-Za-z0-9 ._-]"), "").trim().ifEmpty { "config" } + ".ovpn") },
@@ -1591,7 +1631,7 @@ class MainActivity : Base() {
         val blocked = Core.state == Core.BLOCKED
         val viaTunnel = connected && Core.testProxyPort > 0 // OpenVPN has no test inbound; app traffic bypasses its own TUN
         toast("Checking IP + DNS…")
-        pool.execute {
+        bg {
             val r = ToolsNet.leak(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass)
             // DNS servers on the active (VPN or underlying) network, as Android reports them
             val dnsServers = try {
@@ -1646,15 +1686,27 @@ class MainActivity : Base() {
             synchronized(geoCodes) { geoCodes[host] = cached.code }
             return cached.code
         }
-        if (cached != null) synchronized(geoCodes) { geoCodes[host] = cached.code }   // stale beats a prefs read per row bind; lookup overwrites
-        val start = synchronized(geoCodes) { geoBusy.add(host) }
-        if (start) try { pool.execute {
-            val code = Geo.lookupCode(host)
-            Store.putGeoCache(this, host, code)
-            synchronized(geoCodes) { geoCodes[host] = code; geoBusy.remove(host) }
-            runOnUiThread { if (!isFinishing) notifyLists() }
-        } } catch (e: Exception) { synchronized(geoCodes) { geoBusy.remove(host) } }
-        return cached?.code   // stale answer beats the globe while the refresh runs
+        // Scrolling the list never contacts any server: only the saved answer is shown here.
+        // The lookup runs when the config is pinged (lookupFlag).
+        synchronized(geoCodes) { geoCodes[host] = cached?.code }
+        return cached?.code
+    }
+
+    /** Country lookup for one config's flag, after a ping (through the tunnel when connected). */
+    private fun lookupFlag(p: Profile, n: Node) {
+        if (n.locked || Lock.isLockedLink(p.link) || Geo.codeFromName(n.name) != null) return
+        val host = n.addr.trim(); if (host.isEmpty()) return
+        val cached = Store.geoCache(this, host)
+        if (cached != null && cached.fresh) return
+        if (!synchronized(geoCodes) { geoBusy.add(host) }) return
+        bg {
+            try {
+                val code = Geo.lookupCode(host)
+                Store.putGeoCache(this, host, code)
+                synchronized(geoCodes) { geoCodes[host] = code }
+                onUi { notifyLists() }
+            } finally { synchronized(geoCodes) { geoBusy.remove(host) } }
+        }
     }
 
     /** Small coloured box for one bottom-line item (protocol / ms / usage / flag):
@@ -1812,8 +1864,8 @@ class MainActivity : Base() {
             wrap.tag = holder
             flag.setOnClickListener { toast(Geo.countryName(holder.flagCode).ifEmpty { "Server country unknown" }) }
             watchB.setOnClickListener { holder.profile?.let { pingOne(it) } }
-            shareB.setOnClickListener { holder.profile?.let { share(it) } }
-            editB.setOnClickListener { holder.profile?.let { startActivity(Intent(c, EditActivity::class.java).putExtra("id", it.id)) } }
+            shareB.setOnClickListener { holder.profile?.let { p -> fresh(p)?.let { share(it) } ?: run { toast("This config was removed"); reload() } } }
+            editB.setOnClickListener { holder.profile?.let { p -> if (fresh(p) == null) { toast("This config was removed"); reload() } else startActivity(Intent(c, EditActivity::class.java).putExtra("id", p.id)) } }
             lockB.setOnClickListener {
                 val p = holder.profile; val n = holder.node
                 if (n?.locked == true) lockInfo(n)
@@ -1821,15 +1873,18 @@ class MainActivity : Base() {
             }
             trashB.setOnClickListener {
                 val p = holder.profile ?: return@setOnClickListener
-                AlertDialog.Builder(c).setMessage("Delete " + (holder.node?.name ?: "this config") + "?").setPositiveButton("Delete") { _, _ ->
-                    Store.saveProfiles(c, Store.profiles(c).filter { it.id != p.id }); reload()
+                val cur = fresh(p) ?: run { toast("This config was already removed"); reload(); return@setOnClickListener }
+                val nm = cur.node?.name ?: "this config"
+                AlertDialog.Builder(c).setMessage("Delete $nm?" + if (cur.group != "default") "\n\nIt is from a subscription: it stays deleted when the subscription refreshes." else "")
+                    .setPositiveButton("Delete") { _, _ ->
+                    Store.deleteProfiles(c, setOf(cur.id)); reload()
                 }.setNegativeButton("Cancel", null).show()
             }
             card.setOnLongClickListener {
-                val p = holder.profile ?: return@setOnLongClickListener true
+                val p = holder.profile?.let { fresh(it) } ?: run { reload(); return@setOnLongClickListener true }
                 // lift the card a little while its menu is open
                 card.animate().scaleX(1.03f).scaleY(1.03f).translationZ(dp(10).toFloat()).setDuration(140).start()
-                holdMenu(p, holder.node, card)
+                holdMenu(p, p.node, card)
                 true
             }
             card.setOnClickListener {

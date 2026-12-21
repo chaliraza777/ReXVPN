@@ -19,6 +19,15 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
         set(v) { field = v; invalidate() }
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
 
+    init {
+        // Every icon button gets a spoken name (screen readers said nothing before); callers can set a better one.
+        contentDescription = mapOf("paste" to "Paste", "pulse" to "Ping all", "bolt" to "Ping", "watch" to "Ping", "edit" to "Edit",
+            "share" to "Share", "trash" to "Delete", "lock" to "Locked config", "copy" to "Copy", "qr" to "QR code", "sort" to "Sort",
+            "refresh" to "Refresh", "link" to "Add subscription", "log" to "Logs", "power" to "Connect", "menu" to "Menu",
+            "more" to "More", "settings" to "Settings", "add" to "Add", "scan" to "Scan QR", "speed" to "Speed test", "game" to "Game mode")[kind]
+            ?: kind.replaceFirstChar { it.uppercase() }
+    }
+
     override fun onDraw(c: Canvas) {
         super.onDraw(c)
         val s = minOf(width, height) * glyphScale

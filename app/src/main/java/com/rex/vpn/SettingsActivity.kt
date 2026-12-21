@@ -12,6 +12,20 @@ import android.widget.ScrollView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
+/** Checks a typed setting before it is saved (pure, unit-tested). Null = fine. */
+internal object SettingCheck {
+    /** Markers (never real port ranges) for text settings that need a URL / an IP. */
+    val URL = -1..-1
+    val IP = -2..-2
+    fun why(v: String, num: Boolean, range: IntRange?): String? {
+        if (range == URL) return if (v.startsWith("https://") || v.startsWith("http://")) null else "Write a link that starts with https://"
+        if (range == IP) return if (Core.isIp(v)) null else "Write an IP address, like 1.1.1.1"
+        if (!num || range == null) return null
+        val n = v.toIntOrNull() ?: return "Write a number"
+        return if (n in range) null else "Must be " + range.first + " to " + range.last
+    }
+}
+
 /** Settings: general, DNS, Xray options. Changes are used on the next connect. */
 class SettingsActivity : Base() {
     private lateinit var pane: LinearLayout
@@ -34,6 +48,7 @@ class SettingsActivity : Base() {
         val back = label("←", 22f, C.accent, true)
         back.gravity = Gravity.CENTER
         back.setOnClickListener { finish() }
+        back.contentDescription = "Back"
         bar.addView(back, lp(dp(44), dp(44)))
         bar.addView(label(if (rulesPage) "Rules" else if (appsPage) "App filter" else "Settings", 18f, C.text, true))
         root.addView(bar)
@@ -106,11 +121,21 @@ class SettingsActivity : Base() {
         r = row(t, sub, Store.flag(this, k, d)) { flip(r, k, d); after() }
     }
 
-    private fun txt(k: String, d: String, t: String, num: Boolean = false, restart: Boolean = false) = row(t, Store.str(this, k, d), null) {
+    /** Text setting. [range] = allowed numbers: a wrong value is refused with a message,
+     *  never saved and then silently swapped for the old/default one later. */
+    private fun txt(k: String, d: String, t: String, num: Boolean = false, restart: Boolean = false, range: IntRange? = null) = row(t, Store.str(this, k, d), null) {
         val e = input(t, Store.str(this, k, d), if (num) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT)
-        AlertDialog.Builder(this).setTitle(t).setView(e)
-            .setPositiveButton("Save") { _, _ -> Store.setStr(this, k, e.text.toString().trim().ifEmpty { d }); if (restart) TunService.restart(this); draw() }
-            .setNegativeButton("Cancel", null).show()
+        val dlg = AlertDialog.Builder(this).setTitle(t).setView(e)
+            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
+        dlg.setOnShowListener {
+            dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val v = e.text.toString().trim().ifEmpty { d }
+                val bad = SettingCheck.why(v, num, range)
+                if (bad != null) { e.error = bad; toast(bad); return@setOnClickListener }
+                Store.setStr(this, k, v); if (restart) TunService.restart(this); dlg.dismiss(); draw()
+            }
+        }
+        dlg.show()
     }
 
     /** Sidebar → Rules: what goes through the VPN, straight out, or nowhere. Used on the next connect (reconnects now if connected). */
@@ -268,7 +293,7 @@ class SettingsActivity : Base() {
         tog("nspeed", true, "Speed in notification", "Live ↓ ↑ speed, flag and line in the notification card (battery-friendly: pauses while the screen is off)")
         tog("all_tab", false, "📚 All configs in Default", "The Default tab also shows every subscription's configs, with the subscription name (📂) under each")
         tog("kill", false, "🛡 Kill switch", "If the VPN drops, internet stays blocked inside the VPN (no leak) until it reconnects or you disconnect yourself. App-level: for system-level blocking also turn on Always-on VPN below")
-        tog("wakelock", false, "WakeLock", "Off saves battery. Turn on only if the VPN drops while the screen is off (keeps the CPU awake while connected)")
+        tog("wakelock", true, "WakeLock", "Keeps the CPU awake while connected, so the VPN does not drop with the screen off. Turn off to save battery")
         sec("SSH options")
         pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"))
         tog("autore", true, "Auto reconnect", "Try again after an error, reconnect when Wi-Fi / data changes or the server stops answering")
@@ -291,22 +316,14 @@ class SettingsActivity : Base() {
         tog("quic", false, "Block QUIC (UDP 443)", "Apps fall back to TCP: often faster on SSH / DNS tunnels")
         pick("dstrat", "IPIfNonMatch", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"))
         sec("Proxy tethering (hotspot)")
-        row("Share the VPN on the hotspot", "Other devices on your Wi-Fi hotspot use this phone's proxy", Store.flag(this, "share", false)) {
+        row("Proxy tethering", "Other devices on your Wi-Fi hotspot use this phone's VPN through its proxy", Store.flag(this, "share", false)) {
             Store.setFlag(this, "share", !Store.flag(this, "share", false)); TunService.restart(this); draw()
         }
-        row("Require password", if (Store.flag(this, "share_auth", false)) "Other devices must log in with the proxy login below"
-            else "Off: anyone on your hotspot/Wi-Fi can use the proxy without a password. Turn on if you need it", Store.flag(this, "share_auth", false)) {
-            Store.setFlag(this, "share_auth", !Store.flag(this, "share_auth", false)); TunService.restart(this); draw()
-        }
-        txt("socks", "10808", "SOCKS5 port", true, restart = true)
-        txt("http", "10809", "HTTP proxy port", true, restart = true)
         if (Store.flag(this, "share", false)) {
+            txt("socks", "10808", "SOCKS5 port", true, restart = true, range = 1024..65535)
+            txt("http", "10809", "HTTP proxy port", true, restart = true, range = 1024..65535)
             val ips = myIps()
             if (ips.isEmpty()) row("Turn on the hotspot", "No hotspot / Wi-Fi address found yet (tap to check again)", null) { draw() }
-            if (Store.flag(this, "share_auth", false))
-                row("Proxy login", Store.shareUser(this) + " / \u2022\u2022\u2022\u2022  (tap to copy)", null) { copy(Store.shareUser(this) + ":" + Store.sharePass(this)) }
-            else
-                row("⚠ No password", "Anyone on your hotspot/Wi-Fi can use this proxy. Turn on Require password above to lock it", null) { }
             // the ports really in use (a busy port moves to the next free one while connected)
             val on = Core.running != null && !Core.tetherSkip && Core.tetherSocks > 0
             val hp = if (on) Core.tetherHttp.toString() else Store.str(this, "http", "10809")
@@ -319,13 +336,13 @@ class SettingsActivity : Base() {
                 val h = "$ip:$hp"; val so = "$ip:$sp"
                 row("HTTP proxy  ·  $h", "Tap to copy", null) { copy(h) }
                 row("SOCKS5  ·  $so", "Tap to copy", null) { copy(so) }
-                row("Copy both", "For sending to the other device", null) { copy("HTTP proxy: $h\nSOCKS5: $so" + if (Store.flag(this, "share_auth", false)) "\nLogin: " + Store.shareUser(this) + " / " + Store.sharePass(this) else "") }
+                row("Copy both", "For sending to the other device", null) { copy("HTTP proxy: $h\nSOCKS5: $so") }
             }
             row("Note", "Changes reconnect the VPN at once. Works while the VPN is connected.", null) { }
         }
         sec("Network")
-        txt("mtu", "1500", "VPN MTU (1280–1500)", true)
-        txt("testurl", "https://www.gstatic.com/generate_204", "Ping test URL")
+        txt("mtu", "1500", "VPN MTU (1280–1500)", true, range = 1280..1500)
+        txt("testurl", "https://www.gstatic.com/generate_204", "Ping test URL", range = SettingCheck.URL)
         row("Battery optimization", "Keep the VPN alive in the background", null) {
             try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (e: Exception) {
                 try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) { }
@@ -344,13 +361,13 @@ class SettingsActivity : Base() {
                 .setNegativeButton("Cancel", null).show()
         }
         sec("UDP Custom")
-        txt("udp_up", "50", "Upload speed (Mbps)", true)
-        txt("udp_down", "10", "Download speed (Mbps)", true)
+        txt("udp_up", "50", "Upload speed (Mbps)", true, range = 1..10000)
+        txt("udp_down", "10", "Download speed (Mbps)", true, range = 1..10000)
         row("Download tip", "These are speed hints for the engine. HTTP Custom uses 10; set Download to your real speed (e.g. 100) for faster downloads.", null) { }
         tog("udp_pmtu", false, "Disable Path MTU discovery", "Turn on only if UDP Custom stalls on some networks: uses safer packet sizes, more stable but can be slower.")
         sec("DNS")
-        txt("dns1", "1.1.1.1", "DNS primary")
-        txt("dns2", "1.0.0.1", "DNS secondary")
+        txt("dns1", "1.1.1.1", "DNS primary", range = SettingCheck.IP)
+        txt("dns2", "1.0.0.1", "DNS secondary", range = SettingCheck.IP)
         sec("Xray options")
         tog("sniff", true, "Content sniffing", "Better routing by domain name")
         tog("mux", false, "Enable Mux", "Many connections in one tunnel (not with Vision or XHTTP)")

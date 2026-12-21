@@ -25,6 +25,10 @@ class EditActivity : Base() {
     private var sshTouched = false   // SSH was already the protocol (keep its mode when re-picked)
     private var portBad = false      // port box present but empty/invalid at last read()
     private var udpBad = false       // UDP Custom line present but unparsable at last read()
+    /** Number boxes holding something that is not a number at last read() (never silently ignored). */
+    private val badNums = LinkedHashSet<String>()
+    /** The "Link" line at the bottom: follows what is typed (it showed the old password before). */
+    private var linkView: TextView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,12 +74,19 @@ class EditActivity : Base() {
         v.gravity = Gravity.CENTER
         v.background = press(0, dp(22).toFloat())
         v.setOnClickListener { go() }
+        v.contentDescription = when (t) { "✕" -> "Close"; "✓" -> "Save"; else -> t }
         v.layoutParams = lp(dp(44), dp(44))
         return v
     }
 
     private fun read() {
+        badNums.clear()
         fun g(k: String) = f[k]?.text?.toString()?.trim()
+        fun num(k: String, title: String): Int? {
+            val t = g(k) ?: return null
+            if (t.isEmpty()) return null
+            return t.toIntOrNull() ?: run { badNums.add(title); null }
+        }
         fun raw(k: String) = f[k]?.text?.toString()   // passwords/payload are exact: never trimmed
         val oldAddr = n.addr; val oldPort = n.port; val oldSni = n.sni; val oldPcs = Node.pinNormalize(n.pcs)
         g("name")?.let { n.name = it }
@@ -106,14 +117,14 @@ class EditActivity : Base() {
         if ((n.addr != oldAddr || n.port != oldPort || n.sni != oldSni) && Node.pinNormalize(n.pcs) == oldPcs) n.pcs = ""
         g("wgip")?.let { n.wgIp = it }
         g("psk")?.let { n.psk = it }
-        g("mtu")?.toIntOrNull()?.let { n.mtu = it }
+        num("mtu", "MTU")?.let { n.mtu = it }
         g("ns")?.let { n.ns = it }
         g("res")?.let { n.res = it.ifEmpty { "1.1.1.1:53" } }
-        g("ql")?.toIntOrNull()?.let { n.qlen = it }
-        g("rps")?.toIntOrNull()?.let { n.rps = it }
-        g("keep")?.toIntOrNull()?.let { n.keep = it }
+        num("ql", "Query length")?.let { n.qlen = it }
+        num("rps", "Query rate limit")?.let { n.rps = it }
+        num("keep", "Keep-alive interval")?.let { n.keep = it }
         g("proxyhost")?.let { n.proxyHost = it }
-        g("proxyport")?.toIntOrNull()?.let { n.proxyPort = it }
+        num("proxyport", "Proxy port")?.let { if (it in 1..65535) n.proxyPort = it else badNums.add("Proxy port") }
         raw("payload")?.let { n.payload = it }
         g("mode")?.let { n.mode = it }
         g("spx")?.let { n.spx = it }
@@ -122,7 +133,7 @@ class EditActivity : Base() {
         // values from an old link stay on the node untouched and are saved back as-is.
         g("plugin")?.let { n.plugin = it }
         g("reserved")?.let { n.reserved = it.replace(" ", "") }
-        g("wgkeep")?.toIntOrNull()?.let { n.wgKeep = it.coerceIn(0, 3600) }
+        num("wgkeep", "Persistent keepalive")?.let { if (it in 0..3600) n.wgKeep = it else badNums.add("Persistent keepalive (0–3600)") }
         g("headertype")?.let { n.headerType = if (it == "none") "" else it }
         g("seed")?.let { n.seed = it }
         if (f.containsKey("udpline")) {
@@ -215,6 +226,7 @@ class EditActivity : Base() {
     private fun draw() {
         pane.removeAllViews()
         f.clear()
+        linkView = null
         if (n.type == "ovpn") { drawOvpn(); return }
         choice("Protocol", listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "udp" to "UDP Custom",
             "ssh" to "SSH (WS/TLS/PROXY)",
@@ -285,8 +297,10 @@ class EditActivity : Base() {
         raw.setTextIsSelectable(true)
         raw.setPadding(dp(4), dp(14), 0, 0)
         raw.text = try { n.toLink() } catch (e: Exception) { "" }
+        linkView = raw
         pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(16), 0, 0) })
         pane.addView(raw)
+        watchFields()
         val b = button("✓  Save", true)
         b.setOnClickListener { save() }
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
@@ -357,6 +371,14 @@ class EditActivity : Base() {
         }
         field("payload", "Payload", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
             compact = true, highlight = true, lines = 2)
+        // A long payload wraps and the box grows downward (no sideways scrolling).
+        f["payload"]?.let {
+            it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            it.isSingleLine = false
+            it.setHorizontallyScrolling(false)
+            it.maxLines = 30
+            it.gravity = Gravity.TOP or Gravity.START
+        }
         // Typing/clearing the payload flips WS on/off by itself (mode + default port follow).
         f["payload"]?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -398,8 +420,10 @@ class EditActivity : Base() {
         raw.setTextIsSelectable(true)
         raw.setPadding(dp(4), dp(6), 0, 0)
         raw.text = try { n.toLink() } catch (e: Exception) { "" }
+        linkView = raw
         pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(12), 0, 0) })
         pane.addView(raw)
+        watchFields()
         val b = button("✓  Save", true)
         b.setOnClickListener { save() }
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(14) })
@@ -497,6 +521,26 @@ class EditActivity : Base() {
 
     private fun err(t: String) { msg.text = t; toast(t) }
 
+    /** Bottom "Link" line: rebuilt from what is typed right now, on a copy (the config itself
+     *  changes only on Save). */
+    private fun refreshLink() {
+        val v = linkView ?: return
+        val keep = n
+        try {
+            n = Node.parse(keep.toLink()) ?: return
+            read()
+            v.text = try { n.toLink() } catch (e: Exception) { "" }
+        } catch (e: Exception) { } finally { n = keep; badNums.clear() }
+    }
+
+    private fun watchFields() {
+        for (e in f.values) e.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) { refreshLink() }
+        })
+    }
+
     /** OpenVPN: name, login (for free .ovpn files from the internet) and the whole file, all editable. */
     private fun drawOvpn() {
         field("name", "Remarks", n.name, hint = "My OpenVPN")
@@ -532,6 +576,7 @@ class EditActivity : Base() {
     private fun save() {
         if (n.type == "ovpn") { saveOvpn(); return }
         read()
+        if (badNums.isNotEmpty()) { err("Write a valid number: " + badNums.joinToString(", ")); return }
         if (n.type == "udp" && udpBad) { err("Write the UDP Custom line: host:port@username:password"); return }
         if (n.type in Node.TUNNELS && n.ns.isEmpty()) { err("Write the tunnel domain"); return }
         if (n.type in Node.TUNNELS) { n.addr = n.ns; if (n.port !in 1..65535) n.port = 22 }

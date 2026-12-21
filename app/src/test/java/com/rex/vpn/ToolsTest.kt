@@ -11,17 +11,12 @@ class ToolsTest {
 
     // ---- Core.ruleList ----
 
-    // ---- proxy tethering password on/off ----
-    @Test fun tetherPasswordToggle() {
-        val acct = org.json.JSONArray().put(org.json.JSONObject().put("user", "rex").put("pass", "secret"))
-        val on = Core.tetherSocksSettings(true, acct)
-        assertEquals("password", on.optString("auth"))
-        assertTrue(on.has("accounts"))
-        val off = Core.tetherSocksSettings(false, acct)
-        assertEquals("noauth", off.optString("auth"))
-        assertFalse(off.has("accounts"))
-        assertTrue(Core.tetherHttpSettings(true, acct).has("accounts"))
-        assertFalse(Core.tetherHttpSettings(false, acct).has("accounts"))
+    // ---- proxy tethering: no password any more ----
+    @Test fun tetherHasNoPassword() {
+        val s = Core.tetherSocksSettings()
+        assertEquals("noauth", s.optString("auth"))
+        assertFalse(s.has("accounts"))
+        assertFalse(Core.tetherHttpSettings().has("accounts"))
     }
 
     // ---- website ERR_CONNECTION_CLOSED fix (liteapks.com) ----

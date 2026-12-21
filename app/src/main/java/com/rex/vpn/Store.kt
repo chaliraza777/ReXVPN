@@ -10,7 +10,9 @@ class Profile(val id: String, var group: String, var link: String, var ping: Int
     val node: Node? get() = Node.parse(link)
 }
 
-class Group(val id: String, var name: String, var url: String, var pin: String = "", var up: Long = 0, var down: Long = 0, var total: Long = 0, var expire: Long = 0)
+class Group(val id: String, var name: String, var url: String, var pin: String = "", var up: Long = 0, var down: Long = 0, var total: Long = 0, var expire: Long = 0,
+            /** Configs the user deleted from this subscription (by link and by key): a refresh never brings them back. */
+            val hidden: MutableSet<String> = mutableSetOf())
 
 /**
  * Configs, subscription groups and settings, kept in app-private storage.
@@ -80,16 +82,6 @@ object Store {
         return t
     }
 
-    /** Proxy-tethering login (generated once): used only when Settings -> Require password is on. */
-    fun shareUser(c: Context) = p(c).getString("share_user", "")?.ifEmpty { "rex" } ?: "rex"
-    fun sharePass(c: Context): String {
-        var t = secret(c, "share_pass", "")
-        if (t.isEmpty()) {
-            t = ByteArray(9).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-            putSecret(c, "share_pass", t)
-        }
-        return t
-    }
 
     /** Pure JSON round-trip (unit-tested). Corrupt / half-written entries are dropped, not shown as empty configs. */
     internal fun encodeProfiles(l: List<Profile>): String {
@@ -131,7 +123,9 @@ object Store {
         val all = profiles(c)
         val sel = p(c).getString("sel", "") ?: ""
         val selWasHere = all.any { it.id == sel && it.group == group }
-        val l = mergeGroup(all, group, nodes.map { it.toLink() }, { subKey(it) }) { UUID.randomUUID().toString() }
+        val hid = groups(c).firstOrNull { it.id == group }?.hidden ?: emptySet<String>()
+        val links = nodes.map { it.toLink() }.filter { l -> l !in hid && subKey(l) !in hid }
+        val l = mergeGroup(all, group, links, { subKey(it) }) { UUID.randomUUID().toString() }
         saveProfiles(c, l)
         if (l.none { it.id == sel }) {
             (l.firstOrNull { it.group == group } ?: l.firstOrNull())?.let { select(c, it.id) }
@@ -165,7 +159,12 @@ object Store {
     internal fun subKey(link: String): String =
         try { Node.parse(link)?.let { n -> n.type + "|" + n.name + "|" + n.addr + ":" + n.port } } catch (e: Exception) { null } ?: link
 
-    /** Pure merge behind [replaceGroup] (unit-tested). */
+    /**
+     * Pure merge behind [replaceGroup] (unit-tested). Two passes: every unchanged link keeps its
+     * own config first, only then do changed links find theirs by key — so configs of the same
+     * server can never swap ids (and with it the selection, usage and ping). Kept configs stay
+     * in the user's own order (moved / sorted by hand); new ones come after them.
+     */
     internal fun mergeGroup(all: List<Profile>, group: String, links: List<String>,
                             key: (String) -> String, newId: () -> String): MutableList<Profile> {
         val old = all.filter { it.group == group }
@@ -178,11 +177,16 @@ object Store {
             while (q.isNotEmpty()) { val p = q.removeFirst(); if (taken.add(p.id)) return p }
             return null
         }
-        val fresh = links.map { link ->
-            val p = take(byLink, link) ?: take(byKey, key(link))
+        val match = arrayOfNulls<Profile>(links.size)
+        for ((i, link) in links.withIndex()) match[i] = take(byLink, link)
+        for ((i, link) in links.withIndex()) if (match[i] == null) match[i] = take(byKey, key(link))
+        val made = links.mapIndexed { i, link ->
+            val p = match[i]
             if (p == null) Profile(newId(), group, link)
             else Profile(p.id, group, link, if (p.link == link) p.ping else -1, p.used, p.usedUp, p.usedDown)
         }
+        val oldOrder = old.withIndex().associate { it.value.id to it.index }
+        val fresh = made.filter { it.id in oldOrder }.sortedBy { oldOrder[it.id] } + made.filter { it.id !in oldOrder }
         val out = mutableListOf<Profile>()
         var placed = false
         for (p in all) {
@@ -195,7 +199,8 @@ object Store {
 
     internal fun encodeGroups(l: List<Group>): String {
         val a = JSONArray()
-        for (g in l) if (g.id != "default" && g.id.isNotEmpty()) a.put(JSONObject().put("id", g.id).put("name", g.name).put("url", g.url).put("pin", g.pin).put("up", g.up).put("down", g.down).put("total", g.total).put("expire", g.expire))
+        for (g in l) if (g.id != "default" && g.id.isNotEmpty()) a.put(JSONObject().put("id", g.id).put("name", g.name).put("url", g.url).put("pin", g.pin).put("up", g.up).put("down", g.down).put("total", g.total).put("expire", g.expire)
+            .put("hid", JSONArray(g.hidden.toList())))
         return a.toString()
     }
 
@@ -204,7 +209,8 @@ object Store {
         val l = mutableListOf(Group("default", "Default", ""))
         val seen = hashSetOf("default")
         (0 until a.length()).mapNotNull { a.optJSONObject(it) }
-            .map { Group(it.optString("id"), it.optString("name"), it.optString("url"), it.optString("pin"), it.optLong("up").coerceAtLeast(0), it.optLong("down").coerceAtLeast(0), it.optLong("total").coerceAtLeast(0), it.optLong("expire").coerceAtLeast(0)) }
+            .map { o -> Group(o.optString("id"), o.optString("name"), o.optString("url"), o.optString("pin"), o.optLong("up").coerceAtLeast(0), o.optLong("down").coerceAtLeast(0), o.optLong("total").coerceAtLeast(0), o.optLong("expire").coerceAtLeast(0),
+                o.optJSONArray("hid")?.let { h -> (0 until h.length()).map { h.optString(it) }.filter { it.isNotEmpty() }.toMutableSet() } ?: mutableSetOf()) }
             .filter { it.id.isNotEmpty() && seen.add(it.id) }
             .forEach { l.add(it) }
         return l
@@ -237,6 +243,7 @@ object Store {
         if (!validSubUrl(u)) return null
         val host = { s: String -> try { java.net.URI(s).host?.lowercase() } catch (e: Exception) { null } }
         if (host(u) != host(g.url)) g.pin = ""
+        if (u != g.url) g.hidden.clear()   // a new link is a new list: deleted configs may come back from it
         g.name = name.trim().ifEmpty { g.name }
         g.url = u
         return g
@@ -251,6 +258,24 @@ object Store {
 
     fun putGeoCache(c: Context, host: String, code: String?) =
         setStr(c, "geo_" + Geo.cacheKey(host), Geo.encodeCache(code, System.currentTimeMillis()))
+
+    /** Delete configs; ones from a subscription are remembered so its refresh does not bring them back. */
+    @Synchronized fun deleteProfiles(c: Context, ids: Set<String>) {
+        val all = profiles(c)
+        val gone = all.filter { it.id in ids }
+        val gs = groups(c)
+        var changed = false
+        for (p in gone) gs.firstOrNull { it.id == p.group && it.id != "default" }?.let { g ->
+            g.hidden.add(p.link)
+            // by key too (survives a changed setting), but only when no other config of this
+            // subscription shares that key, so deleting one never hides its neighbours
+            val k = subKey(p.link)
+            if (all.none { it.id != p.id && it.group == p.group && subKey(it.link) == k }) g.hidden.add(k)
+            changed = true
+        }
+        if (changed) saveGroups(c, gs)
+        saveProfiles(c, all.filter { it.id !in ids })
+    }
 
     fun selected(c: Context): Profile? { val id = p(c).getString("sel", "") ?: ""; return profiles(c).firstOrNull { it.id == id } }
     fun select(c: Context, id: String) = p(c).edit().putString("sel", id).apply()

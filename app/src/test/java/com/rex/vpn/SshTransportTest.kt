@@ -299,4 +299,22 @@ class SshTransportTest {
         assertEquals("[2001:db8::1]:22", SshTransport.hostPort("2001:db8::1", 22))
         assertEquals("[2001:db8::1]:22", SshTransport.hostPort("[2001:db8::1]", 22))
     }
+
+    @Test fun serverFramingFromFirstByte() {
+        assertEquals(SshTransport.Framing.RAW, SshTransport.framingOf('S'.code))       // SSH-2.0-OpenSSH
+        assertEquals(SshTransport.Framing.HTTP, SshTransport.framingOf('H'.code))      // a second HTTP/1.1 answer
+        assertEquals(SshTransport.Framing.WS, SshTransport.framingOf(0x82))            // FIN + binary frame
+        assertEquals(SshTransport.Framing.WS, SshTransport.framingOf(0x02))            // first fragment, binary
+        assertEquals(SshTransport.Framing.WS, SshTransport.framingOf(0x89))            // ping
+        assertEquals(SshTransport.Framing.UNKNOWN, SshTransport.framingOf(0x00))
+    }
+
+    @Test fun settingChecks() {
+        assertEquals(null, SettingCheck.why("10808", true, 1024..65535))
+        assertTrue(SettingCheck.why("80", true, 1024..65535) != null)
+        assertTrue(SettingCheck.why("abc", true, 1280..1500) != null)
+        assertEquals(null, SettingCheck.why("1.1.1.1", false, SettingCheck.IP))
+        assertTrue(SettingCheck.why("dns.google", false, SettingCheck.IP) != null)
+        assertTrue(SettingCheck.why("gstatic.com", false, SettingCheck.URL) != null)
+    }
 }
