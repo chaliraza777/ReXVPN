@@ -117,4 +117,21 @@ class PointFixesTest {
         val old = Store.decodeGroups("""[{"id":"g2","name":"Old","url":"https://example.com/s"}]""").first { it.id == "g2" }
         assertTrue(old.auto); assertEquals(0L, old.updated)
     }
+
+    // Keystore not working: a config is never written to disk as plain text.
+    @Test fun neverSavedWithoutLock() {
+        val disk = mutableMapOf<String, String>()
+        val pending = mutableMapOf<String, String>()
+        // Keystore down: nothing written, the value waits in memory
+        assertFalse(Store.saveLocked("profiles", "vless://secret", { null }, { disk["profiles"] = it }, pending))
+        assertTrue(disk.isEmpty())
+        assertEquals("vless://secret", pending["profiles"])
+        // a broken encrypt that hands back plain text is refused too
+        assertFalse(Store.saveLocked("profiles", "vless://secret", { it }, { disk["profiles"] = it }, pending))
+        assertTrue(disk.isEmpty())
+        // Keystore back: saved locked, nothing left waiting
+        assertTrue(Store.saveLocked("profiles", "vless://secret", { "enc1:abc" }, { disk["profiles"] = it }, pending))
+        assertEquals("enc1:abc", disk["profiles"])
+        assertTrue(pending.isEmpty())
+    }
 }

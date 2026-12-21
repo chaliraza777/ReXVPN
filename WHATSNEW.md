@@ -19,3 +19,4 @@
 - **Same ping everywhere**: the config card shows the same number as the log while connected
 - **STOP means stop**: an old notification button or an app update never turns the VPN back on after you stopped it
 - **No long SSH wait**: a server or proxy that does not answer fails in 10 to 15 seconds with a clear reason, then the normal reconnect takes over
+- **Configs always saved locked**: if the phone's secure storage ever stops working, ReX VPN never writes your configs as plain text; changes wait in the app and are saved locked as soon as it works again

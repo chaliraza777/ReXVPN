@@ -23,6 +23,7 @@ class Group(val id: String, var name: String, var url: String, var pin: String =
  * Configs, subscription groups and settings, kept in app-private storage.
  * Profiles and groups (server credentials, subscription URLs) are encrypted at rest with an
  * Android Keystore AES-GCM key; older plaintext values are read once and rewritten encrypted.
+ * If the Keystore does not work, nothing is ever written as plain text (see [saveLocked]).
  */
 object Store {
     private fun p(c: Context) = c.getSharedPreferences("rv", Context.MODE_PRIVATE)
@@ -40,15 +41,25 @@ object Store {
 
     @Volatile private var encWarned = false
 
-    private fun encText(t: String): String = try {
-        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
-        "enc1:" + android.util.Base64.encodeToString(cipher.iv + cipher.doFinal(t.toByteArray(Charsets.UTF_8)), android.util.Base64.NO_WRAP)
-    } catch (e: Exception) {
-        // Keystore unavailable: app-private plaintext is the fallback, but never silently.
-        if (!encWarned) { encWarned = true; Core.log("Note: encrypted storage unavailable, configs are kept in app-private storage only") }
-        t
+    /** Encrypt with the Keystore key: a few tries (the Keystore can be briefly busy, e.g. right
+     *  after boot). null = it could not be encrypted: the caller must NOT write it as plain text. */
+    private fun encText(t: String): String? {
+        // Just failed: do not stall every read and save with new tries; look again after 20 s.
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (lastEncFail > 0 && now - lastEncFail < 20_000L) return null
+        for (i in 1..3) {
+            try {
+                val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, key())
+                val out = "enc1:" + android.util.Base64.encodeToString(cipher.iv + cipher.doFinal(t.toByteArray(Charsets.UTF_8)), android.util.Base64.NO_WRAP)
+                lastEncFail = 0L
+                return out
+            } catch (e: Exception) { if (i < 3) try { Thread.sleep(60L * i) } catch (x: InterruptedException) { } }
+        }
+        lastEncFail = android.os.SystemClock.elapsedRealtime()
+        return null
     }
+    @Volatile private var lastEncFail = 0L
 
     private fun decText(t: String): String {
         if (!t.startsWith("enc1:")) return t
@@ -60,7 +71,27 @@ object Store {
         } catch (e: Exception) { "" }   // never a known value: callers treat "" as missing/corrupt
     }
 
+    /** Values that could not be saved locked (Keystore not working): kept in memory only, never
+     *  written as plain text, and saved locked at the next chance (next save or read). */
+    private val unsaved = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The save rule (pure, unit-tested): write the locked value, or keep it in [pending] and write
+     *  nothing. true = written to disk. */
+    internal fun saveLocked(k: String, v: String, enc: (String) -> String?, write: (String) -> Unit,
+                            pending: MutableMap<String, String>): Boolean {
+        val e = enc(v)
+        if (e == null || !e.startsWith("enc1:")) { pending[k] = v; return false }
+        write(e)
+        pending.remove(k)
+        return true
+    }
+
     private fun secret(c: Context, k: String, d: String): String {
+        unsaved[k]?.let { v ->
+            // Keystore was down at the last save: try to save it locked now.
+            putSecret(c, k, v)
+            return v
+        }
         val raw = try { p(c).getString(k, null) } catch (e: Exception) { null } ?: return d
         if (raw.startsWith("enc1:")) {
             val v = decText(raw)
@@ -72,10 +103,20 @@ object Store {
             }
             return v
         }
-        putSecret(c, k, raw)   // plaintext from an older version: rewrite it encrypted now, not at the next save
+        // Plain text from an older version: rewrite it locked now. If the Keystore does not work,
+        // it stays as it was (never a new plain copy) until a locked save works.
+        putSecret(c, k, raw)
         return raw
     }
-    private fun putSecret(c: Context, k: String, v: String) = p(c).edit().putString(k, encText(v)).apply()
+
+    private fun putSecret(c: Context, k: String, v: String) {
+        val ok = saveLocked(k, v, ::encText, { e -> p(c).edit().putString(k, e).apply() }, unsaved)
+        if (!ok && !encWarned) {
+            encWarned = true
+            Core.log("Note: the phone's secure storage is not working right now: changes are kept until the app closes and saved locked as soon as it works (never as plain text)")
+        }
+        if (ok && encWarned && unsaved.isEmpty()) { encWarned = false; Core.log("Note: secure storage works again: all changes are saved locked") }
+    }
 
     /** Random token only this app knows: internal CONNECT/TOGGLE intents carry it, other apps cannot forge it. */
     fun internalToken(c: Context): String {
