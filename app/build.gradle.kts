@@ -1,3 +1,5 @@
+import java.security.SecureRandom
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -16,7 +18,7 @@ android {
         versionName = System.getenv("RX_VN") ?: "0.1.$vc"
         // Lock secret split into two masked halves (no plain copy in the APK).
         val lockBytes = (System.getenv("RX_LOCK") ?: "rexvpn-dev").toByteArray(Charsets.UTF_8)
-        val mask = ByteArray(lockBytes.size).also { java.security.SecureRandom().nextBytes(it) }
+        val mask = ByteArray(lockBytes.size).also { SecureRandom().nextBytes(it) }
         fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
         buildConfigField("String", "LOCK_A", "\"" + hex(ByteArray(lockBytes.size) { i -> (lockBytes[i].toInt() xor mask[i].toInt()).toByte() }) + "\"")
         buildConfigField("String", "LOCK_B", "\"" + hex(mask) + "\"")
