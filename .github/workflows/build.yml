@@ -127,31 +127,23 @@ jobs:
               && cp target/$t/release/slipstream-client $GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/libslipstream.so \
               || echo "::warning::Slipstream for $abi did not build"
           done
-      - name: Signing key
-        env:
-          SK: ${{ secrets.SIGNING_KEY }}
-        run: |
-          if [ -z "$SK" ]; then echo "::warning::No SIGNING_KEY secret: debug-signed build"; exit 0; fi
-          P="${SK%%|*}"
-          echo "::add-mask::$P"
-          echo "${SK#*|}" | base64 -d > "$RUNNER_TEMP/rx.jks"
-          echo "RX_KS=$RUNNER_TEMP/rx.jks" >> "$GITHUB_ENV"
-          echo "RX_PW=$P" >> "$GITHUB_ENV"
-          L=$(printf '%s' "rexvpn-lock-v1|$SK" | sha256sum | cut -c1-64)
-          echo "::add-mask::$L"
-          echo "RX_LOCK=$L" >> "$GITHUB_ENV"
-          S=$(keytool -list -v -keystore "$RUNNER_TEMP/rx.jks" -storepass "$P" -alias rexvpn 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':')
-          if [ -z "$S" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
-          echo "RX_SIG=$S" >> "$GITHUB_ENV"
-
       - name: Version
         id: ver
         env:
           MSG: ${{ github.event.head_commit.message }}
           RUN: ${{ github.run_number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           FILEV="$(tr -d ' \n\r' < VERSION 2>/dev/null || true)"
-          if printf '%s' "$MSG" | grep -q '\[release\]' && [ -n "$FILEV" ]; then
+          if printf '%s' "$MSG" | grep -q '\[release\]'; then
+            # A public release needs a clean VERSION (like 1.0.31), higher than the last public release.
+            if ! printf '%s' "$FILEV" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "::error::VERSION must look like 1.0.31 (found: '$FILEV')"; exit 1
+            fi
+            LAST="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest" 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin).get("tag_name","").lstrip("v"))' 2>/dev/null || true)"
+            if [ -n "$LAST" ] && [ "$(printf '%s\n%s\n' "$LAST" "$FILEV" | sort -V | tail -1)" != "$FILEV" -o "$LAST" = "$FILEV" ]; then
+              echo "::error::VERSION $FILEV is not higher than the last public release $LAST"; exit 1
+            fi
             echo "vn=$FILEV" >> "$GITHUB_OUTPUT"; echo "tag=v$FILEV" >> "$GITHUB_OUTPUT"
             echo "name=ReX VPN v$FILEV" >> "$GITHUB_OUTPUT"; echo "pre=false" >> "$GITHUB_OUTPUT"
           else
@@ -162,22 +154,41 @@ jobs:
       - name: Unit tests
         run: gradle testDebugUnitTest --no-daemon
 
-      - name: Release must be signed
-        if: contains(github.event.head_commit.message, '[release]') && env.RX_KS == ''
-        run: |
-          echo "::error::[release] build without SIGNING_KEY secret: refusing to publish a debug-signed release"
-          exit 1
-
-      - name: Build
+      # The signing key is opened ONLY inside this one step: no other step (tests, uploads,
+      # the release action) ever sees the key, its password or the lock secret, and the
+      # key file is deleted before the step ends. [release] and [beta] builds fail without it.
+      - name: Build (signed)
         env:
+          SK: ${{ secrets.SIGNING_KEY }}
+          MSG: ${{ github.event.head_commit.message }}
           RX_VC: ${{ github.run_number }}
           RX_VN: ${{ steps.ver.outputs.vn }}
-        run: gradle assembleRelease --no-daemon
+        run: |
+          set -e
+          if [ -z "$SK" ]; then
+            if printf '%s' "$MSG" | grep -Eq '\[(release|beta)\]'; then
+              echo "::error::No SIGNING_KEY secret: refusing to publish a debug-signed build"; exit 1
+            fi
+            echo "::warning::No SIGNING_KEY secret: debug-signed artifact only (nothing is published)"
+            gradle assembleRelease --no-daemon; exit 0
+          fi
+          P="${SK%%|*}"
+          echo "::add-mask::$P"
+          KS="$RUNNER_TEMP/rx.jks"
+          trap 'rm -f "$KS"' EXIT
+          printf '%s' "${SK#*|}" | base64 -d > "$KS"
+          L=$(printf '%s' "rexvpn-lock-v1|$SK" | sha256sum | cut -c1-64)
+          echo "::add-mask::$L"
+          S=$(keytool -list -v -keystore "$KS" -storepass "$P" -alias rexvpn 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':')
+          if [ -z "$S" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
+          RX_KS="$KS" RX_PW="$P" RX_LOCK="$L" RX_SIG="$S" gradle assembleRelease --no-daemon
 
       - name: Rename
         run: |
           mkdir out
           cp app/build/outputs/apk/release/*.apk "out/ReXVPN-${{ steps.ver.outputs.vn }}.apk"
+          # Release notes + the hidden build number the in-app updater compares (never an older build).
+          { cat WHATSNEW.md; printf '\n\n<!-- vc:%s -->\n' "$((100 + ${{ github.run_number }}))"; } > out/notes.md
           ls out
 
       - uses: actions/upload-artifact@v4
@@ -192,5 +203,5 @@ jobs:
           tag_name: ${{ steps.ver.outputs.tag }}
           name: ${{ steps.ver.outputs.name }}
           prerelease: ${{ steps.ver.outputs.pre }}
-          body_path: WHATSNEW.md
+          body_path: out/notes.md
           files: out/*.apk

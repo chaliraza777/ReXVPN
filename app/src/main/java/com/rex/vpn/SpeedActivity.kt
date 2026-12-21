@@ -50,6 +50,7 @@ class SpeedActivity : Base() {
     private var web: WebView? = null
     private var proxy: LocalConnectProxy? = null
     private var proxyApplied = false
+    @Volatile private var gone = false
     private lateinit var errBox: LinearLayout
     private lateinit var loadBox: LinearLayout
     private lateinit var loadPct: android.widget.TextView
@@ -194,6 +195,8 @@ class SpeedActivity : Base() {
                 val cfg = ProxyConfig.Builder().addProxyRule(SpeedLoad.proxyRule(port)).build()
                 ProxyController.getInstance().setProxyOverride(cfg, { it.run() }) {
                     proxyApplied = true
+                    // Screen closed before the proxy was applied: take it off at once (never left behind).
+                    if (gone) { try { ProxyController.getInstance().clearProxyOverride({ it.run() }) { proxyApplied = false } } catch (e: Throwable) { } }
                     runOnUiThread { if (!isFinishing && !isDestroyed) { showProgress(1); armWatchdog(); w.loadUrl(SpeedHosts.URL) } }
                 }
             }
@@ -230,6 +233,7 @@ class SpeedActivity : Base() {
     }
 
     override fun onDestroy() {
+        gone = true
         watchdog.removeCallbacks(timeout)
         web?.let { w ->
             w.stopLoading()
@@ -290,7 +294,8 @@ internal object SpeedHosts {
  * the per-session credentials inside the process. WebView's ProxyController
  * cannot carry SOCKS credentials, hence this hop.
  */
-internal class LocalConnectProxy(private val socksPort: Int, private val user: String, private val pass: String) {
+internal class LocalConnectProxy(private val socksPort: Int, private val user: String, private val pass: String,
+                                  private val allow: (String?) -> Boolean = SpeedHosts::proxyAllowed) {
     @Volatile private var server: ServerSocket? = null
     private val pool = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
 
@@ -323,7 +328,7 @@ internal class LocalConnectProxy(private val socksPort: Int, private val user: S
             val target = parseTarget(parts[0], parts[1]) ?: run {
                 client.getOutputStream().write("HTTP/1.1 405 Method Not Allowed\r\n\r\n".toByteArray()); return
             }
-            if (!SpeedHosts.proxyAllowed(target.first)) {
+            if (!allow(target.first)) {
                 client.getOutputStream().write("HTTP/1.1 403 Forbidden\r\n\r\n".toByteArray()); return
             }
             val up = Socket("127.0.0.1", socksPort)

@@ -13,7 +13,20 @@ object Update {
     private const val API = "https://api.github.com/repos/chaliraza777/ReXVPN/releases?per_page=30"
     private const val PAGE = "https://github.com/chaliraza777/ReXVPN/releases/latest"
 
-    data class Info(val latest: String, val current: String, val newer: Boolean, val url: String, val notes: String, val published: Long = 0, val apk: String = "")
+    data class Info(val latest: String, val current: String, val newer: Boolean, val url: String, val notes: String, val published: Long = 0, val apk: String = "",
+                    val vc: Long = 0, val pre: Boolean = false)
+
+    /**
+     * Build number (versionCode) of a release, 0 when unknown. Every build has a higher one
+     * than the build before it, betas and public releases alike, so it is the one safe way
+     * to tell "newer" (beta tags are 0.1.x, public ones 1.0.x). Releases carry it as a hidden
+     * "vc:<number>" line in their notes; beta tags v0.1.N are build 100 + N.
+     */
+    internal fun vcOf(tag: String, body: String): Long {
+        Regex("""\bvc:(\d{1,9})\b""").find(body)?.groupValues?.get(1)?.toLongOrNull()?.let { return it }
+        val v = parseVer(tag) ?: return 0
+        return if (v.first.size == 3 && v.first[0] == 0L && v.first[1] == 1L && v.second.isEmpty()) 100 + v.first[2] else 0
+    }
 
     private const val DL = "https://github.com/chaliraza777/ReXVPN/releases/download/"
     /** The release's APK file, only from this repo's own downloads. */
@@ -81,7 +94,9 @@ object Update {
         val tag = o.optString("tag_name").trim().ifEmpty { o.optString("name").trim() }
         val v = parseVer(tag) ?: return null
         val latest = v.first.joinToString(".") + if (v.second.isEmpty()) "" else "-" + v.second
-        return Info(latest, cur, newer(latest, cur), trustedPage(o.optString("html_url")), o.optString("body").take(1000), publishedAt(o), apkOf(o))
+        val body = o.optString("body")
+        return Info(latest, cur, newer(latest, cur), trustedPage(o.optString("html_url")), body.take(1000), publishedAt(o), apkOf(o),
+            vcOf(tag, body), o.optBoolean("prerelease"))
     }
 
     /**
@@ -90,7 +105,7 @@ object Update {
      * Settings "Test updates" toggle, default OFF). Null when the answer holds no usable
      * release — the UI must say "could not check", never "latest".
      */
-    internal fun parse(body: String, cur: String, includePre: Boolean = false): Info? = if (parseVer(cur) == null) null else try {
+    internal fun parse(body: String, cur: String, includePre: Boolean = false, curVc: Long = 0): Info? = if (parseVer(cur) == null) null else try {
         val t = body.trim()
         val list = when {
             t.startsWith("[") -> JSONArray(t).let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } }
@@ -103,6 +118,16 @@ object Update {
         // most recently PUBLISHED release, and "newer" is judged by publish time
         // against the installed release's own publish time when it is in the list.
         val eligible = list.mapNotNull { infoOf(it, cur, includePre) }
+        // Build numbers known (installed build and every candidate): they alone decide.
+        // Beta tester mode ON = the newest build of all (pre-releases included), OFF = the
+        // newest public release; never anything at or below the installed build.
+        // A release without a build number was built before this updater existed, so it is
+        // older than any build running this code: it is never offered.
+        if (curVc > 0 && eligible.isNotEmpty()) {
+            val best = eligible.filter { it.vc > 0 }.maxByOrNull { it.vc }
+                ?: return eligible.maxWithOrNull { x, y -> compareVer(x.latest, y.latest) }!!.copy(newer = false)
+            return best.copy(newer = best.vc > curVc)
+        }
         val cand = if (includePre) eligible.maxWithOrNull(
             compareBy<Info> { it.published }.thenComparator { a, b -> compareVer(a.latest, b.latest) })
         else eligible.maxWithOrNull { a, b -> compareVer(a.latest, b.latest) }
@@ -113,7 +138,7 @@ object Update {
         // release older than the newest beta in the list is a downgrade, not an update.
         val betaLineAhead = !includePre && (parseVer(cur)?.first?.firstOrNull() ?: 1L) == 0L &&
             list.mapNotNull { infoOf(it, cur, true) }.any { it.published > cand.published && cand.published > 0 }
-        val isNewer = cand.latest != cur && !betaLineAhead && when {
+        val isNewer = cand.latest != cur && !betaLineAhead && !(curVc > 0 && cand.vc in 1..curVc) && when {
             curPub > 0 && cand.published > 0 -> cand.published > curPub
             else -> newer(cand.latest, cur)
         }
@@ -129,9 +154,13 @@ object Update {
     internal fun infoFromTagUrl(loc: String, cur: String): Info? {
         val tag = loc.substringAfter("/releases/tag/", "").substringBefore('?').substringBefore('#')
         val v = parseVer(tag) ?: return null
-        if (v.second.isNotEmpty() || parseVer(cur) == null) return null
+        val c = parseVer(cur) ?: return null
+        if (v.second.isNotEmpty()) return null
         val latest = v.first.joinToString(".")
-        return Info(latest, cur, newer(latest, cur), trustedPage("https://github.com/chaliraza777/ReXVPN/releases/tag/$tag"), "", 0,
+        // The page gives no build number: a beta install (0.1.x) can not be compared with a
+        // public tag (1.0.x) safely, so it is never offered there (no downgrade by accident).
+        val isNewer = c.first.firstOrNull() != 0L && newer(latest, cur)
+        return Info(latest, cur, isNewer, trustedPage("https://github.com/chaliraza777/ReXVPN/releases/tag/$tag"), "", 0,
             DL + tag + "/ReXVPN-" + latest + ".apk")
     }
 
@@ -156,7 +185,9 @@ object Update {
     /** Runs on a background thread; calls back on the given [post] (usually the UI thread). */
     fun check(c: Context, post: (Info?) -> Unit) {
         Thread {
-            val cur = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "" } catch (e: Exception) { "" }
+            val pi = try { c.packageManager.getPackageInfo(c.packageName, 0) } catch (e: Exception) { null }
+            val cur = pi?.versionName ?: ""
+            val curVc = try { if (android.os.Build.VERSION.SDK_INT >= 28) pi?.longVersionCode ?: 0L else @Suppress("DEPRECATION") (pi?.versionCode ?: 0).toLong() } catch (e: Exception) { 0L }
             val test = Store.flag(c, "testupd", false)
             // through the tunnel when the VPN is on (the plain internet can be blocked then), else straight
             val info = try {
@@ -168,11 +199,12 @@ object Update {
                         while (out.size() < 1_048_576) { val k = inp.read(buf, 0, minOf(buf.size, 1_048_576 - out.size())); if (k < 0) break; out.write(buf, 0, k) }
                         String(out.toByteArray(), Charsets.UTF_8)
                     }
-                    parse(body, cur, test) ?: throw Exception("no release")
+                    parse(body, cur, test, curVc) ?: throw Exception("no release")
                 }
             } catch (e: Throwable) {
                 // GitHub's API allows few checks per IP (a shared VPN server runs out): ask the releases page instead
-                try { latestFromPage(cur) } catch (e2: Throwable) { null }
+                // (public releases only: in beta tester mode a missing answer is "could not check", not an old build)
+                if (test) null else try { latestFromPage(cur) } catch (e2: Throwable) { null }
             }
             Core.main.post { post(info) }
         }.start()

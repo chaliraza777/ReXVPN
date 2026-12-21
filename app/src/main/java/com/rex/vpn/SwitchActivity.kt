@@ -77,15 +77,9 @@ class SwitchActivity : Base() {
         if (n == null || n.locked || Lock.isLockedLink(p.link)) return null
         val host = n.addr.trim(); if (host.isEmpty()) return null
         synchronized(geoCodes) { if (geoCodes.containsKey(host)) return geoCodes[host] }
+        // Cache only: opening the sheet never contacts a server (lookups happen on ping).
         val cached = Store.geoCache(this, host)
-        if (cached != null && cached.fresh) { synchronized(geoCodes) { geoCodes[host] = cached.code }; return cached.code }
-        val start = synchronized(geoCodes) { geoBusy.add(host) }
-        if (start) Thread {
-            val code = Geo.lookupCode(host)
-            Store.putGeoCache(this, host, code)
-            synchronized(geoCodes) { geoCodes[host] = code; geoBusy.remove(host) }
-            runOnUiThread { if (!isFinishing) draw() }
-        }.start()
+        synchronized(geoCodes) { geoCodes[host] = cached?.code }
         return cached?.code
     }
     override val sheet = true
@@ -169,7 +163,10 @@ class SwitchActivity : Base() {
     private fun draw() {
         val groups = Store.groups(this)
         val all = Store.profiles(this)
-        val shown = groups.filter { g -> all.any { it.group == g.id } }
+        // Settings → "All configs in Default": the Default chip lists every config, like the main screen.
+        val allIn = Store.flag(this, "all_tab", false)
+        val names = groups.associate { it.id to it.name }
+        val shown = groups.filter { g -> if (g.id == "default" && allIn) all.isNotEmpty() else all.any { it.group == g.id } }
         if (shown.none { it.id == tab }) tab = shown.firstOrNull()?.id ?: ""
         tabs.removeAllViews()
         for (g in shown) {
@@ -184,7 +181,7 @@ class SwitchActivity : Base() {
         selectedCard = null
         val sel = Store.selected(this)?.id
         val on = Core.state != Core.OFF
-        val mine = all.filter { it.group == tab }
+        val mine = if (tab == "default" && allIn) all else all.filter { it.group == tab }
         if (mine.isEmpty()) {
             val empty = label(
                 if (all.isEmpty()) "No configs yet\nAdd one in ReX VPN, then tap Switch again." else "No configs here",
@@ -226,7 +223,8 @@ class SwitchActivity : Base() {
             r2.orientation = LinearLayout.HORIZONTAL
             r2.gravity = Gravity.CENTER_VERTICAL
             r2.setPadding(0, dp(4), 0, 0)
-            val addr = if (n == null) "" else if (n.locked) "locked config" else n.addr + ":" + n.port
+            val addr = (if (n == null) "" else if (n.locked) "locked config" else n.addr + ":" + n.port) +
+                (if (tab == "default" && p.group != "default") "  ·  📂 " + (names[p.group] ?: "Subscription") else "")
             val proto = n?.label?.trim('(', ')') ?: ""
             val c2 = LinearLayout(this)
             c2.orientation = LinearLayout.VERTICAL

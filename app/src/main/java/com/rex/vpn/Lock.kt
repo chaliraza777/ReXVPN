@@ -38,7 +38,17 @@ object Lock {
     /** Pure format gate: only the current ReX VPN locked format is accepted. */
     fun formatOk(o: JSONObject): Boolean = o.optString("app") == "rexvpn" && o.optInt("v", 0) == FORMAT_V
 
-    private fun key(): SecretKeySpec = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(("rxlock2|rexvpn|" + BuildConfig.LOCK_KEY).toByteArray()), "AES")
+    /** The build's lock secret is stored split in two masked halves (never as one plain
+     *  string in the APK); it is put back together only here, in memory. */
+    private fun lockKey(): String {
+        val a = BuildConfig.LOCK_A; val b = BuildConfig.LOCK_B
+        if (a.isEmpty() || a.length != b.length || a.length % 2 != 0) return "rexvpn-dev"
+        return try {
+            String(ByteArray(a.length / 2) { i -> (a.substring(i * 2, i * 2 + 2).toInt(16) xor b.substring(i * 2, i * 2 + 2).toInt(16)).toByte() }, Charsets.UTF_8)
+        } catch (e: Exception) { "rexvpn-dev" }
+    }
+
+    private fun key(): SecretKeySpec = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(("rxlock2|rexvpn|" + lockKey()).toByteArray()), "AES")
 
     fun seal(o: JSONObject): String {
         o.put("app", "rexvpn").put("v", FORMAT_V)   // version-based file: only this format runs
@@ -102,11 +112,11 @@ object Lock {
     @Volatile var verified: Boolean? = null
         private set
 
-    /** Check the signing certificate once and remember it. Locked configs are only
+    /** Check the signing certificate (again on every app start, screen open and connect,
+     *  not only the first time) and remember the answer. Locked configs are only
      *  decrypted when this is true (see Node.parse), so a re-signed / modded APK
      *  never even sees the server details inside a locked config. */
     fun arm(c: Context): Boolean {
-        verified?.let { return it }
         val v = original(c)
         verified = v
         return v

@@ -25,6 +25,7 @@ object Integrity {
     /** Reason this build looks tampered with, or null when every check passes. */
     fun tampered(c: Context): String? {
         knownKillerClass(c)?.let { return "a signature bypass tool ($it)" }
+        apkPathMismatch(c)?.let { return it }
         foreignAppClass(c)?.let { return "a changed app start-up class ($it)" }
         if (pmProxied()) return "a hooked package manager"
         return null
@@ -36,6 +37,28 @@ object Integrity {
         val certs = ApkSig.certDigests(File(path))
         return certs.isNotEmpty() && certs.all { it == want }
     }
+
+    /**
+     * Tools that fake the signature on older Android point sourceDir at a copy of the
+     * original APK, while the code really runs from the changed one. The APK the process
+     * has open (/proc/self/maps) must be the installed one, under the app install folder.
+     */
+    private fun apkPathMismatch(c: Context): String? {
+        val ai = c.applicationInfo
+        val src = ai.sourceDir ?: return "no APK path"
+        if (!(src.startsWith("/data/app/") || src.startsWith("/mnt/expand/"))) return "an APK outside the install folder"
+        val own = setOf(src) + (ai.splitSourceDirs?.toSet() ?: emptySet())
+        val mapped = mappedApks(c.packageName) ?: return null   // maps not readable here: no verdict from this check
+        return if (mapped.any { it !in own }) "a different APK than the installed one" else null
+    }
+
+    internal fun mappedApks(pkg: String): Set<String>? = try {
+        java.io.File("/proc/self/maps").useLines { lines ->
+            lines.mapNotNull { l -> l.substringAfter('/', "").takeIf { it.isNotEmpty() }?.let { "/" + it.trim() } }
+                .filter { it.endsWith(".apk") && it.split('/').any { seg -> seg == pkg || seg.startsWith("$pkg-") } }
+                .toSet()
+        }
+    } catch (e: Throwable) { null }
 
     private val KILLERS = listOf(
         "bin.mt.signature.KillerApplication",

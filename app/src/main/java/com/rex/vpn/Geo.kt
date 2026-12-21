@@ -226,12 +226,12 @@ object Geo {
         return try {
             val ip = InetAddress.getByName(h).hostAddress ?: return null
             if (!isPublicIp(ip)) return null
-            val c = java.net.URL("https://ipwho.is/" + ip + "?fields=success,country_code")
-                .openConnection() as java.net.HttpURLConnection
-            c.connectTimeout = 5000; c.readTimeout = 5000
-            c.setRequestProperty("User-Agent", "ReXVPN")
-            if (c.responseCode != 200) { c.disconnect(); return null }
-            val body = c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+            // Through the tunnel while connected (Net), like the app's other requests.
+            val body = Net.fetch("https://ipwho.is/" + ip + "?fields=success,country_code", "ReXVPN") { c ->
+                c.connectTimeout = 5000; c.readTimeout = 5000
+                if (c.responseCode != 200) return@fetch ""
+                c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+            }
             if (!body.contains("\"success\":true") && !body.contains("\"success\": true")) return null
             normCode(Regex(""""country_code"\s*:\s*"([A-Za-z]{2})"""").find(body)?.groupValues?.get(1))
         } catch (e: Exception) { null }

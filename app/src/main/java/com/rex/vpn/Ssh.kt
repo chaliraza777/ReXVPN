@@ -86,6 +86,16 @@ object SshTransport {
         return sb.lineSequence().firstOrNull()?.trimEnd('\r') ?: ""
     }
 
+    enum class Framing { RAW, WS, HTTP, UNKNOWN }
+
+    /** First byte the server sends after the upgrade answer (pure, unit-tested). */
+    fun framingOf(b: Int): Framing = when {
+        b == 'S'.code -> Framing.RAW                                   // "SSH-2.0-…"
+        b == 'H'.code -> Framing.HTTP                                  // another "HTTP/1.1 …" answer
+        (b and 0x70) == 0 && (b and 0x0F) in setOf(1, 2, 8, 9, 10) -> Framing.WS   // [FIN] + text/binary/close/ping/pong
+        else -> Framing.UNKNOWN
+    }
+
     /** host:port with IPv6 literals bracketed, for CONNECT targets and Host headers. */
     fun hostPort(host: String, port: Int): String =
         (if (host.contains(':') && !host.startsWith("[")) "[$host]" else host) + ":" + port
@@ -673,6 +683,27 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     private val secrets get() = listOf(n.id.substringAfter(':', ""))
     private fun log(s: String) { if (!quiet) Core.log(SshLog.maskSecrets(s, secrets)) }
     override fun createSocket(host: String, port: Int): Socket {
+        // Proxy + payload (WS proxy modes): send the payload to the proxy first (the old
+        // "SSH Proxy + payload" way, what injector apps do), and if the proxy refuses it,
+        // fall back to CONNECT first and the payload inside. The order that worked is
+        // remembered for this config, so reconnects go straight to it.
+        val viaProxy0 = n.sshMode in Node.SSH_PROXY_MODES
+        val useWs0 = n.sshMode in Node.SSH_WS_MODES
+        if (!(viaProxy0 && useWs0 && n.payload.isNotEmpty())) return build(payloadFirst = false)
+        val key = orderKey()
+        val first = ORDER[key] ?: true
+        return try {
+            build(payloadFirst = first).also { ORDER[key] = first }
+        } catch (e: IOException) {
+            log((if (first) "Proxy did not take the payload first" else "CONNECT first did not work") + ": " +
+                SshLog.sanitize(e.message ?: "failed", secrets, 120) + " · trying " + (if (first) "CONNECT first" else "the payload first"))
+            build(payloadFirst = !first).also { ORDER[key] = !first }
+        }
+    }
+
+    private fun orderKey() = n.addr + ":" + n.port + "|" + n.proxyHost + ":" + n.proxyPort + "|" + n.payload.hashCode() + "|" + n.sshMode
+
+    private fun build(payloadFirst: Boolean): Socket {
         val mode = n.sshMode
         val viaProxy = mode in Node.SSH_PROXY_MODES
         val useTls = mode in Node.SSH_TLS_MODES
@@ -690,9 +721,11 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         try {
             var inp: InputStream = raw.getInputStream()
             var out: OutputStream = raw.getOutputStream()
+            var payloadSent = false
             if (viaProxy) {
-                if (mode == "proxy" && n.payload.isNotEmpty()) {
-                    sendPayload(inp, out, setOf(200), "Proxy payload")
+                if ((mode == "proxy" || payloadFirst) && n.payload.isNotEmpty()) {
+                    sendPayload(inp, out, setOf(101, 200), "Proxy payload")
+                    payloadSent = true
                 } else {
                     val target = SshTransport.hostPort(n.addr, n.port)
                     val req = "CONNECT $target HTTP/1.1\r\nHost: $target\r\nProxy-Connection: Keep-Alive\r\n\r\n"
@@ -742,18 +775,24 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                     if (sha != wantPin) throw IOException("TLS certificate pin mismatch (server certificate changed; clear the pin or turn Skip TLS verification on)")
                 }
                 inp = tls.inputStream; out = tls.outputStream
-                return finish(raw, inp, out, useWs, tls)
+                return finish(raw, inp, out, useWs, tls, payloadSent)
             }
-            return finish(raw, inp, out, useWs)
+            return finish(raw, inp, out, useWs, payloadSent = payloadSent)
         } catch (e: Exception) {
             try { raw.close() } catch (x: Exception) {}
             throw if (e is IOException) e else IOException(e.message ?: "connect failed")
         }
     }
 
-    private fun finish(raw: Socket, inp0: InputStream, out0: OutputStream, useWs: Boolean, tls: Socket? = null): Socket {
+    private fun finish(raw: Socket, inp0: InputStream, out0: OutputStream, useWs: Boolean, tls: Socket? = null,
+                       payloadSent: Boolean = false): Socket {
         var inp = inp0; var out = out0
-        if (useWs) {
+        if (useWs && payloadSent) {
+            // The payload already went to the proxy: no second request, just see how the server talks.
+            val (i2, ws) = detectFraming(inp, tls ?: raw, assumeRaw = true)
+            inp = i2
+            if (ws) { val wsOut = WsOutputStream(out); inp = WsInputStream(inp) { p -> wsOut.pong(p) }; out = wsOut }
+        } else if (useWs) {
             val path = n.path.ifEmpty { "/" }
             val hostHeader = n.host.ifEmpty {
                 if (n.port == 80 || n.port == 443) (if (n.addr.contains(':') && !n.addr.startsWith("[")) "[${n.addr}]" else n.addr)
@@ -772,7 +811,12 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 log("WebSocket response: " + SshLog.sanitize(status, secrets, 120))
                 if (!SshTransport.statusMatches(status, n.respStatus)) throw IOException("WebSocket upgrade failed: " + status.take(80))
             }
-            if (!n.wsRaw) {
+            // Most SSH WS servers speak plain SSH after the 101 / 200 answer; real WebSocket
+            // servers send WebSocket frames. Look at the server's first byte and follow it
+            // (raw=1 on an old link still forces plain SSH).
+            val (i2, ws) = detectFraming(inp, tls ?: raw, assumeRaw = n.payload.isNotEmpty())
+            inp = i2
+            if (ws) {
                 val wsOut = WsOutputStream(out)
                 inp = WsInputStream(inp) { p -> wsOut.pong(p) }
                 out = wsOut
@@ -790,6 +834,40 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             else SshLog.serverMessageLines(line, secrets).forEach { log(it) }
         }
         return LayeredSocket(raw, inp, out, tls ?: raw)
+    }
+
+    /**
+     * After the upgrade/payload answer: does the server send plain SSH ("SSH-…") or
+     * WebSocket frames? The first byte decides; nothing is consumed. A second HTTP answer
+     * (some payloads get two, e.g. 200 then 101) is read and skipped. If the server says
+     * nothing for a few seconds, [assumeRaw] decides (payload = plain SSH, like the
+     * injector apps; our own RFC upgrade = WebSocket).
+     */
+    private fun detectFraming(inp0: InputStream, timeoutSock: Socket, assumeRaw: Boolean): Pair<InputStream, Boolean> {
+        val inp = java.io.PushbackInputStream(inp0, 1)
+        if (n.wsRaw) { log("WebSocket: plain SSH after the answer (raw=1)"); return inp to false }
+        val old = try { timeoutSock.soTimeout } catch (e: Exception) { 30000 }
+        try {
+            repeat(3) {
+                try { timeoutSock.soTimeout = 6000 } catch (e: Exception) { }
+                val b = try { inp.read() } catch (e: java.net.SocketTimeoutException) {
+                    log("WebSocket: server waits for us · using " + (if (assumeRaw) "plain SSH" else "WebSocket frames"))
+                    return inp to !assumeRaw
+                }
+                if (b < 0) throw IOException("Server closed the connection after the answer")
+                inp.unread(b)
+                when (SshTransport.framingOf(b)) {
+                    SshTransport.Framing.RAW -> { log("WebSocket: server speaks plain SSH"); return inp to false }
+                    SshTransport.Framing.WS -> { log("WebSocket: server sends WebSocket frames"); return inp to true }
+                    SshTransport.Framing.HTTP -> {
+                        val st = readHeaders(inp)
+                        log("Next response: " + SshLog.sanitize(st, secrets, 120))
+                    }
+                    SshTransport.Framing.UNKNOWN -> { log("WebSocket: unknown first byte, using plain SSH"); return inp to false }
+                }
+            }
+            return inp to false
+        } finally { try { timeoutSock.soTimeout = old } catch (e: Exception) { } }
     }
 
     /**
@@ -829,6 +907,11 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
 
     override fun getInputStream(socket: Socket): InputStream = socket.getInputStream()
     override fun getOutputStream(socket: Socket): OutputStream = socket.getOutputStream()
+
+    companion object {
+        /** Which proxy order worked last per config (payload first = true). */
+        private val ORDER = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    }
 }
 
 /** One opened TCP stream to a destination (SSH channel or SOCKS5 CONNECT). */

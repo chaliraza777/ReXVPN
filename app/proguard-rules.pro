@@ -21,7 +21,6 @@
 
 # --- BuildConfig fields read by Lock.kt (signature fingerprint / lock key) ---
 -keep class com.rex.vpn.BuildConfig {
-    public static final java.lang.String LOCK_KEY;
     public static final java.lang.String SIG;
 }
 

@@ -183,4 +183,25 @@ class UpdateTest {
         assertEquals("https://github.com/chaliraza777/ReXVPN/releases/download/v1.1.2/ReXVPN-1.1.2.apk", i.apk)
         assertNull(Update.infoFromTagUrl("https://github.com/chaliraza777/ReXVPN/releases/tag/v1.1.2-beta.3", "1.1.1"))
     }
+    @Test fun buildNumberDecidesWhenKnown() {
+        // public 1.0.31 is build 300, beta 0.1.290 is build 390
+        val list = "[${rel("v1.0.31", body = "notes <!-- vc:300 -->")},${rel("v0.1.290", pre = true)},${rel("v1.0.30")}]"
+        assertEquals(390L, Update.vcOf("v0.1.290", ""))
+        assertEquals(300L, Update.vcOf("v1.0.31", "x vc:300"))
+        // beta tester ON on build 350: the newer beta (390) is offered
+        val on = Update.parse(list, "1.0.31", includePre = true, curVc = 350)!!
+        assertEquals("0.1.290", on.latest); assertTrue(on.newer)
+        // OFF on build 350 (newer than public 300): nothing, never the older public build
+        val off = Update.parse(list, "0.1.250", includePre = false, curVc = 350)!!
+        assertFalse(off.newer)
+        // OFF on build 200: public 1.0.31 is offered
+        val up = Update.parse(list, "1.0.29", curVc = 200)!!
+        assertEquals("1.0.31", up.latest); assertTrue(up.newer)
+        // old release without a build number is never offered to a new build
+        assertFalse(Update.parse("[${rel("v9.0.0")}]", "1.0.31", curVc = 300)!!.newer)
+    }
+
+    @Test fun releasesPageNeverDowngradesABetaInstall() {
+        assertFalse(Update.infoFromTagUrl("https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.31", "0.1.290")!!.newer)
+    }
 }

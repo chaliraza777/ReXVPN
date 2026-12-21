@@ -14,7 +14,12 @@ android {
         targetSdk = 35
         versionCode = 100 + vc
         versionName = System.getenv("RX_VN") ?: "0.1.$vc"
-        buildConfigField("String", "LOCK_KEY", "\"" + (System.getenv("RX_LOCK") ?: "rexvpn-dev") + "\"")
+        // Lock secret split into two masked halves (no plain copy in the APK).
+        val lockBytes = (System.getenv("RX_LOCK") ?: "rexvpn-dev").toByteArray(Charsets.UTF_8)
+        val mask = ByteArray(lockBytes.size).also { java.security.SecureRandom().nextBytes(it) }
+        fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
+        buildConfigField("String", "LOCK_A", "\"" + hex(ByteArray(lockBytes.size) { i -> (lockBytes[i].toInt() xor mask[i].toInt()).toByte() }) + "\"")
+        buildConfigField("String", "LOCK_B", "\"" + hex(mask) + "\"")
         buildConfigField("String", "SIG", "\"" + (System.getenv("RX_SIG") ?: "") + "\"")
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }

@@ -16,19 +16,29 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URL
 
-/** Internet for the app's own requests (update check, update download).
- *  The app is kept out of its own VPN, so on phones where the plain internet is blocked
- *  while the VPN runs ("Block connections without VPN", no direct route) the request goes
- *  through the tunnel instead (the app's private loopback test proxy), then straight. */
+/** Internet for the app's own requests (update check, update download, server country).
+ *  The app is kept out of its own VPN (its engines must go out directly), so while ReX VPN
+ *  is connected these requests go THROUGH the tunnel (the app's private loopback test proxy),
+ *  never around it. With another VPN app on, Android already sends them through that VPN.
+ *  Only OpenVPN configs have no loopback proxy: then the request goes the normal way. */
 object Net {
+    /** Hosts the app's own requests may reach through the tunnel (updates and the country lookup). */
+    internal fun allowed(host: String?): Boolean {
+        val h = host?.lowercase()?.trimEnd('.') ?: return false
+        return h == "github.com" || h == "api.github.com" || h == "objects.githubusercontent.com" ||
+            h == "release-assets.githubusercontent.com" || h == "github-releases.githubusercontent.com" ||
+            h == "codeload.github.com" || h == "ipwho.is"
+    }
+
     fun <T> fetch(url: String, ua: String, follow: Boolean = true, block: (HttpURLConnection) -> T): T {
         val tunnel = Core.state == Core.ON && Core.testProxyPort > 0
         var last: Throwable? = null
-        for (route in if (tunnel) listOf("tunnel", "direct") else listOf("direct")) {
+        // Connected: through the tunnel only (twice), no silent fallback around the VPN.
+        for (route in if (tunnel) listOf("tunnel", "tunnel") else listOf("direct")) {
             var lp: LocalConnectProxy? = null
             try {
                 val h = if (route == "tunnel") {
-                    lp = LocalConnectProxy(Core.testProxyPort, Core.testProxyUser, Core.testProxyPass)
+                    lp = LocalConnectProxy(Core.testProxyPort, Core.testProxyUser, Core.testProxyPass, ::allowed)
                     val p = lp.start()
                     if (p <= 0) throw Exception("no local proxy")
                     URL(url).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", p))) as HttpURLConnection
@@ -55,10 +65,15 @@ object Installer {
         return true
     }
 
+    /** One update download at a time (Settings and the main screen could start two). */
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
     /** Downloads [apk] (progress 0..100, -1 = unknown size) and hands it to the installer. */
     fun run(a: Activity, apk: String, cancel: () -> Boolean, progress: (Int, Long) -> Unit, done: (String?) -> Unit) {
+        if (!busy.compareAndSet(false, true)) { done("An update is already downloading"); return }
         Thread {
-            val f = File(a.cacheDir, "update.apk")
+            // Own file per download: two downloads can never write into the same file.
+            val f = try { File.createTempFile("update-", ".apk", a.cacheDir) } catch (e: Exception) { File(a.cacheDir, "update-" + System.nanoTime() + ".apk") }
             var err: String? = null
             try {
                 Net.fetch(apk, "ReXVPN-Updater") { h ->
@@ -77,6 +92,13 @@ object Installer {
                         if (total > 0 && got < total) throw Exception("download cut off")
                     } }
                 }
+                // The file must carry ReX VPN's own signature (APK v2/v3 block), checked here
+                // too, before Android's own check: a swapped or v1-only file is refused.
+                val want = BuildConfig.SIG.uppercase().filter { it in '0'..'9' || it in 'A'..'F' }
+                if (want.length == 64) {
+                    val certs = ApkSig.certDigests(f)
+                    if (certs.isEmpty() || certs.any { it != want }) throw Exception("the downloaded file is not signed by ReX VPN")
+                }
                 val pi = a.packageManager.packageInstaller
                 val sp = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
                 sp.setAppPackageName(a.packageName)
@@ -89,7 +111,7 @@ object Installer {
                 }
             } catch (e: Throwable) {
                 err = if (e.message == "cancelled") "" else "Update failed: " + (e.message ?: "download error")
-            } finally { f.delete() }   // the downloaded APK never stays on the phone
+            } finally { f.delete(); busy.set(false) }   // the downloaded APK never stays on the phone
             Core.main.post { done(err) }
         }.start()
     }
