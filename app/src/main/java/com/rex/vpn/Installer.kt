@@ -27,11 +27,14 @@ object Net {
         val h = host?.lowercase()?.trimEnd('.') ?: return false
         return h == "github.com" || h == "api.github.com" || h == "objects.githubusercontent.com" ||
             h == "release-assets.githubusercontent.com" || h == "github-releases.githubusercontent.com" ||
-            h == "codeload.github.com" || h == "ipwho.is"
+            h == "codeload.github.com" || h == "ipwho.is" || h == "cloudflare-dns.com"
     }
 
     fun <T> fetch(url: String, ua: String, follow: Boolean = true, block: (HttpURLConnection) -> T): T {
         val tunnel = Core.state == Core.ON && Core.testProxyPort > 0
+        // ReX VPN on (or connecting) but no way through it (OpenVPN, still connecting): wait, never go around it.
+        if (!tunnel && Core.state != Core.OFF)
+            throw Exception(if (Core.state == Core.ON) "not possible through this VPN config right now (OpenVPN)" else "the VPN is still connecting")
         var last: Throwable? = null
         // Connected: through the tunnel only (twice), no silent fallback around the VPN.
         for (route in if (tunnel) listOf("tunnel", "tunnel") else listOf("direct")) {

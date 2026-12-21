@@ -676,7 +676,16 @@ internal object TlsType {
 }
 
 class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = false,
-                           private val tlsType: String = "Auto") : SocketFactory {
+                           private val tlsType: String = "Auto",
+                           /** null = decide from the server's first byte; true/false = WebSocket frames / plain SSH. */
+                           private val forceWs: Boolean? = null) : SocketFactory {
+    /** The framing was a guess (server silent / unknown first byte): a failed login may retry the other way. */
+    @Volatile var guessed = false
+        private set
+    /** WebSocket frames used on the last socket (null = not a WS mode). */
+    @Volatile var usedWs: Boolean? = null
+        private set
+    fun framingKey() = n.addr + ":" + n.port + "|" + n.payload.hashCode() + "|" + n.sshMode
     /** True once the real "SSH-…" identification line was seen (and logged) on the transport. */
     @Volatile var bannerLogged = false
         private set
@@ -845,14 +854,26 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
      */
     private fun detectFraming(inp0: InputStream, timeoutSock: Socket, assumeRaw: Boolean): Pair<InputStream, Boolean> {
         val inp = java.io.PushbackInputStream(inp0, 1)
-        if (n.wsRaw) { log("WebSocket: plain SSH after the answer (raw=1)"); return inp to false }
+        guessed = false
+        if (n.wsRaw) { log("WebSocket: plain SSH after the answer (raw=1)"); usedWs = false; return inp to false }
+        forceWs?.let { log("WebSocket: trying " + (if (it) "WebSocket frames" else "plain SSH")); usedWs = it; return inp to it }
+        val r = detectRaw(inp, timeoutSock, assumeRaw)
+        usedWs = r.second
+        return r
+    }
+
+    private fun detectRaw(inp: java.io.PushbackInputStream, timeoutSock: Socket, assumeRaw: Boolean): Pair<InputStream, Boolean> {
+        // a guess that worked before for this server wins over the default guess
+        val learned = FRAMING[framingKey()]
         val old = try { timeoutSock.soTimeout } catch (e: Exception) { 30000 }
         try {
             repeat(3) {
                 try { timeoutSock.soTimeout = 5000 } catch (e: Exception) { }
                 val b = try { inp.read() } catch (e: java.net.SocketTimeoutException) {
-                    log("WebSocket: server waits for us · using " + (if (assumeRaw) "plain SSH" else "WebSocket frames"))
-                    return inp to !assumeRaw
+                    guessed = true
+                    val ws = learned ?: !assumeRaw
+                    log("WebSocket: server waits for us · using " + (if (ws) "WebSocket frames" else "plain SSH"))
+                    return inp to ws
                 }
                 if (b < 0) throw IOException("Server closed the connection after the answer")
                 inp.unread(b)
@@ -863,7 +884,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                         val st = readHeaders(inp)
                         log("Next response: " + SshLog.sanitize(st, secrets, 120))
                     }
-                    SshTransport.Framing.UNKNOWN -> { log("WebSocket: unknown first byte, using plain SSH"); return inp to false }
+                    SshTransport.Framing.UNKNOWN -> { guessed = true; val ws = learned ?: false
+                        log("WebSocket: unknown first byte, using " + (if (ws) "WebSocket frames" else "plain SSH")); return inp to ws }
                 }
             }
             return inp to false
@@ -911,6 +933,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     companion object {
         /** Which proxy order worked last per config (payload first = true). */
         private val ORDER = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+        /** Framing that logged in last per config, when the server gave no clear sign (true = WebSocket). */
+        internal val FRAMING = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     }
 }
 
@@ -1104,28 +1128,14 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         if (!quiet) Core.log(label + " · " + (if (n.locked) "•••" else n.addr + ":" + n.port) +
             (if (n.sshMode in Node.SSH_PROXY_MODES) " via proxy " + (if (n.locked) "•••" else n.proxyHost + ":" + n.proxyPort) else "") +
             (if (n.sshMode in Node.SSH_WS_MODES && !n.locked) " · " + n.path.ifEmpty { "/" } else ""))
-        val jsch = JSch()
-        jsch.hostKeyRepository = PinningHostKeyRepository(c, n.addr + ":" + n.port + ":" + user, n.hostKey, quiet)
-        val ses = jsch.getSession(user, n.addr, n.port)
-        ses.setPassword(pw)
-        val seenMessages = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-        ses.userInfo = PasswordUserInfo(pw) { msg ->
-            if (!quiet) for (line in SshLog.serverMessageLines(msg, listOf(pw, user)))
-                if (seenMessages.add(line)) Core.log(line)
+        val (ses, factory) = try { login(user, pw, label, null) } catch (e: Exception) {
+            // The WebSocket framing was only a guess and the login failed: try the other way once.
+            val f0 = lastFactory
+            if (dead || f0 == null || !f0.guessed || f0.usedWs == null || AuthFail.isAuth(e.message)) throw e
+            if (!quiet) Core.log("Login failed with " + (if (f0.usedWs == true) "WebSocket frames" else "plain SSH") + ", trying the other way")
+            login(user, pw, label, f0.usedWs != true)
         }
-        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "Auto"))
-        ses.setSocketFactory(factory)
-        ses.setConfig("StrictHostKeyChecking", "yes")
-        ses.setConfig("PreferredAuthentications", "password,keyboard-interactive")
-        ses.setConfig("compression.s2c", "none")
-        ses.setConfig("compression.c2s", "none")
-        val ciph = "aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,chacha20-poly1305@openssh.com,aes256-ctr"
-        ses.setConfig("cipher.s2c", ciph); ses.setConfig("cipher.c2s", ciph)
-        ses.setServerAliveInterval(20000)
-        ses.setServerAliveCountMax(4)
-        session = ses   // before connect, so stop() can interrupt a login still in progress
-        try { ses.connect(45000) } catch (e: Exception) { session = null
-            throw Exception(AuthFail.clearOrNull(label, e.message) ?: (label + " login: " + (e.message ?: "failed"))) }
+        factory.usedWs?.let { if (factory.guessed || lastForced) LayeredSocketFactory.FRAMING[factory.framingKey()] = it }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
             ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
@@ -1136,6 +1146,36 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         port = ss.port
         if (!quiet) Core.log("SSH Dynamic SOCKS forwarding listening on 127.0.0.1:" + ss.port)
         running = true
+    }
+
+    @Volatile private var lastFactory: LayeredSocketFactory? = null
+    @Volatile private var lastForced = false
+
+    private fun login(user: String, pw: String, label: String, forceWs: Boolean?): Pair<Session, LayeredSocketFactory> {
+        val jsch = JSch()
+        jsch.hostKeyRepository = PinningHostKeyRepository(c, n.addr + ":" + n.port + ":" + user, n.hostKey, quiet)
+        val ses = jsch.getSession(user, n.addr, n.port)
+        ses.setPassword(pw)
+        val seenMessages = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        ses.userInfo = PasswordUserInfo(pw) { msg ->
+            if (!quiet) for (line in SshLog.serverMessageLines(msg, listOf(pw, user)))
+                if (seenMessages.add(line)) Core.log(line)
+        }
+        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "Auto"), forceWs)
+        lastFactory = factory; lastForced = forceWs != null
+        ses.setSocketFactory(factory)
+        ses.setConfig("StrictHostKeyChecking", "yes")
+        ses.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+        ses.setConfig("compression.s2c", "none")
+        ses.setConfig("compression.c2s", "none")
+        val ciph = "aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,chacha20-poly1305@openssh.com,aes256-ctr"
+        ses.setConfig("cipher.s2c", ciph); ses.setConfig("cipher.c2s", ciph)
+        ses.setServerAliveInterval(30000)   // battery: fewer radio wake-ups, still well inside NAT timeouts
+        ses.setServerAliveCountMax(3)
+        session = ses   // before connect, so stop() can interrupt a login still in progress
+        try { ses.connect(45000) } catch (e: Exception) { session = null
+            throw Exception(AuthFail.clearOrNull(label, e.message) ?: (label + " login: " + (e.message ?: "failed"))) }
+        return ses to factory
     }
 
     private fun bigWindow(ch: com.jcraft.jsch.Channel) {

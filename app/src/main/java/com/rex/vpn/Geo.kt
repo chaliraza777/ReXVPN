@@ -224,7 +224,7 @@ object Geo {
         val h = host.trim().trim('[', ']')
         if (h.isEmpty()) return null
         return try {
-            val ip = InetAddress.getByName(h).hostAddress ?: return null
+            val ip = resolve(h) ?: return null
             if (!isPublicIp(ip)) return null
             // Through the tunnel while connected (Net), like the app's other requests.
             val body = Net.fetch("https://ipwho.is/" + ip + "?fields=success,country_code", "ReXVPN") { c ->
@@ -235,5 +235,19 @@ object Geo {
             if (!body.contains("\"success\":true") && !body.contains("\"success\": true")) return null
             normCode(Regex(""""country_code"\s*:\s*"([A-Za-z]{2})"""").find(body)?.groupValues?.get(1))
         } catch (e: Exception) { null }
+    }
+
+    /** Server name to IP. VPN off: the phone's DNS. VPN on: DNS-over-HTTPS through the tunnel
+     *  (the app itself is outside its own VPN, so a normal lookup would leave it). */
+    internal fun resolve(h: String): String? {
+        if (Core.isIp(h)) return h
+        if (Core.state == Core.OFF) return InetAddress.getByName(h).hostAddress
+        val body = Net.fetch("https://cloudflare-dns.com/dns-query?name=" + java.net.URLEncoder.encode(h, "UTF-8") + "&type=A", "ReXVPN") { c ->
+            c.setRequestProperty("Accept", "application/dns-json")
+            c.connectTimeout = 5000; c.readTimeout = 5000
+            if (c.responseCode != 200) return@fetch ""
+            c.inputStream.use { String(it.readBytes(), Charsets.UTF_8) }
+        }
+        return Regex(""""type"\s*:\s*1\s*,[^}]*"data"\s*:\s*"([0-9.]+)"""").find(body)?.groupValues?.get(1)
     }
 }

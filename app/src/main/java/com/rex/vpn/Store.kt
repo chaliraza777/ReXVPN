@@ -179,7 +179,18 @@ object Store {
         }
         val match = arrayOfNulls<Profile>(links.size)
         for ((i, link) in links.withIndex()) match[i] = take(byLink, link)
-        for ((i, link) in links.withIndex()) if (match[i] == null) match[i] = take(byKey, key(link))
+        // Changed links: several configs can share one key (same name and server). Each takes the
+        // old config whose link is most alike, so usage and selection stay with the right one.
+        fun alike(a: String, b: String): Int {
+            var p = 0; while (p < a.length && p < b.length && a[p] == b[p]) p++
+            var q = 0; while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] == b[b.length - 1 - q]) q++
+            return p + q
+        }
+        for ((i, link) in links.withIndex()) if (match[i] == null) {
+            val q = byKey[key(link)] ?: continue
+            val best = q.filter { it.id !in taken }.maxByOrNull { alike(it.link, link) } ?: continue
+            taken.add(best.id); q.remove(best); match[i] = best
+        }
         val made = links.mapIndexed { i, link ->
             val p = match[i]
             if (p == null) Profile(newId(), group, link)

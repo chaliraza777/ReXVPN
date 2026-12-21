@@ -206,7 +206,7 @@ class MainActivity : Base() {
         logList.divider = null
         logList.setPadding(dp(14), 0, dp(14), dp(16))
         logList.clipToPadding = false
-        logList.transcriptMode = ListView.TRANSCRIPT_MODE_ALWAYS_SCROLL
+        logList.transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL   // follows new lines while at the bottom; reading older lines is not pulled away
         logList.isNestedScrollingEnabled = false
         p2.addView(logList, lp(MATCH, 0, 1f))
         val logEmpty = label("No logs yet.\nConnect a config and the connection log will appear here.", 13.5f, C.muted)
@@ -754,8 +754,8 @@ class MainActivity : Base() {
         // Hidden logs cost nothing; the snapshot refreshes when the overlay opens.
         if (logsVisible) {
             val now = System.currentTimeMillis()
-            if (now - lastLogNotify >= 200) { lastLogNotify = now; logAd.refresh() }
-            else if (!logPending) { logPending = true; ui.postDelayed(logFlush, 200 - (now - lastLogNotify)) }
+            if (now - lastLogNotify >= 300) { lastLogNotify = now; logAd.refresh() }
+            else if (!logPending) { logPending = true; ui.postDelayed(logFlush, 300 - (now - lastLogNotify)) }
         }
     }
 
@@ -1969,16 +1969,23 @@ class MainActivity : Base() {
         /** Only the latest connection shows; earlier ones fold into one row (Copy still copies everything). */
         private var showAll = false
         private val EARLIER = "\u0000earlier"; private val LATEST_ONLY = "\u0000latest"
+        private val monoBold = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+        /** Rendered lines (bold / colours / banner HTML), at most ~600 kept. */
+        private val styled = object : LinkedHashMap<String, CharSequence>(256, 0.75f, true) {
+            override fun removeEldestEntry(e: MutableMap.MutableEntry<String, CharSequence>?) = size > 600
+        }
         fun refresh() {
             val all = synchronized(Core.logs) { ArrayList(Core.logs) }   // sidha: chronological, oldest top, newest bottom
             var start = 0
             for (i in all.indices.reversed()) if (i < all.size - 1 && all[i].endsWith(Core.DISCONNECT_SEPARATOR)) { start = i + 1; break }
             if (all.isEmpty()) showAll = false
-            snap = when {
+            val next = when {
                 start == 0 -> all
                 showAll -> listOf(LATEST_ONLY) + all
                 else -> listOf(EARLIER + start) + all.subList(start, all.size)
             }
+            if (next == snap) return   // nothing new: no redraw at all
+            snap = next
             notifyDataSetChanged()
         }
         override fun getCount() = snap.size
@@ -2016,59 +2023,65 @@ class MainActivity : Base() {
             // Server-message lines: only the label is bold (below); the banner
             // itself keeps whatever bold/colour the panel sent.
             t.typeface = if (kind in setOf(LogStyle.Kind.SUCCESS, LogStyle.Kind.ERROR, LogStyle.Kind.WARN, LogStyle.Kind.DISCONNECTED) && !s.contains("Server message: "))
-                android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
+                monoBold
             else android.graphics.Typeface.MONOSPACE
             t.gravity = if (kind == LogStyle.Kind.SEPARATOR) android.view.Gravity.CENTER
                         else android.view.Gravity.START
-            t.text = s; t.setTextColor(col); t.setOnClickListener(null)
-            // Zaroori cheezein bold + coloured inside the line: server:port,
-            // config name, Connected, DNS, proxy address, SNI, numbers.
-            val hls = LogStyle.highlights(s)
-            if (hls.isNotEmpty()) {
-                val sp = android.text.SpannableString(s)
-                val hc = if (kind == LogStyle.Kind.SUCCESS) C.green else C.accent
-                for (hl in hls) {
+            t.setTextColor(col); t.setOnClickListener(null)
+            // Styled text is built once per line and kept: scrolling and new lines no longer
+            // re-parse every visible line (that made the log screen stutter).
+            t.text = styled.getOrPut(s + "|" + C.light) {
+                var cur: CharSequence = s
+                // Zaroori cheezein bold + coloured inside the line: server:port,
+                // config name, Connected, DNS, proxy address, SNI, numbers.
+                val hls = LogStyle.highlights(s)
+                if (hls.isNotEmpty()) {
+                    val sp = android.text.SpannableString(s)
+                    val hc = if (kind == LogStyle.Kind.SUCCESS) C.green else C.accent
+                    for (hl in hls) {
+                        sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                            hl.start, hl.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        sp.setSpan(android.text.style.ForegroundColorSpan(hc),
+                            hl.start, hl.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    cur = sp
+                }
+                // Server banner HTML (panels send coloured markup) renders in colour, NetMod-style.
+                val marker = "Server message: "
+                val at = s.indexOf(marker)
+                if (at >= 0) {
+                    val parsed = BannerHtml.parse(s.substring(at + marker.length))
+                    val prefix = s.substring(0, at + marker.length)
+                    val sp = android.text.SpannableString(prefix + parsed.text)
+                    // "Server message:" label bold; banner colours kept, except near-white
+                    // on the light theme / near-black on dark, which would be invisible.
                     sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                        hl.start, hl.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    sp.setSpan(android.text.style.ForegroundColorSpan(hc),
-                        hl.start, hl.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        at, at + marker.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    for (st in parsed.spans) {
+                        val a = prefix.length + st.start
+                        val b = prefix.length + st.end
+                        st.color?.let { sp.setSpan(android.text.style.ForegroundColorSpan(
+                            BannerHtml.readableColor(it, C.light, C.text)), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+                        if (st.bold || st.italic) sp.setSpan(
+                            android.text.style.StyleSpan(
+                                (if (st.bold) android.graphics.Typeface.BOLD else 0) or
+                                (if (st.italic) android.graphics.Typeface.ITALIC else 0)),
+                            a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (st.underline) sp.setSpan(android.text.style.UnderlineSpan(), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (st.scale != 1f) sp.setSpan(android.text.style.RelativeSizeSpan(st.scale), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    cur = sp
                 }
-                t.text = sp
-            }
-            // Server banner HTML (panels send coloured markup) renders in colour, NetMod-style.
-            val marker = "Server message: "
-            val at = s.indexOf(marker)
-            if (at >= 0) {
-                val parsed = BannerHtml.parse(s.substring(at + marker.length))
-                val prefix = s.substring(0, at + marker.length)
-                val sp = android.text.SpannableString(prefix + parsed.text)
-                // "Server message:" label bold; banner colours kept, except near-white
-                // on the light theme / near-black on dark, which would be invisible.
-                sp.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                    at, at + marker.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                for (st in parsed.spans) {
-                    val a = prefix.length + st.start
-                    val b = prefix.length + st.end
-                    st.color?.let { sp.setSpan(android.text.style.ForegroundColorSpan(
-                        BannerHtml.readableColor(it, C.light, C.text)), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
-                    if (st.bold || st.italic) sp.setSpan(
-                        android.text.style.StyleSpan(
-                            (if (st.bold) android.graphics.Typeface.BOLD else 0) or
-                            (if (st.italic) android.graphics.Typeface.ITALIC else 0)),
-                        a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    if (st.underline) sp.setSpan(android.text.style.UnderlineSpan(), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    if (st.scale != 1f) sp.setSpan(android.text.style.RelativeSizeSpan(st.scale), a, b, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                // the time stays quiet grey, the message keeps its colour
+                if (kind != LogStyle.Kind.SEPARATOR && s.startsWith("[")) {
+                    val e = s.indexOf(']')
+                    if (e in 1..12) {
+                        val sp = android.text.SpannableString(cur)
+                        sp.setSpan(android.text.style.ForegroundColorSpan(C.muted), 0, e + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        cur = sp
+                    }
                 }
-                t.text = sp
-            }
-            // the time stays quiet grey, the message keeps its colour
-            if (kind != LogStyle.Kind.SEPARATOR && s.startsWith("[")) {
-                val e = s.indexOf(']')
-                if (e in 1..12) {
-                    val sp = android.text.SpannableString(t.text)
-                    sp.setSpan(android.text.style.ForegroundColorSpan(C.muted), 0, e + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    t.text = sp
-                }
+                cur
             }
             if (s.contains("Proxy tethering ·")) {
                 t.setTextColor(C.accent)

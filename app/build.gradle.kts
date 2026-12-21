@@ -17,7 +17,8 @@ android {
         versionCode = 100 + vc
         versionName = System.getenv("RX_VN") ?: "0.1.$vc"
         // Lock secret split into two masked halves (no plain copy in the APK).
-        val lockBytes = (System.getenv("RX_LOCK") ?: "rexvpn-dev").toByteArray(Charsets.UTF_8)
+        // No secret (test / local build): a random one-off key, never a known built-in one.
+        val lockBytes = (System.getenv("RX_LOCK") ?: ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }).toByteArray(Charsets.UTF_8)
         val mask = ByteArray(lockBytes.size).also { SecureRandom().nextBytes(it) }
         fun hex(b: ByteArray) = b.joinToString("") { "%02x".format(it) }
         buildConfigField("String", "LOCK_A", "\"" + hex(ByteArray(lockBytes.size) { i -> (lockBytes[i].toInt() xor mask[i].toInt()).toByte() }) + "\"")

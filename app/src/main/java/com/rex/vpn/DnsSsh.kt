@@ -114,8 +114,8 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         // fast ciphers first (AES-GCM uses the phone's AES hardware)
         val ciph = "aes128-gcm@openssh.com,aes256-gcm@openssh.com,aes128-ctr,chacha20-poly1305@openssh.com,aes256-ctr"
         ses.setConfig("cipher.s2c", ciph); ses.setConfig("cipher.c2s", ciph)
-        ses.setServerAliveInterval(20000)
-        ses.setServerAliveCountMax(4)
+        ses.setServerAliveInterval(30000)   // battery: fewer radio wake-ups, still well inside NAT timeouts
+        ses.setServerAliveCountMax(3)
         session = ses   // before connect, so stop() can interrupt a login still in progress
         try { ses.connect(45000) } catch (e: Exception) { session = null; stop()
             throw Exception(AuthFail.clearOrNull("SSH over " + nm, e.message) ?: ("SSH login over " + nm + ": " + (e.message ?: "failed"))) }

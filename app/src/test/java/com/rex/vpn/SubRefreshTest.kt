@@ -75,9 +75,10 @@ class SubRefreshTest {
 
     @Test fun batterySaving() {
         assertEquals(1, Battery.meterSecs(true))
-        assertEquals(5, Battery.meterSecs(false))
+        assertEquals(10, Battery.meterSecs(false))
         assertEquals(5, Battery.healthEvery(true))    // 5 polls × 3 s = 15 s
-        assertEquals(20, Battery.healthEvery(false))  // 60 s with the screen off
+        assertEquals(12, Battery.healthEvery(false))  // 12 polls × 10 s = 120 s with the screen off
+        assertEquals(10L, Battery.pollSecs(false))
     }
 
     @Test fun moveInsideItsGroupOnly() {
@@ -109,5 +110,12 @@ class SubRefreshTest {
         val all = listOf(Profile("c", "sub", "vless://z#1"), Profile("a", "sub", "vless://x#1"), Profile("b", "sub", "vless://y#1"))
         val out = Store.mergeGroup(all, "sub", listOf("vless://x#1", "vless://y#1", "vless://z#1", "vless://w#1"), key, ::id)
         assertEquals(listOf("c", "a", "b", "new1"), out.map { it.id })
+    }
+    @Test fun sameNameChangedLinksKeepTheirOwnUsage() {
+        // both configs of one server change a setting: each keeps its own usage
+        val all = listOf(Profile("a", "sub", "vless://x#path=/aa&v=1", used = 5), Profile("b", "sub", "vless://x#path=/bb&v=1", used = 9))
+        val out = Store.mergeGroup(all, "sub", listOf("vless://x#path=/bb&v=2", "vless://x#path=/aa&v=2"), key, ::id)
+        assertEquals(5L, out.first { it.link.contains("/aa") }.used)
+        assertEquals(9L, out.first { it.link.contains("/bb") }.used)
     }
 }

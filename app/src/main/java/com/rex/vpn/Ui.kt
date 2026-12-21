@@ -21,13 +21,14 @@ object C {
         light = l
         deep = 0xFF6D5DF6.toInt()
         if (l) {
-            bg = 0xFFF4F1FC.toInt(); card = 0xE6FFFFFF.toInt(); card2 = 0xD9EFEAFD.toInt(); sel = 0xE6EDE7FF.toInt(); line = 0x66B9A8E8
-            text = 0xFF1E1537.toInt(); muted = 0xFF6B6385.toInt(); logc = 0xFF4B3F72.toInt(); accent = 0xFF7C3AED.toInt()
+            // high contrast: pure white page, black text, readable grey (owner's choice)
+            bg = 0xFFFFFFFF.toInt(); card = 0xFFFFFFFF.toInt(); card2 = 0xFFF4F4F4.toInt(); sel = 0xFFF1EDFF.toInt(); line = 0x40000000
+            text = 0xFF000000.toInt(); muted = 0xFF2E2E2E.toInt(); logc = 0xFF111111.toInt(); accent = 0xFF7C3AED.toInt()
             gold = 0xFFB45309.toInt(); green = 0xFF0F9F5F.toInt(); red = 0xFFDC2626.toInt(); amber = 0xFFC27803.toInt(); coral = 0xFFC2410C.toInt(); ripple = 0x1F000000
         } else {
-            // neutral dark (grey, not purple); the accent stays violet
-            bg = 0xFF0E1016.toInt(); card = 0xD91D2029.toInt(); card2 = 0xCC272B36.toInt(); sel = 0xE6262A42.toInt(); line = 0x4D8B7CF8
-            text = 0xFFECEEF2.toInt(); muted = 0xFF9AA1AC.toInt(); logc = 0xFFC3C9D3.toInt(); accent = 0xFF8B7CF8.toInt()
+            // high contrast: pure black page, white text, light grey (owner's choice); the accent stays violet
+            bg = 0xFF000000.toInt(); card = 0xFF0C0C0C.toInt(); card2 = 0xFF161616.toInt(); sel = 0xFF16132A.toInt(); line = 0x47FFFFFF
+            text = 0xFFFFFFFF.toInt(); muted = 0xFFD9D9D9.toInt(); logc = 0xFFF0F0F0.toInt(); accent = 0xFF8B7CF8.toInt()
             gold = 0xFFFAC775.toInt(); green = 0xFF3FD18B.toInt(); red = 0xFFF26B6B.toInt(); amber = 0xFFF0B44C.toInt(); coral = 0xFFF0997B.toInt(); ripple = 0x22FFFFFF
         }
     }
@@ -62,7 +63,7 @@ fun glass(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): Gradien
         fun ch(v: Int) = (v + (255 - v) * f).toInt().coerceIn(0, 255)
         return (a shl 24) or (ch((c shr 16) and 0xFF) shl 16) or (ch((c shr 8) and 0xFF) shl 8) or ch(c and 0xFF)
     }
-    val g = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(shift(color, if (C.light) 0.05f else 0.10f), color))
+    val g = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(shift(color, if (C.light) 0.0f else 0.05f), color))
     g.cornerRadius = radius
     if (strokeW > 0) g.setStroke(strokeW, stroke)
     return g
@@ -71,8 +72,7 @@ fun glass(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): Gradien
 /** Page backdrop: soft violet-tinted gradient so glass cards have something to float over. */
 fun pageBg(): GradientDrawable = GradientDrawable(
     GradientDrawable.Orientation.TL_BR,
-    if (C.light) intArrayOf(0xFFF8F5FF.toInt(), 0xFFECE6FB.toInt(), 0xFFE3F4F7.toInt())
-    else intArrayOf(0xFF12101E.toInt(), 0xFF0E1016.toInt(), 0xFF0C1418.toInt()))
+    if (C.light) intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()) else intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt()))
 
 fun Context.press(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): Drawable =
     android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(C.ripple), glass(color, radius, stroke, strokeW), box(-0x1, radius))

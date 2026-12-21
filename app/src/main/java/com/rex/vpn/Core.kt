@@ -93,7 +93,8 @@ object Core {
     /** Kill switch (Settings, default off): if the VPN drops, traffic stays blocked inside the
      *  TUN instead of leaking direct, until it reconnects or the user disconnects manually.
      *  App-level only — Android Always-on VPN (Settings shortcut) is the system-level version. */
-    fun killSwitch(c: Context) = Store.flag(c, "kill", false)
+    /** The kill switch was removed (owner's choice): always off. */
+    fun killSwitch(@Suppress("UNUSED_PARAMETER") c: Context) = false
 
     /** Pure kill-switch decision (unit-tested): block only on an unplanned drop with the
      *  toggle on; a manual disconnect always restores the internet at once. */
@@ -283,7 +284,8 @@ object Core {
         }
         if (localPort == 0 && n.type !in setOf("hy2", "wg")) {
             val st = pob.optJSONObject("streamSettings") ?: JSONObject().also { pob.put("streamSettings", it) }
-            st.put("sockopt", (st.optJSONObject("sockopt") ?: JSONObject()).put("tcpKeepAliveIdle", 30).put("tcpKeepAliveInterval", 15))
+            // battery: a keep-alive probe wakes the radio; 60 s / 30 s still keeps mobile NAT open
+            st.put("sockopt", (st.optJSONObject("sockopt") ?: JSONObject()).put("tcpKeepAliveIdle", 60).put("tcpKeepAliveInterval", 30))
         }
         outs.put(pob)
         // parallel DNS tunnels: one outbound per local port, Xray spreads the connections over them

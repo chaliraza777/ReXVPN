@@ -107,10 +107,19 @@ class SettingsActivity : Base() {
         return v
     }
 
+    /** Settings the running connection is built from: changing one reconnects at once,
+     *  so the screen never shows a setting that is not in use yet. */
+    private val LIVE = setOf("ipv6", "lan", "quic", "dstrat", "sniff", "mux", "frag", "frag_p", "frag_l", "frag_i", "loglevel",
+        "mtu", "dns1", "dns2", "udp_up", "udp_down", "udp_pmtu", "tlstype", "wakelock", "testurl")
+    private fun applyNow(k: String) {
+        if (k in LIVE && Core.state != Core.OFF) { TunService.restart(this); toast("Reconnecting to use the new setting") }
+    }
+
     private fun tog(k: String, d: Boolean, t: String, sub: String) {
         var r: LinearLayout? = null
         r = row(t, sub, Store.flag(this, k, d)) {
             flip(r, k, d)
+            applyNow(k)
             if (ToggleUi.needsRedraw(k)) draw()
         }
     }
@@ -132,7 +141,7 @@ class SettingsActivity : Base() {
                 val v = e.text.toString().trim().ifEmpty { d }
                 val bad = SettingCheck.why(v, num, range)
                 if (bad != null) { e.error = bad; toast(bad); return@setOnClickListener }
-                Store.setStr(this, k, v); if (restart) TunService.restart(this); dlg.dismiss(); draw()
+                Store.setStr(this, k, v); if (restart) TunService.restart(this) else applyNow(k); dlg.dismiss(); draw()
             }
         }
         dlg.show()
@@ -192,7 +201,7 @@ class SettingsActivity : Base() {
     /** This phone's addresses on Wi-Fi / hotspot (what other devices type as the proxy). */
     private fun myIps(): List<String> = Core.hotspotIps()
     private fun pick(k: String, d: String, t: String, opts: List<String>) = row(t, Store.str(this, k, d), null) {
-        AlertDialog.Builder(this).setTitle(t).setSingleChoiceItems(opts.toTypedArray(), opts.indexOf(Store.str(this, k, d))) { di, w -> Store.setStr(this, k, opts[w]); di.dismiss(); draw() }.show()
+        AlertDialog.Builder(this).setTitle(t).setSingleChoiceItems(opts.toTypedArray(), opts.indexOf(Store.str(this, k, d))) { di, w -> Store.setStr(this, k, opts[w]); di.dismiss(); applyNow(k); draw() }.show()
     }
 
     /** App list with search and checkboxes (apps that use the internet). */
@@ -258,7 +267,7 @@ class SettingsActivity : Base() {
             }
         })
         AlertDialog.Builder(this).setTitle("Choose apps").setView(box)
-            .setPositiveButton("Save") { _, _ -> Store.setStr(this, "apps", chosen.joinToString(",")); toast("Reconnect to use the new app list"); draw() }
+            .setPositiveButton("Save") { _, _ -> Store.setStr(this, "apps", chosen.joinToString(",")); if (Core.state != Core.OFF) { TunService.restart(this); toast("Reconnecting with the new app list") }; draw() }
             .setNegativeButton("Cancel", null).show()
     }
 
@@ -281,7 +290,7 @@ class SettingsActivity : Base() {
         row("Mode", mapOf("off" to "All apps use the VPN", "only" to "Only selected apps use the VPN", "bypass" to "Selected apps skip the VPN")[mode] ?: "", null) {
             val keys = arrayOf("off", "only", "bypass")
             AlertDialog.Builder(this).setTitle("Per-app proxy")
-                .setSingleChoiceItems(arrayOf("Off (all apps)", "Only selected apps", "Bypass selected apps"), keys.indexOf(mode).coerceAtLeast(0)) { d, w -> Store.setStr(this, "apps_mode", keys[w]); d.dismiss(); draw() }
+                .setSingleChoiceItems(arrayOf("Off (all apps)", "Only selected apps", "Bypass selected apps"), keys.indexOf(mode).coerceAtLeast(0)) { d, w -> Store.setStr(this, "apps_mode", keys[w]); d.dismiss(); if (Core.state != Core.OFF) TunService.restart(this); draw() }
                 .show()
         }
         if (mode != "off") row("Choose apps", if (n == 0) "None selected" else "$n app(s) selected", null) { pickApps() }
@@ -292,7 +301,6 @@ class SettingsActivity : Base() {
         tog("boot", false, "Connect on start", "Connect the selected config when the phone starts")
         tog("nspeed", true, "Speed in notification", "Live ↓ ↑ speed, flag and line in the notification card (battery-friendly: pauses while the screen is off)")
         tog("all_tab", false, "📚 All configs in Default", "The Default tab also shows every subscription's configs, with the subscription name (📂) under each")
-        tog("kill", false, "🛡 Kill switch", "If the VPN drops, internet stays blocked inside the VPN (no leak) until it reconnects or you disconnect yourself. App-level: for system-level blocking also turn on Always-on VPN below")
         tog("wakelock", true, "WakeLock", "Keeps the CPU awake while connected, so the VPN does not drop with the screen off. Turn off to save battery")
         sec("SSH options")
         pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"))

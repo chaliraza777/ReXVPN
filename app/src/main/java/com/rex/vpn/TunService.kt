@@ -39,9 +39,10 @@ import java.util.concurrent.TimeUnit
  * answering" check runs every 60 s instead of 15 s. Traffic totals stay exact.
  */
 internal object Battery {
-    fun meterSecs(screenOn: Boolean): Int = if (screenOn) 1 else 5
-    /** supervise() polls every 3 s: 5 polls = 15 s, 20 polls = 60 s. */
-    fun healthEvery(screenOn: Boolean): Int = if (screenOn) 5 else 20
+    fun meterSecs(screenOn: Boolean): Int = if (screenOn) 1 else 10
+    /** supervise() wakes every 3 s (screen on) or 10 s (off): 5 polls = 15 s, 12 polls = 120 s. */
+    fun healthEvery(screenOn: Boolean): Int = if (screenOn) 5 else 12
+    fun pollSecs(screenOn: Boolean): Long = if (screenOn) 3 else 10
 }
 
 internal object RetryWait {
@@ -251,7 +252,6 @@ class TunService : VpnService() {
         profId = p?.id ?: ""
         sessionNode = n
         if (n.type == "ovpn") { Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = "" } // no Xray inbound to serve leak test
-        if (Core.killSwitch(this)) Core.log("Kill switch on: if the VPN drops, traffic stays blocked until it reconnects or you disconnect")
         watchNetwork(g)
         watchScreen(g)
         var tries = 0
@@ -390,7 +390,11 @@ class TunService : VpnService() {
         val apps = Store.selectedApps(Store.str(this, "apps", ""), packageName)
         if (mode == "only") {
             // Empty selection is refused in session() before this; never fall back to all apps here.
-            for (a in apps) try { b.addAllowedApplication(a) } catch (e: Exception) { }
+            var added = 0
+            for (a in apps) try { b.addAllowedApplication(a); added++ } catch (e: Exception) { }
+            // None of the chosen apps is installed any more: Android would then tunnel EVERY app
+            // (ReX VPN itself too, a loop). Refuse instead.
+            if (added == 0) throw Fatal("Per-app proxy: none of the selected apps is installed. Choose apps in Settings, or set per-app proxy to Off.")
         }
         else {
             b.addDisallowedApplication(packageName)
@@ -490,6 +494,7 @@ class TunService : VpnService() {
             try { old?.close() } catch (e: Exception) { }
             Core.log("VPN address " + s.ip + "/" + s.prefix + " · DNS " + s.dns.ifEmpty { Core.dns(this) }.joinToString(", "))
             fd
+        } catch (e: Fatal) { Core.log(e.message ?: "VPN interface refused"); null
         } catch (e: Exception) { Core.log("OpenVPN: VPN interface: " + (e.message ?: "error")); null }
     }
 
@@ -518,7 +523,7 @@ class TunService : VpnService() {
             return alive(g)
         }
         while (alive(g)) {
-            val ev = events.poll(3, TimeUnit.SECONDS)
+            val ev = events.poll(Battery.pollSecs(screenOn()), TimeUnit.SECONDS)   // events still wake it at once
             if (!alive(g)) return
             when (ev) {
                 "lost" -> { Core.go(Core.CONNECTING); foreground("Waiting for internet…"); Core.log("No internet: waiting…"); continue }
@@ -527,8 +532,8 @@ class TunService : VpnService() {
                     if (!alive(g)) return
                     if (!Core.auto(this)) { shutdown("Network changed and auto reconnect is off: disconnected"); return }
                     if (ovpn != null) { Core.log("Network changed: OpenVPN reconnects"); ovpn?.networkChange(); continue }
-                    n = freshNode(n) ?: run { shutdown("The config was removed (subscription refresh): choose another one", retry = false); return }
-                    reconnect(g, n, "Network changed, reconnecting…"); fails = 0; continue
+                    // counted like any reconnect: a dead server can not dodge the limit through network changes
+                    if (!again("Network changed, reconnecting…")) return; fails = 0; continue
                 }
                 "restart" -> { n = freshNode(n) ?: run { shutdown("The config was removed (subscription refresh): choose another one", retry = false); return }
                     reconnect(g, n, "Reconnecting with the new settings…"); fails = 0; continue }
@@ -762,7 +767,8 @@ class TunService : VpnService() {
         // Same deltas into the daily history (server/protocol split for the
         // Usage card). Locked configs record only a generic name.
         val node = Store.profiles(this).firstOrNull { it.id == profId }?.node
-        val server = node?.displayName ?: Core.name
+        // same-name configs stay apart in the Usage card (name + server; locked = name only)
+        val server = node?.let { if (it.locked) it.displayName else it.displayName + " · " + it.addr + ":" + it.port } ?: Core.name
         val proto = node?.label?.trim('(', ')') ?: ""
         Store.recordUsage(this, Core.sessRx - savedRx, Core.sessTx - savedTx,
             onSec - savedOnSec, contSec, histPeak, server, proto)
@@ -912,39 +918,7 @@ class TunService : VpnService() {
      */
     private fun shutdown(why: String?, manual: Boolean = false, revoked: Boolean = false, retry: Boolean = true,
                          keepForeground: Boolean = false, beginToken: Int? = null) {
-        // Kill switch: an unplanned drop keeps the TUN up blackholing traffic (engines stopped,
-        // routes retained) instead of leaking direct. Manual disconnect always releases it.
-        if (Core.shouldBlock(Core.killSwitch(this), manual, revoked) && (tun != null || sessionNode != null)) {
-            var h: Helper? = null; var o: Ovpn? = null; var c: CoreController? = null
-            synchronized(lock) {
-                if (on) { saveUsage() }
-                gen++
-                on = true
-                h = helper; helper = null; o = ovpn; ovpn = null; c = core; core = null
-                if (tun == null) sessionNode?.let { n -> try { tun = establishXray(n) } catch (e: Throwable) { } }
-            }
-            unwatchNetwork(); unwatchScreen(); events.clear()
-            Core.running = null
-            Core.rxSpeed = 0; Core.txSpeed = 0; Core.livePing = -1
-            releaseWakeLock()
-            if (why != null) Core.log(why)
-            Core.name = ""; Core.quiet = false; Core.mask = listOf()
-            Core.go(Core.BLOCKED)
-            Core.log("🛡 Kill switch: VPN dropped — internet is BLOCKED (no leak). " +
-                if (retry && Core.auto(this)) "Reconnecting…" else "Tap disconnect to restore internet, or connect again.")
-            foreground("🛡 Kill switch: traffic blocked")
-            QuickTile.refresh(this); RexWidget.refresh(this)
-            Thread {
-                try { h?.stop() } catch (e: Throwable) { }
-                try { o?.stop() } catch (e: Throwable) { }
-                try { c?.stopLoop() } catch (e: Throwable) { }
-            }.start()
-            if (retry && Core.auto(this)) Thread {
-                Thread.sleep(10_000)
-                if (on && Core.state == Core.BLOCKED) begin()
-            }.apply { isDaemon = true }.start()
-            return
-        }
+        // (The kill switch was removed: a drop always ends cleanly, no timer can start it again after STOP.)
         var t: ParcelFileDescriptor? = null; var c: CoreController? = null; var h: Helper? = null; var o: Ovpn? = null
         synchronized(lock) {
             if (on) { saveUsage(); profId = "" }
