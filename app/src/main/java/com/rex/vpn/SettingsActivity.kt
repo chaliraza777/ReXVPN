@@ -311,7 +311,7 @@ class SettingsActivity : Base() {
 
     private fun drawMain() {
         sec("General")
-        tog("boot", false, "Connect on start", "Connect the selected config when the phone starts")
+        tog("boot", false, "Connect on start", "Connect the selected config when the phone starts (after an app update only if it was connected)")
         tog("nspeed", true, "Speed in notification", "Live ↓ ↑ speed, flag and line in the notification card (battery-friendly: pauses while the screen is off)")
         tog("all_tab", false, "📚 All configs in Default", "The Default tab also shows every subscription's configs, with the subscription name (📂) under each")
         tog("sub_auto", true, "Auto update subscription", "Download your subscriptions again by themselves (each one can be turned off on the Subscriptions screen)")
