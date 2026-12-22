@@ -9,12 +9,20 @@ on:
     tags: ['v*']
   workflow_dispatch:
 
+# Building only reads. Only the small release job below may write (make a release).
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    outputs:
+      vn: ${{ steps.ver.outputs.vn }}
+      tag: ${{ steps.ver.outputs.tag }}
+      name: ${{ steps.ver.outputs.name }}
+      pre: ${{ steps.ver.outputs.pre }}
+    env:
+      NDK_VERSION: 30.0.16248370
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4 (pinned)
 
@@ -26,6 +34,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a   # v4 (pinned)
         with:
           gradle-version: '8.11.1'
+
+      - name: Android NDK (one exact version for every engine)
+        run: |
+          D="$ANDROID_HOME/ndk/$NDK_VERSION"
+          if [ ! -d "$D" ]; then (yes || true) | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null; fi
+          test -d "$D"
+          echo "ANDROID_NDK_LATEST_HOME=$D" >> "$GITHUB_ENV"
 
       - name: Xray core (AndroidLibXrayLite)
         run: |
@@ -55,7 +70,7 @@ jobs:
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5 (pinned)
         with:
-          go-version: stable
+          go-version: '1.27.5'
           cache: false
 
       - name: DNS tunnel engines (dnstt and VayDNS clients)
@@ -111,7 +126,7 @@ jobs:
           git -C /tmp/ssr fetch -q --depth 1 origin 7de506b222c83ae97a19a618e33fe26899af1bd5 && git -C /tmp/ssr checkout -q FETCH_HEAD   # pinned commit
           git -C /tmp/ssr submodule update -q --init --recursive --depth 1
           rustup target add aarch64-linux-android armv7-linux-androideabi
-          cargo install cargo-ndk --locked
+          cargo install cargo-ndk --version 4.1.2 --locked
           export ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ANDROID_PLATFORM=26
           cd /tmp/ssr
           TC=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
@@ -207,14 +222,28 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4 (pinned)
         with:
           name: ReXVPN-${{ steps.ver.outputs.vn }}
-          path: out/*.apk
+          path: |
+            out/*.apk
+            out/notes.md
+
+  release:
+    needs: build
+    if: contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[beta]')
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: write
+      actions: read   # the APK built by the job above
+    steps:
+      - name: Get the built APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download ${{ github.run_id }} -R "$GITHUB_REPOSITORY" -n "ReXVPN-${{ needs.build.outputs.vn }}" -D out && ls out
 
       - name: Release
-        if: contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[beta]')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65   # v2 (pinned)
         with:
-          tag_name: ${{ steps.ver.outputs.tag }}
-          name: ${{ steps.ver.outputs.name }}
-          prerelease: ${{ steps.ver.outputs.pre }}
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: ${{ needs.build.outputs.name }}
+          prerelease: ${{ needs.build.outputs.pre }}
           body_path: out/notes.md
           files: out/*.apk

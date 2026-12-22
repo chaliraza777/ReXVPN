@@ -37,10 +37,12 @@ object SubSync {
      * Download and save one subscription (on a background thread). null = it is already
      * updating. A connected config that came from it and changed is reconnected at once.
      */
-    fun run(c0: Context, g: Group, auto: Boolean = false): Result? {
+    fun run(c0: Context, g0: Group, auto: Boolean = false): Result? {
         val c = c0.applicationContext
-        if (!updating.add(g.id)) return null
+        if (!updating.add(g0.id)) return null
         try {
+            // the subscription as it is saved NOW: the caller's copy can be from before an edit
+            val g = Store.groups(c).firstOrNull { it.id == g0.id } ?: g0
             Core.log((if (auto) "Auto update: " else "Updating ") + g.name + "…")
             val selBefore = Store.selected(c)
             var info: LongArray? = null
@@ -60,7 +62,7 @@ object SubSync {
             else if (r.first == null && certPin == null) Core.log((if (auto) "Auto update failed: " else "Update failed: ") + g.name + ": " + r.second)
             else if (certPin != null && auto) Core.log("Auto update: " + g.name + " needs its panel certificate confirmed (tap Update once)")
             return Result(r.first, if (r.first == null) r.second else null, certPin, saved)
-        } finally { updating.remove(g.id) }
+        } finally { updating.remove(g0.id) }
     }
 
     /**
@@ -69,15 +71,42 @@ object SubSync {
      * a subscription deleted meanwhile is not brought back. Returns the line for log/toast.
      */
     private fun save(c: Context, g: Group, nodes: List<Node>, pin: String, info: LongArray?): String {
-        val gs = Store.groups(c)
-        val x = gs.firstOrNull { it.id == g.id } ?: return g.name + ": subscription was removed, update ignored"
-        if (g.pin.isEmpty() && pin.isNotEmpty() && x.pin.isEmpty()) { x.pin = pin; Core.log("Saved the panel certificate of " + g.name) }
-        info?.let { u -> x.up = u[0]; x.down = u[1]; x.total = u[2]; x.expire = u[3] }
-        x.updated = System.currentTimeMillis()
-        Store.saveGroups(c, gs)
+        val problem = Store.editGroups(c) { gs ->
+            val x = gs.firstOrNull { it.id == g.id }
+            val why = saveProblem(g.url, x?.url)
+            if (x != null && why == null) {
+                if (g.pin.isEmpty() && pin.isNotEmpty() && x.pin.isEmpty()) { x.pin = pin; Core.log("Saved the panel certificate of " + g.name) }
+                info?.let { u -> x.up = u[0]; x.down = u[1]; x.total = u[2]; x.expire = u[3] }
+                // an empty answer is not an update: the date stays, so the next automatic try comes soon
+                if (nodes.isNotEmpty()) x.updated = System.currentTimeMillis()
+            }
+            why
+        }
+        if (problem != null) return g.name + ": " + problem
         if (nodes.isEmpty()) return g.name + ": the panel sent no configs, kept the old ones"
         val changed = Store.replaceGroup(c, g.id, nodes)
         return g.name + ": " + nodes.size + " config(s)" + if (changed) " · your chosen config is no longer in it, picked the first one" else ""
+    }
+
+    /** Why a finished download must not be saved, or null. [nowUrl] = the subscription's link now
+     *  (null = deleted meanwhile). Pure, unit-tested. */
+    internal fun saveProblem(downloadedUrl: String, nowUrl: String?): String? = when {
+        nowUrl == null -> "subscription was removed, update ignored"
+        nowUrl != downloadedUrl -> "its link was changed during the download, old download ignored"
+        else -> null
+    }
+
+    /** "Update all": every subscription one after another. [step] after each one. Returns
+     *  (updated, names that failed). Runs on the caller's background thread. */
+    fun updateAll(c: Context, step: () -> Unit): Pair<Int, List<String>> {
+        var ok = 0; val bad = mutableListOf<String>()
+        for (g in Store.groups(c)) {
+            if (g.id == "default" || g.url.isEmpty()) continue
+            val r = run(c, g)
+            if (r != null) { if (!r.nodes.isNullOrEmpty()) ok++ else bad.add(g.name) }
+            step()
+        }
+        return ok to bad
     }
 
     /** Update every subscription that is due, one after another, in the background.

@@ -70,7 +70,7 @@ class ToolsTest {
     @Test fun dnsCleaning() {
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), Core.cleanDns(listOf("1.1.1.1", "1.0.0.1")))
         assertEquals(listOf("8.8.8.8"), Core.cleanDns(listOf(" 8.8.8.8 ", "not-an-ip", "")))
-        assertEquals(listOf("1.1.1.1", "1.0.0.1"), Core.cleanDns(listOf("", "dns.example.com")))   // never left with none
+        assertEquals(listOf("8.8.8.8", "8.8.4.4"), Core.cleanDns(listOf("", "dns.example.com")))   // never left with none
         assertEquals(listOf("2606:4700:4700::1111"), Core.cleanDns(listOf("2606:4700:4700::1111")))
         assertTrue(Core.isIp("255.255.255.255"))
         assertFalse(Core.isIp("256.1.1.1"))

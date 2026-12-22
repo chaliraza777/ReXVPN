@@ -41,7 +41,7 @@ class Node {
     var res = "1.1.1.1:53"      // dns tunnels: the DNS resolver
     var dnsMode = "udp"         // dns tunnels: udp | dot | doh (how the queries reach the resolver)
     var rtype = "txt"           // VayDNS: record type (must match the server)
-    var qlen = 0                // VayDNS: max query name length, 0 = default
+    var qlen = 0                // VayDNS: max query name length, 0 = default (253, see DEFAULT_QLEN)
     var rps = 0                 // VayDNS: queries per second, 0 = unlimited
     var keep = 400              // Slipstream: QUIC keep-alive (ms)
     var cc = "bbr"              // Slipstream: congestion control (bbr | dcubic); BBR is much faster over DNS
@@ -54,6 +54,9 @@ class Node {
     var plugin = ""             // ss SIP003 plugin (kept for sharing; Xray cannot run it)
     var reserved = ""           // wg reserved bytes, e.g. "1,2,3" (WARP)
     var wgKeep = 0              // wg PersistentKeepalive seconds, 0 = off
+    /** wg: the server's IP, looked up before the tunnel starts (never saved or shared). Xray would
+     *  look the name up THROUGH the tunnel that is not up yet, and wait for itself forever. */
+    var dialIp = ""
     var extra = ""              // XHTTP extra (JSON, from the link)
     var par = 1                 // DNS tunnels: parallel tunnels (more resolvers / sessions, Xray spreads connections)
     var sshMode = "ws"          // ssh: ssh (plain) | ws | wstls | tls | proxy | proxytls | wsproxy | wsproxytls
@@ -253,7 +256,8 @@ class Node {
                 .put("settings", JSONObject().put("version", 2).put("address", addr).put("port", port)).put("streamSettings", st)
         }
         if (type == "wg") {
-            val peer = JSONObject().put("publicKey", pbk).put("endpoint", hostPart() + ":" + port).put("allowedIPs", JSONArray(listOf("0.0.0.0/0", "::/0")))
+            val at = dialIp.ifEmpty { addr }.trim('[', ']')
+            val peer = JSONObject().put("publicKey", pbk).put("endpoint", (if (at.contains(':')) "[$at]" else at) + ":" + port).put("allowedIPs", JSONArray(listOf("0.0.0.0/0", "::/0")))
             if (psk.isNotEmpty()) peer.put("preSharedKey", psk)
             if (wgKeep > 0) peer.put("keepAlive", wgKeep)
             val addrs = wgIp.split(',').map { it.trim() }.filter { it.isNotEmpty() }
@@ -598,6 +602,10 @@ class Node {
         val DNS = linkedMapOf("dnstt" to "SlowDNS", "vay" to "VayDNS", "slip" to "Slipstream")
         /** Every DNS tunnel type: the SSH ones and V2Ray + DNS (VLESS inside dnstt). */
         val TUNNELS = LinkedHashMap(DNS).also { it["v2dns"] = "V2Ray + DNS" }
+        /** VayDNS query length when the config does not set one: the longest a DNS name may be (fastest). */
+        const val DEFAULT_QLEN = 253
+        /** SlipNet writes its own app default (5000 ms) in every link; the engine's default is 400 ms. */
+        private const val SLIPNET_KEEP = 5000
         val RTYPES = listOf("txt", "cname", "a", "aaaa", "mx", "ns", "srv", "caa", "null")
 
         /** SSH combinations from the WS / TLS / Proxy dropdowns (plain SSH = all "none"). */
@@ -706,8 +714,12 @@ class Node {
             n.id = f[12] + ":" + f[13]
             n.addr = f[19].ifEmpty { f[3] }
             n.port = f[17].toIntOrNull() ?: 22
-            if (n.type == "slip") { n.keep = f[6].toIntOrNull()?.coerceIn(100, 65000) ?: 400; if (f[7] == "bbr" || f[7] == "dcubic") n.cc = f[7] }
-            if (n.type == "vay") f.getOrNull(37)?.lowercase()?.takeIf { it in RTYPES }?.let { n.rtype = it }
+            if (n.type == "slip") { n.keep = f[6].toIntOrNull()?.takeIf { it != SLIPNET_KEEP }?.coerceIn(100, 65000) ?: 400; if (f[7] == "bbr" || f[7] == "dcubic") n.cc = f[7] }
+            if (n.type == "vay") {
+                // SlipNet's own field order: 42 = record type, 43 = query length (37 = short older links)
+                (f.getOrNull(42)?.lowercase()?.takeIf { it in RTYPES } ?: f.getOrNull(37)?.lowercase()?.takeIf { it in RTYPES })?.let { n.rtype = it }
+                f.getOrNull(43)?.toIntOrNull()?.takeIf { it in 30..253 }?.let { n.qlen = it }
+            }
             n.name = dec(link.substringAfter('#', "")).ifEmpty { f[12] + " · " + DNS[n.type] }
             if (n.ns.isEmpty() || f[12].isEmpty()) return null
             return n

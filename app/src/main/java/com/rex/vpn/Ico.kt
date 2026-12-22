@@ -132,8 +132,13 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
             }
             "sort" -> { c.drawLine(x(4f), y(7f), x(20f), y(7f), p); c.drawLine(x(4f), y(12f), x(15f), y(12f), p); c.drawLine(x(4f), y(17f), x(10f), y(17f), p) }
             "refresh" -> {
-                c.drawArc(RectF(x(4f), y(4f), x(20f), y(20f)), -60f, 300f, false, p)
-                c.drawLine(x(16f), y(3f), x(17f), y(6.8f), p); c.drawLine(x(17f), y(6.8f), x(13.2f), y(7.8f), p)
+                // open circle whose end runs into a clear arrow head at the top right
+                c.drawArc(RectF(x(4f), y(4f), x(20f), y(20f)), 20f, 295f, false, p)
+                val r = Path(); r.moveTo(x(17.7f), y(6.3f)); r.lineTo(x(21f), y(9.5f))
+                r.moveTo(x(21f), y(4f)); r.lineTo(x(21f), y(9.5f)); r.lineTo(x(15.5f), y(9.5f)); c.drawPath(r, p)
+            }
+            "back" -> {
+                val r = Path(); r.moveTo(x(20f), y(12f)); r.lineTo(x(4f), y(12f)); r.moveTo(x(11f), y(5f)); r.lineTo(x(4f), y(12f)); r.lineTo(x(11f), y(19f)); c.drawPath(r, p)
             }
             "link" -> {
                 c.drawRoundRect(RectF(x(2.5f), y(9f), x(13f), y(15f)), s / 8f, s / 8f, p)

@@ -57,7 +57,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             (if (n.gso) listOf("--gso") else listOf())
         n.type == "vay" || n.fast -> listOf(bin) + transport(res[0], raw) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
             (if (n.type == "vay") listOf("-record-type", n.rtype) else listOf("-dnstt-compat")) +
-            (if (n.qlen > 0) listOf("-max-qname-len", n.qlen.toString()) else listOf()) +
+            (if (n.qlen > 0 || n.type == "vay") listOf("-max-qname-len", (if (n.qlen > 0) n.qlen else Node.DEFAULT_QLEN).toString()) else listOf()) +
             (if (n.rps > 0) listOf("-rps", n.rps.toString()) else listOf()) + (if (mode == "udp") vayTune else listOf())
         else -> listOf(bin) + transport(res[0], raw) + (if (mode != "udp") listOf("-utls", "Chrome") else listOf()) + listOf("-pubkey", n.pbk, n.ns, "127.0.0.1:$local")
     }

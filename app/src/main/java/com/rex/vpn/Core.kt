@@ -32,7 +32,18 @@ object Core {
 
     fun listen(f: () -> Unit) { listeners.add(f) }
     fun unlisten(f: () -> Unit) { listeners.remove(f) }
-    fun changed() = main.post { listeners.toList().forEach { it() } }
+    /** Tell the screens. Many calls close together (a burst of log lines) become one: the
+     *  main thread used to get a message per line, which made the log and the list stutter. */
+    fun changed() {
+        if (!changePosted.compareAndSet(false, true)) return
+        main.post { changePosted.set(false); listeners.toList().forEach { it() } }
+    }
+    private val changePosted = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Goes up with every change of the log, so a screen can tell cheaply that nothing is new. */
+    @Volatile var logVersion = 0L
+        private set
+    /** The VPN is moving to another config: the old one is closing, the new one starts right after. */
+    @Volatile var switching = false
 
     /** Hide each word of [mask] in a log line. Long ones anywhere; short ones (2 to 5 letters)
      *  only as a whole word, so a short username never cuts other words apart. Pure, tested. */
@@ -74,6 +85,7 @@ object Core {
         synchronized(logs) {
             logs.add("[" + fmt.format(Date()) + "] " + s)
             while (logs.size > 400) logs.removeAt(0)
+            logVersion++
         }
         changed()
     }
@@ -92,7 +104,7 @@ object Core {
     /** Logs belong to the session: clearing the app from recents while disconnected wipes them,
      *  but a live VPN keeps its log (the service keeps running after the task is swiped away). */
     fun shouldClearLogsOnTaskRemoved(state: Int): Boolean = state == OFF
-    fun clearLogs() { synchronized(logs) { logs.clear() }; changed() }
+    fun clearLogs() { synchronized(logs) { logs.clear(); logVersion++ }; changed() }
 
     /** Session separator appended once when a session ends, so the next connect's
      *  logs start visibly below a line ("ye alag, wo alag"). Stored as a normal log
@@ -113,7 +125,7 @@ object Core {
     /** Append the disconnect separator once. Bypasses quiet/mask on purpose: it is a
      *  short status line, like "Disconnected" itself, and carries no config data. */
     fun logDisconnectSeparator() {
-        val added = synchronized(logs) { addSeparatorTo(logs, "[" + fmt.format(Date()) + "] ") }
+        val added = synchronized(logs) { addSeparatorTo(logs, "[" + fmt.format(Date()) + "] ").also { if (it) logVersion++ } }
         if (added) changed()
     }
 
@@ -170,10 +182,13 @@ object Core {
             .flatMap { i -> i.inetAddresses.toList().filterIsInstance<java.net.Inet4Address>().map { it.hostAddress ?: "" } }.filter { it.isNotEmpty() }.distinct()
     } catch (e: Exception) { listOf() }
 
+    const val DNS1 = "8.8.8.8"
+    const val DNS2 = "8.8.4.4"
+
     /** Only IP literals are usable DNS servers here; a typo must not leave the TUN with no DNS (a leak) or break Xray. */
     internal fun cleanDns(list: List<String>): List<String> {
         val ok = list.map { it.trim() }.filter { isIp(it) }.distinct()
-        return ok.ifEmpty { listOf("1.1.1.1", "1.0.0.1") }
+        return ok.ifEmpty { listOf(DNS1, DNS2) }
     }
 
     internal fun isIp(v: String): Boolean {
@@ -206,7 +221,7 @@ object Core {
     /** badvpn-udpgw port on the server for SSH/SOCKS UDP (Settings, default 7300). */
     fun udpgwPort(c: Context): Int = UdpGw.portOr(Store.str(c, "udpgw", "7300"))
 
-    fun dns(c: Context) = cleanDns(listOf(Store.str(c, "dns1", "1.1.1.1"), Store.str(c, "dns2", "1.0.0.1")))
+    fun dns(c: Context) = cleanDns(listOf(Store.str(c, "dns1", DNS1), Store.str(c, "dns2", DNS2)))
 
     // Proxy tethering ports really used this connection (a busy port moves to a free one).
     @Volatile var tetherSocks = 0
@@ -270,6 +285,10 @@ object Core {
     internal fun ipv6BlockRule(): JSONObject =
         JSONObject().put("type", "field").put("ip", JSONArray(listOf("::/0"))).put("outboundTag", "block")
 
+    /** This config can carry TCP only, so DNS must go over TCP (pure, unit-tested). */
+    internal fun tcpOnly(type: String, localPort: Int): Boolean =
+        type == "http" || (localPort > 0 && type in setOf("dnstt", "vay", "slip", "ssh", "socks"))
+
     /** Full Xray config. tun = with the TUN inbound (VPN), else outbounds only (ping test). */
     fun config(c: Context, n: Node, tun: Boolean, localPort: Int = 0, more: List<Int> = listOf()): String {
         val frag = Store.flag(c, "frag", false) && !game(c)
@@ -308,7 +327,9 @@ object Core {
         }
         o.put("inbounds", ins)
         val outs = JSONArray()
-        val tcpOnly = localPort > 0 && n.type in setOf("dnstt", "vay", "slip", "ssh", "socks")   // DNS over TCP; other UDP via udpgw relay
+        // DNS over TCP; other UDP via udpgw relay. An HTTP proxy carries TCP only too: a UDP lookup
+        // sent into it is refused, so no website name ever opened ("connected, no internet").
+        val tcpOnly = tcpOnly(n.type, localPort)
         val rules = JSONArray()
         val plain = n.plain && localPort == 0
         // VLESS / Trojan without TLS (your own server, e.g. port 80 / CDN): Xray 26 only allows them to a local address.
@@ -407,9 +428,8 @@ object Core {
         if (sha == Node.pinNormalize(n.pcs)) return n
         val refreshed = n.pcs.isNotEmpty()
         n.pcs = sha
-        val all = Store.profiles(c)
-        all.firstOrNull { it.id == p.id }?.link = n.toLink()
-        Store.saveProfiles(c, all)
+        val pinnedLink = n.toLink()
+        Store.editProfiles(c) { all -> all.firstOrNull { it.id == p.id }?.link = pinnedLink }
         log((if (refreshed) "Server certificate changed; pin refreshed (" else "Pinned the server certificate (") + sha.take(12) + "…)")
         return n
     }
@@ -441,8 +461,8 @@ object Core {
     }
 
     /** OpenVPN: time to open a TCP connection to the server (or its HTTP proxy). */
-    private fun tcpPing(n: Node): Pair<Int, String> {
-        if (n.net != "tcp") return -1 to "UDP: connect to test"
+    fun tcpPing(n: Node): Pair<Int, String> {
+        if (n.net != "tcp") return icmpPing(n.addr).let { it to (if (it > 0) "" else "UDP: no ping reply") }
         return try {
             val a = java.net.InetSocketAddress(java.net.InetAddress.getByName(n.addr), n.port)
             var best = -1
@@ -455,6 +475,17 @@ object Core {
             best to ""
         } catch (e: java.net.UnknownHostException) { -1 to "DNS error" } catch (e: java.net.ConnectException) { -1 to "refused" } catch (e: Exception) { -1 to "timeout" }
     }
+
+    /** A normal network ping (for OpenVPN over UDP, where no TCP connection can be timed). */
+    private fun icmpPing(host: String): Int = try {
+        val a = java.net.InetAddress.getByName(host)
+        var best = -1
+        repeat(2) {
+            val t0 = System.nanoTime()
+            if (a.isReachable(2500)) { val ms = ((System.nanoTime() - t0) / 1_000_000).toInt().coerceAtLeast(1); if (best < 0 || ms < best) best = ms }
+        }
+        best
+    } catch (e: Exception) { -1 }
 
     private val helperSlots = java.util.concurrent.Semaphore(2)
 

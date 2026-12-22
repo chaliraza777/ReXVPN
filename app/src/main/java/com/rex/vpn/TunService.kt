@@ -141,7 +141,7 @@ class TunService : VpnService() {
                 lastNotifKey = ""; foreground(if (Core.state == Core.ON) "Connected" else "Connecting…"); if (Core.state == Core.ON) notifySpeed()
                 return START_STICKY
             }
-            STOP -> { switchSeq++; switching = false; shutdown("Disconnected by user", manual = true); return START_NOT_STICKY }
+            STOP -> { cancelSwitch(); shutdown("Disconnected by user", manual = true); return START_NOT_STICKY }
             RESTART -> {
                 // An old notification's Reconnect button (or a late Apply) after STOP: never starts the VPN again.
                 if (!on) { stopIfIdle(); return START_NOT_STICKY }
@@ -176,14 +176,17 @@ class TunService : VpnService() {
         return START_STICKY
     }
 
-    override fun onRevoke() { shutdown("VPN permission was taken by another app", revoked = true) }
+    /** STOP, or the VPN permission is gone: a switch under way must not start its new config. */
+    private fun cancelSwitch() { switchSeq++; switching = false; Core.switching = false }
+
+    override fun onRevoke() { cancelSwitch(); shutdown("VPN permission was taken by another app", revoked = true) }
 
     /** App swiped away from recents: disconnected → logs cleared with it; connected → VPN (and its log) keep running. */
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (Core.shouldClearLogsOnTaskRemoved(Core.state)) { Core.clearLogs(); stopSelf() }
         super.onTaskRemoved(rootIntent)
     }
-    override fun onDestroy() { shutdown(null, manual = true); super.onDestroy() }
+    override fun onDestroy() { cancelSwitch(); shutdown(null, manual = true); super.onDestroy() }
 
     private fun alive(g: Int) = on && gen == g
 
@@ -229,6 +232,7 @@ class TunService : VpnService() {
             Core.testProxyPass = java.util.UUID.randomUUID().toString().replace("-", "")
         }
         events.clear()
+        Core.clearLogs()   // a new connection starts with a clean log (reconnects inside it do not clear)
         acquireWakeLock()
         Thread { session(g) }.start()
     }
@@ -240,6 +244,7 @@ class TunService : VpnService() {
         Core.env(this)
         Procs.reap(this)
         val p = Store.selected(this)
+        Core.switching = false
         Core.go(Core.CONNECTING)
         val n = p?.let { Core.pinned(this, it) }
         if (n == null) { Core.log("No config selected"); if (alive(g)) shutdown(null); return }
@@ -310,10 +315,12 @@ class TunService : VpnService() {
         acquireWakeLock()
         events.removeIf { it != "restart" }   // network news from while it was connecting is already handled
         meter(g)
-        val ms = if (ovpn != null) -1 else Core.tunnelPingBounded(this)
-        if (ovpn == null) Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
+        // OpenVPN has no Xray to ping through: time the way to its server instead
+        val ms = if (ovpn != null) Core.tcpPing(cur).first else Core.tunnelPingBounded(this)
+        if (!alive(g)) return
+        Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
         if (ms > 0) cardPing(profId, ms)
-        supervise(g, cur, ms > 0)
+        supervise(g, cur, ms > 0 || ovpn != null)
     }
 
     /** Wait up to [ms]; false if the session ended meanwhile. Network events are kept for supervise(). */
@@ -355,11 +362,12 @@ class TunService : VpnService() {
                     if (!p1.isNullOrEmpty()) Core.log(AuthFail.clearOrNull("proxy", p1) ?: p1); return 0 }
             }).also { core = it }
         }
-        try { if (c.isRunning) c.stopLoop() } catch (e: Throwable) { }
+        if (c.isRunning && !stopCore(c)) { synchronized(lock) { if (core === c) core = null }; throw Exception("the old connection is still closing") }
         var port = 0
         if (Helper.needs(n)) port = helperUp(g, n)
         else Core.log("Connecting to server " + (if (n.locked) "•••" else SshTransport.hostPort(n.addr, n.port)) + " " + n.label)
         if (!alive(g)) throw Stopped()
+        if (n.type == "wg") lookUpWg(n)
         Core.log(SshLog.customDns(Core.dns(this)))
         Core.log("Starting DNS forwarder")
         Core.tetherSkip = false
@@ -386,6 +394,28 @@ class TunService : VpnService() {
         if (!alive(g)) { try { c.stopLoop() } catch (e: Throwable) { }; throw Stopped() }
         Core.running = c
         connected(n)
+    }
+
+    /** WireGuard server name → IP, on the normal network, before the tunnel exists. Xray itself would
+     *  ask its own DNS, whose question goes into this same tunnel: it waited for itself forever
+     *  ("connected" with no internet), and could not even be stopped for a minute. */
+    private fun lookUpWg(n: Node) {
+        val host = n.addr.trim('[', ']')
+        if (Core.isIp(host)) { n.dialIp = ""; return }
+        val all = try { java.net.InetAddress.getAllByName(host).toList() } catch (e: Exception) { emptyList() }
+        val ip = (all.firstOrNull { it is java.net.Inet4Address } ?: all.firstOrNull())?.hostAddress?.substringBefore('%') ?: ""
+        if (ip.isEmpty()) { if (n.dialIp.isEmpty()) throw Exception("Could not find the server's address (DNS)"); return }
+        n.dialIp = ip
+        Core.log("Server address found")
+    }
+
+    /** Stop Xray, but never wait longer than [maxMs] for it. false = it is still closing (it goes on
+     *  closing in the background; the caller must not use it again). */
+    private fun stopCore(c: CoreController?, maxMs: Long = 4000): Boolean {
+        c ?: return true
+        val t = Thread { try { c.stopLoop() } catch (e: Throwable) { } }.apply { isDaemon = true; start() }
+        try { t.join(maxMs) } catch (e: InterruptedException) { }
+        return !t.isAlive
     }
 
     @Volatile private var expChecking = false
@@ -756,7 +786,8 @@ class TunService : VpnService() {
         try { h?.stop() } catch (e: Throwable) { }
         try { o?.stop() } catch (e: Throwable) { }
         Core.running = null
-        try { core?.let { if (it.isRunning) it.stopLoop() } } catch (e: Throwable) { }
+        val c = synchronized(lock) { core }
+        if (!stopCore(c)) synchronized(lock) { if (core === c) core = null }   // stuck: the next try gets a new one
     }
 
     // ---------------------------------------------------------------- traffic
@@ -812,12 +843,13 @@ class TunService : VpnService() {
                 // live ping: ⚡ in the log (every 2 s, written to the log), or Game mode (every 4 s, shown only)
                 val game = Core.game(this)
                 // battery: no live/game ping while the screen is off
-                if (awake && (Core.live && k % 2 == 0 || game && !Core.live && k % 4 == 0) && o == null && Core.state == Core.ON && !pinging) {
+                if (awake && (Core.live && k % 2 == 0 || game && !Core.live && k % 4 == 0) && (o == null || k % 4 == 0) && Core.state == Core.ON && !pinging) {
                     pinging = true
                     Thread {
-                        val ms = Core.tunnelPing(this, 1)
+                        val ms = if (o != null) (sessionNode?.let { Core.tcpPing(it).first } ?: -1) else Core.tunnelPing(this, 1)
                         if (alive(g)) {
                             Core.livePing = ms
+                            if (ms > 0) Core.tunnelPingNews = profId to ms   // the card shows the same number
                             if (Core.live) Core.log(if (ms > 0) "[ping] Reply: status=204 time=${ms}ms" else "[ping] Request timed out")
                             Core.changed()
                         }
@@ -831,7 +863,7 @@ class TunService : VpnService() {
     /** The config card shows the same ping as the log: saved on the config, and the screen is told. */
     private fun cardPing(id: String, ms: Int) {
         if (id.isEmpty() || ms <= 0) return
-        try { synchronized(Store) { val all = Store.profiles(this); all.firstOrNull { it.id == id }?.let { it.ping = ms; Store.saveProfiles(this, all) } } } catch (e: Throwable) { }
+        try { Store.editProfiles(this) { all -> all.firstOrNull { it.id == id }?.ping = ms } } catch (e: Throwable) { }
         Core.tunnelPingNews = id to ms
         Core.changed()
     }
@@ -997,9 +1029,10 @@ class TunService : VpnService() {
                          keepForeground: Boolean = false, beginToken: Int? = null) {
         // (The kill switch was removed: a drop always ends cleanly, no timer can start it again after STOP.)
         var t: ParcelFileDescriptor? = null; var c: CoreController? = null; var h: Helper? = null; var o: Ovpn? = null
-        if (beginToken != null) switching = true
+        if (beginToken != null) { switching = true; Core.switching = true }
         // Stopped by the user or for good (not a Switch): nothing may bring it back by itself.
-        else Store.setFlag(this, "was_on", false)
+        // Saved at once: the app can be killed the moment after STOP.
+        else { Core.switching = false; Store.setFlagNow(this, "was_on", false) }
         synchronized(lock) {
             if (on) { saveUsage(); profId = "" }
             on = false
@@ -1018,9 +1051,10 @@ class TunService : VpnService() {
         // already OFF) add nothing; the kill-switch BLOCKED path above returns
         // earlier without a separator because that session has not ended yet.
         if (Core.state != Core.OFF) {
-            Core.go(Core.OFF)
+            // Switching: the VPN is still there until the old config has closed, so never "Not Connected".
+            if (beginToken != null) { Core.pendingApply = false; Core.go(Core.CONNECTING) } else Core.go(Core.OFF)
             if (why != null) Core.log(why)
-            Core.logDisconnectSeparator()
+            if (beginToken == null) Core.logDisconnectSeparator()
         }
         Core.name = ""; Core.quiet = false; Core.mask = listOf()
         if (!keepForeground) {
@@ -1035,13 +1069,14 @@ class TunService : VpnService() {
         Thread {
             try { h?.stop() } catch (e: Throwable) { }
             try { o?.stop() } catch (e: Throwable) { }
-            try { c?.stopLoop() } catch (e: Throwable) { }
+            stopCore(c)
             try { t?.close() } catch (e: Throwable) { }
             // Switch: old engines are fully stopped now, so the new config
             // can connect without the teardown killing it. A STOP (or a
             // newer Switch) meanwhile bumps switchSeq and cancels this.
             val doBegin = switchShouldBegin(beginToken, switchSeq, on)
             if (beginToken != null && beginToken == switchSeq) switching = false
+            if (!doBegin && !on && !switching && Core.state != Core.OFF) { Core.switching = false; Core.go(Core.OFF) }
             if (doBegin) {
                 foreground("Connecting…")
                 begin()

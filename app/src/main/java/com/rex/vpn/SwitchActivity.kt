@@ -196,7 +196,6 @@ class SwitchActivity : Base() {
             val card = LinearLayout(this)
             card.orientation = LinearLayout.VERTICAL
             card.background = press(if (cur) C.sel else C.card, dp(18).toFloat(), if (cur) C.green else C.line, if (cur) dp(2) else 1)
-            card.elevation = dp(2).toFloat()
             card.setPadding(dp(16), dp(12), dp(16), dp(12))
             card.isSelected = cur
             val name = n?.name ?: "Config"

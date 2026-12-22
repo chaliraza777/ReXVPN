@@ -42,6 +42,8 @@ class MainActivity : Base() {
         const val PING = "com.rex.vpn.PING"
         /** The virtual "All configs" page (Settings toggle); never stored as a group. */
         const val ALL = "__all"
+        /** Action chips on the Subscriptions screen: the config cards' look, a little bigger to tap. */
+        private const val SUB_ICON_DP = 32
     }
     private val pool = Executors.newFixedThreadPool(6)
     /** Background work that never crashes when it lands after the screen closed
@@ -81,10 +83,21 @@ class MainActivity : Base() {
     private var lastLogNotify = 0L
     private var logPending = false
     private val logFlush = Runnable {
-        logPending = false; lastLogNotify = System.currentTimeMillis()
+        logPending = false; lastLogNotify = android.os.SystemClock.uptimeMillis()
         if (logsVisible) { logAd.refresh(); logEmptyView?.visibility = if (logAd.count == 0) View.VISIBLE else View.GONE }
     }
-    private fun notifyLists() { pageViews.values.forEach { it.adapter.notifyDataSetChanged() } }
+    /** Redraw the rows: calls close together (Ping all: one per config) become one redraw. */
+    private fun notifyLists() {
+        if (listsPosted) return
+        listsPosted = true
+        ui.postDelayed(listsDraw, (lastListDraw + 90 - android.os.SystemClock.uptimeMillis()).coerceIn(0, 90))
+    }
+    private var listsPosted = false
+    private var lastListDraw = 0L
+    private val listsDraw = Runnable {
+        listsPosted = false; lastListDraw = android.os.SystemClock.uptimeMillis()
+        pageViews.values.forEach { it.adapter.notifyDataSetChanged() }
+    }
     private lateinit var fab: LinearLayout
     private lateinit var fabIcon: Ico
     private lateinit var fabSpin: android.widget.ProgressBar
@@ -190,7 +203,7 @@ class MainActivity : Base() {
         liveBtn = lv
         lb.addView(lv, lp(dp(36), dp(36)).also { it.marginEnd = dp(4) })
         lb.addView(rowIco("copy", C.accent) { copyText(synchronized(Core.logs) { Core.logs.joinToString("\n") { BannerHtml.plainLogLine(it) } }) })
-        lb.addView(rowIco("trash", C.red) { synchronized(Core.logs) { Core.logs.clear() }; logAd.refresh(); Core.changed() })
+        lb.addView(rowIco("trash", C.red) { Core.clearLogs() })
         val logsClose = label("✕", 17f, C.muted, true)
         logsClose.gravity = Gravity.CENTER
         logsClose.contentDescription = "Close logs"
@@ -205,6 +218,7 @@ class MainActivity : Base() {
         logList.clipToPadding = false
         logList.transcriptMode = ListView.TRANSCRIPT_MODE_NORMAL   // follows new lines while at the bottom; reading older lines is not pulled away
         logList.isNestedScrollingEnabled = false
+        logList.isVerticalScrollBarEnabled = false
         p2.addView(logList, lp(MATCH, 0, 1f))
         val logEmpty = label("No logs yet.\nConnect a config and the connection log will appear here.", 13.5f, C.muted)
         logEmpty.gravity = Gravity.CENTER
@@ -612,14 +626,17 @@ class MainActivity : Base() {
         val all = Store.profiles(this)
         if (Store.tab == "default" && allInDefault()) {   // Default shows everything: sort everything
             val subs = all.count { it.group != "default" }
-            val go = { Store.saveProfiles(this, all.sortedBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }); reload() }
+            val go = { Store.editProfiles(this) { l -> l.sortBy { if (it.ping > 0) it.ping else Int.MAX_VALUE } }; reload() }
             if (subs == 0) go() else AlertDialog.Builder(this).setTitle("Sort all configs?")
                 .setMessage("Default shows every config right now, so this also sorts $subs config(s) from your subscriptions.")
                 .setPositiveButton("Sort all") { _, _ -> go() }.setNegativeButton("Cancel", null).show()
             return
         }
-        val mine = all.filter { it.group == Store.tab }.sortedBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
-        Store.saveProfiles(this, all.filter { it.group != Store.tab } + mine)
+        Store.editProfiles(this) { l ->
+            val mine = l.filter { it.group == Store.tab }.sortedBy { if (it.ping > 0) it.ping else Int.MAX_VALUE }
+            val rest = l.filter { it.group != Store.tab }
+            l.clear(); l.addAll(rest + mine)
+        }
         reload()
     }
 
@@ -748,8 +765,19 @@ class MainActivity : Base() {
     private var seenPing: Pair<String, Int>? = null
     /** Subscription saves seen by this screen (an automatic update in the background reloads the lists). */
     private var seenSubs = Core.subsVersion
+    private var storageTold = false
+    /** The phone's secure storage failed: say it on the screen, not only in the log. */
+    private fun storageWarn() {
+        if (!Store.storageBroken) { storageTold = false; return }
+        if (storageTold || isFinishing) return
+        storageTold = true
+        AlertDialog.Builder(this).setTitle("Changes are not saved yet")
+            .setMessage("The phone's secure storage is not working right now. Your changes are kept only while ReX VPN stays open, and are saved by themselves as soon as it works again.\n\nKeep the app open, or restart the phone if this message comes back.")
+            .setPositiveButton("OK", null).show()
+    }
     private val onCore: () -> Unit = {
         applyBar?.sync()
+        storageWarn()
         if (Core.subsVersion != seenSubs) { seenSubs = Core.subsVersion; reload() }
         // the log's "Ping … ms" of the connected config: the same number on its card
         Core.tunnelPingNews?.let { pn -> if (pn !== seenPing) { seenPing = pn
@@ -759,12 +787,11 @@ class MainActivity : Base() {
             errs.remove(pn.first)
             if (hit) notifyLists() } }
         drawState()
-        // Coalesce log redraws: only while logs are on screen, at most every ~200 ms.
+        // Coalesce log redraws: only while logs are on screen, at most every ~100 ms.
         // Hidden logs cost nothing; the snapshot refreshes when the overlay opens.
         if (logsVisible) {
-            val now = System.currentTimeMillis()
-            if (now - lastLogNotify >= 300) { lastLogNotify = now; logAd.refresh() }
-            else if (!logPending) { logPending = true; ui.postDelayed(logFlush, 300 - (now - lastLogNotify)) }
+            val now = android.os.SystemClock.uptimeMillis()
+            if (!logPending) { logPending = true; ui.postDelayed(logFlush, (lastLogNotify + 100 - now).coerceIn(0, 100)) }
         }
     }
 
@@ -798,15 +825,14 @@ class MainActivity : Base() {
                     catch (e: Throwable) { null } ?: continue
                 runOnUiThread {
                     if (isFinishing) return@runOnUiThread
-                    val gs = Store.groups(this); gs.firstOrNull { it.id == g.id }?.let { x -> x.up = info[0]; x.down = info[1]; x.total = info[2]; x.expire = info[3] }
-                    Store.saveGroups(this, gs)
-                    drawSubCard(gs.firstOrNull { it.id == g.id })
+                    drawSubCard(Store.editGroups(this) { gs -> gs.firstOrNull { it.id == g.id && it.url == g.url }
+                        ?.also { x -> x.up = info[0]; x.down = info[1]; x.total = info[2]; x.expire = info[3] } })
                 }
             }
         }
     }
     override fun onPause() {
-        super.onPause(); Core.unlisten(onCore); ui.removeCallbacks(tick); ui.removeCallbacks(logFlush); logPending = false
+        super.onPause(); Core.unlisten(onCore); ui.removeCallbacks(tick); ui.removeCallbacks(logFlush); logPending = false; if (listsPosted) { ui.removeCallbacks(listsDraw); listsPosted = false }
     }
     override fun onDestroy() {
         // app cleared/closed while disconnected: logs go with it (never while connected)
@@ -928,6 +954,8 @@ class MainActivity : Base() {
         lv.setPadding(dp(12), 0, dp(12), dp(16))
         lv.clipToPadding = false
         lv.setSelector(android.R.color.transparent)
+        lv.isVerticalScrollBarEnabled = false   // no thick line at the right edge
+        lv.overScrollMode = View.OVER_SCROLL_NEVER
         lv.isNestedScrollingEnabled = false   // the pager owns horizontal swipes
         val empty = label("", 14f, C.muted)
         empty.gravity = Gravity.CENTER
@@ -1167,7 +1195,7 @@ class MainActivity : Base() {
     private fun drawState(force: Boolean = false) {
         // Runs on every core/log event: bail out cheaply when nothing visible changed
         // (no Store.selected decrypt, no row rebuild, no spinner restart per log line).
-        val listKey = Core.state.toString() + "|" + (selectedId ?: "")
+        val listKey = Core.state.toString() + "|" + Core.switching + "|" + (selectedId ?: "")
         if (!force && listKey == lastListState) return
         lastListState = listKey
         notifyLists()
@@ -1200,7 +1228,7 @@ class MainActivity : Base() {
             }
             Core.CONNECTING -> {
                 fab.contentDescription = "Connecting, tap to stop"
-                status.text = "Connecting…"
+                status.text = if (Core.switching) "Switching…" else "Connecting…"
                 timerChip.visibility = View.GONE
                 drawSpeeds(0, 0, 0)
             }
@@ -1320,7 +1348,7 @@ class MainActivity : Base() {
                 val u = url.text.toString().trim()
                 if (!u.startsWith("https://")) { toast("The link must start with https://"); return@setPositiveButton }
                 val g = Group(UUID.randomUUID().toString(), nm.text.toString().trim().ifEmpty { try { java.net.URL(u).host.substringBefore('.') } catch (e: Exception) { "Sub" } }, u)
-                val gs = Store.groups(this); gs.add(g); Store.saveGroups(this, gs)
+                Store.editGroups(this) { it.add(g) }
                 Store.tab = g.id
                 reload()
                 update(g)
@@ -1343,7 +1371,7 @@ class MainActivity : Base() {
                             "\n\nOnly trust it if this is your own panel and the fingerprint matches the one on your server. " +
                             "If you trust it, it is pinned: a different certificate later will be refused.")
                         .setPositiveButton("Trust and update") { _, _ ->
-                            val gs = Store.groups(this); gs.firstOrNull { it.id == g.id }?.pin = pin; Store.saveGroups(this, gs)
+                            Store.editGroups(this) { gs -> gs.firstOrNull { it.id == g.id }?.pin = pin }
                             g.pin = pin
                             Core.log("Pinned the panel certificate of " + g.name + " (confirmed by you)")
                             update(g, after)
@@ -1375,10 +1403,8 @@ class MainActivity : Base() {
                 val u = url.text.toString().trim()
                 if (!Store.validSubUrl(u)) { toast("Write a valid subscription link (https://…)"); return@setOnClickListener }
                 val linkChanged = u != g0.url
-                val gs = Store.groups(this)
-                val g = Store.editGroup(gs, g0.id, nm.text.toString(), u)
+                val g = Store.editGroups(this) { gs -> Store.editGroup(gs, g0.id, nm.text.toString(), u) }
                 if (g == null) { toast("Could not save: subscription not found"); dlg.dismiss(); return@setOnClickListener }
-                Store.saveGroups(this, gs)
                 if (linkChanged) Store.setStr(this, "usage_at_" + g.id, "0")   // usage figures belong to the old link; refresh them
                 dlg.dismiss()
                 reload()
@@ -1410,12 +1436,12 @@ class MainActivity : Base() {
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(8), dp(12), dp(8), dp(4))
-        val back = label("←", 22f, C.accent, true)
-        back.gravity = Gravity.CENTER
-        back.contentDescription = "Back"
-        back.setOnClickListener { closeSubs() }
-        bar.addView(back, lp(dp(44), dp(44)))
+        bar.addView(ico("back") { closeSubs() }.also { it.contentDescription = "Back" })
         bar.addView(label("Subscriptions", 18f, C.text, true), lp(0, WRAP, 1f))
+        val upAll = chip("Update all", false)
+        upAll.setTextColor(C.accent)
+        upAll.setOnClickListener { updateAll() }
+        bar.addView(upAll, lp(WRAP, WRAP))
         bar.addView(ico("plus") { addSub() }.also { it.contentDescription = "Add subscription" })
         root.addView(bar)
         root.addView(View(this).also { it.setBackgroundColor(C.line) }, lp(MATCH, dp(1)).also { it.leftMargin = dp(12); it.rightMargin = dp(12) })
@@ -1423,6 +1449,7 @@ class MainActivity : Base() {
         list.orientation = LinearLayout.VERTICAL
         list.setPadding(dp(12), dp(8), dp(12), dp(24))
         val sv = android.widget.ScrollView(this)
+        sv.isVerticalScrollBarEnabled = false
         sv.addView(list)
         root.addView(sv, lp(MATCH, 0, 1f))
         frame.addView(root, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1431,6 +1458,26 @@ class MainActivity : Base() {
         drawSubs(list)
         root.translationX = dp(40).toFloat(); root.alpha = 0f
         root.animate().translationX(0f).alpha(1f).setDuration(180).start()
+    }
+
+    private var updatingAll = false
+    /** "Update all" on the Subscriptions screen: one after another, each card shows its own state. */
+    private fun updateAll() {
+        if (updatingAll) { toast("Already updating"); return }
+        if (Store.groups(this).none { it.id != "default" && it.url.isNotEmpty() }) { toast("No subscriptions yet"); return }
+        updatingAll = true
+        toast("Updating all subscriptions…")
+        val c = applicationContext
+        bg {
+            try {
+                val (ok, bad) = SubSync.updateAll(c) { onUi { subsList?.let { drawSubs(it) } } }
+                onUi {
+                    seenSubs = Core.subsVersion; reload()
+                    toast(if (bad.isEmpty()) "All $ok updated" else "$ok updated · failed: " + bad.joinToString(", ") + " (tap its update icon)")
+                }
+            } finally { updatingAll = false }
+        }
+        ui.postDelayed({ subsList?.let { drawSubs(it) } }, 150)
     }
 
     private fun closeSubs() {
@@ -1451,52 +1498,48 @@ class MainActivity : Base() {
             val card = LinearLayout(this)
             card.orientation = LinearLayout.VERTICAL
             card.background = box(C.card, dp(16).toFloat(), C.line, 1)
-            card.setPadding(dp(14), dp(12), dp(8), dp(12))
+            card.setPadding(dp(14), dp(12), dp(12), dp(12))
+            // name + automatic update switch
             val top = LinearLayout(this)
-            top.gravity = Gravity.TOP
-            val txt = LinearLayout(this)
-            txt.orientation = LinearLayout.VERTICAL
-            txt.addView(label(g.name, 16f, C.text, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
-            txt.addView(label(g.url, 12f, C.muted).also { it.maxLines = 2; it.ellipsize = TextUtils.TruncateAt.END; it.setPadding(0, dp(3), 0, 0) })
-            top.addView(txt, lp(0, WRAP, 1f))
-            fun act(kind: String, desc: String, color: Int, go: () -> Unit) = top.addView(rowIco(kind, color, go).also { it.contentDescription = desc })
-            act("refresh", "Update", C.accent) { update(g) { subsList?.let { drawSubs(it) } }; subsList?.let { drawSubs(it) } }
-            act("share", "Share", C.accent) {
-                try { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, g.url), null)) } catch (e: Exception) { }
-            }
-            act("edit", "Edit", C.accent) { editSub(g) }
-            act("trash", "Delete", C.red) { deleteSub(g) }
-            card.addView(top, lp(MATCH, WRAP))
-            // automatic update switch for this subscription
-            val swRow = LinearLayout(this)
-            swRow.gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            swRow.setPadding(0, dp(6), dp(6), 0)
-            swRow.addView(label("Auto update", 12f, C.muted).also { it.setPadding(0, 0, dp(8), 0) })
+            top.gravity = Gravity.CENTER_VERTICAL
+            top.addView(label(g.name, 16f, C.text, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END }, lp(0, WRAP, 1f))
+            top.addView(label("Auto update", 12f, C.muted).also { it.setPadding(dp(8), 0, dp(8), 0) })
             val sw = subSwitch(g.auto && SubSync.autoOn(this))
             sw.contentDescription = "Auto update " + g.name
             sw.setOnClickListener {
                 if (!SubSync.autoOn(this)) { toast("Turn on Auto update subscription in Settings first"); return@setOnClickListener }
-                val all = Store.groups(this)
-                val x = all.firstOrNull { it.id == g.id } ?: return@setOnClickListener
-                x.auto = !x.auto
-                Store.saveGroups(this, all)
-                g.auto = x.auto
-                paintSubSwitch(sw, x.auto)
+                val now = Store.editGroups(this) { all -> all.firstOrNull { it.id == g.id }?.let { it.auto = !it.auto; it.auto } } ?: return@setOnClickListener
+                g.auto = now
+                paintSubSwitch(sw, now)
             }
-            swRow.addView(sw, lp(dp(46), dp(26)))
-            card.addView(swRow, lp(MATCH, WRAP))
+            top.addView(sw, lp(dp(46), dp(26)))
+            card.addView(top, lp(MATCH, WRAP))
+            card.addView(label(g.url, 12f, C.muted).also { it.maxLines = 2; it.ellipsize = TextUtils.TruncateAt.END; it.setPadding(0, dp(4), 0, 0) }, lp(MATCH, WRAP))
+            val busy = SubSync.busy(g.id)
+            card.addView(label(when {
+                busy -> "Updating…"
+                g.updated > 0 -> "Updated " + fmt.format(java.util.Date(g.updated))
+                else -> "Not updated yet"
+            }, 12f, if (busy) C.accent else C.muted).also { it.setPadding(0, dp(4), 0, 0) }, lp(MATCH, WRAP))
+            // usage box left, the same action chips as on the config cards right
             val bottom = LinearLayout(this)
             bottom.gravity = Gravity.CENTER_VERTICAL
-            bottom.setPadding(0, dp(8), dp(6), 0)
-            val used = g.up + g.down
-            bottom.addView(label(Store.size(used) + " / " + (if (g.total > 0) Store.size(g.total) else "Unlimited"), 12f, C.muted), lp(0, WRAP, 1f))
-            val upd = when {
-                SubSync.busy(g.id) -> "Updating…"
-                g.updated > 0 -> fmt.format(java.util.Date(g.updated))
-                else -> "Not updated yet"
+            val use = label(Store.size(g.up + g.down) + " / " + (if (g.total > 0) Store.size(g.total) else "Unlimited"), RowStyle.USAGE_SP, C.gold, true)
+            use.maxLines = 1; use.setPadding(dp(7), dp(3), dp(7), dp(3)); smallBox(use, C.gold)
+            bottom.addView(use, lp(WRAP, WRAP))
+            bottom.addView(View(this), lp(0, 1, 1f))
+            fun act(kind: String, desc: String, color: Int, go: () -> Unit) {
+                val v = rowChip(kind, color, desc)
+                v.setOnClickListener { go() }
+                bottom.addView(v, lp(dp(SUB_ICON_DP), dp(SUB_ICON_DP)).also { it.marginStart = dp(7) })
             }
-            bottom.addView(label(upd, 12f, C.muted))
-            card.addView(bottom, lp(MATCH, WRAP))
+            act("refresh", "Update", C.green) { update(g) { subsList?.let { drawSubs(it) } }; ui.postDelayed({ subsList?.let { drawSubs(it) } }, 150) }
+            act("edit", "Edit", C.accent) { editSub(g) }
+            act("share", "Share", C.accent) {
+                try { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, g.url), null)) } catch (e: Exception) { }
+            }
+            act("trash", "Delete", C.red) { deleteSub(g) }
+            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(8) })
             list.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
         }
     }
@@ -1516,9 +1559,10 @@ class MainActivity : Base() {
     }
 
     private fun deleteSub(g: Group) {
-        AlertDialog.Builder(this).setMessage("Delete " + g.name + " and its configs?").setPositiveButton("Delete") { _, _ ->
-            Store.saveGroups(this, Store.groups(this).filter { it.id != g.id })
-            Store.saveProfiles(this, Store.profiles(this).filter { it.group != g.id })
+        fun inUse() = Core.state != Core.OFF && Store.selected(this)?.group == g.id
+        AlertDialog.Builder(this).setMessage("Delete " + g.name + " and its configs?" + if (inUse()) "\n\nThe VPN is using one of them now, so it will disconnect." else "").setPositiveButton("Delete") { _, _ ->
+            if (inUse()) TunService.stop(this)
+            Store.deleteGroup(this, g.id)
             Store.tab = "default"; reload()
         }.setNegativeButton("Cancel", null).show()
     }
@@ -1569,10 +1613,11 @@ class MainActivity : Base() {
             val busy = Core.state == Core.ON && selectedId == p.id && n != null && n.type != "ovpn" && Core.running != null
             val (ms, why) = if (n == null) -1 to "bad link" else if (busy) Core.tunnelPing(this).let { it to (if (it > 0) "" else "timeout") } else Core.pingWhy(this, n)
             if (busy) Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
+            val v = if (ms > 0) ms else 0   // 0 = failed (kept), -1 = not tested
+            // saved here, in the background: on the main thread every finished ping froze the list for a moment
+            Store.editProfiles(this) { all -> all.firstOrNull { it.id == p.id }?.ping = v }
             runOnUiThread {
                 if (ms <= 0) errs[p.id] = why.ifEmpty { "timeout" } else errs.remove(p.id)
-                val v = if (ms > 0) ms else 0   // 0 = failed (kept), -1 = not tested
-                synchronized(Store) { val all = Store.profiles(this); all.firstOrNull { it.id == p.id }?.ping = v; Store.saveProfiles(this, all) }
                 p.ping = v; p0.ping = v; notifyLists()
                 // the server's country for the row flag, looked up now (pinging reaches the server anyway),
                 // never while scrolling the list
@@ -1629,15 +1674,15 @@ class MainActivity : Base() {
             Item("sort", "Move to top") { moveConfig(p, Int.MIN_VALUE) },
         )
         sheet(n?.name?.ifEmpty { "Config" } ?: "Config", items)
-        card.postDelayed({ card.animate().scaleX(1f).scaleY(1f).translationZ(0f).setDuration(200).start() }, 350)
+        card.postDelayed({ card.animate().scaleX(1f).scaleY(1f).setDuration(200).start() }, 350)
     }
 
     /** Reorder inside its own subscription (or Default); other groups keep their places. */
     private fun moveConfig(p: Profile, by: Int) {
-        val all = Store.profiles(this)
-        val moved = Store.moveInGroup(all, p.id, by, whole = Store.tab == "default" && allInDefault())
-        if (moved == null) { toast(if (by < 0) "Already at the top" else "Already at the bottom"); return }
-        Store.saveProfiles(this, moved)
+        val moved = Store.editProfiles(this) { l ->
+            Store.moveInGroup(l, p.id, by, whole = Store.tab == "default" && allInDefault())?.also { l.clear(); l.addAll(it) } != null
+        }
+        if (!moved) { toast(if (by < 0) "Already at the top" else "Already at the bottom"); return }
         reload()
     }
 
@@ -1849,7 +1894,7 @@ class MainActivity : Base() {
         val panelUsed = g.up + g.down
         if (panelUsed == 0L && g.total == 0L && g.expire == 0L && cfgUsed == 0L) { subCard.visibility = View.GONE; return }
         subCard.visibility = View.VISIBLE
-        subCard.background = glass(C.card, dp(18).toFloat(), C.line, 1); subCard.elevation = dp(3).toFloat()
+        subCard.background = glass(C.card, dp(18).toFloat(), C.line, 1)
         subCard.setPadding(dp(14), dp(10), dp(14), dp(10))
         val top = LinearLayout(this)
         top.gravity = Gravity.CENTER_VERTICAL
@@ -1913,7 +1958,6 @@ class MainActivity : Base() {
             val c = this@MainActivity
             val card = LinearLayout(c)
             card.orientation = LinearLayout.VERTICAL
-            card.elevation = dp(2).toFloat()
             card.setPadding(dp(10), dp(8), dp(10), dp(8))
 
             val nm = label("", RowStyle.NAME_SP, C.text, true)
@@ -1979,13 +2023,14 @@ class MainActivity : Base() {
                 val nm = cur.node?.name ?: "this config"
                 AlertDialog.Builder(c).setMessage("Delete $nm?" + if (cur.group != "default") "\n\nIt is from a subscription: it stays deleted when the subscription refreshes." else "")
                     .setPositiveButton("Delete") { _, _ ->
+                    if (Core.state != Core.OFF && Store.selected(c)?.id == cur.id) TunService.stop(c)   // never keep running a deleted config
                     Store.deleteProfiles(c, setOf(cur.id)); reload()
                 }.setNegativeButton("Cancel", null).show()
             }
             card.setOnLongClickListener {
                 val p = holder.profile?.let { fresh(it) } ?: run { reload(); return@setOnLongClickListener true }
                 // lift the card a little while its menu is open
-                card.animate().scaleX(1.03f).scaleY(1.03f).translationZ(dp(10).toFloat()).setDuration(140).start()
+                card.animate().scaleX(1.03f).scaleY(1.03f).setDuration(140).start()
                 holdMenu(p, p.node, card)
                 true
             }
@@ -2068,26 +2113,16 @@ class MainActivity : Base() {
     inner class LogAd : BaseAdapter() {
         /** Cached snapshot, refreshed once per (coalesced) notify: getCount/getItem/getView are O(1). */
         private var snap: List<String> = listOf()
-        /** Only the latest connection shows; earlier ones fold into one row (Copy still copies everything). */
-        private var showAll = false
-        private val EARLIER = "\u0000earlier"; private val LATEST_ONLY = "\u0000latest"
         private val monoBold = android.graphics.Typeface.create(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD)
         /** Rendered lines (bold / colours / banner HTML), at most ~600 kept. */
         private val styled = object : LinkedHashMap<String, CharSequence>(256, 0.75f, true) {
             override fun removeEldestEntry(e: MutableMap.MutableEntry<String, CharSequence>?) = size > 600
         }
+        private var seen = -1L
+        /** The log starts clean at every new connection, so everything in it belongs to this one. */
         fun refresh() {
-            val all = synchronized(Core.logs) { ArrayList(Core.logs) }   // sidha: chronological, oldest top, newest bottom
-            var start = 0
-            for (i in all.indices.reversed()) if (i < all.size - 1 && all[i].endsWith(Core.DISCONNECT_SEPARATOR)) { start = i + 1; break }
-            if (all.isEmpty()) showAll = false
-            val next = when {
-                start == 0 -> all
-                showAll -> listOf(LATEST_ONLY) + all
-                else -> listOf(EARLIER + start) + all.subList(start, all.size)
-            }
-            if (next == snap) return   // nothing new: no redraw at all
-            snap = next
+            if (Core.logVersion == seen) return   // nothing new: no copy, no redraw
+            snap = synchronized(Core.logs) { seen = Core.logVersion; ArrayList(Core.logs) }   // sidha: oldest top, newest bottom
             notifyDataSetChanged()
         }
         override fun getCount() = snap.size
@@ -2095,15 +2130,6 @@ class MainActivity : Base() {
         override fun getItemId(position: Int) = position.toLong()
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View {
             val s = snap.getOrNull(position) ?: ""
-            if (s.startsWith(EARLIER) || s == LATEST_ONLY) {   // fold row: earlier connections
-                val n = s.removePrefix(EARLIER)
-                val t = (convertView as? TextView) ?: label("", 11f, C.muted).also { it.setPadding(0, dp(6), 0, dp(8)) }
-                t.typeface = android.graphics.Typeface.DEFAULT_BOLD; t.gravity = android.view.Gravity.CENTER
-                t.setTextColor(C.accent)
-                t.text = if (s == LATEST_ONLY) "▾  Show only the latest connection" else "▸  Earlier connections ($n lines)  ·  latest below"
-                t.setOnClickListener { showAll = s != LATEST_ONLY; refresh(); if (!showAll) logList.setSelection(count - 1) }
-                return t
-            }
             // Important lines stand out: bold + colour by kind (LogStyle). Ordinary
             // lines stay regular log colour; copy-log is plain text either way.
             val kind = LogStyle.kind(s)
