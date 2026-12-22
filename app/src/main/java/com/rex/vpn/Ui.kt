@@ -338,7 +338,7 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
     val upd = button("⬇  Update now", true)
     root.addView(upd, lp(MATCH, WRAP).also { it.topMargin = dp(20) })
     val row = LinearLayout(this); row.gravity = Gravity.CENTER
-    // Update inside the app: download (through the VPN when it is on), install, the APK is deleted after
+    // Update inside the app: download (through the VPN when it is on), install; the APK stays in the Download folder
     var cancelled = false
     val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
     bar.max = 100; bar.progressTintList = android.content.res.ColorStateList.valueOf(C.accent); bar.visibility = View.GONE
@@ -347,15 +347,16 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
         if (info.apk.isEmpty()) { d.dismiss(); try { startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(info.url))) } catch (e: Exception) { }; return@setOnClickListener }
         if (!Installer.allowed(this)) return@setOnClickListener
         upd.visibility = View.GONE; row.visibility = View.GONE
-        bar.visibility = View.VISIBLE; status.visibility = View.VISIBLE; status.text = "Downloading…"
+        bar.visibility = View.VISIBLE; status.visibility = View.VISIBLE; status.setTextColor(C.muted); status.text = "Downloading…"
         d.setCancelable(false)
-        Installer.run(this, info.apk, { cancelled },
+        Installer.run(this, info.apk, info.sha, { cancelled },
+            note = { t -> status.setTextColor(C.muted); status.text = t },
             progress = { pct, got ->
                 bar.isIndeterminate = pct < 0; if (pct >= 0) bar.progress = pct
                 status.text = (if (pct >= 0) "Downloading…  $pct%" else "Downloading…") + "  ·  " + String.format(Locale.US, "%.1f MB", got / 1048576.0)
             },
             done = { err ->
-                if (err == null) { status.text = "Installing…"; d.setCancelable(true); core_dismissLater(d) }
+                if (err == null) { status.text = "Saved in Download · installing…"; d.setCancelable(true); core_dismissLater(d) }
                 else if (err.isNotEmpty()) { status.text = err; status.setTextColor(C.red); upd.visibility = View.VISIBLE; row.visibility = View.VISIBLE; bar.visibility = View.GONE; d.setCancelable(true) }
             })
     }

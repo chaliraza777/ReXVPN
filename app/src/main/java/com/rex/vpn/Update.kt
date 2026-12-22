@@ -14,7 +14,7 @@ object Update {
     private const val PAGE = "https://github.com/chaliraza777/ReXVPN/releases/latest"
 
     data class Info(val latest: String, val current: String, val newer: Boolean, val url: String, val notes: String, val published: Long = 0, val apk: String = "",
-                    val vc: Long = 0, val pre: Boolean = false)
+                    val vc: Long = 0, val pre: Boolean = false, val sha: String = "")
 
     /**
      * Build number (versionCode) of a release, 0 when unknown. Every build has a higher one
@@ -36,6 +36,20 @@ object Update {
             val x = a.optJSONObject(i) ?: continue
             val u = x.optString("browser_download_url")
             if (x.optString("name").endsWith(".apk", true) && u.startsWith(DL) && !u.contains("/../")) return u
+        }
+        return ""
+    }
+
+    /** SHA-256 of that APK as GitHub lists it ("sha256:…"), "" when GitHub does not say. */
+    internal fun shaOf(o: JSONObject): String {
+        val u = apkOf(o); if (u.isEmpty()) return ""
+        val a = o.optJSONArray("assets") ?: return ""
+        for (i in 0 until a.length()) {
+            val x = a.optJSONObject(i) ?: continue
+            if (x.optString("browser_download_url") != u) continue
+            val d = x.optString("digest").lowercase()
+            val h = d.removePrefix("sha256:")
+            return if (d.startsWith("sha256:") && h.length == 64 && h.all { it in '0'..'9' || it in 'a'..'f' }) h else ""
         }
         return ""
     }
@@ -96,7 +110,7 @@ object Update {
         val latest = v.first.joinToString(".") + if (v.second.isEmpty()) "" else "-" + v.second
         val body = o.optString("body")
         return Info(latest, cur, newer(latest, cur), trustedPage(o.optString("html_url")), body.take(1000), publishedAt(o), apkOf(o),
-            vcOf(tag, body), o.optBoolean("prerelease"))
+            vcOf(tag, body), o.optBoolean("prerelease"), shaOf(o))
     }
 
     /**

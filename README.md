@@ -13,13 +13,13 @@
 <p align="center"><b>A fast, open-source Android VPN client for servers you own or are allowed to use</b> —<br>
 any V2Ray panel and classic SSH injector setups, all in one small app.<br>
 Light &amp; dark theme · No ads · No analytics · No account needed<br>
-<b>Latest public release: v1.0.27</b></p>
+<b>Android 8.0 or newer</b></p>
 
 ---
 
 ## ⬇️ Download
 
-Get the latest signed APK (currently **v1.0.27**) from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
+Get the latest signed APK from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
 - Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
 - Package `com.rex.vpn`
@@ -43,7 +43,7 @@ Get the latest signed APK (currently **v1.0.27**) from the [**Releases**](https:
 - **Locked configs** for providers, bound to the original app signature and format version
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
 - **Game mode**, per-app proxy, proxy tethering, rules, widget + Quick Settings tile, Switch popup
-- **Kill switch** and **IP + DNS leak test** built in
+- **IP + DNS leak test** built in
 - **Private by default** — configs encrypted on the phone, IPv6 tunnelled or blocked, no trackers
 
 ## 🔌 Protocols
@@ -80,7 +80,7 @@ The SSH editor looks like the tools you already know: Remarks, Address, Port, Us
 - **Ping** every config, or continuous ping (⚡) in the log. Live **speed + session data** in the notification.
 - **Rules** — block ads / torrent, Saudi / Pakistan sites direct, plus your own direct / block / always-VPN site lists.
 - **Per-app proxy**, connect on start, **Rex Toggle widget**, **Quick Settings tile**, app-icon shortcuts.
-- **Proxy tethering** — share the tunnel over your hotspot/Wi-Fi, with a **Require password** on/off toggle (default off; the app warns you when the proxy is open to the hotspot — turn it on to require the generated login).
+- **Proxy tethering** — share the tunnel over your hotspot/Wi-Fi, as SOCKS5 and HTTP, with ports you can change. There is no password: turn it on only on a hotspot you trust.
 - Edit every field by hand; Host and SNI are free, NetMod / HTTP Custom style.
 
 ## 🔐 Locked configs (for providers)

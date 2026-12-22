@@ -394,8 +394,8 @@ class EditActivity : Base() {
                 }
             }
         })
-        choice("Response status", listOf("" to "Any (101 / 200)", "101 Switching Protocols" to "101 Switching Protocols",
-            "200 Connection established" to "200 Connection established", "200 OK" to "200 OK", "302 Found" to "302 Found"),
+        choice("Response status", listOf("" to "200 Connection established (default, 101 too)", "101 Switching Protocols" to "101 Switching Protocols",
+            "200 Connection established" to "200 only", "200 OK" to "200 OK", "302 Found" to "302 Found"),
             n.respStatus, compact = true) { n.respStatus = it }
         choice("Response position", listOf("post_request" to "post_request", "pre_request" to "pre_request"),
             n.respPos, compact = true) { n.respPos = it }
@@ -460,7 +460,7 @@ class EditActivity : Base() {
                 "vay" -> {
                     choice("Response record type", Node.RTYPES.map { it to it.uppercase() }, n.rtype) { n.rtype = it }
                     note("Must match the server. Try CNAME or A if TXT is blocked.")
-                    choice("Query length", listOf("0" to "Default (101)", "60" to "60 · strict networks", "101" to "101 · balanced", "150" to "150", "200" to "200", "253" to "253 · maximum (fastest upload)"), n.qlen.toString()) { n.qlen = it.toInt() }
+                    choice("Query length", listOf("0" to "Default (253 · fastest)", "60" to "60 · strict networks", "101" to "101 · balanced", "150" to "150", "200" to "200", "253" to "253 · maximum"), n.qlen.toString()) { n.qlen = it.toInt() }
                     note("Longer queries carry more data each; lower it if the resolver drops them.")
                     field("rps", "Query rate limit (q/s, 0 = unlimited)", n.rps.toString(), true)
                 }
@@ -564,11 +564,11 @@ class EditActivity : Base() {
         m.extra = Node.ovpnWithCreds(m.extra, user, pass)
         if (name.isNotEmpty()) m.name = name
         n = m
-        val l = Store.profiles(this)
         val link = n.toLink()
-        val p = l.firstOrNull { it.id == pid }
-        if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); Store.select(this, id) }
-        Store.saveProfiles(this, l)
+        Store.editProfiles(this) { l ->
+            val p = l.firstOrNull { it.id == pid }
+            if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); Store.select(this, id) }
+        }
         toast("Saved")
         finish()
     }
@@ -600,11 +600,11 @@ class EditActivity : Base() {
         if (!validHostName(n.sni) || !validHostName(n.host)) {
             err("Host and SNI must be a hostname without spaces (any domain is allowed)"); return
         }
-        val l = Store.profiles(this)
         val link = n.toLink()
-        val p = l.firstOrNull { it.id == pid }
-        if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); Store.select(this, id) }
-        Store.saveProfiles(this, l)
+        Store.editProfiles(this) { l ->
+            val p = l.firstOrNull { it.id == pid }
+            if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); Store.select(this, id) }
+        }
         toast("Saved")
         finish()
     }

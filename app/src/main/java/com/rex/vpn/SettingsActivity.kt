@@ -19,7 +19,7 @@ internal object SettingCheck {
     val IP = -2..-2
     fun why(v: String, num: Boolean, range: IntRange?): String? {
         if (range == URL) return if (v.startsWith("https://") || v.startsWith("http://")) null else "Write a link that starts with https://"
-        if (range == IP) return if (Core.isIp(v)) null else "Write an IP address, like 1.1.1.1"
+        if (range == IP) return if (Core.isIp(v)) null else "Write an IP address, like 8.8.8.8"
         if (!num || range == null) return null
         val n = v.toIntOrNull() ?: return "Write a number"
         return if (n in range) null else "Must be " + range.first + " to " + range.last
@@ -390,8 +390,8 @@ class SettingsActivity : Base() {
         row("Download tip", "These are speed hints for the engine. HTTP Custom uses 10; set Download to your real speed (e.g. 100) for faster downloads.", null) { }
         tog("udp_pmtu", false, "Disable Path MTU discovery", "Turn on only if UDP Custom stalls on some networks: uses safer packet sizes, more stable but can be slower.")
         sec("DNS")
-        txt("dns1", "1.1.1.1", "DNS primary", range = SettingCheck.IP)
-        txt("dns2", "1.0.0.1", "DNS secondary", range = SettingCheck.IP)
+        txt("dns1", Core.DNS1, "DNS primary", range = SettingCheck.IP)
+        txt("dns2", Core.DNS2, "DNS secondary", range = SettingCheck.IP)
         sec("Xray options")
         tog("sniff", true, "Content sniffing", "Better routing by domain name")
         tog("mux", false, "Enable Mux", "Many connections in one tunnel (not with Vision or XHTTP)")
@@ -407,7 +407,7 @@ class SettingsActivity : Base() {
         row("Data used on all configs", Store.size(used), null) { }
         row("Reset data usage", "Set every config's usage back to 0", null) {
             AlertDialog.Builder(this).setMessage("Reset data usage of all configs?").setPositiveButton("Reset") { _, _ ->
-                val l = Store.profiles(this); l.forEach { it.used = 0; it.usedUp = 0; it.usedDown = 0 }; Store.saveProfiles(this, l); Store.clearUsageHist(this); draw()
+                Store.editProfiles(this) { l -> l.forEach { it.used = 0; it.usedUp = 0; it.usedDown = 0 } }; Store.clearUsageHist(this); draw()
             }.setNegativeButton("Cancel", null).show()
         }
         sec("Appearance")

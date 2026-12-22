@@ -187,7 +187,9 @@ class Ovpn(
             l.startsWith(">HOLD:") -> if (!authBad) send("hold release\n")   // also after every restart (not after a wrong login)
             l.startsWith(">BYTECOUNT:") -> { val p = l.substringAfter(':').split(','); rx = p.getOrNull(0)?.toLongOrNull() ?: rx; tx = p.getOrNull(1)?.toLongOrNull() ?: tx }
             l.startsWith(">STATE:") -> {
-                val st = l.substringAfter(':').split(',').getOrNull(1) ?: return
+                val sf = l.substringAfter(':').split(',')
+                val st = sf.getOrNull(1) ?: return
+                step(st, sf.getOrNull(2) ?: "", sf.getOrNull(3) ?: "")?.let { if (it != lastStep) { lastStep = it; Core.log(it) } }
                 when (st) {
                     "CONNECTED" -> { connected = true; everConnected = true; onState("CONNECTED") }
                     "RECONNECTING" -> { connected = false; onState("RECONNECTING") }
@@ -205,18 +207,38 @@ class Ovpn(
         }
     }
 
+    private var lastStep = ""
+
     /** OpenVPN's own output: keep what helps (errors, connected), hide the noise. */
     private fun logLine(l0: String) {
         val l = l0.replace(Regex("^\\S+ \\S+ "), "").trim()   // drop the date
         if (l.isEmpty()) return
-        val keep = listOf("ERROR", "error", "failed", "Failed", "refused", "timeout", "Timeout", "TLS Error", "AUTH_FAILED", "Initialization Sequence Completed",
-            "Peer Connection Initiated", "Restart", "Connection reset", "Data Channel:", "Exiting", "Options error", "Cannot")
         if (l.contains("AUTH_FAILED")) { Core.log(AuthFail.message("OpenVPN")); authFailed() }
-        else if (keep.any { l.contains(it) }) Core.log("OpenVPN: " + l.take(170))
+        else if (keepLine(l)) Core.log("OpenVPN: " + l.take(170))
         if (l.contains("Options error")) failed = "OpenVPN: " + l.substringAfter("Options error:").trim().take(150)
     }
 
     companion object {
+        /** A connection step from OpenVPN's state news as one clear log line, null = nothing to say. Pure, tested. */
+        internal fun step(state: String, detail: String, ip: String): String? = when (state) {
+            "RESOLVE" -> "OpenVPN: looking up the server address"
+            "TCP_CONNECT" -> "OpenVPN: connecting to the server (TCP)"
+            "WAIT" -> "OpenVPN: waiting for the server's answer"
+            "AUTH" -> "OpenVPN: logging in"
+            "GET_CONFIG" -> "OpenVPN: login OK, getting the settings from the server"
+            "ASSIGN_IP" -> "OpenVPN: address in the VPN " + ip.ifEmpty { "received" }
+            "CONNECTED" -> "OpenVPN: tunnel ready" + if (ip.isNotEmpty()) " · $ip" else ""
+            "RECONNECTING" -> "OpenVPN: reconnecting" + if (detail.isNotEmpty()) " ($detail)" else ""
+            else -> null
+        }
+
+        private val KEEP = listOf("ERROR", "error", "failed", "Failed", "refused", "timeout", "Timeout", "TLS Error", "AUTH_FAILED",
+            "Peer Connection Initiated", "Restart", "Connection reset", "Data Channel:", "Control Channel: TLS", "TCP connection established",
+            "Exiting", "Options error", "Cannot", "WARNING: 'cipher'", "HTTP proxy returned", "Server poll timeout", "Inactivity timeout")
+        /** Never logged: pushed settings can carry a session token, and the rest is noise. */
+        private val DROP = listOf("PUSH:", "auth-token", "MANAGEMENT:", "peer-id")
+        internal fun keepLine(l: String): Boolean = DROP.none { l.contains(it) } && KEEP.any { l.contains(it) }
+
         /**
          * Allowlist, not denylist: only directives a client profile legitimately needs survive.
          * Anything that runs programs, reads/writes files, changes identity, or points at external

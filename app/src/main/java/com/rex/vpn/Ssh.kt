@@ -193,6 +193,7 @@ object SshLog {
         "udp" -> "INFO: server support UDP (UDP Custom relays UDP)"
         "ovpn" -> if (net == "tcp") "INFO: UDP inside the OpenVPN tunnel is carried over its TCP connection"
                   else "INFO: server support UDP (OpenVPN over UDP)"
+        "http" -> "INFO: an HTTP proxy carries TCP only: websites and apps work, DNS goes over TCP, games and calls over UDP do not"
         else -> "INFO: UDP is forwarded through the Xray outbound; whether it passes depends on the server"
     }
 }
@@ -725,7 +726,16 @@ internal object TlsType {
 class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = false,
                            private val tlsType: String = "Auto",
                            /** null = decide from the server's first byte; true/false = WebSocket frames / plain SSH. */
-                           private val forceWs: Boolean? = null) : SocketFactory {
+                           private val forceWs: Boolean? = null,
+                           /** The whole login must be done by then (elapsed ms), whatever way it tries. */
+                           private val deadline: Long = Long.MAX_VALUE) : SocketFactory {
+    /** [max] ms, or what is left of the whole login's time when that is less. */
+    private fun left(max: Int): Int {
+        if (deadline == Long.MAX_VALUE) return max
+        val l = deadline - System.nanoTime() / 1_000_000
+        if (l <= 0) throw IOException("The server did not answer in time")
+        return minOf(l, max.toLong()).toInt().coerceAtLeast(1)
+    }
     /** The framing was a guess (server silent / unknown first byte): a failed login may retry the other way. */
     @Volatile var guessed = false
         private set
@@ -774,10 +784,10 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         raw.tcpNoDelay = true
         // Short, clear limits: a server that does not answer fails in seconds with a reason,
         // instead of leaving "Connecting…" on screen for minutes.
-        try { raw.connect(InetSocketAddress(InetAddress.getByName(connectHost), connectPort), 10000) }
+        try { raw.connect(InetSocketAddress(InetAddress.getByName(connectHost), connectPort), left(10000)) }
         catch (e: java.net.SocketTimeoutException) { try { raw.close() } catch (x: Exception) {}
             throw IOException((if (viaProxy) "The proxy" else "The server") + " did not answer within 10 s") }
-        raw.soTimeout = 15000
+        raw.soTimeout = left(15000)
         try {
             var inp: InputStream = raw.getInputStream()
             var out: OutputStream = raw.getOutputStream()
@@ -822,7 +832,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                     if (ok.isNotEmpty()) tls.enabledProtocols = ok.toTypedArray()
                 }
                 tls.sslParameters = params
-                tls.soTimeout = 15000
+                tls.soTimeout = left(15000)
                 log("SSL handshakes")   // the SNI name is never written to the log
                 tls.startHandshake()
                 log(SshLog.sslVersion(tls.session.protocol) + " · cipher " + tls.session.cipherSuite)
@@ -894,7 +904,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         // guess fails fast and the login retries the other way.
         // Every SSH mode: the server's "SSH-" line must come quickly (a guessed framing: sooner,
         // so a wrong guess retries the other way at once). A silent server fails with a reason.
-        inp = BannerDeadline(inp, tls ?: raw, if (guessed) 12000 else 15000)
+        inp = BannerDeadline(inp, tls ?: raw, left(if (guessed) 12000 else 15000).toLong())
         if (!quiet) inp = SshBannerSniffer(inp) { line ->
             if (line.startsWith("SSH-")) { bannerLogged = true; log("Server version: " + SshLog.sanitize(line, secrets, 120)) }
             else SshLog.serverMessageLines(line, secrets).forEach { log(it) }
@@ -925,7 +935,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         val old = try { timeoutSock.soTimeout } catch (e: Exception) { 30000 }
         try {
             repeat(3) {
-                try { timeoutSock.soTimeout = 5000 } catch (e: Exception) { }
+                try { timeoutSock.soTimeout = left(5000) } catch (e: Exception) { }
                 val b = try { inp.read() } catch (e: java.net.SocketTimeoutException) {
                     guessed = true
                     val ws = learned ?: !assumeRaw
@@ -1185,12 +1195,13 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         if (!quiet) Core.log(label + " · " + (if (n.locked) "•••" else n.addr + ":" + n.port) +
             (if (n.sshMode in Node.SSH_PROXY_MODES) " via proxy " + (if (n.locked) "•••" else n.proxyHost + ":" + n.proxyPort) else "") +
             (if (n.sshMode in Node.SSH_WS_MODES && !n.locked) " · " + n.path.ifEmpty { "/" } else ""))
-        val (ses, factory) = try { login(user, pw, label, null) } catch (e: Exception) {
+        val deadline = System.nanoTime() / 1_000_000 + LOGIN_MS   // all tries together, not each one
+        val (ses, factory) = try { login(user, pw, label, null, deadline) } catch (e: Exception) {
             // The WebSocket framing was only a guess and the login failed: try the other way once.
             val f0 = lastFactory
-            if (dead || f0 == null || !f0.guessed || f0.usedWs == null || AuthFail.isAuth(e.message)) throw e
+            if (dead || f0 == null || !f0.guessed || f0.usedWs == null || AuthFail.isAuth(e.message) || deadline - System.nanoTime() / 1_000_000 < 3000) throw e
             if (!quiet) Core.log("Login failed with " + (if (f0.usedWs == true) "WebSocket frames" else "plain SSH") + ", trying the other way")
-            login(user, pw, label, f0.usedWs != true)
+            login(user, pw, label, f0.usedWs != true, deadline)
         }
         factory.usedWs?.let { if (factory.guessed || lastForced) LayeredSocketFactory.FRAMING[factory.framingKey()] = it }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
@@ -1207,8 +1218,10 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
 
     @Volatile private var lastFactory: LayeredSocketFactory? = null
     @Volatile private var lastForced = false
+    /** The longest one SSH connect may take, all its ways of trying together. */
+    private val LOGIN_MS = 35_000L
 
-    private fun login(user: String, pw: String, label: String, forceWs: Boolean?): Pair<Session, LayeredSocketFactory> {
+    private fun login(user: String, pw: String, label: String, forceWs: Boolean?, deadline: Long): Pair<Session, LayeredSocketFactory> {
         val jsch = JSch()
         jsch.hostKeyRepository = PinningHostKeyRepository(c, n.addr + ":" + n.port + ":" + user, n.hostKey, quiet)
         val ses = jsch.getSession(user, n.addr, n.port)
@@ -1218,7 +1231,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
             if (!quiet) for (line in SshLog.serverMessageLines(msg, listOf(pw, user)))
                 if (seenMessages.add(line)) Core.log(line)
         }
-        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "Auto"), forceWs)
+        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "Auto"), forceWs, deadline)
         lastFactory = factory; lastForced = forceWs != null
         ses.setSocketFactory(factory)
         ses.setConfig("StrictHostKeyChecking", "yes")
@@ -1230,7 +1243,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         ses.setServerAliveInterval(30000)   // battery: fewer radio wake-ups, still well inside NAT timeouts
         ses.setServerAliveCountMax(3)
         session = ses   // before connect, so stop() can interrupt a login still in progress
-        try { ses.connect(30000) } catch (e: Exception) { session = null
+        try { ses.connect((deadline - System.nanoTime() / 1_000_000).coerceIn(1000, 30000).toInt()) } catch (e: Exception) { session = null
             throw Exception(AuthFail.clearOrNull(label, e.message) ?: (label + " login: " + (e.message ?: "failed"))) }
         return ses to factory
     }

@@ -150,6 +150,41 @@ object Store {
 
     @Synchronized fun saveProfiles(c: Context, l: List<Profile>) = putSecret(c, "profiles", encodeProfiles(l))
 
+    /** Read, change and save the configs as ONE step. Two saves at the same moment (a subscription
+     *  download, a ping, an edit) used to write over each other, and a delete or edit was lost. */
+    @Synchronized fun <T> editProfiles(c: Context, change: (MutableList<Profile>) -> T): T {
+        val l = profiles(c)
+        val r = change(l)
+        saveProfiles(c, l)
+        return r
+    }
+
+    /** The same for the subscriptions. */
+    @Synchronized fun <T> editGroups(c: Context, change: (MutableList<Group>) -> T): T {
+        val l = groups(c)
+        val r = change(l)
+        saveGroups(c, l)
+        return r
+    }
+
+    /** Delete a subscription with its configs. If the chosen config was one of them, the first
+     *  config left becomes the chosen one. */
+    @Synchronized fun deleteGroup(c: Context, id: String) {
+        if (id == "default") return
+        saveGroups(c, groups(c).filter { it.id != id })
+        val left = profiles(c).filter { it.group != id }
+        saveProfiles(c, left)
+        reselect(c, left)
+    }
+
+    private fun reselect(c: Context, l: List<Profile>) {
+        val sel = p(c).getString("sel", "") ?: ""
+        if (l.none { it.id == sel }) select(c, l.firstOrNull()?.id ?: "")
+    }
+
+    /** true = the phone's secure storage does not work right now: changes are only in memory. */
+    val storageBroken get() = encWarned
+
     @Synchronized fun add(c: Context, group: String, nodes: List<Node>): Int {
         val l = profiles(c)
         for (n in nodes) l.add(Profile(UUID.randomUUID().toString(), group, n.toLink()))
@@ -332,7 +367,9 @@ object Store {
             changed = true
         }
         if (changed) saveGroups(c, gs)
-        saveProfiles(c, all.filter { it.id !in ids })
+        val left = all.filter { it.id !in ids }
+        saveProfiles(c, left)
+        reselect(c, left)
     }
 
     fun selected(c: Context): Profile? { val id = p(c).getString("sel", "") ?: ""; return profiles(c).firstOrNull { it.id == id } }
@@ -384,5 +421,7 @@ object Store {
     fun str(c: Context, k: String, d: String) = try { p(c).getString(k, d) ?: d } catch (e: Exception) { d }
     fun setStr(c: Context, k: String, v: String) = p(c).edit().putString(k, v).apply()
     fun flag(c: Context, k: String, d: Boolean) = try { p(c).getBoolean(k, d) } catch (e: Exception) { d }
+    /** Written to the phone before this returns (STOP: the app may be killed right after). */
+    fun setFlagNow(c: Context, k: String, v: Boolean) { try { p(c).edit().putBoolean(k, v).commit() } catch (e: Exception) { setFlag(c, k, v) } }
     fun setFlag(c: Context, k: String, v: Boolean) = p(c).edit().putBoolean(k, v).apply()
 }
