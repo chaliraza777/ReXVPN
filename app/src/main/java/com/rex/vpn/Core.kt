@@ -78,9 +78,24 @@ object Core {
     @Volatile var quiet = false
     private val QUIET_OK = listOf("Connected", "Connecting", "Disconnected", "Reconnect", "Connection lost", "Ping", "Locked", "Note", "VPN permission", "No config", "Starting", "[ping]", "Proxy tethering")
 
+    private val ANSI = Regex("\u001B?\\[[0-9;]{1,8}m")
+    /** Terminal colour codes ("[33m") that engine programs print: only rubbish in our log. Pure, tested. */
+    internal fun plain(s: String): String = if (s.indexOf('\u001B') < 0) s else ANSI.replace(s, "")
+
+    /** The config the VPN runs (or is starting) right now, as saved; "" = none. The chosen one can differ. */
+    @Volatile var runningId = ""
+    @Volatile var runningLink = ""
+    /** A tap on config [id]: is it the one already running (or starting)? Then nothing may restart.
+     *  An edited config (other [link]) is not "already running". Pure, unit-tested. */
+    internal fun alreadyRunning(state: Int, runId: String, runLink: String, selId: String?, id: String, link: String): Boolean = when {
+        state == OFF -> false
+        runId.isEmpty() -> selId == id          // a switch is under way: it starts the chosen config
+        else -> runId == id && runLink == link
+    }
+
     fun log(s0: String) {
         if (quiet && QUIET_OK.none { s0.startsWith(it) }) return
-        var s = s0
+        var s = plain(s0)
         s = maskText(s, mask)
         synchronized(logs) {
             logs.add("[" + fmt.format(Date()) + "] " + s)

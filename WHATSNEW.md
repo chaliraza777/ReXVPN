@@ -3,6 +3,10 @@
 - **WireGuard has internet again**: the server's name is looked up before the tunnel starts
 - **HTTP proxy configs work**: DNS goes over TCP, because an HTTP proxy carries TCP only
 - **Changing the config while connected** shows "Switching…" until the new one is up, never "Not Connected" with the VPN still on
+- **Tap on the connected config** does nothing any more (no needless reconnect)
+- **Paste, QR and import** take you to what you added: a subscription opens its own page, new configs blink
+- **Ping in the bottom bar**, right after the protocol: the same number as on the card and in the log
+- **Cleaner Slipstream log** without colour codes
 - **Subscriptions screen**: Update all button, the same icon buttons as the config cards, clearer update icon
 - **App update**: the APK is kept in your Download folder; a lost connection goes on where it stopped, a damaged file is found and downloaded again
 - **Logs**: a new connection starts with a clean log, and lines appear at once

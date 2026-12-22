@@ -66,7 +66,7 @@ class MainActivity : Base() {
     /** One pager page per subscription group: free swipe across subscriptions only (logs is an overlay). */
     private class Page(val gid: String, val root: View, val adapter: CfgAd,
                        val empty: TextView, val swipe: androidx.swiperefreshlayout.widget.SwipeRefreshLayout,
-                       val subCard: LinearLayout)
+                       val subCard: LinearLayout, val lv: ListView)
     private val pageViews = LinkedHashMap<String, Page>()
     private var pageGroups: List<Group> = listOf()
     private val groupLists = HashMap<String, List<Profile>>()
@@ -109,6 +109,7 @@ class MainActivity : Base() {
     private lateinit var cfgDot: View
     private lateinit var cfgBadge: TextView
     private lateinit var cfgName: TextView
+    private lateinit var cfgPing: TextView
     private lateinit var fabRing: FrameLayout
     private var homeIcon: Ico? = null
     private var logsIcon: Ico? = null
@@ -414,7 +415,7 @@ class MainActivity : Base() {
         cfgDot.background = box(0xB3FFFFFF.toInt(), dp(4).toFloat())
         cfgChip.addView(cfgDot, lp(dp(8), dp(8)))
         cfgBadge = label("", 10f, C.onAccent, true)
-        cfgBadge.maxLines = 1
+        cfgBadge.maxLines = 1; cfgBadge.ellipsize = TextUtils.TruncateAt.END; cfgBadge.maxWidth = dp(CapsuleGeo.badgeMax(screenDp))
         cfgBadge.background = box(0x66000000.toInt(), dp(7).toFloat())
         cfgBadge.setPadding(dp(6), dp(2), dp(6), dp(2))
         cfgChip.addView(cfgBadge, lp(WRAP, WRAP).also { it.leftMargin = dp(6) })
@@ -422,11 +423,20 @@ class MainActivity : Base() {
         cfgName.maxLines = 1; cfgName.ellipsize = TextUtils.TruncateAt.END; cfgName.maxWidth = dp(maxOf(56, CapsuleGeo.stackWidth(screenDp).toInt() - 78))
         cfgName.visibility = View.GONE   // the chip shows the protocol only
         cfgChip.addView(cfgName, lp(0, WRAP, 1f).also { it.leftMargin = dp(7) })
+        // the ping, right after the protocol: the same number as on the card and in the log
+        cfgPing = label("", 10.5f, 0xFF5EEAD4.toInt(), true)
+        cfgPing.maxLines = 1; cfgPing.visibility = View.GONE
+        cfgChip.addView(cfgPing, lp(WRAP, WRAP).also { it.leftMargin = dp(5) })
+        // wider than the pills above it: it grows to the right, never over the power button
+        cfgChip.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> v.translationX = ((r - l - pillW) / 2f - dp(2)).coerceAtLeast(0f) }
         stack.addView(cfgChip, lp(WRAP, WRAP).also { it.topMargin = dp(4) })
         // pill column centred exactly on the capsule centre: status,
         // speed/TOTAL and config text sit in the middle, never to a side
-        pill.addView(stack, FrameLayout.LayoutParams(pillW, WRAP,
-            Gravity.START or Gravity.CENTER_VERTICAL).also { it.leftMargin = dp(CapsuleGeo.stackLeft(screenDp).toInt()) })
+        // The column itself is wider than the pills on both sides (only the chip uses that); it takes
+        // no touches, so the power button under its edge works as before.
+        val side = dp(CapsuleGeo.chipExtra(screenDp).toInt())
+        pill.addView(stack, FrameLayout.LayoutParams(pillW + 2 * side, WRAP,
+            Gravity.START or Gravity.CENTER_VERTICAL).also { it.leftMargin = dp(CapsuleGeo.stackLeft(screenDp).toInt()) - side })
         root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(CapsuleGeo.EDGE), dp(2), dp(CapsuleGeo.EDGE), dp(CapsuleGeo.BOTTOM)) })
         drawSegments()
         pill.enterAnim()
@@ -438,7 +448,7 @@ class MainActivity : Base() {
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
-        val gmSize = if (screenDp <= 340) 34 else 40
+        val gmSize = CapsuleGeo.gameSize(screenDp)
         pill.addView(gm, FrameLayout.LayoutParams(dp(gmSize), dp(gmSize), Gravity.END or Gravity.CENTER_VERTICAL)
             .also { it.rightMargin = dp(segW + 2) })
         drawGame()
@@ -785,7 +795,8 @@ class MainActivity : Base() {
             groupLists.values.forEach { l -> l.forEach { if (it.id == pn.first && it.ping != -2) { it.ping = pn.second; hit = true } } }
             selectedProfile?.takeIf { it.id == pn.first }?.ping = pn.second
             errs.remove(pn.first)
-            if (hit) notifyLists() } }
+            if (hit) notifyLists()
+            drawChipPing() } }
         drawState()
         // Coalesce log redraws: only while logs are on screen, at most every ~100 ms.
         // Hidden logs cost nothing; the snapshot refreshes when the overlay opens.
@@ -972,7 +983,7 @@ class MainActivity : Base() {
         frame.addView(swipe, FrameLayout.LayoutParams(MATCH, MATCH))
         frame.addView(empty, FrameLayout.LayoutParams(MATCH, WRAP))
         col.addView(frame, lp(MATCH, 0, 1f))
-        return Page(g.id, col, ad, empty, swipe, card)
+        return Page(g.id, col, ad, empty, swipe, card, lv)
     }
 
 
@@ -1176,7 +1187,8 @@ class MainActivity : Base() {
     /** Config chip in the capsule: dot + protocol badge + name, no arrow. */
     private fun drawCfgChip() {
         val n = selectedProfile?.node
-        cfgBadge.text = protoBadge(n)
+        // narrow phones: "SLIPSTREAM" instead of a cut "SSH-SLIPS…"
+        cfgBadge.text = protoBadge(n).let { if (resources.displayMetrics.widthPixels / resources.displayMetrics.density < 400 && n?.type in Node.DNS) it.removePrefix("SSH-") else it }
         cfgName.text = n?.name?.takeIf { it.isNotEmpty() } ?: if (n == null) "No config" else "No name"
         cfgDot.background = box(when (Core.state) {
             Core.ON -> 0xFF2DD4BF.toInt()
@@ -1184,6 +1196,20 @@ class MainActivity : Base() {
             Core.BLOCKED -> 0xFFF87171.toInt()
             else -> 0xB3FFFFFF.toInt()
         }, dp(4).toFloat())
+    }
+
+    /** One ping everywhere: the last one measured on this connection (log, card and here). */
+    private fun drawChipPing() {
+        val pn = Core.tunnelPingNews
+        val ms = if (Core.state == Core.ON && pn != null && pn.first == Core.runningId) pn.second else 0
+        val t = if (ms > 0) "$ms ms" else ""
+        if (cfgPing.text.toString() != t) cfgPing.text = t
+        val v = if (ms > 0) View.VISIBLE else View.GONE
+        if (cfgPing.visibility != v) {
+            cfgPing.visibility = v
+            val w = CapsuleGeo.badgeMax((resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt())
+            cfgBadge.maxWidth = dp(if (ms > 0) w else w + 40)   // no ping yet: the name may use its place
+        }
     }
 
     private fun drawSpeeds(down: Long, up: Long, total: Long) {
@@ -1218,7 +1244,7 @@ class MainActivity : Base() {
         val connecting = Core.state == Core.CONNECTING
         fabIcon.visibility = if (connecting) View.GONE else View.VISIBLE
         fabSpin.visibility = if (connecting) View.VISIBLE else View.GONE
-        drawCfgChip()
+        drawCfgChip(); drawChipPing()
         when (Core.state) {
             Core.OFF -> {
                 fab.contentDescription = "Connect"
@@ -1253,15 +1279,9 @@ class MainActivity : Base() {
         override fun run() {
             if (Core.state == Core.ON) {
                 val s = (System.currentTimeMillis() - Core.since) / 1000
-                // real ping: continuous-ping value when running, else the
-                // selected config's last measured ping
-                val pg = when {
-                    Core.livePing > 0 -> "${Core.livePing} ms"
-                    (selectedProfile?.ping ?: -1) > 0 -> "${selectedProfile!!.ping} ms"
-                    else -> "— ms"
-                }
                 status.text = "Connected"
-                timerChip.text = fmtElapsed(s) + "  •  " + pg
+                timerChip.text = fmtElapsed(s)
+                drawChipPing()
                 timerChip.visibility = View.VISIBLE
                 drawSpeeds(Core.rxSpeed, Core.txSpeed, Core.sessRx + Core.sessTx)
             } else lastRx = -1
@@ -1296,6 +1316,38 @@ class MainActivity : Base() {
         importText(t)
     }
 
+    /** Take the user to what was just added: open its page, scroll to it and blink it three times. */
+    private fun showAdded(gid: String, ids: Set<String>) {
+        if (logsVisible) showLogs(false)
+        closeSubs()
+        selectTab(gid, true)
+        blink(tabChips[gid])
+        val at = (groupLists[gid] ?: return).indexOfFirst { it.id in ids }
+        if (at < 0) return
+        val lv = pageViews[gid]?.lv ?: return
+        // after the page has slid in and the rows are drawn
+        ui.postDelayed({
+            if (isFinishing) return@postDelayed
+            lv.setSelection((at - 1).coerceAtLeast(0))
+            ui.postDelayed({
+                for (i in 0 until lv.childCount) {
+                    val h = lv.getChildAt(i)?.tag as? RowHolder ?: continue
+                    if (h.profile?.id in ids) blink(h.card)
+                }
+            }, 120)
+        }, 380)
+    }
+
+    private fun blink(v: View?) {
+        v ?: return
+        val a = android.animation.ObjectAnimator.ofFloat(v, "alpha", 1f, 0.2f, 1f, 0.2f, 1f, 0.2f, 1f)
+        a.duration = 1500
+        a.addListener(object : android.animation.AnimatorListenerAdapter() {
+            override fun onAnimationEnd(x: android.animation.Animator) { v.alpha = 1f }
+        })
+        a.start()
+    }
+
     private fun importText(t: String) {
         val s = t.trim()
         if ((s.startsWith("http://") && Node.parse(s) == null) || s.startsWith("https://")) { addSub(s); return }
@@ -1307,8 +1359,10 @@ class MainActivity : Base() {
         Core.log("Imported " + nodes.size + " config(s)")
         if (nodes.size > 1) toast("Imported " + nodes.size + " configs")
         reload()
+        showAdded(g, Store.profiles(this).takeLast(nodes.size).map { it.id }.toSet())
         if (nodes.size == 1 && nodes[0].type == "ovpn") {
-            Store.profiles(this).lastOrNull()?.let { Store.select(this, it.id) }; refreshSelected(); notifyLists()
+            // while the VPN runs, the running config stays the chosen one
+            if (Core.state == Core.OFF) { Store.profiles(this).lastOrNull()?.let { Store.select(this, it.id) }; refreshSelected(); notifyLists() }
             // a file from the internet that needs a login: open the editor so the user can write it
             if (Node.ovpnNeedsAuth(nodes[0].extra) && Node.ovpnCreds(nodes[0].extra) == null) {
                 toast("This OpenVPN file needs a username and password")
@@ -1347,11 +1401,19 @@ class MainActivity : Base() {
             .setPositiveButton("Add") { _, _ ->
                 val u = url.text.toString().trim()
                 if (!u.startsWith("https://")) { toast("The link must start with https://"); return@setPositiveButton }
+                // the same link again: open the one that is there instead of adding a second copy
+                Store.groups(this).firstOrNull { it.id != "default" && it.url == u }?.let { old ->
+                    toast("Already added: " + old.name)
+                    showAdded(old.id, setOf())
+                    update(old) { showAdded(old.id, groupLists[old.id].orEmpty().map { it.id }.toSet()) }
+                    return@setPositiveButton
+                }
                 val g = Group(UUID.randomUUID().toString(), nm.text.toString().trim().ifEmpty { try { java.net.URL(u).host.substringBefore('.') } catch (e: Exception) { "Sub" } }, u)
                 Store.editGroups(this) { it.add(g) }
                 Store.tab = g.id
                 reload()
-                update(g)
+                showAdded(g.id, setOf())   // its page at once; its configs blink when they have arrived
+                update(g) { if (Store.tab == g.id) showAdded(g.id, groupLists[g.id].orEmpty().map { it.id }.toSet()) }
             }.setNegativeButton("Cancel", null).show()
     }
 
@@ -1610,8 +1672,9 @@ class MainActivity : Base() {
             val n = Core.pinned(this, p)
             // The connected config is pinged through the running tunnel, exactly like the log's
             // "Ping … ms", so the card and the log always show the same number.
-            val busy = Core.state == Core.ON && selectedId == p.id && n != null && n.type != "ovpn" && Core.running != null
-            val (ms, why) = if (n == null) -1 to "bad link" else if (busy) Core.tunnelPing(this).let { it to (if (it > 0) "" else "timeout") } else Core.pingWhy(this, n)
+            val busy = Core.state == Core.ON && Core.runningId == p.id && n != null && (n.type == "ovpn" || Core.running != null)
+            val (ms, why) = if (n == null) -1 to "bad link" else if (busy) (if (n.type == "ovpn") Core.tcpPing(n).first else Core.tunnelPing(this)).let { it to (if (it > 0) "" else "timeout") } else Core.pingWhy(this, n)
+            if (busy && ms > 0) Core.tunnelPingNews = p.id to ms
             if (busy) Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
             val v = if (ms > 0) ms else 0   // 0 = failed (kept), -1 = not tested
             // saved here, in the background: on the main thread every finished ping froze the list for a moment
@@ -2036,6 +2099,11 @@ class MainActivity : Base() {
             }
             card.setOnClickListener {
                 val p = holder.profile ?: return@setOnClickListener
+                // the running config: leave it alone, no reconnect
+                if (Core.alreadyRunning(Core.state, Core.runningId, Core.runningLink, selectedId, p.id, p.link)) {
+                    if (selectedId != p.id) { Store.select(c, p.id); selectedId = p.id; selectedProfile = p; drawState() }
+                    toast(if (Core.state == Core.ON) "Already connected" else "Already connecting"); return@setOnClickListener
+                }
                 Store.select(c, p.id)
                 selectedId = p.id; selectedProfile = p   // cache, no decrypt on redraw
                 if (Core.state != Core.OFF) { toast("Switching to " + (holder.node?.name ?: "")); TunService.switchTo(c) }

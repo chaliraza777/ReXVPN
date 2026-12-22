@@ -62,6 +62,10 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         else -> listOf(bin) + transport(res[0], raw) + (if (mode != "udp") listOf("-utls", "Chrome") else listOf()) + listOf("-pubkey", n.pbk, n.ns, "127.0.0.1:$local")
     }
 
+    /** Engine lines that say nothing useful. The certificate one: SSH runs inside this tunnel with its
+     *  own encryption and a pinned host key, so the outer certificate does not have to be checked. */
+    private fun noise(s: String) = s.contains("debug", true) || s.contains("certificate pinning is disabled", true) || s.contains("initial_max_streams", true)
+
     private fun say(t: String) { if (!quiet) Core.log(t) }
 
 
@@ -82,7 +86,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         val p = Procs.add(pb.start())
         proc = p
         if (dead) { Procs.stop(p); throw Exception("stopped") }
-        Thread { try { p.inputStream.bufferedReader().forEachLine { l -> val s = l.trim(); if (s.isNotEmpty() && !s.contains("debug", true)) say(nm + tag + ": " + s.take(160)) } } catch (e: Exception) { } }.start()
+        Thread { try { p.inputStream.bufferedReader().forEachLine { l -> val s = Core.plain(l).trim(); if (s.isNotEmpty() && !noise(s)) say(nm + tag + ": " + s.take(160)) } } catch (e: Exception) { } }.start()
         val t0 = System.currentTimeMillis()
         while (!UdpCustom.open(local)) {
             if (!p.isAlive) { stop(); throw Exception(nm + " stopped") }
