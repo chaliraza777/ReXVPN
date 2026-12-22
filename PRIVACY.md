@@ -16,13 +16,17 @@ ads, no analytics, no account, and no tracking of any kind.
   Your traffic goes to the server in the config you selected, under that
   server operator's policies. Choose servers you trust.
 - **Subscription URLs** you add, to fetch your configs and usage info.
-- **GitHub** (`api.github.com`), only when you tap *Check for update*, to see
-  the latest release version.
+- **GitHub**, to look for a new version of the app (when you open the app, at
+  most every 6 hours, or when you tap *Check for updates*) and to download it
+  when you choose to update.
+- **Country lookup** (`ipwho.is`): the server's IP address is sent there to show
+  its flag, and the answer is remembered on the phone. Locked configs are never looked up. The *IP + DNS leak test* asks
+  the same service for your visible IP when you run it.
 - **Geo domain lists** for the routing rules, downloaded from their public
   GitHub releases when you enable/update them.
-- **Time check** (`cloudflare-dns.com`): for a locked config with an end date,
-  the app reads the current time from this HTTPS answer (through your VPN when
-  connected). Nothing about you or your config is sent.
+- **Time and server lookups** (`cloudflare-dns.com`): while connected, a server
+  name is looked up here through your VPN for its flag. For a locked config with
+  an end date, the app reads the current time from this HTTPS answer.
 - DNS lookups go through the tunnel or the resolver you configure in the app.
 
 ## Permissions

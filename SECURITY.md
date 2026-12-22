@@ -13,18 +13,17 @@ and steps to reproduce.
 
 ## Supported versions
 
-Only the latest public release is supported. Test pre-releases (`v0.1.x`) are
-not supported once a newer release exists.
+Only the latest public release is supported. Test pre-releases are not supported
+once a newer release exists.
 
 ## Security notes
 
 - Release APKs are signed with ReX VPN's own signing key and obfuscated with
   R8. Only download APKs from this repository's Releases page; the in-app
-  update check only ever opens pages under this repository.
+  update only takes files from there and checks their signature.
 - Locked configs are obfuscation/access control, not strong secrecy — the key
   ships in the APK. See the README for the honest details.
 - SSH host keys are pinned on first use; self-signed subscription certificates
   require your explicit fingerprint confirmation before pinning.
-- Proxy tethering with **Require password** off lets anyone on your
-  hotspot/Wi-Fi use the proxy. The app warns about this; turn the password on
-  if that isn't what you want.
+- Proxy tethering has no password: while it is on, anyone on your hotspot/Wi-Fi
+  can use the proxy. Turn it on only on a network you trust.

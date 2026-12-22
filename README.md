@@ -28,17 +28,21 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
 
 ## 🆕 What's new in v1.0.31
 
-- 🔌 SSH WebSocket modes work again, and a wrong guess no longer makes you wait
-- 🔁 Change a setting while connected, tap **Apply** on the bar at the bottom
-- 🧩 Every protocol's engine is in every build
-- 🔒 Username, password and TLS SNI never show in the log
-- 🎨 Pure white / pure black themes, smoother logs, less battery
+- 🔗 **Steadier connections** — OpenVPN stays up when you lock and unlock the phone, small network changes do not restart the VPN
+- ✅ **WireGuard and HTTP proxy** connect and open websites
+- 📚 **Subscriptions screen** — update all, usage, share, edit, automatic updates
+- 📋 **Paste, QR or import** takes you straight to the new config, and it blinks
+- 📶 **One ping everywhere** — bottom bar, config card and log
+- ⬇️ **Updates in the app** go on after a lost connection and stay in your Download folder
+- 🎨 Pure white and pure black themes, smoother lists and logs, less battery
+
+Everything in this version: [release notes](https://github.com/chaliraza777/ReXVPN/releases/latest)
 
 ## ✨ Highlights
 
 - **Every major protocol in one app** — no juggling five different clients
 - **Injector-style SSH** like NetMod / HTTP Custom: free-form payload, SNI and Host — write anything, on any domain
-- **Subscriptions** with data used / limit / days left, pull to refresh; long-press to edit name and link
+- **Subscriptions** with data used / limit / days left, a screen for all of them, **Update all** and automatic updates
 - **Country flag** on every config row, and **detailed connection logs** (SSL/TLS, WebSocket payload, server banner, UDP and proxy-tethering info)
 - **Locked configs** for providers, bound to the original app signature and format version
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
@@ -56,7 +60,7 @@ Everything runs straight to **your own server**.
 | **SSH** | **SSH (WS/TLS/PROXY)** — one entry, injector-style editor. Plain SSH, WS, WS TLS, TLS, Proxy, Proxy TLS, WS Proxy, WS Proxy TLS |
 | **UDP** | Hysteria2 (port hopping + salamander), WireGuard, UDP Custom |
 | **DNS tunnels** | SlowDNS (DNSTT), VayDNS, Slipstream, V2Ray + DNS |
-| **OpenVPN** | Import the `.ovpn` file from your panel — real OpenVPN 2.6 engine, safe directives only |
+| **OpenVPN** | Import any `.ovpn` file, login can be edited and saved — real OpenVPN 2.6 engine, safe directives only |
 | **Proxy** | SOCKS5, HTTP proxy |
 
 ### SSH, the injector way
@@ -74,13 +78,15 @@ The SSH editor looks like the tools you already know: Remarks, Address, Port, Us
 
 ## 🧰 Features & tools
 
-- **Add configs any way** — paste a link, scan a QR, import a file, "Open with", or add a **subscription** (its own tab, pull to refresh). Anything arriving from a link or another app asks for confirmation first.
-- **Auto reconnect** (on by default): retries every 3 s, reconnects in about a second when Wi-Fi ↔ mobile data changes, and by itself when the server stops answering. **Disconnect always stops every engine.**
+- **Add configs any way** — paste a link, scan a QR, import a file, "Open with", or add a **subscription** (its own tab, pull to refresh). The app opens what you added and it blinks. Anything arriving from a link or another app asks for confirmation first.
+- **Auto reconnect** (on by default): retries every 3 s, reconnects in about a second when Wi-Fi ↔ mobile data changes, and by itself when the server stops answering. Locking the phone does not touch a working connection. **Disconnect always stops every engine.**
 - **🎮 Game mode** — low-ping settings in one tap (Mux / Fragment off, UDP never blocked, MTU 1400, live ping).
+- **Reconnect to apply** — change a setting while connected and one tap on **Apply** uses it.
 - **Ping** every config, or continuous ping (⚡) in the log. Live **speed + session data** in the notification.
 - **Rules** — block ads / torrent, Saudi / Pakistan sites direct, plus your own direct / block / always-VPN site lists.
 - **Per-app proxy**, connect on start, **Rex Toggle widget**, **Quick Settings tile**, app-icon shortcuts.
 - **Proxy tethering** — share the tunnel over your hotspot/Wi-Fi, as SOCKS5 and HTTP, with ports you can change. There is no password: turn it on only on a hotspot you trust.
+- **Update inside the app** — the download goes on after a lost connection, is checked before installing, and the APK stays in your Download folder.
 - Edit every field by hand; Host and SNI are free, NetMod / HTTP Custom style.
 
 ## 🔐 Locked configs (for providers)
@@ -126,24 +132,14 @@ Smart connect (fastest server), failover to a backup server, Urdu/Arabic languag
 
 Found a bug or have an idea? Open an [**issue**](https://github.com/chaliraza777/ReXVPN/issues) — include your Android version, the protocol you used, and the app log if you can (**remove passwords and server details before posting**). Pull requests are welcome.
 
-## 📄 License & credits
+## 📄 License
 
-**ReX VPN is free and open-source software**, released under the [**GNU General Public License v3.0**](LICENSE) (GPL-3.0) — © 2026 Ali (chaliraza777). 💜 Credit terms (GPL section 7b) are in [NOTICE](NOTICE).
+Copyright (C) 2026 Ali (chaliraza777) — free and open-source software under the [**GNU GPL v3.0**](LICENSE). Credit terms are in [NOTICE](NOTICE).
 
-That means, in simple words:
+Use it, study it, improve it and share it. Keep the source open and the credit in place. 🌱
 
-- ✅ **Use it freely** — for yourself, your users, your panel, however you like.
-- ✅ **Study it and learn from it** — read the code, see how it works, make it your own.
-- ✅ **Improve it and share it** — fix a bug, add a feature, pass it on to others.
-- 🔓 **Keep it open** — if you share a modified version, its source code must stay open under the same GPL-3.0, with the copyright notices kept.
-- 🚫 **No closed copies** — taking this code, closing it, putting your own name on it and selling it as your own app is not allowed.
+## 💜 Thanks
 
-The idea is simple: ReX VPN was built with love and shared freely, so it should stay free for everyone who builds on it. 🌱
-
-> Versions up to v1.0.15 were released under the MIT License; **GPL-3.0 applies from v1.0.16 onward**. The full license text is in the [LICENSE](LICENSE) file.
-
-Bundled engines keep their own licenses — see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-
-Xray core via [AndroidLibXrayLite](https://github.com/2dust/AndroidLibXrayLite) · [OpenVPN 2.6](https://github.com/OpenVPN/openvpn) with [OpenSSL](https://github.com/openssl/openssl) · DNS tunnels: [dnstt](https://www.bamsoftware.com/software/dnstt/), VayDNS, Slipstream · SSH via [JSch (mwiede)](https://github.com/mwiede/jsch) · Hysteria via [apernet/hysteria](https://github.com/apernet/hysteria)
+ReX VPN stands on the work of other open-source projects. The full list with their licenses is in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 > ReX VPN is a client for connecting to servers you own or are allowed to use. You are responsible for how you use it and for following the laws that apply to you.

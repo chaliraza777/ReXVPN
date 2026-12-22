@@ -1,45 +1,41 @@
-# ReX VPN v1.0.31 🔧
+# ReX VPN v1.0.31
 
-- **WireGuard has internet again**: the server's name is looked up before the tunnel starts
-- **HTTP proxy configs work**: DNS goes over TCP, because an HTTP proxy carries TCP only
-- **Changing the config while connected** shows "Switching…" until the new one is up, never "Not Connected" with the VPN still on
-- **OpenVPN stays connected** when you lock and unlock the phone; it reconnects only when the server really does not answer
-- **Fewer reconnects** for every protocol: a new IPv6 address on the same network no longer restarts the VPN
-- **SOCKS5 configs**: quiet connections (chats, notifications) are not cut after 15 seconds, and website names never leave the phone outside the VPN
-- **Games over SSH / SOCKS**: long sessions stay clean, packets can not reach the wrong app
-- **UDP Custom**: Ping all measures each config correctly
-- **Editing the connected config** shows "Reconnect to apply"
-- **Tap on the connected config** does nothing any more (no needless reconnect)
-- **Paste, QR and import** take you to what you added: a subscription opens its own page, new configs blink
-- **Ping in the bottom bar**, right after the protocol: the same number as on the card and in the log
-- **Cleaner Slipstream log** without colour codes
-- **Subscriptions screen**: Update all button, the same icon buttons as the config cards, clearer update icon
-- **App update**: the APK is kept in your Download folder; a lost connection goes on where it stopped, a damaged file is found and downloaded again
-- **Logs**: a new connection starts with a clean log, and lines appear at once
-- **OpenVPN**: every connection step in the log, and a ping on the card and in the log
-- **VayDNS** query length 253 by default, and it is read from panel links; **Slipstream** links use the engine's own keep-alive
-- **Default DNS** 8.8.8.8 and 8.8.4.4 (your own choice stays)
-- **Smoother**: Ping all, scrolling and the log do less work on the screen; no scroll line and no dark corners on the cards
-- **Nothing gets lost**: saves at the same moment can not overwrite each other, a changed link ignores the old download, deleting the config in use disconnects
-- **Warning on the screen** when the phone's secure storage does not work
-- **SSH** gives up after 35 seconds in total, whatever it tries
-- **SSH WebSocket modes work again**: after the payload the app sees whether the server speaks plain SSH or WebSocket and follows it; if it had to guess and the server does not answer within a few seconds, it tries the other way at once (no long wait) and remembers what worked. With a proxy the payload goes to the proxy first (CONNECT first only if the proxy refuses)
-- **Updates only through the VPN** while it is on (never around it); an older build is never offered, also when GitHub's update list can not be reached (Test updates on = newest pre-release, off = newest public release); one download at a time, with a size and time limit; the file must carry ReX VPN's signature
-- **Kill switch removed**: a drop always ends cleanly, and nothing starts the VPN again after you stop it
-- **Proxy tethering without a password**: turn it on, the SOCKS5 and HTTP addresses show below it, ports can be changed
-- **Reconnect**: a dead server stops after Reconnect tries (network changes count too); after a subscription refresh the new config is used; "Connecting" no longer sticks while traffic runs; a wrong OpenVPN password stops with a clear message
-- **Reconnect to apply**: change a connection setting while connected and a bar slides up from the bottom; tap Apply and the VPN reconnects with everything new (MTU, DNS and the app list included)
-- **Subscriptions**: refresh keeps your order and chosen config; usage stays on the right config even when names are the same; deleted configs stay deleted
-- **New look**: pure white / pure black backgrounds with black / white text, easy to read
-- **Smoother logs** and **less battery**: fewer wake-ups with the screen off, lighter keep-alives
-- **Every protocol in every build**: a build stops if any engine (Xray, UDP Custom, dnstt, VayDNS, Slipstream, OpenVPN) is missing; build tools and engines pinned to exact versions
-- **Speed test removed**
-- **Private logs**: the SSH username, password and TLS SNI never show in the log
-- **Locked configs**: the end date can not be dodged by turning the phone clock back
-- **Fixes**: per-app mode refuses when none of the chosen apps is installed, server flag lookups go through the VPN, locked configs need the real key, OpenVPN export keeps a saved login
-- **Subscriptions screen** in the side bar: each subscription with its link, usage and last update; update, share, edit (name and link) or delete it, and turn its automatic update on or off
-- **Auto update subscription** (Settings > General, on by default): every 1440 minutes, or the time you set
-- **Same ping everywhere**: the config card shows the same number as the log while connected
-- **STOP means stop**: an old notification button or an app update never turns the VPN back on after you stopped it
-- **No long SSH wait**: a server or proxy that does not answer fails in 10 to 15 seconds with a clear reason, then the normal reconnect takes over
-- **Configs always saved locked**: if the phone's secure storage ever stops working, ReX VPN never writes your configs as plain text; changes wait in the app and are saved locked as soon as it works again
+- **Steadier connections**: OpenVPN stays up when you lock and unlock the phone, and small network changes no longer restart the VPN
+- **WireGuard and HTTP proxy** configs connect and open websites
+- **Subscriptions screen** with Update all, usage, sharing, and automatic updates
+- **Smoother app**: config list, logs and Ping all
+
+## Connections
+
+- **Switching configs** shows "Switching…" until the new one is up; a tap on the connected config does nothing
+- **STOP means stop**: nothing turns the VPN back on after you stopped it
+- **Reconnect**: a dead server stops after your chosen number of tries; a wrong OpenVPN password stops with a clear message
+- **SSH**: WebSocket modes follow what the server speaks; a silent server fails within 35 seconds with a reason
+- **SOCKS5**: quiet connections such as chats and notifications stay open, and website names are looked up by the server
+- **Games over SSH / SOCKS**: long sessions stay clean
+- **VayDNS**: query length 253 by default, also read from links; **Slipstream** uses its engine's own keep-alive
+- **Default DNS** is 8.8.8.8 and 8.8.4.4 (your own choice stays)
+
+## Configs and subscriptions
+
+- **Paste, QR and import** take you to what you added, and it blinks
+- **Subscriptions** in the side bar: update, share, edit or delete each one; automatic update every 1440 minutes, or the time you set
+- A refresh keeps your order, your chosen config and its usage; deleted configs stay deleted
+- **Edit the connected config** or a connection setting, then tap **Apply** to reconnect with it
+
+## App
+
+- **Ping** in the bottom bar, on the card and in the log is the same number
+- **Logs** start clean at every connection; OpenVPN shows each step
+- **New look**: pure white and pure black themes
+- **Updates** keep the APK in your Download folder, go on after a lost connection, and check the file before installing
+- **Proxy tethering** shows its SOCKS5 and HTTP addresses, with ports you can change and no password
+- **Less battery** with the screen off
+- The kill switch and the speed test are gone; Android's own Always-on VPN setting is linked in Settings
+
+## Privacy and safety
+
+- Username, password and TLS SNI never show in the log
+- Configs are always saved encrypted, with a message on the screen if the phone's secure storage has a problem
+- The end date of a locked config follows real internet time
+- Every build contains every protocol's engine, built from exact pinned versions
