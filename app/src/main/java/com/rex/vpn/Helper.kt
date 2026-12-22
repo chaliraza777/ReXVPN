@@ -18,7 +18,7 @@ interface Helper {
     companion object {
         fun needs(n: Node) = n.type == "udp" || n.type == "ssh" || n.type in Node.TUNNELS || (n.type == "socks" && n.sec != "tls")
         fun of(c: android.content.Context, n: Node, quiet: Boolean = false): Helper? = when (n.type) {
-            "udp" -> UdpCustom(c, n)
+            "udp" -> UdpCustom(c, n, quiet)
             "socks" -> SocksHelper(c, n, quiet)
             "ssh" -> SshHelper(c, n, quiet)
             "slip" -> DnsSsh(c, n, quiet = quiet)          // Slipstream uses all resolvers itself (multipath)
@@ -74,51 +74,8 @@ class SocksHelper(private val c: android.content.Context, private val n: Node,
         private set
     override val alive: Boolean get() = running
 
-    /** One TCP stream to host:port through the remote SOCKS5 server. */
-    private fun openTcp(host: String, destPort: Int): TcpConn {
-        val s = java.net.Socket()
-        s.tcpNoDelay = true
-        s.soTimeout = 15000
-        s.connect(java.net.InetSocketAddress(n.addr, n.port), 15000)
-        val i = s.getInputStream(); val o = s.getOutputStream()
-        val user = n.id.substringBefore(':'); val pw = n.id.substringAfter(':', "")
-        if (user.isNotEmpty()) {
-            o.write(byteArrayOf(5, 2, 0, 2)); o.flush()
-            val v = i.read(); val m = i.read()
-            if (v != 5) throw Exception("SOCKS5 server did not answer")
-            if (m == 2) {
-                val u = user.toByteArray(Charsets.UTF_8); val p = pw.toByteArray(Charsets.UTF_8)
-                o.write(byteArrayOf(1, u.size.toByte()) + u + byteArrayOf(p.size.toByte()) + p); o.flush()
-                if (i.read() != 1 || i.read() != 0) throw Exception(AuthFail.message("SOCKS5"))
-            } else if (m != 0) throw Exception(AuthFail.message("SOCKS5"))
-        } else {
-            o.write(byteArrayOf(5, 1, 0)); o.flush()
-            if (i.read() != 5 || i.read() != 0) throw Exception("SOCKS5 server did not answer")
-        }
-        val ip = try { java.net.InetAddress.getByName(host) } catch (e: Exception) { null }
-        val req = ArrayList<Byte>()
-        req.add(5); req.add(1); req.add(0)
-        if (ip != null && (ip.address.size == 4 || ip.address.size == 16) &&
-            host.all { it.isDigit() || it == '.' || it == ':' || it.lowercaseChar() in 'a'..'f' }) {
-            req.add(if (ip.address.size == 4) 1 else 4)
-            ip.address.forEach { req.add(it) }
-        } else {
-            val h = host.toByteArray(Charsets.UTF_8)
-            req.add(3); req.add(h.size.toByte()); h.forEach { req.add(it) }
-        }
-        req.add((destPort shr 8).toByte()); req.add(destPort.toByte())
-        o.write(req.toByteArray()); o.flush()
-        val ver = i.read(); val rep = i.read(); i.read()
-        if (ver != 5 || rep != 0) throw Exception("SOCKS5 connect failed (reply $rep)")
-        when (i.read()) {
-            1 -> repeat(4) { i.read() }
-            3 -> { val len = i.read(); repeat(len) { i.read() } }
-            4 -> repeat(16) { i.read() }
-            else -> throw Exception("SOCKS5 bad reply")
-        }
-        i.read(); i.read()
-        return TcpConn(i, o) { try { s.close() } catch (e: Exception) {} }
-    }
+    private fun openTcp(host: String, destPort: Int): TcpConn =
+        dial(n.addr, n.port, n.id.substringBefore(':'), n.id.substringAfter(':', ""), host, destPort)
 
     private val relay: UdpRelay by lazy {
         lateinit var r: UdpRelay
@@ -160,5 +117,55 @@ class SocksHelper(private val c: android.content.Context, private val n: Node,
         running = false
         try { socks?.stop() } catch (e: Exception) {}
         socks = null
+    }
+
+    companion object {
+        /** One TCP stream to host:port through the SOCKS5 server at [addr]:[port]. Unit-tested. */
+        internal fun dial(addr: String, port: Int, user: String, pw: String, host: String, destPort: Int): TcpConn {
+            val s = java.net.Socket()
+            try {
+                s.tcpNoDelay = true
+                s.soTimeout = 15000   // for the handshake only, see the end
+                s.connect(java.net.InetSocketAddress(addr, port), 15000)
+                val i = s.getInputStream(); val o = s.getOutputStream()
+                if (user.isNotEmpty()) {
+                    o.write(byteArrayOf(5, 2, 0, 2)); o.flush()
+                    val v = i.read(); val m = i.read()
+                    if (v != 5) throw Exception("SOCKS5 server did not answer")
+                    if (m == 2) {
+                        val u = user.toByteArray(Charsets.UTF_8); val p = pw.toByteArray(Charsets.UTF_8)
+                        o.write(byteArrayOf(1, u.size.toByte()) + u + byteArrayOf(p.size.toByte()) + p); o.flush()
+                        if (i.read() != 1 || i.read() != 0) throw Exception(AuthFail.message("SOCKS5"))
+                    } else if (m != 0) throw Exception(AuthFail.message("SOCKS5"))
+                } else {
+                    o.write(byteArrayOf(5, 1, 0)); o.flush()
+                    if (i.read() != 5 || i.read() != 0) throw Exception("SOCKS5 server did not answer")
+                }
+                // A name goes to the server as it is. It is never looked up on the phone: that question
+                // would leave the phone outside the VPN.
+                val ip = if (Core.isIp(host)) java.net.InetAddress.getByName(host).address else null
+                val dst = if (ip != null) byteArrayOf(if (ip.size == 4) 1 else 4) + ip
+                    else host.toByteArray(Charsets.UTF_8).let { h -> if (h.size > 255) throw Exception("name too long"); byteArrayOf(3, h.size.toByte()) + h }
+                o.write(byteArrayOf(5, 1, 0) + dst + byteArrayOf((destPort shr 8).toByte(), destPort.toByte())); o.flush()
+                val ver = i.read(); val rep = i.read(); i.read()
+                if (ver != 5 || rep != 0) throw Exception("SOCKS5 connect failed (reply $rep)")
+                when (i.read()) {
+                    1 -> repeat(4) { i.read() }
+                    3 -> { val len = i.read(); repeat(len) { i.read() } }
+                    4 -> repeat(16) { i.read() }
+                    else -> throw Exception("SOCKS5 bad reply")
+                }
+                i.read(); i.read()
+                // Connected: no time limit any more. With it, every connection that was quiet for 15 s
+                // (chats, notifications, a paused video, the UDP relay) was cut.
+                s.soTimeout = 0
+                // The app finished sending: tell the server only that, the answer is still coming.
+                val half = object : java.io.FilterOutputStream(o) {
+                    override fun write(b: ByteArray, off: Int, len: Int) = o.write(b, off, len)
+                    override fun close() { try { o.flush(); s.shutdownOutput() } catch (e: Exception) { } }
+                }
+                return TcpConn(i, half) { try { s.close() } catch (e: Exception) { } }
+            } catch (e: Throwable) { try { s.close() } catch (x: Exception) { }; throw e }
+        }
     }
 }

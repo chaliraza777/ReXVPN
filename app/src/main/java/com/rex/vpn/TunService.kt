@@ -33,6 +33,18 @@ import java.util.concurrent.TimeUnit
  * Reconnect tries and wait, from Settings (Ali's design): "Reconnect tries" 10 (default) or
  * Unlimited, "Wait between tries" 3 s (default), 5 s or 10 s. Pure parts unit-tested.
  */
+internal object NetRule {
+    /** Did the phone's connection really change? [old]/[now] = its addresses. An address that is only
+     *  ADDED (IPv6 often arrives seconds after IPv4, and rotates) is not a change: it used to
+     *  reconnect the VPN for nothing. A lost IPv4, or every IPv6 gone, is one. Pure, unit-tested. */
+    fun changed(oldLink: String, old: Set<String>, nowLink: String, now: Set<String>): Boolean {
+        if (oldLink.isEmpty()) return false
+        if (oldLink != nowLink) return true
+        val v4 = old.filter { !it.contains(':') }; val v6 = old.filter { it.contains(':') }
+        return v4.any { it !in now } || (v6.isNotEmpty() && v6.none { it in now })
+    }
+}
+
 /**
  * Battery saving while connected (pure, unit-tested): with the screen off the speed meter
  * ticks every 5 s instead of 1 s, live/game ping stops, and the "is the server still
@@ -55,6 +67,17 @@ internal object RetryWait {
     fun longWait(tries: Int): Boolean = tries > 10
     fun ms(c: android.content.Context): Long = waitMs(Store.str(c, "retry_wait", "3 s"))
     fun max(c: android.content.Context): Int = maxTries(Store.str(c, "retry_max", "10"))
+}
+
+/** OpenVPN after the phone woke up: 0 = keep watching, 1 = fine, 2 = dead. Dead means that data went out
+ *  and nothing at all came back for 15 s (the server itself sends something every 10 s). Pure, unit-tested. */
+internal fun ovpnAfterWake(ms: Long, rx: Long, tx: Long): Int = when {
+    rx > 0L -> 1
+    rx < 0L || tx < 0L -> 1        // the counters started again: it reconnected by itself
+    ms < 15_000L -> 0
+    tx > 0L -> 2
+    ms > 40_000L -> 1              // nothing sent, nothing received: idle, leave it
+    else -> 0
 }
 
 internal fun switchShouldBegin(beginToken: Int?, switchSeq: Int, on: Boolean): Boolean =
@@ -622,6 +645,7 @@ class TunService : VpnService() {
             reconnect(g, n, why)
             return alive(g)
         }
+        var ovWakeAt = 0L; var ovRx = 0L; var ovTx = 0L
         while (alive(g)) {
             val ev = events.poll(Battery.pollSecs(screenOn()), TimeUnit.SECONDS)   // events still wake it at once
             if (!alive(g)) return
@@ -648,7 +672,8 @@ class TunService : VpnService() {
                         else -> Core.tunnelPingBounded(this) <= 0 && Core.tunnelPingBounded(this) <= 0
                     }
                     if (dead && alive(g)) { if (!again("Phone woke up, connection was lost: reconnecting…")) return; fails = 0 }
-                    else if (o0 != null && o0.connected) o0.networkChange()
+                    // OpenVPN says it is connected: watch it for a moment instead of restarting a good connection
+                    else if (o0 != null) { ovWakeAt = System.currentTimeMillis(); ovRx = o0.rx; ovTx = o0.tx }
                     continue
                 }
                 "engine" -> {
@@ -658,6 +683,10 @@ class TunService : VpnService() {
                 }
             }
             val h = helper; val o = ovpn
+            if (o != null && ovWakeAt > 0) when (ovpnAfterWake(System.currentTimeMillis() - ovWakeAt, o.rx - ovRx, o.tx - ovTx)) {
+                1 -> ovWakeAt = 0
+                2 -> { ovWakeAt = 0; Core.log("Phone woke up, OpenVPN gets no answer: reconnecting"); o.networkChange(); continue }
+            }
             if ((h != null && !h.alive) || (o != null && !o.alive)) {
                 if (Core.auto(this)) { if (!again("Connection lost, reconnecting…")) return }
                 else { shutdown("Connection lost and auto reconnect is off: disconnected"); return }
@@ -743,6 +772,7 @@ class TunService : VpnService() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         unwatchNetwork()
         var lastKey = ""
+        var lastAddrs = setOf<String>()
         var lastNet = ""
         var lost = false
         fun isVpn(net: Network) = try { cm.getNetworkCapabilities(net)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true } catch (e: Exception) { false }
@@ -760,11 +790,11 @@ class TunService : VpnService() {
             override fun onLinkPropertiesChanged(net: Network, lp: android.net.LinkProperties) {
                 if (!alive(g) || isVpn(net)) return
                 // IPv6 addresses count too: on IPv6-only mobile data the IPv4 list is empty and a change was never seen.
-                val key = net.toString() + " " + (lp.interfaceName ?: "") + " " + lp.linkAddresses.map { it.address }
-                    .filter { !it.isLinkLocalAddress }.map { it.hostAddress ?: "" }.sorted().joinToString(",")
-                if (key.isBlank()) return
-                val was = lastKey; lastKey = key
-                if ((was.isNotEmpty() && was != key) || lost) { Core.log("Network changed (" + (lp.interfaceName ?: "?") + ")"); events.offer("net") }
+                val key = net.toString() + " " + (lp.interfaceName ?: "")
+                val now = lp.linkAddresses.map { it.address }.filter { !it.isLinkLocalAddress }.mapNotNull { it.hostAddress }.toSet()
+                val real = NetRule.changed(lastKey, lastAddrs, key, now)
+                lastKey = key; lastAddrs = now
+                if (real || lost) { Core.log("Network changed (" + (lp.interfaceName ?: "?") + ")"); events.offer("net") }
                 lost = false
             }
             override fun onLost(net: Network) {

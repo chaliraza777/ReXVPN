@@ -184,6 +184,17 @@ class UdpRelay(private val openClient: () -> UdpGwClient?) {
         return c
     }
 
+    /** The next connection number that is not in use. */
+    private fun freeConid(): Int {
+        var id = 1
+        for (t in 0 until 0xFFFE) {
+            id = nextConid.getAndUpdate { if (it >= 0xFFFE) 1 else it + 1 }
+            if (!clients.containsKey(id)) break
+        }
+        return id
+    }
+    internal fun flows() = conids.size
+
     /** Probe: open udpgw and prove a UDP datagram round-trips (DNS query). */
     fun probe(dnsIp: String, timeoutMs: Long = 4000): Boolean {
         val c = gw() ?: return false
@@ -228,13 +239,18 @@ class UdpRelay(private val openClient: () -> UdpGwClient?) {
                 var isNew = false
                 val conid = conids.computeIfAbsent(key) {
                     isNew = true
-                    nextConid.getAndUpdate { if (it >= 0xFFFE) 1 else it + 1 }
+                    freeConid()
                 }
                 clients[conid] = sock to clientAddr
                 try { (client?.takeIf { it.alive } ?: gw())?.send(conid, dest, destPort, payload, rebind = isNew) }
                 catch (e: Exception) { client = null }
             }
             sockets.remove(sock)
+            // Forget this flow's numbers. They were kept forever: memory grew, and after 65,000
+            // flows an old number was used again and packets went to the wrong app.
+            val gone = clients.filterValues { it.first === sock }.keys
+            gone.forEach { clients.remove(it) }
+            conids.values.removeAll(gone)
         }.apply { isDaemon = true }.start()
         return sock to sock.localPort
     }

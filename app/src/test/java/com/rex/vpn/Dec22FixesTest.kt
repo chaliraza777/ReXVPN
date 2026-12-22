@@ -85,6 +85,70 @@ class Dec22FixesTest {
         assertTrue(CapsuleGeo.badgeMax(412) >= 67)   // SSH-SLIPSTREAM in full on a normal phone
     }
 
+    @Test fun openVpnIsNotRestartedAfterUnlock() {
+        assertEquals(1, ovpnAfterWake(2_000, rx = 50, tx = 0))          // it answers: leave it alone
+        assertEquals(0, ovpnAfterWake(9_000, rx = 0, tx = 80))          // still waiting
+        assertEquals(2, ovpnAfterWake(16_000, rx = 0, tx = 80))         // sent, no answer: dead
+        assertEquals(0, ovpnAfterWake(16_000, rx = 0, tx = 0))
+        assertEquals(1, ovpnAfterWake(41_000, rx = 0, tx = 0))          // idle
+        assertEquals(1, ovpnAfterWake(1_000, rx = -500, tx = -9))       // reconnected by itself
+    }
+
+    @Test fun onlyRealNetworkChangesReconnect() {
+        val a = setOf("192.168.1.5")
+        assertFalse(NetRule.changed("", setOf(), "1 wlan0", a))
+        assertFalse(NetRule.changed("1 wlan0", a, "1 wlan0", a + "2001:db8::1"))                       // IPv6 arrived later
+        assertFalse(NetRule.changed("1 wlan0", a + "2001:db8::1", "1 wlan0", a + "2001:db8::1" + "2001:db8::2"))
+        assertTrue(NetRule.changed("1 wlan0", a, "1 wlan0", setOf("192.168.1.9")))                     // new IPv4
+        assertTrue(NetRule.changed("1 wlan0", a, "2 rmnet0", a))
+        assertTrue(NetRule.changed("1 rmnet0", setOf("2001:db8::1"), "1 rmnet0", setOf("2001:db8:1::1")))
+    }
+
+    /** A small SOCKS5 server: keeps the request, answers after the client has finished sending. */
+    @Test fun socks5SendsNamesAndSurvivesHalfClose() {
+        val srv = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+        val seen = java.util.concurrent.LinkedBlockingQueue<List<Int>>()
+        Thread {
+            repeat(2) {
+                srv.accept().use { s ->
+                    val i = s.getInputStream(); val o = s.getOutputStream()
+                    repeat(4) { i.read() }; o.write(byteArrayOf(5, 2))
+                    i.read(); repeat(i.read()) { i.read() }; repeat(i.read()) { i.read() }; o.write(byteArrayOf(1, 0))
+                    repeat(3) { i.read() }
+                    val t = i.read(); val len = if (t == 1) 4 else i.read()
+                    val d = List(len) { i.read() }; i.read(); i.read()
+                    seen.add(listOf(t) + d)
+                    o.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush()
+                    while (i.read() >= 0) { }          // until the client says "finished sending"
+                    o.write("late answer".toByteArray()); o.flush()
+                }
+            }
+        }.apply { isDaemon = true }.start()
+        for ((host, type) in listOf("no-such-name.invalid" to 3, "10.1.2.3" to 1)) {
+            val c = SocksHelper.dial("127.0.0.1", srv.localPort, "u", "p", host, 443)
+            assertEquals(type, seen.poll(5, java.util.concurrent.TimeUnit.SECONDS)!!.first())   // names go to the server, never looked up here
+            c.out.write("hi".toByteArray()); c.out.close()
+            assertEquals("late answer", String(c.inp.readBytes()))
+            c.close()
+        }
+        srv.close()
+    }
+
+    @Test fun udpRelayForgetsFinishedFlows() {
+        val relay = UdpRelay { UdpGwClient(java.io.PipedInputStream(java.io.PipedOutputStream()), java.io.ByteArrayOutputStream(), { _, _, _, _ -> }) }
+        val (sock, port) = relay.associate()!!
+        java.net.DatagramSocket().use { u ->
+            for (p in 1..5) { val d = byteArrayOf(0, 0, 0, 1, 9, 9, 9, 9, 0, p.toByte(), 1)
+                u.send(java.net.DatagramPacket(d, d.size, java.net.InetAddress.getByName("127.0.0.1"), port)) }
+            val t0 = System.currentTimeMillis(); while (relay.flows() < 5 && System.currentTimeMillis() - t0 < 3000) Thread.sleep(20)
+            assertEquals(5, relay.flows())
+        }
+        sock.close()
+        val t0 = System.currentTimeMillis(); while (relay.flows() > 0 && System.currentTimeMillis() - t0 < 3000) Thread.sleep(20)
+        assertEquals(0, relay.flows())
+        relay.stop()
+    }
+
     @Test fun openVpnLog() {
         assertEquals("OpenVPN: logging in", Ovpn.step("AUTH", "", ""))
         assertEquals("OpenVPN: tunnel ready · 10.8.0.2", Ovpn.step("CONNECTED", "SUCCESS", "10.8.0.2"))

@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 
@@ -45,8 +46,8 @@ class SettingsActivity : Base() {
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
         bar.setPadding(dp(8), dp(12), dp(8), dp(4))
-        val back = label("←", 22f, C.accent, true)
-        back.gravity = Gravity.CENTER
+        val back = Ico(this, "back")
+        back.background = press(0x00000000, dp(20).toFloat())
         back.setOnClickListener { finish() }
         back.contentDescription = "Back"
         bar.addView(back, lp(dp(44), dp(44)))
@@ -56,6 +57,7 @@ class SettingsActivity : Base() {
         pane.orientation = LinearLayout.VERTICAL
         pane.setPadding(0, 0, 0, dp(110))
         sv = ScrollView(this)
+        sv.isVerticalScrollBarEnabled = false
         sv.addView(pane)
         root.addView(sv, lp(MATCH, 0, 1f))
         val frame = android.widget.FrameLayout(this)
@@ -89,7 +91,6 @@ class SettingsActivity : Base() {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
         r.background = press(C.card, dp(16).toFloat(), C.line, 1)
-        r.elevation = dp(1).toFloat()
         r.setPadding(dp(18), dp(11), dp(18), dp(11))
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
@@ -232,6 +233,9 @@ class SettingsActivity : Base() {
         }.start()
     }
 
+    private val icons = HashMap<String, android.graphics.drawable.Drawable>()
+    private val iconPool by lazy { java.util.concurrent.Executors.newFixedThreadPool(2) { r -> Thread(r).apply { isDaemon = true } } }
+
     private fun showApps(all: List<Triple<String, String, Boolean>>) {
         val chosen = Store.str(this, "apps", "").split(",").filter { it.isNotBlank() }.toMutableSet()
         val box = LinearLayout(this)
@@ -247,22 +251,31 @@ class SettingsActivity : Base() {
             override fun getItemId(position: Int) = position.toLong()
             override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup?): View {
                 val a = shown[position]
-                val r = LinearLayout(this@SettingsActivity)
-                r.gravity = Gravity.CENTER_VERTICAL
-                r.setPadding(0, dp(6), 0, dp(6))
-                val iv = android.widget.ImageView(this@SettingsActivity)
-                try { iv.setImageDrawable(packageManager.getApplicationIcon(a.first)) } catch (e: Exception) { }
-                r.addView(iv, lp(dp(34), dp(34)))
-                val c = LinearLayout(this@SettingsActivity)
-                c.orientation = LinearLayout.VERTICAL
-                c.setPadding(dp(12), 0, dp(6), 0)
-                c.addView(label(a.second, 14f, C.text))
-                c.addView(label(a.first + if (a.third) " · system" else "", 10f, C.muted))
-                r.addView(c, lp(0, WRAP, 1f))
-                val cb = android.widget.CheckBox(this@SettingsActivity)
+                // rows are used again while scrolling, and icons load in the background: no stutter
+                val r = (convertView as? LinearLayout) ?: LinearLayout(this@SettingsActivity).also { r ->
+                    r.gravity = Gravity.CENTER_VERTICAL
+                    r.setPadding(0, dp(6), 0, dp(6))
+                    r.addView(android.widget.ImageView(this@SettingsActivity), lp(dp(34), dp(34)))
+                    val c = LinearLayout(this@SettingsActivity)
+                    c.orientation = LinearLayout.VERTICAL
+                    c.setPadding(dp(12), 0, dp(6), 0)
+                    c.addView(label("", 14f, C.text)); c.addView(label("", 10f, C.muted))
+                    r.addView(c, lp(0, WRAP, 1f))
+                    r.addView(android.widget.CheckBox(this@SettingsActivity).also { it.isClickable = false; it.isFocusable = false })
+                }
+                val iv = r.getChildAt(0) as android.widget.ImageView
+                val c = r.getChildAt(1) as LinearLayout
+                val cb = r.getChildAt(2) as android.widget.CheckBox
+                (c.getChildAt(0) as TextView).text = a.second
+                (c.getChildAt(1) as TextView).text = a.first + if (a.third) " · system" else ""
                 cb.isChecked = a.first in chosen
-                cb.isClickable = false
-                r.addView(cb)
+                iv.tag = a.first
+                val ready = icons[a.first]
+                iv.setImageDrawable(ready)
+                if (ready == null) iconPool.execute {
+                    val d = try { packageManager.getApplicationIcon(a.first) } catch (e: Exception) { null } ?: return@execute
+                    runOnUiThread { icons[a.first] = d; if (iv.tag == a.first) iv.setImageDrawable(d) }
+                }
                 r.setOnClickListener { if (!chosen.add(a.first)) chosen.remove(a.first); cb.isChecked = a.first in chosen }
                 return r
             }
