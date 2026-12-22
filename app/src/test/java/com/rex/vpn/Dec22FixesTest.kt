@@ -62,6 +62,29 @@ class Dec22FixesTest {
         assertEquals("", Update.shaOf(rel("sha256:zz"))); assertEquals("", Update.shaOf(rel("")))
     }
 
+    @Test fun tapOnTheRunningConfigDoesNothing() {
+        assertTrue(Core.alreadyRunning(Core.ON, "a", "l", "a", "a", "l"))
+        assertTrue(Core.alreadyRunning(Core.CONNECTING, "a", "l", "a", "a", "l"))
+        assertTrue(Core.alreadyRunning(Core.CONNECTING, "", "", "b", "b", "l"))    // switching to b, tapped again
+        assertFalse(Core.alreadyRunning(Core.ON, "a", "l", "a", "b", "l"))
+        assertFalse(Core.alreadyRunning(Core.ON, "a", "l", "a", "a", "edited"))    // edited: a tap applies it
+        assertFalse(Core.alreadyRunning(Core.ON, "a", "l", "b", "b", "l"))         // chosen but not running
+        assertFalse(Core.alreadyRunning(Core.OFF, "", "", "a", "a", "l"))
+    }
+
+    @Test fun engineColourCodesAreRemoved() {
+        assertEquals(" WARN hello", Core.plain("\u001B[33m WARN\u001B[0m hello"))
+        assertEquals("[33m stays when it is not a colour code", Core.plain("[33m stays when it is not a colour code"))
+    }
+
+    @Test fun capsuleChipFitsBesideTheGameButton() {
+        for (w in 320..480) {
+            val right = CapsuleGeo.stackLeft(w) + CapsuleGeo.stackWidth(w) + CapsuleGeo.chipExtra(w)
+            assertTrue("$w", right <= CapsuleGeo.capsuleWidth(w) - CapsuleGeo.segWidth(w) - CapsuleGeo.gameSize(w) || CapsuleGeo.chipExtra(w) == 0.0)
+        }
+        assertTrue(CapsuleGeo.badgeMax(412) >= 67)   // SSH-SLIPSTREAM in full on a normal phone
+    }
+
     @Test fun openVpnLog() {
         assertEquals("OpenVPN: logging in", Ovpn.step("AUTH", "", ""))
         assertEquals("OpenVPN: tunnel ready · 10.8.0.2", Ovpn.step("CONNECTED", "SUCCESS", "10.8.0.2"))

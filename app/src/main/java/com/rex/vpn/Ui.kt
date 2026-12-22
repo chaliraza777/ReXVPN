@@ -440,6 +440,12 @@ object CapsuleGeo {
      *  on the capsule centre so the text is never shifted to a side. */
     fun stackWidth(screenDp: Int): Double =
         minOf(116.0, maxOf(88.0, screenDp * 0.28))
+    /** Free width between the pill column and the game button: the config chip may grow into it. */
+    fun chipExtra(screenDp: Int): Double = (capsuleWidth(screenDp) - segWidth(screenDp) - 2 - gameSize(screenDp) - 6 -
+        stackLeft(screenDp) - stackWidth(screenDp)).coerceAtLeast(0.0)
+    fun gameSize(screenDp: Int): Int = if (screenDp <= 340) 34 else 40
+    /** Widest protocol badge that leaves room for the dot and "1234 ms" beside it. */
+    fun badgeMax(screenDp: Int): Int = (stackWidth(screenDp) + chipExtra(screenDp) - 76).toInt().coerceAtLeast(34)
     /** Pill column left edge inside the capsule: centred, offset ~0. */
     fun stackLeft(screenDp: Int): Double =
         (capsuleWidth(screenDp) - stackWidth(screenDp)) / 2.0

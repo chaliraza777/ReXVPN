@@ -204,6 +204,7 @@ class TunService : VpnService() {
         if (n.locked != old.locked) return old   // locked rules were checked at start: never swap kinds mid-session
         if (n.toLink() != old.toLink()) Core.log("Using the updated config" + if (n.locked) "" else " · " + n.addr + ":" + n.port)
         sessionNode = n
+        Core.runningLink = Store.profiles(this).firstOrNull { it.id == profId }?.link ?: p.link
         Core.name = n.displayName
         return n
     }
@@ -249,6 +250,8 @@ class TunService : VpnService() {
         val n = p?.let { Core.pinned(this, it) }
         if (n == null) { Core.log("No config selected"); if (alive(g)) shutdown(null); return }
         Core.name = n.displayName
+        Core.runningLink = Store.profiles(this).firstOrNull { it.id == p.id }?.link ?: p.link   // after the pin check, which may save a new link
+        Core.runningId = p.id
         Core.quiet = false
         Core.live = Store.flag(this, "live", false)
         Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
@@ -1044,6 +1047,7 @@ class TunService : VpnService() {
         events.clear()
         releaseWakeLock()
         Core.running = null
+        Core.runningId = ""; Core.runningLink = ""
         Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = ""
         Core.rxSpeed = 0; Core.txSpeed = 0; Core.livePing = -1
         // Session over: reason line, then the separator line once, so the next

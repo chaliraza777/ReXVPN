@@ -251,6 +251,9 @@ class SwitchActivity : Base() {
     }
 
     private fun pick(p: Profile) {
+        if (Core.alreadyRunning(Core.state, Core.runningId, Core.runningLink, Store.selected(this)?.id, p.id, p.link)) {
+            toast(if (Core.state == Core.ON) "Already connected" else "Already connecting"); finish(); return
+        }
         Store.select(this, p.id)
         Store.tab = p.group
         val name = p.node?.name ?: ""
