@@ -569,6 +569,8 @@ class EditActivity : Base() {
             val p = l.firstOrNull { it.id == pid }
             if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); Store.select(this, id) }
         }
+        // editing the config the VPN runs: offer "Reconnect to apply" on the main screen
+        if (pid != null && Core.state != Core.OFF && Core.runningId == pid && Core.runningLink != link) Core.pendingApply = true
         toast("Saved")
         finish()
     }
@@ -605,6 +607,8 @@ class EditActivity : Base() {
             val p = l.firstOrNull { it.id == pid }
             if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); Store.select(this, id) }
         }
+        // editing the config the VPN runs: offer "Reconnect to apply" on the main screen
+        if (pid != null && Core.state != Core.OFF && Core.runningId == pid && Core.runningLink != link) Core.pendingApply = true
         toast("Saved")
         finish()
     }

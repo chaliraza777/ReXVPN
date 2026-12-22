@@ -12,9 +12,10 @@ import java.net.Socket
  * UDP Custom: the Hysteria v1 client (libhy1.so, built from apernet/hysteria v1.3.5 with HTTP Custom's login format)
  * runs as a small program and gives a SOCKS5 port (TCP + UDP) on 127.0.0.1. It is not in the VPN (this app is left out).
  */
-class UdpCustom(private val c: Context, private val n: Node) : Helper {
+class UdpCustom(private val c: Context, private val n: Node, private val quiet: Boolean = false) : Helper {
     private var proc: Process? = null
     @Volatile private var dead = false
+    private var cfgFile: File? = null
     override var port = 0
         private set
     override val alive: Boolean get() = proc?.isAlive == true
@@ -28,7 +29,9 @@ class UdpCustom(private val c: Context, private val n: Node) : Helper {
         val up = Store.str(c, "udp_up", "50").toIntOrNull() ?: 50
         val down = Store.str(c, "udp_down", "10").toIntOrNull() ?: 10
         val cfg = configJson(n, ip, port, up, down, Store.flag(c, "udp_pmtu", false))
-        val f = File(c.filesDir, "hy1.json")
+        // own file per engine: with one shared file, "Ping all" over several UDP Custom configs mixed them up
+        val f = File(c.filesDir, "hy1-$port.json").also { cfgFile = it }
+        c.filesDir.listFiles()?.forEach { if (it.name.startsWith("hy1") && it.name.endsWith(".json") && System.currentTimeMillis() - it.lastModified() > 120_000) it.delete() }
         f.writeText(cfg.toString())
         val pb = ProcessBuilder(bin.absolutePath, "-c", f.absolutePath, "client").redirectErrorStream(true)
         pb.environment()["HY1_EPRO_AUTH"] = "1"
@@ -58,15 +61,15 @@ class UdpCustom(private val c: Context, private val n: Node) : Helper {
         if (s.isEmpty()) return
         if (s.contains("Connected", true) && !s.contains("Disconnected", true)) connected = true
         val msg = Regex("msg=\"?([^\"]+)\"?").find(s)?.groupValues?.get(1) ?: s
-        if (AuthFail.isAuth(s)) { authFailed = true; Core.log(AuthFail.message("UDP Custom")) }
-        else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) Core.log("UDP Custom: " + msg.take(160))
+        if (AuthFail.isAuth(s)) { authFailed = true; if (!quiet) Core.log(AuthFail.message("UDP Custom")) }
+        else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) if (!quiet) Core.log("UDP Custom: " + msg.take(160))
     }
 
     override fun stop() {
         dead = true
         val p = proc; proc = null
         Procs.stop(p)
-        try { File(c.filesDir, "hy1.json").delete() } catch (e: Exception) { }   // holds the login: do not leave it behind
+        try { cfgFile?.delete() } catch (e: Exception) { }   // holds the login: do not leave it behind
     }
 
     companion object {

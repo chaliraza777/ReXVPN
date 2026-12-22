@@ -3,6 +3,12 @@
 - **WireGuard has internet again**: the server's name is looked up before the tunnel starts
 - **HTTP proxy configs work**: DNS goes over TCP, because an HTTP proxy carries TCP only
 - **Changing the config while connected** shows "Switching…" until the new one is up, never "Not Connected" with the VPN still on
+- **OpenVPN stays connected** when you lock and unlock the phone; it reconnects only when the server really does not answer
+- **Fewer reconnects** for every protocol: a new IPv6 address on the same network no longer restarts the VPN
+- **SOCKS5 configs**: quiet connections (chats, notifications) are not cut after 15 seconds, and website names never leave the phone outside the VPN
+- **Games over SSH / SOCKS**: long sessions stay clean, packets can not reach the wrong app
+- **UDP Custom**: Ping all measures each config correctly
+- **Editing the connected config** shows "Reconnect to apply"
 - **Tap on the connected config** does nothing any more (no needless reconnect)
 - **Paste, QR and import** take you to what you added: a subscription opens its own page, new configs blink
 - **Ping in the bottom bar**, right after the protocol: the same number as on the card and in the log

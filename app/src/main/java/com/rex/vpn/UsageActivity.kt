@@ -64,7 +64,6 @@ class UsageActivity : Base() {
         // very light subtle outline so white cards don't look flat/plain
         val border = if (C.light) 0x1F000000 else 0x2EFFFFFF
         c.background = glass(C.card, dp(20).toFloat(), border, dp(1))
-        c.elevation = dp(1).toFloat()
         c.setPadding(dp(18), dp(16), dp(18), dp(16))
         pane.addView(c, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
         return c
