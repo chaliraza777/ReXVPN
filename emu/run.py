@@ -41,7 +41,8 @@ def run_during(sec):
         n+=1; ok+=net(4); time.sleep(1)
     return ok,n
 sh("appops set com.rex.vpn ACTIVATE_VPN allow"); sh("settings put global stay_on_while_plugged_in 0"); sh("locksettings set-disabled true")
-say("android "+sh("getprop ro.build.version.release")); say("no vpn, net: "+str(net()))
+say("android "+sh("getprop ro.build.version.release")); say("no vpn, raw: "+sh("curl -4 -s -m 8 -w '%{http_code} %{errormsg}' http://connectivitycheck.gstatic.com/generate_204; echo; getprop net.dns1; ip -o -4 addr | cut -c1-60",30).replace("\n"," ; ")); say("no vpn, net: "+str(net(8)))
+sh("dumpsys deviceidle whitelist +com.android.shell")
 sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 for k in ('v2','ssh','ovpn'):
     b=base64.b64encode(open(f'/tmp/srv/{k}.link').read().strip().encode()).decode(); rx(do='add',id=k,b64=b)
@@ -56,7 +57,7 @@ for k in only:
     say("--- lock, battery restricted (Android's strictest)"); sh("cmd appops set com.rex.vpn RUN_ANY_IN_BACKGROUND ignore; am set-standby-bucket com.rex.vpn restricted; cmd battery unplug")
     sh("input keyevent HOME"); sh("input keyevent SLEEP"); time.sleep(10); o,n=run_during(20); check(f"{k} locked+restricted ({o}/{n})",o>=n-1)
     say("--- doze"); sh("cmd deviceidle force-idle deep"); time.sleep(3); say("  "+sh("cmd deviceidle get deep"))
-    sh("cmd deviceidle tempwhitelist com.android.shell"); sh("cmd deviceidle whitelist +com.android.shell"); o,n=run_during(25); check(f"{k} doze ({o}/{n})",o>=n-1)
+    o,n=run_during(25); check(f"{k} doze ({o}/{n})",o>=n-1)
     sh("cmd deviceidle unforce; cmd battery reset"); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); check(k+" after doze",upto(8,label='after doze'))
     for name,off,on in (("data","svc wifi disable; svc data disable","svc data enable"),("airplane","cmd connectivity airplane-mode enable","cmd connectivity airplane-mode disable")):
         for sec in ((70,) if name=="data" else (6,30)):

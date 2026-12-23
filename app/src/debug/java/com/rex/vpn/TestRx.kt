@@ -15,7 +15,7 @@ class TestRx : BroadcastReceiver() {
                 Store.editProfiles(c) { l -> l.removeAll { it.id == id }; l.add(Profile(id, "default", link)) }
                 Log.i("REX", "TEST added $id parsed=" + (Node.parse(link)?.label ?: "NO"))
             }
-            "go" -> { Store.select(c, i.getStringExtra("id")!!); if (Core.state == Core.OFF) TunService.start(c) else TunService.switchTo(c) }
+            "go" -> { Log.i("REX", "TEST prepare=" + android.net.VpnService.prepare(c.applicationContext)); Store.select(c, i.getStringExtra("id")!!); if (Core.state == Core.OFF) TunService.start(c) else TunService.switchTo(c) }
             "stop" -> TunService.stop(c)
             "set" -> { Store.setStr(c, i.getStringExtra("k")!!, i.getStringExtra("v")!!) }
         }

@@ -14,6 +14,7 @@ jobs:
       matrix:
         api: [34, 36]
         cfg: [v2, ssh, ovpn]
+        src: [old, new]
     env:
       NDK_VERSION: 30.0.16248370
     steps:
@@ -56,6 +57,7 @@ jobs:
           mkdir -p /tmp/ovout; cp /tmp/ovpn/b/openvpn /tmp/ovout/libovpn.so
       - name: Debug APK (x86_64)
         run: |
+          [ "${{ matrix.src }}" = old ] || git apply emu/fix.patch
           cp /tmp/ovout/libovpn.so app/src/main/jniLibs/x86_64/
           sed -i 's/abiFilters += listOf("arm64-v8a", "armeabi-v7a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
