@@ -91,6 +91,27 @@ class Dec22FixesTest {
         srv.close(); held.forEach { it.close() }
     }
 
+    /** The proxy's "200" and the website's first bytes come in one packet: nothing may be lost. */
+    @Test fun httpProxyKeepsTheFirstBytes() {
+        val srv = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
+        val asked = java.util.concurrent.LinkedBlockingQueue<String>()
+        Thread { try { while (true) srv.accept().use { s ->
+            val sb = StringBuilder(); val i = s.getInputStream()
+            while (!sb.endsWith("\r\n\r\n")) sb.append(i.read().toChar())
+            asked.add(sb.toString())
+            s.getOutputStream().write((if (sb.contains("Basic " + Base64.getEncoder().encodeToString("u:p:x".toByteArray()))) "HTTP/1.1 200 OK\r\nX: y\r\n\r\nfirst bytes" else "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n").toByteArray())
+        } } catch (e: Exception) { } }.apply { isDaemon = true; start() }
+        val c = HttpHelper.dial("127.0.0.1", srv.localPort, "u:p:x", "example.com", 443)
+        assertEquals("first bytes", String(c.inp.readBytes()))
+        assertTrue(asked.poll()!!.startsWith("CONNECT example.com:443 HTTP/1.1\r\n"))
+        c.close()
+        val why = try { HttpHelper.dial("127.0.0.1", srv.localPort, "u:bad", "2001:db8::1", 443); "" } catch (e: Exception) { e.message ?: "" }
+        assertTrue(AuthFail.isAuth(why))
+        assertTrue(asked.poll()!!.contains("Host: [2001:db8::1]:443\r\n"))
+        srv.close()
+        assertTrue(Helper.needs(Node.parse("http://u:p@a.example.com:80#H")!!)); assertFalse(Helper.needs(Node.parse("https://u:p@a.example.com:443#H")!!))
+    }
+
     @Test fun oldSubscriptionDownloadIsNotSaved() {
         assertNull(SubSync.saveProblem("https://a/1", "https://a/1"))
         assertTrue(SubSync.saveProblem("https://a/1", "https://a/2")!!.contains("link was changed"))
