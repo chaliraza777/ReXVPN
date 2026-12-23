@@ -13,6 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
+        cfg: [v2, ssh, ovpn]
     env:
       NDK_VERSION: 30.0.16248370
     steps:
@@ -34,7 +35,7 @@ jobs:
           curl -fsSL --retry 3 -o app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.11/libv2ray.aar
           echo "228e169a49c44a7f49474c8eff900201c035f2e1abe16088dfeeaee491544d20  app/libs/libv2ray.aar" | sha256sum -c -
           unzip -l app/libs/libv2ray.aar | grep so
-      - run: 'for i in $(seq 200); do test -f /tmp/sdk.done && break; sleep 3; done; tail -3 /tmp/sdk.log'
+      - run: 'for i in $(seq 200); do test -f /tmp/sdk.done && break; sleep 3; done; tail -c 200 /tmp/sdk.log'
       - uses: actions/cache@v4
         id: ov
         with: { path: /tmp/ovout, key: ovpn-x86_64-1 }
@@ -63,14 +64,21 @@ jobs:
           ls -la app/build/outputs/apk/debug
       - name: Servers
         run: sudo bash emu/servers.sh
-      - name: Phone
+      - name: Phone start
+        timeout-minutes: 7
         run: |
-          export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH
-          echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n t -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_6 --force
-          nohup emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 3 > /tmp/emu.log 2>&1 &
-          adb wait-for-device; for i in $(seq 100); do [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          export PATH=$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH ANDROID_AVD_HOME=$HOME/avd; mkdir -p $ANDROID_AVD_HOME
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> $GITHUB_ENV; echo "$ANDROID_HOME/platform-tools" >> $GITHUB_PATH
+          df -h / | tail -1
+          echo no | $ANDROID_HOME/cmdline-tools/latest/bin/avdmanager create avd -n t -k "system-images;android-${{ matrix.api }};google_apis;x86_64" -d pixel_6 --force 2>&1 | tail -1
+          printf 'hw.keyboard=yes\ndisk.dataPartition.size=4G\n' >> $ANDROID_AVD_HOME/t.avd/config.ini
+          nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 3 > /tmp/out/emu.log 2>&1 &
+          for i in $(seq 100); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; pgrep -f qemu > /dev/null || [ $i -lt 5 ] || { cat /tmp/out/emu.log; exit 1; }; sleep 3; done
           sleep 15; adb install -g app/build/outputs/apk/debug/*.apk
-          python3 emu/run.py
+      - name: Phone test
+        timeout-minutes: 32
+        env: { ONLY: '${{ matrix.cfg }}' }
+        run: python3 emu/run.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: { name: 'phone-${{ matrix.api }}', path: /tmp/out }
+        with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
