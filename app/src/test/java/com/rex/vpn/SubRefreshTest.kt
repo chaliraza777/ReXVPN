@@ -69,15 +69,13 @@ class SubRefreshTest {
         assertFalse(RetryWait.exhausted(9, 10))
         assertTrue(RetryWait.exhausted(10, 10))
         assertFalse(RetryWait.exhausted(5000, 0))   // unlimited never runs out
-        assertFalse(RetryWait.longWait(10))
-        assertTrue(RetryWait.longWait(11))
     }
 
     @Test fun batterySaving() {
         assertEquals(1, Battery.meterSecs(true))
         assertEquals(10, Battery.meterSecs(false))
         assertEquals(5, Battery.healthEvery(true))    // 5 polls × 3 s = 15 s
-        assertEquals(12, Battery.healthEvery(false))  // 12 polls × 10 s = 120 s with the screen off
+        assertEquals(6, Battery.healthEvery(false))  // 6 polls × 10 s = 60 s with the screen off
         assertEquals(10L, Battery.pollSecs(false))
     }
 

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The card while it is closed: name and one short line, so nothing is cut off. Same ids as notif_wave. -->
+<!-- The card while it is closed: name, Proxy and Direct; totals and timer are in the header. Sizes in dp: Android gives a closed card
+     a fixed height, and larger system text would cut the last line off. Same ids as notif_wave. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent" android:layout_height="wrap_content"
     android:orientation="horizontal" android:gravity="center_vertical"
@@ -9,9 +10,9 @@
         android:layout_width="0dp" android:layout_height="wrap_content"
         android:layout_weight="1" android:orientation="vertical">
         <TextView android:id="@+id/n_title" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:includeFontPadding="false" android:textSize="14sp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
+            android:includeFontPadding="false" android:textSize="13dp" android:textStyle="bold" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:id="@+id/n_text" android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:includeFontPadding="false" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
+            android:includeFontPadding="false" android:textSize="12dp" android:maxLines="2" android:ellipsize="end"/>
     </LinearLayout>
     <ImageView android:id="@+id/n_flag" android:layout_width="30dp" android:layout_height="22dp"
         android:layout_marginStart="8dp" android:scaleType="fitCenter"
