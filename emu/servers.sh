@@ -1,6 +1,6 @@
 set -ex
 mkdir -p /tmp/srv /tmp/out; cd /tmp/srv
-apt-get install -y -q openvpn openssh-server > /dev/null
+apt-get install -y -q openvpn openssh-server imagemagick > /dev/null
 curl -fsSL -o x.zip https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip; unzip -q -o x.zip
 U=11111111-2222-3333-4444-555555555555
 cat > x.json <<J

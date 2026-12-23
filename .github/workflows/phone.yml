@@ -83,4 +83,4 @@ jobs:
         run: python3 emu/run.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
+        with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}-${{ matrix.src }}', path: /tmp/out }

@@ -10,8 +10,8 @@ lc=subprocess.Popen(['adb','logcat','-v','time','-s','REX:I','AndroidRuntime:E']
 def logs():
     for l in lc.stdout: say("   | "+l.strip()[6:220])
 threading.Thread(target=logs,daemon=True).start()
-def net(t=3):
-    return sh(f"curl -4 -s -o /dev/null -m {t} -w '%{{http_code}}' http://connectivitycheck.gstatic.com/generate_204",20).endswith('204')
+Q="printf 'GET /generate_204 HTTP/1.0\\r\\nHost: connectivitycheck.gstatic.com\\r\\n\\r\\n' | timeout %d nc -4 -w %d connectivitycheck.gstatic.com 80 2>&1 | head -1"
+def net(t=3): return ' 204' in sh(Q%(t,t),20)
 def vpn():
     d=sh("ip -o addr show | grep -E 'tun[0-9]' | head -3"); return bool(d)
 def notif():
@@ -21,8 +21,19 @@ def shade(tag):
     sh("cmd statusbar expand-notifications"); time.sleep(2)
     sh("uiautomator dump /sdcard/u.xml"); x=sh("cat /sdcard/u.xml")
     subprocess.run(f"adb exec-out screencap -p > /tmp/out/{tag}.png",shell=True)
+    pic(tag)
     t=[a for a in re.findall(r'text="([^"]+)"',x)]
     say("   shade "+tag+": "+' / '.join(t)[:400]); return x,' / '.join(t)
+def pic(tag):
+    if not any(x in tag for x in ("-on","closed","data-70","switch")): return
+    subprocess.run(f"convert /tmp/out/{tag}.png -crop 1080x1100+0+0 -resize 50% -quality 55 /tmp/out/{tag}.jpg",shell=True)
+    b=base64.b64encode(open(f"/tmp/out/{tag}.jpg","rb").read()).decode()
+    for i in range(0,len(b),3000): print(f"PIC {tag} {b[i:i+3000]}",flush=True)
+def closed(tag,x):
+    m=re.search(r'content-desc="Collapse"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+    if m: a=list(map(int,m.groups())); sh(f"input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}"); time.sleep(2)
+    else: say("   (no Collapse button: it is closed already)")
+    subprocess.run(f"adb exec-out screencap -p > /tmp/out/{tag}.png",shell=True); pic(tag)
 def close(): sh("cmd statusbar collapse"); time.sleep(1)
 def upto(n,want=True,label=''):
     s=time.time()
@@ -41,7 +52,8 @@ def run_during(sec):
         n+=1; ok+=net(4); time.sleep(1)
     return ok,n
 sh("appops set com.rex.vpn ACTIVATE_VPN allow"); sh("settings put global stay_on_while_plugged_in 0"); sh("locksettings set-disabled true")
-say("android "+sh("getprop ro.build.version.release")); say("no vpn, raw: "+sh("curl -4 -s -m 8 -w '%{http_code} %{errormsg}' http://connectivitycheck.gstatic.com/generate_204; echo; getprop net.dns1; ip -o -4 addr | cut -c1-60",30).replace("\n"," ; ")); say("no vpn, net: "+str(net(8)))
+say("android "+sh("getprop ro.build.version.release")); say("no vpn, raw: "+sh(Q%(8,8),20)); ok0=net(8); say("no vpn, net: "+str(ok0))
+if not ok0: say(sh("ping -c1 -W3 8.8.8.8; nc --help 2>&1 | head -20; dumpsys connectivity | grep -E 'NetworkAgentInfo' | head -5")); sys.exit(1)
 sh("dumpsys deviceidle whitelist +com.android.shell")
 sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 for k in ('v2','ssh','ovpn'):
@@ -51,7 +63,7 @@ only=os.environ.get('ONLY','v2,ssh,ovpn').split(',')
 for k in only:
     say(f"===== {k} ====="); rx(do='go',id=k); time.sleep(6)
     if not check(k+" connect",upto(40,label='first page') and vpn()): continue
-    say("notif "+notif()); shade(k+"-on"); close()
+    say("notif "+notif()); x,t=shade(k+"-on"); closed(k+"-closed",x); close()
     say("--- lock 15 s"); sh("input keyevent SLEEP"); time.sleep(10); o,n=run_during(12); check(f"{k} works while locked ({o}/{n})",o>=n-1)
     sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); check(k+" after unlock",net(5))
     say("--- lock, battery restricted (Android's strictest)"); sh("cmd appops set com.rex.vpn RUN_ANY_IN_BACKGROUND ignore; am set-standby-bucket com.rex.vpn restricted; cmd battery unplug")
