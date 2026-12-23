@@ -84,7 +84,9 @@ jobs:
             cp /tmp/gp/bin/linux_$g/dnstt-client $d/libdnstt.so
           done
           git init -q /tmp/vay && git -C /tmp/vay fetch -q --depth 1 https://github.com/net2share/vaydns a0ff70110d5e96686ab8f4c8e1c44cd09be07a75 && git -C /tmp/vay checkout -q FETCH_HEAD   # pinned commit; has replace lines: build inside its module
+          cp "$GITHUB_WORKSPACE/tools/qpin.go" /tmp/vay/vaydns-client/   # reads a Hysteria2 server's certificate fingerprint
           cd /tmp/vay
+          go build -o /tmp/qpin-host ./vaydns-client && { /tmp/qpin-host qpin 127.0.0.1:9 test h3 || true; } | grep -q '^ERR'   # the reader is really in it
           for a in arm64:arm64-v8a arm:armeabi-v7a; do
             CGO_ENABLED=0 GOOS=linux GOARCH=${a%%:*} GOARM=7 go build -trimpath -ldflags "-s -w" -o $GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}/libvaydns.so ./vaydns-client
           done

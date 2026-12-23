@@ -742,6 +742,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     /** WebSocket frames used on the last socket (null = not a WS mode). */
     @Volatile var usedWs: Boolean? = null
         private set
+    @Volatile private var rawSock: Socket? = null
+    /** Cut the connection at once, whatever it is waiting for. */
+    fun cut() { try { rawSock?.close() } catch (e: Exception) { } }
     fun framingKey() = n.addr + ":" + n.port + "|" + n.payload.hashCode() + "|" + n.sshMode
     /** True once the real "SSH-…" identification line was seen (and logged) on the transport. */
     @Volatile var bannerLogged = false
@@ -781,6 +784,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 " for server " + (if (n.locked) "•••" else SshTransport.hostPort(n.addr, n.port))
             else "Connecting to server " + (if (n.locked) "•••" else SshTransport.hostPort(n.addr, n.port)))
         val raw = Socket()
+        rawSock = raw
         raw.tcpNoDelay = true
         // Short, clear limits: a server that does not answer fails in seconds with a reason,
         // instead of leaving "Connecting…" on screen for minutes.
@@ -1262,7 +1266,11 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         dead = true
         running = false
         try { socks?.stop() } catch (e: Exception) {}
-        try { session?.disconnect() } catch (e: Exception) {}
-        session = null
+        // Say goodbye (the server then forgets this session at once), but never wait for a server that
+        // does not answer: a write stuck on a dead connection held a switch or reconnect for minutes.
+        val s = session; session = null
+        val t = Thread { try { s?.disconnect() } catch (e: Exception) {} }.apply { isDaemon = true; start() }
+        try { t.join(1500) } catch (e: InterruptedException) { }
+        lastFactory?.cut()
     }
 }

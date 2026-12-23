@@ -16,10 +16,11 @@ interface Helper {
     fun probeUdp(): String? = null
 
     companion object {
-        fun needs(n: Node) = n.type == "udp" || n.type == "ssh" || n.type in Node.TUNNELS || (n.type == "socks" && n.sec != "tls")
+        fun needs(n: Node) = n.type == "udp" || n.type == "ssh" || n.type in Node.TUNNELS || (n.type in setOf("socks", "http") && n.sec != "tls")
         fun of(c: android.content.Context, n: Node, quiet: Boolean = false): Helper? = when (n.type) {
             "udp" -> UdpCustom(c, n, quiet)
             "socks" -> SocksHelper(c, n, quiet)
+            "http" -> HttpHelper(n, quiet)
             "ssh" -> SshHelper(c, n, quiet)
             "slip" -> DnsSsh(c, n, quiet = quiet)          // Slipstream uses all resolvers itself (multipath)
             "dnstt", "vay", "v2dns" -> if (n.par > 1 && !quiet) Multi(c, n) else DnsSsh(c, n, quiet = quiet)
@@ -159,12 +160,74 @@ class SocksHelper(private val c: android.content.Context, private val n: Node,
                 // Connected: no time limit any more. With it, every connection that was quiet for 15 s
                 // (chats, notifications, a paused video, the UDP relay) was cut.
                 s.soTimeout = 0
-                // The app finished sending: tell the server only that, the answer is still coming.
-                val half = object : java.io.FilterOutputStream(o) {
-                    override fun write(b: ByteArray, off: Int, len: Int) = o.write(b, off, len)
-                    override fun close() { try { o.flush(); s.shutdownOutput() } catch (e: Exception) { } }
-                }
-                return TcpConn(i, half) { try { s.close() } catch (e: Exception) { } }
+                return halfClosing(s, i, o)
+            } catch (e: Throwable) { try { s.close() } catch (x: Exception) { }; throw e }
+        }
+    }
+}
+
+/** An open connection whose "out" can be finished alone: the server is told that nothing more comes,
+ *  its answer still arrives. */
+internal fun halfClosing(s: java.net.Socket, i: java.io.InputStream, o: java.io.OutputStream): TcpConn {
+    val half = object : java.io.FilterOutputStream(o) {
+        override fun write(b: ByteArray, off: Int, len: Int) = o.write(b, off, len)
+        override fun close() { try { o.flush(); s.shutdownOutput() } catch (e: Exception) { } }
+    }
+    return TcpConn(i, half) { try { s.close() } catch (e: Exception) { } }
+}
+
+/**
+ * HTTP proxy config (without TLS) via a local helper, like SOCKS5 above. Xray's own HTTP proxy client
+ * loses the website's first bytes when they arrive together with the proxy's "200" answer (mobile data
+ * does that): the page then never loaded. Here the answer is read byte by byte, nothing is lost.
+ * An HTTP proxy carries TCP only.
+ */
+class HttpHelper(private val n: Node, private val quiet: Boolean = false) : Helper {
+    private var socks: SshSocks? = null
+    @Volatile private var running = false
+    override var port = 0
+        private set
+    override val alive: Boolean get() = running
+
+    override fun start() {
+        if (!quiet) Core.log("HTTP proxy · " + (if (n.locked) "•••" else n.addr + ":" + n.port))
+        // a wrong login shows now, not as a tunnel that carries nothing
+        if (n.id.substringBefore(':').isNotEmpty()) {
+            try { dial(n.addr, n.port, n.id, n.addr, n.port).close() }
+            catch (e: Exception) { if (AuthFail.isAuth(e.message)) throw e }
+        }
+        val ss = SshSocks({ null }, openTcp = { h, p -> dial(n.addr, n.port, n.id, h, p) })
+        ss.start()
+        socks = ss
+        port = ss.port
+        running = true
+    }
+
+    override fun stop() {
+        running = false
+        try { socks?.stop() } catch (e: Exception) { }
+        socks = null
+    }
+
+    companion object {
+        /** One TCP stream to host:port through the HTTP proxy at [addr]:[port] ([login] = "user:pass" or empty). Unit-tested. */
+        internal fun dial(addr: String, port: Int, login: String, host: String, destPort: Int): TcpConn {
+            val s = java.net.Socket()
+            try {
+                s.tcpNoDelay = true
+                s.soTimeout = 15000   // for the handshake only
+                s.connect(java.net.InetSocketAddress(addr, port), 15000)
+                val i = s.getInputStream(); val o = s.getOutputStream()
+                val target = SshTransport.hostPort(host, destPort)   // a name goes to the proxy as it is, never looked up here
+                val auth = if (login.isEmpty()) "" else "Proxy-Authorization: Basic " +
+                    java.util.Base64.getEncoder().encodeToString((if (login.contains(':')) login else "$login:").toByteArray(Charsets.UTF_8)) + "\r\n"
+                o.write(("CONNECT $target HTTP/1.1\r\nHost: $target\r\n${auth}Proxy-Connection: Keep-Alive\r\n\r\n").toByteArray(Charsets.UTF_8)); o.flush()
+                val status = SshTransport.readHttpHeaders(i)
+                val code = Regex("^HTTP/\\S+\\s+(\\d{3})").find(status)?.groupValues?.get(1)?.toIntOrNull() ?: throw Exception("The HTTP proxy did not answer")
+                if (code == 407) throw Exception(AuthFail.message("HTTP proxy"))
+                if (code !in 200..299) throw Exception("HTTP proxy: $code")
+                s.soTimeout = 0
+                return halfClosing(s, i, o)
             } catch (e: Throwable) { try { s.close() } catch (x: Exception) { }; throw e }
         }
     }

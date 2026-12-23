@@ -650,9 +650,13 @@ class MainActivity : Base() {
         reload()
     }
 
+    /** The VPN runs (or starts) this config right now. */
+    private fun inUse(id: String) = Core.state != Core.OFF && Core.runningId.ifEmpty { selectedId ?: "" } == id
+
     private fun deleteFailed() {
-        val bad = list.filter { it.ping == 0 || errs.containsKey(it.id) }
-        if (bad.isEmpty()) { toast("Run Ping all first"); return }
+        val failed = list.filter { it.ping == 0 || errs.containsKey(it.id) }
+        val bad = failed.filter { !inUse(it.id) }   // never the one the VPN is using
+        if (bad.isEmpty()) { toast(if (failed.isEmpty()) "Run Ping all first" else "Only the connected config failed, it stays"); return }
         val subs = bad.count { it.group != "default" }
         AlertDialog.Builder(this).setMessage("Delete " + bad.size + " config(s) that failed the ping test?" +
             if (subs > 0) "\n\n$subs of them are from subscriptions. They stay deleted when the subscription refreshes." else "")
@@ -776,6 +780,10 @@ class MainActivity : Base() {
     /** Subscription saves seen by this screen (an automatic update in the background reloads the lists). */
     private var seenSubs = Core.subsVersion
     private var storageTold = false
+    private var seenSess = -1
+    private fun sessKey() = Core.sessNo * 2 + (if (Core.state == Core.OFF) 0 else 1)
+    /** This session's data that is already inside the configs' saved figures: session number, down, up. */
+    private var savedPart = Triple(-1, 0L, 0L)
     private var lockedDlg: AlertDialog? = null
     /** The phone's secure storage failed: say it on the screen, not only in the log. */
     private fun storageWarn() {
@@ -806,6 +814,7 @@ class MainActivity : Base() {
         applyBar?.sync()
         storageWarn()
         if (Core.subsVersion != seenSubs) { seenSubs = Core.subsVersion; reload() }
+        else if (sessKey() != seenSess) reload()   // connected / disconnected: the saved usage figures are new
         // the log's "Ping … ms" of the connected config: the same number on its card
         Core.tunnelPingNews?.let { pn -> if (pn !== seenPing) { seenPing = pn
             var hit = false
@@ -1133,7 +1142,10 @@ class MainActivity : Base() {
             }
         }
         restyleTabs()
+        seenSess = sessKey()
         val all = Store.profiles(this)   // decrypted once here; rows/cards use the caches below
+        savedPart = Triple(Core.sessNo, Core.histSavedRx, Core.histSavedTx)
+        for (p in all) if (p.id in testing) p.ping = -2   // its test still runs
         groupLists.clear(); groupUsed.clear()
         for (g in groups) {
             val mine = if (g.id == "default" && allIn) all else all.filter { it.group == g.id }
@@ -1435,7 +1447,10 @@ class MainActivity : Base() {
     }
 
     private fun update(g: Group, after: (() -> Unit)? = null) {
-        if (SubSync.busy(g.id)) { toast(g.name + " is already updating"); return }
+        if (SubSync.busy(g.id)) {
+            pageViews.values.forEach { it.swipe.isRefreshing = false }
+            toast(g.name + " is already updating"); return
+        }
         toast("Updating " + g.name + "…")
         bg {
             val res = SubSync.run(applicationContext, g)
@@ -1638,7 +1653,7 @@ class MainActivity : Base() {
     }
 
     private fun deleteSub(g: Group) {
-        fun inUse() = Core.state != Core.OFF && Store.selected(this)?.group == g.id
+        fun inUse() = Store.profiles(this).any { it.group == g.id && inUse(it.id) }
         AlertDialog.Builder(this).setMessage("Delete " + g.name + " and its configs?" + if (inUse()) "\n\nThe VPN is using one of them now, so it will disconnect." else "").setPositiveButton("Delete") { _, _ ->
             if (inUse()) TunService.stop(this)
             Store.deleteGroup(this, g.id)
@@ -1667,14 +1682,15 @@ class MainActivity : Base() {
 
     /** Stopwatch on a row: real-delay ping of just this config (same locked gating as Ping all). */
     private fun pingOne(p0: Profile, notify: Boolean = true, latest: Map<String, Profile>? = null) {
-        if (p0.ping == -2) return   // already testing this one
+        if (p0.id in testing) return   // already testing this one
         // ping the config as saved now (after a refresh its server can be different)
-        val p = (if (latest != null) latest[p0.id] else fresh(p0))?.also { it.ping = p0.ping } ?: run { if (notify) { toast("This config was removed"); reload() }; return }
-        p0.ping = -2
-        p.ping = -2
+        val p = (if (latest != null) latest[p0.id] else fresh(p0)) ?: run { if (notify) { toast("This config was removed"); reload() }; return }
+        testing.add(p.id)
+        showPing(p.id, -2)
         errs.remove(p.id)
         if (notify) notifyLists()
         bg {
+          try {
             // Pinging connects to the server, so a locked config's rules gate it exactly like connecting.
             val lk = p.node
             val lockedWhy = when {
@@ -1683,7 +1699,7 @@ class MainActivity : Base() {
                 else -> null
             }
             if (lockedWhy != null) {
-                runOnUiThread { errs[p.id] = lockedWhy; p.ping = 0; p0.ping = 0; notifyLists() }
+                runOnUiThread { testing.remove(p.id); errs[p.id] = lockedWhy; showPing(p.id, 0); notifyLists() }
                 return@bg
             }
             val n = Core.pinned(this, p)
@@ -1697,13 +1713,24 @@ class MainActivity : Base() {
             // saved here, in the background: on the main thread every finished ping froze the list for a moment
             Store.editProfiles(this) { all -> all.firstOrNull { it.id == p.id }?.ping = v }
             runOnUiThread {
+                testing.remove(p.id)
                 if (ms <= 0) errs[p.id] = why.ifEmpty { "timeout" } else errs.remove(p.id)
-                p.ping = v; p0.ping = v; notifyLists()
+                showPing(p.id, v); notifyLists()
                 // the server's country for the row flag, looked up now (pinging reaches the server anyway),
                 // never while scrolling the list
                 n?.let { lookupFlag(p, it) }
             }
+          } catch (e: Throwable) {   // never leave it at "testing"
+            Core.log("Ping: " + (e.message ?: e.javaClass.simpleName))
+            runOnUiThread { testing.remove(p.id); errs[p.id] = "error"; showPing(p.id, 0); notifyLists() }
+          }
         }
+    }
+    /** Configs being pinged right now (main thread only). By id: the list can be read again meanwhile. */
+    private val testing = HashSet<String>()
+    private fun showPing(id: String, v: Int) {
+        groupLists.values.forEach { l -> l.forEach { if (it.id == id) it.ping = v } }
+        selectedProfile?.takeIf { it.id == id }?.ping = v
     }
 
     private fun copyText(t: String) {
@@ -1742,7 +1769,7 @@ class MainActivity : Base() {
 
     /** Hold a config: move it, or connect / stop exactly this one (Rex Toggle). */
     private fun holdMenu(p: Profile, n: Node?, card: View) {
-        val running = Core.state != Core.OFF && selectedId == p.id
+        val running = inUse(p.id)
         val items = mutableListOf(
             Item("power", if (running) "Rex Toggle: stop" else "Rex Toggle: connect this", if (running) C.red else C.green) {
                 if (running) TunService.stop(this)
@@ -2103,7 +2130,7 @@ class MainActivity : Base() {
                 val nm = cur.node?.name ?: "this config"
                 AlertDialog.Builder(c).setMessage("Delete $nm?" + if (cur.group != "default") "\n\nIt is from a subscription: it stays deleted when the subscription refreshes." else "")
                     .setPositiveButton("Delete") { _, _ ->
-                    if (Core.state != Core.OFF && Store.selected(c)?.id == cur.id) TunService.stop(c)   // never keep running a deleted config
+                    if (inUse(cur.id)) TunService.stop(c)   // never keep running a deleted config
                     Store.deleteProfiles(c, setOf(cur.id)); reload()
                 }.setNegativeButton("Cancel", null).show()
             }
@@ -2168,9 +2195,12 @@ class MainActivity : Base() {
             }
             // usage box: one compact total (live session folded in for the
             // connected config; a pre-split lifetime total shows as-is)
-            val live = sel && Core.state == Core.ON
-            val up = p.usedUp + if (live) Core.sessTx else 0
-            val down = p.usedDown + if (live) Core.sessRx else 0
+            val live = Core.state == Core.ON && Core.runningId == p.id
+            // only what is not in the saved figures yet (they get this session's data every 30 s)
+            val (no, inDown, inUp) = savedPart
+            val same = no == Core.sessNo
+            val up = p.usedUp + if (live) (Core.sessTx - if (same) inUp else 0L).coerceAtLeast(0) else 0L
+            val down = p.usedDown + if (live) (Core.sessRx - if (same) inDown else 0L).coerceAtLeast(0) else 0L
             holder.usage.text = RowStyle.usageLabel(up, down, p.used)
             // Plain rectangular flag emoji in its own box (no circle, no ring);
             // tap says the country. Locked configs: name-only flag, their

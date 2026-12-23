@@ -106,9 +106,9 @@ class UsageActivity : Base() {
             val liveDown = (Core.sessRx - Core.histSavedRx).coerceAtLeast(0)
             val liveUp = (Core.sessTx - Core.histSavedTx).coerceAtLeast(0)
             if (liveDown + liveUp > 0) {
-                val node = Store.selected(this)?.node
+                val node = Store.profiles(this).firstOrNull { it.id == Core.runningId }?.node
                 val srv = agg.servers.toMutableMap(); val pro = agg.protos.toMutableMap()
-                val sName = node?.displayName ?: Core.name
+                val sName = node?.let { UsageHist.serverName(it) } ?: Core.name
                 val pName = node?.label?.trim('(', ')') ?: ""
                 if (sName.isNotBlank()) srv[sName] = (srv[sName] ?: 0) + liveDown + liveUp
                 if (pName.isNotBlank()) pro[pName] = (pro[pName] ?: 0) + liveDown + liveUp

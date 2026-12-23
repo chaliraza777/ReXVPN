@@ -117,18 +117,23 @@ class TunService : VpnService() {
 
     /** WakeLock (Settings, default ON): partial lock while a session runs,
      *  released on disconnect/stop/failure so it never drains idle battery. */
-    private fun acquireWakeLock() {
+    private var wakeAt = 0L
+    @Synchronized private fun acquireWakeLock() {
         if (!Store.flag(this, "wakelock", true)) return   // on by default (Settings → WakeLock off saves battery)
         try {
             val wl = wakeLock ?: (getSystemService(Context.POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "ReXVPN:vpn").also {
                     it.setReferenceCounted(false); wakeLock = it
                 }
-            if (!wl.isHeld) { wl.acquire(12 * 60 * 60 * 1000L); Core.log("WakeLock acquired") }
+            // it ends by itself after 12 hours (never left behind): a longer connection takes it again in time
+            val now = android.os.SystemClock.elapsedRealtime()
+            val held = wl.isHeld
+            if (!held || now - wakeAt > 10 * 60 * 60 * 1000L) { wl.acquire(12 * 60 * 60 * 1000L); wakeAt = now }
+            if (!held) Core.log("WakeLock acquired")
         } catch (e: Exception) { }
     }
 
-    private fun releaseWakeLock() {
+    @Synchronized private fun releaseWakeLock() {
         try {
             wakeLock?.let { if (it.isHeld) { it.release(); Core.log("WakeLock released") } }
         } catch (e: Exception) { }
@@ -279,12 +284,12 @@ class TunService : VpnService() {
         Lock.arm(this)
         Core.env(this)
         Procs.reap(this)
-        // right after a phone start the secure storage can need some seconds
-        val open = Store.waitReadable(this, 15_000) { alive(g) }
-        if (!alive(g)) return
-        val p = Store.selected(this)
         Core.switching = false
         Core.go(Core.CONNECTING)
+        // right after a phone start the secure storage can need some time
+        val open = Store.waitReadable(this, 60_000) { alive(g) }
+        if (!alive(g)) return
+        val p = Store.selected(this)
         val n = p?.let { Core.pinned(this, it) }
         if (n == null) { Core.log(if (open) "No config selected" else "The phone's secure storage does not open your configs right now. They are safe: try again in a moment, or restart the phone"); if (alive(g)) shutdown(null); return }
         Core.name = n.displayName
@@ -595,8 +600,9 @@ class TunService : VpnService() {
                 // the VPN interface stays: shown as "Reconnecting…" only when it takes long (see supervise)
                 "RECONNECTING" -> if (alive(g)) { if (ovDownAt == 0L) ovDownAt = System.currentTimeMillis(); if (Core.state != Core.ON) foreground("Reconnecting…") }
                 "LOST" -> if (alive(g)) events.offer("engine")
-                // wrong login while connected/reconnecting: stop for good instead of trying the same password forever
-                "AUTHFAIL" -> if (alive(g)) Thread { shutdown(AuthFail.message("OpenVPN"), retry = false) }.start()
+                // Login refused although it worked before (the server still counts the old session, or the
+                // password was changed): a few more tries with a pause, then it stops (see reconnect).
+                "AUTHFAIL" -> if (alive(g)) events.offer("engine")
             }
         }
         ovDownAt = 0L
@@ -723,8 +729,15 @@ class TunService : VpnService() {
                 }
                 "engine" -> engineLost = true   // handled below, once there is internet
             }
-            if (!online()) { fails = 0; continue }   // no internet: a restart could only fail and use up the tries
+            if (!online()) {   // a restart could only fail and use up the tries
+                fails = 0
+                if (offlineLong()) releaseWakeLock()   // nothing to do until the network is back: let the phone sleep
+                continue
+            }
             val h = helper; val o = ovpn
+            // OpenVPN has no health ping: being connected is its answer. Without this every reconnect of a
+            // long session was counted, and the tenth one ended a VPN that worked.
+            if (o != null && o.connected) { answered = true; deadRounds = 0 }
             if (o != null && ovWakeAt > 0) when (ovpnAfterWake(System.currentTimeMillis() - ovWakeAt, o.rx - ovRx, o.tx - ovTx)) {
                 1 -> ovWakeAt = 0
                 2 -> { ovWakeAt = 0; Core.log("Phone woke up, OpenVPN gets no answer: reconnecting"); o.networkChange(); continue }
@@ -753,6 +766,8 @@ class TunService : VpnService() {
 
     /** How long a restart by itself may take before the screen says "Reconnecting…". */
     private val QUIET_MS = 12_000L
+    /** A login that worked in this session is refused on a reconnect: this many more tries. */
+    private val AUTH_TRIES = 5
     /** The restart that is not shown yet (null = none). Changed only under [lock]. */
     private var quietJob: Any? = null
 
@@ -777,7 +792,7 @@ class TunService : VpnService() {
             foreground("Reconnecting…")
             RexWidget.refresh(this); QuickTile.refresh(this)
         }
-        var t = 0
+        var t = 0; var refused = 0
         while (alive(g)) {
             stopEngines()
             events.removeIf { it != "restart" }   // news from before this start: it uses the network of now
@@ -792,10 +807,20 @@ class TunService : VpnService() {
                 t++
                 val rm = e.message ?: ""
                 val wait = RetryWait.ms(this)
-                if (e is Fatal) { Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: $rm"); shutdown(null, retry = false); return }
+                // This login worked before: a server with a device limit can refuse it while it still counts
+                // the old session. Not at once "wrong password".
+                val again = quiet && AuthFail.isAuth(rm) && refused < AUTH_TRIES
+                if (e is Fatal && !again) { Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: $rm"); shutdown(null, retry = false); return }
                 // No internet: wait for it, this try does not count (the VPN used to end after 10 of them)
                 if (!online()) { stopEngines(); if (!waitOnline(g)) return; t = 0; continue }
                 if (android.os.SystemClock.elapsedRealtime() - t0 > QUIET_MS) show()
+                if (again) {
+                    refused++; t--
+                    Core.log("Reconnect: the server refused the login, maybe the old session is still open there · again in 10 s ($refused of $AUTH_TRIES)")
+                    stopEngines()
+                    if (!pause(g, 10_000)) return
+                    continue
+                }
                 if (RetryWait.exhausted(t, RetryWait.max(this))) {
                     Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: $rm")
                     shutdown("Could not reconnect after $t tries. Tap connect to try again (Settings → Reconnect tries).", retry = false); return
@@ -826,16 +851,20 @@ class TunService : VpnService() {
         if (hasNet) return true
         if (android.os.SystemClock.elapsedRealtime() - lostAt < 5000 || !anyNet()) return false
         hasNet = true
+        acquireWakeLock()
         events.offer("net")
         return true
     }
+    /** Without internet for more than a minute. */
+    private fun offlineLong() = !hasNet && android.os.SystemClock.elapsedRealtime() - lostAt > 60_000
 
     /** Wait until there is internet. false = the session ended meanwhile. */
     private fun waitOnline(g: Int): Boolean {
         Core.log("No internet: waiting for it…")
         if (Core.state != Core.ON) foreground("Waiting for internet…")
-        while (alive(g) && !online()) Thread.sleep(500)
+        while (alive(g) && !online()) { if (offlineLong()) releaseWakeLock(); Thread.sleep(500) }
         if (!alive(g)) return false
+        acquireWakeLock()
         if (Core.state != Core.ON) foreground("Connecting…")
         Thread.sleep(1000)   // the network needs a moment before it carries data
         return alive(g)
@@ -897,6 +926,7 @@ class TunService : VpnService() {
             override fun onAvailable(net: Network) {
                 if (!alive(g) || isVpn(net)) return
                 hasNet = true
+                synchronized(lock) { if (alive(g)) acquireWakeLock() }   // it was let go during a long time without internet
                 try { setUnderlyingNetworks(arrayOf(net)) } catch (e: Exception) { }
                 // Back after "no internet", or a different network took over (Wi-Fi ↔ data) without
                 // a link change call: reconnect now instead of waiting.
@@ -954,6 +984,7 @@ class TunService : VpnService() {
     private fun meter(g: Int) {
         savedBytes = 0; savedRx = 0; savedTx = 0; onSec = 0; savedOnSec = 0; contSec = 0; histPeak = 0
         Core.sessRx = 0; Core.sessTx = 0; Core.histSavedRx = 0; Core.histSavedTx = 0; peak = 1
+        Core.sessNo++; Core.changed()
         try { core?.queryAllOutboundTrafficStats() } catch (e: Throwable) { }   // start from zero
         Thread {
             var k = 0
@@ -990,6 +1021,7 @@ class TunService : VpnService() {
                 if (Core.state == Core.ON) notifySpeed()
                 k += secs
                 if (k % 30 < secs) saveUsage(g)
+                if (k % 300 < secs && Core.state == Core.ON && hasNet) acquireWakeLock()   // keeps it past its 12 hours
                 // live ping: ⚡ in the log (every 2 s, written to the log), or Game mode (every 4 s, shown only)
                 val game = Core.game(this)
                 // battery: no live/game ping while the screen is off
@@ -1027,7 +1059,7 @@ class TunService : VpnService() {
         // Usage card). Locked configs record only a generic name.
         val node = Store.profiles(this).firstOrNull { it.id == profId }?.node
         // same-name configs stay apart in the Usage card (name + server; locked = name only)
-        val server = node?.let { if (it.locked) it.displayName else it.displayName + " · " + it.addr + ":" + it.port } ?: Core.name
+        val server = node?.let { UsageHist.serverName(it) } ?: Core.name
         val proto = node?.label?.trim('(', ')') ?: ""
         Store.recordUsage(this, Core.sessRx - savedRx, Core.sessTx - savedTx,
             onSec - savedOnSec, contSec, histPeak, server, proto)
