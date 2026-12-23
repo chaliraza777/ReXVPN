@@ -222,7 +222,7 @@ class TunService : VpnService() {
      */
     private fun freshNode(old: Node): Node? {
         if (profId.isEmpty()) return old
-        val p = Store.profiles(this).firstOrNull { it.id == profId } ?: return null
+        val p = Store.profiles(this).firstOrNull { it.id == profId } ?: return if (Store.unreadable) old else null
         val n = Core.pinned(this, p) ?: return null
         if (n.locked != old.locked) return old   // locked rules were checked at start: never swap kinds mid-session
         if (n.toLink() != old.toLink()) Core.log("Using the updated config" + if (n.locked) "" else " · " + n.addr + ":" + n.port)
@@ -267,11 +267,14 @@ class TunService : VpnService() {
         Lock.arm(this)
         Core.env(this)
         Procs.reap(this)
+        // right after a phone start the secure storage can need some seconds
+        val open = Store.waitReadable(this, 15_000) { alive(g) }
+        if (!alive(g)) return
         val p = Store.selected(this)
         Core.switching = false
         Core.go(Core.CONNECTING)
         val n = p?.let { Core.pinned(this, it) }
-        if (n == null) { Core.log("No config selected"); if (alive(g)) shutdown(null); return }
+        if (n == null) { Core.log(if (open) "No config selected" else "The phone's secure storage does not open your configs right now. They are safe: try again in a moment, or restart the phone"); if (alive(g)) shutdown(null); return }
         Core.name = n.displayName
         Core.runningLink = Store.profiles(this).firstOrNull { it.id == p.id }?.link ?: p.link   // after the pin check, which may save a new link
         Core.runningId = p.id

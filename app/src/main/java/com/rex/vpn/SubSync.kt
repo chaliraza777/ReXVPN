@@ -47,7 +47,7 @@ object SubSync {
             val selBefore = Store.selected(c)
             var info: LongArray? = null
             var certPin: String? = null
-            val r = try { synchronized(Core) { Core.fetchSub(g.url, g.pin).also { info = Core.subInfo } } }
+            val r = try { Core.fetchSub(g.url, g.pin).also { info = Core.subInfo } }
                 catch (e: Core.CertConfirm) { certPin = e.pin; null to "certificate" }
                 catch (e: Throwable) { null to (e.message ?: "error") }
             val saved: String? = r.first?.let { nodes -> save(c, g, nodes, r.second, info) }
@@ -96,17 +96,28 @@ object SubSync {
         else -> null
     }
 
-    /** "Update all": every subscription one after another. [step] after each one. Returns
-     *  (updated, names that failed). Runs on the caller's background thread. */
+    /** "Update all": three subscriptions at a time, so one slow panel does not hold up the others.
+     *  [step] after each one. Returns (updated, names that failed). Runs on the caller's background thread. */
     fun updateAll(c: Context, step: () -> Unit): Pair<Int, List<String>> {
-        var ok = 0; val bad = mutableListOf<String>()
-        for (g in Store.groups(c)) {
-            if (g.id == "default" || g.url.isEmpty()) continue
-            val r = run(c, g)
-            if (r != null) { if (!r.nodes.isNullOrEmpty()) ok++ else bad.add(g.name) }
-            step()
-        }
-        return ok to bad
+        val all = Store.groups(c).filter { it.id != "default" && it.url.isNotEmpty() }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+        try {
+            val jobs = all.map { g -> g to pool.submit<Boolean> {
+                try {
+                    // already updating by itself (automatic update): wait for that one, then look at its date
+                    val was = g.updated
+                    val r = run(c, g)
+                    if (r != null) !r.nodes.isNullOrEmpty()
+                    else {
+                        val t0 = System.currentTimeMillis()
+                        while (busy(g.id) && System.currentTimeMillis() - t0 < 120_000L) Thread.sleep(300)
+                        (Store.groups(c).firstOrNull { it.id == g.id }?.updated ?: 0L) > was
+                    }
+                } finally { step() }
+            } }
+            val done = jobs.map { (g, j) -> g.name to (try { j.get() } catch (e: Exception) { false }) }
+            return done.count { it.second } to done.filter { !it.second }.map { it.first }
+        } finally { pool.shutdown() }
     }
 
     /** Update every subscription that is due, one after another, in the background.

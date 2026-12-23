@@ -41,7 +41,7 @@ class Node {
     var res = "1.1.1.1:53"      // dns tunnels: the DNS resolver
     var dnsMode = "udp"         // dns tunnels: udp | dot | doh (how the queries reach the resolver)
     var rtype = "txt"           // VayDNS: record type (must match the server)
-    var qlen = 0                // VayDNS: max query name length, 0 = default (253, see DEFAULT_QLEN)
+    var qlen = 0                // VayDNS: max query name length, 0 = default (200, see DEFAULT_QLEN)
     var rps = 0                 // VayDNS: queries per second, 0 = unlimited
     var keep = 400              // Slipstream: QUIC keep-alive (ms)
     var cc = "bbr"              // Slipstream: congestion control (bbr | dcubic); BBR is much faster over DNS
@@ -603,7 +603,7 @@ class Node {
         /** Every DNS tunnel type: the SSH ones and V2Ray + DNS (VLESS inside dnstt). */
         val TUNNELS = LinkedHashMap(DNS).also { it["v2dns"] = "V2Ray + DNS" }
         /** VayDNS query length when the config does not set one: the longest a DNS name may be (fastest). */
-        const val DEFAULT_QLEN = 253
+        const val DEFAULT_QLEN = 200
         /** SlipNet writes its own app default (5000 ms) in every link; the engine's default is 400 ms. */
         private const val SLIPNET_KEEP = 5000
         val RTYPES = listOf("txt", "cname", "a", "aaaa", "mx", "ns", "srv", "caa", "null")
@@ -747,7 +747,7 @@ class Node {
             n.ns = g("ns"); n.res = g("res").ifEmpty { "1.1.1.1:53" }; n.pbk = g("pubkey")
             n.dnsMode = g("mode").lowercase().let { if (it in setOf("udp", "dot", "doh")) it else "udp" }
             n.rtype = g("rt").lowercase().let { if (it in RTYPES) it else "txt" }
-            n.qlen = (g("ql").toIntOrNull() ?: 0).coerceAtLeast(0); n.rps = (g("rps").toIntOrNull() ?: 0).coerceAtLeast(0)
+            n.qlen = (g("ql").toIntOrNull() ?: 0).let { if (it < 30) 0 else minOf(it, 253) }; n.rps = (g("rps").toIntOrNull() ?: 0).coerceAtLeast(0)
             n.keep = g("ka").toIntOrNull()?.takeIf { it > 0 } ?: 400
             n.cc = g("cc").lowercase().let { if (it == "dcubic") it else "bbr" }
             n.authMode = truthy(q["auth"]); n.gso = truthy(q["gso"])

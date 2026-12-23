@@ -120,7 +120,7 @@ class EditActivity : Base() {
         num("mtu", "MTU")?.let { n.mtu = it }
         g("ns")?.let { n.ns = it }
         g("res")?.let { n.res = it.ifEmpty { "1.1.1.1:53" } }
-        num("ql", "Query length")?.let { n.qlen = it }
+        num("ql", "Query length")?.let { n.qlen = if (it < 30) 0 else minOf(it, 253) }
         num("rps", "Query rate limit")?.let { n.rps = it }
         num("keep", "Keep-alive interval")?.let { n.keep = it }
         g("proxyhost")?.let { n.proxyHost = it }
@@ -460,7 +460,7 @@ class EditActivity : Base() {
                 "vay" -> {
                     choice("Response record type", Node.RTYPES.map { it to it.uppercase() }, n.rtype) { n.rtype = it }
                     note("Must match the server. Try CNAME or A if TXT is blocked.")
-                    choice("Query length", listOf("0" to "Default (253 · fastest)", "60" to "60 · strict networks", "101" to "101 · balanced", "150" to "150", "200" to "200", "253" to "253 · maximum"), n.qlen.toString()) { n.qlen = it.toInt() }
+                    choice("Query length", listOf("0" to "Default (200 · recommended)", "60" to "60 · strict networks", "101" to "101 · balanced", "150" to "150", "200" to "200", "253" to "253 · maximum"), n.qlen.toString()) { n.qlen = it.toInt() }
                     note("Longer queries carry more data each; lower it if the resolver drops them.")
                     field("rps", "Query rate limit (q/s, 0 = unlimited)", n.rps.toString(), true)
                 }

@@ -1,4 +1,11 @@
-# ReX VPN v1.0.31
+# ReX VPN v1.0.32
+
+- **Faster first page** with HTTP proxy, VLESS and Trojan configs on port 80
+- **Your configs stay safe** when the phone's secure storage is busy: the list comes back by itself
+- **Connect and Ping** never wait for a subscription update, and Update all is faster
+- **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
+
+# v1.0.31
 
 - **Steadier connections**: OpenVPN stays up when you lock and unlock the phone, and small network changes no longer restart the VPN
 - **WireGuard and HTTP proxy** configs connect and open websites
@@ -13,7 +20,7 @@
 - **SSH**: WebSocket modes follow what the server speaks; a silent server fails within 35 seconds with a reason
 - **SOCKS5**: quiet connections such as chats and notifications stay open, and website names are looked up by the server
 - **Games over SSH / SOCKS**: long sessions stay clean
-- **VayDNS**: query length 253 by default, also read from links; **Slipstream** uses its engine's own keep-alive
+- **VayDNS**: the query length is also read from links; **Slipstream** uses its engine's own keep-alive
 - **Default DNS** is 8.8.8.8 and 8.8.4.4 (your own choice stays)
 
 ## Configs and subscriptions

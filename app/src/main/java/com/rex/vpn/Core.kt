@@ -364,7 +364,7 @@ object Core {
         // parallel DNS tunnels: one outbound per local port, Xray spreads the connections over them
         more.forEachIndexed { i, mp -> outs.put(n.outbound(mux(c), false, mp).put("tag", "proxy-" + (i + 2))) }
         if (plain) outs.put(JSONObject().put("tag", "fwd-out").put("protocol", "freedom")
-            .put("settings", JSONObject().put("redirect", (if (n.addr.contains(':')) "[" + n.addr + "]" else n.addr) + ":" + n.port).put("domainStrategy", "UseIP")))
+            .put("settings", JSONObject().put("redirect", (if (n.addr.contains(':')) "[" + n.addr + "]" else n.addr) + ":" + n.port)))   // the name is looked up on the normal network: Xray's own DNS goes through this same tunnel and waited for itself (about 10 s)
         if (tcpOnly || tun) outs.put(JSONObject().put("tag", "dns-out").put("protocol", "dns")
             .put("settings", JSONObject().put("nonIPQuery", if (tcpOnly) "reject" else "skip"))
             .also { d -> if (!tcpOnly) d.put("streamSettings", JSONObject().put("sockopt", JSONObject().put("dialerProxy", "proxy"))) })   // other lookups also go through the tunnel
@@ -642,7 +642,10 @@ object Core {
     }
 
     /** upload, download, total, expire from the last subscription fetch (null if the server did not send them). */
-    @Volatile var subInfo: LongArray? = null
+    private val lastInfo = ThreadLocal<LongArray?>()
+    var subInfo: LongArray?   // of this thread's own fetch, so downloads can run side by side
+        get() = lastInfo.get()
+        private set(v) = lastInfo.set(v)
 
     /** The panel certificate is self-signed / unknown: the user must confirm this fingerprint before anything is trusted. */
     class CertConfirm(val pin: String) : Exception("certificate confirmation needed")
@@ -685,8 +688,10 @@ object Core {
                 subInfo = parseSubInfo(c.getHeaderField("Subscription-Userinfo"))
                 return c.inputStream.use { inp ->
                     val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
+                    val t0 = System.nanoTime()
                     while (true) {
                         val k = inp.read(buf); if (k < 0) break
+                        if (System.nanoTime() - t0 > 90_000_000_000L) throw Exception("the panel is too slow")
                         // Never silently truncate: a cut list would replace the user's configs with a partial one.
                         if (out.size() + k > 8_000_000) throw Exception("subscription is too large")
                         out.write(buf, 0, k)
