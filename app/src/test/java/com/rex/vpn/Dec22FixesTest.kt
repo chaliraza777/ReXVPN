@@ -76,6 +76,21 @@ class Dec22FixesTest {
         }
     }
 
+    /** A server that went silent: cutting the SSH connection frees whatever waits on it, at once. */
+    @Test fun sshConnectionCanBeCutAtOnce() {
+        val srv = java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1"))
+        val held = java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>()
+        Thread { try { val s = srv.accept(); held.add(s); s.getOutputStream().write("SSH-2.0-x\r\n".toByteArray()) } catch (e: Exception) { } }.apply { isDaemon = true; start() }
+        val n = Node(); n.type = "ssh"; n.sshMode = "ssh"; n.addr = "127.0.0.1"; n.port = srv.localPort; n.id = "u:p"
+        val f = LayeredSocketFactory(n, quiet = true)
+        val s = f.createSocket("127.0.0.1", srv.localPort)
+        val stuck = Thread { try { val o = s.getOutputStream(); val b = ByteArray(1 shl 20); while (true) o.write(b) } catch (e: Exception) { } }.apply { isDaemon = true; start() }
+        Thread.sleep(400); assertTrue(stuck.isAlive)   // nobody reads: the write waits
+        f.cut(); stuck.join(3000)
+        assertFalse(stuck.isAlive)
+        srv.close(); held.forEach { it.close() }
+    }
+
     @Test fun oldSubscriptionDownloadIsNotSaved() {
         assertNull(SubSync.saveProblem("https://a/1", "https://a/1"))
         assertTrue(SubSync.saveProblem("https://a/1", "https://a/2")!!.contains("link was changed"))

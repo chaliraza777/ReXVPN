@@ -445,7 +445,7 @@ object Core {
                 .put("serverName", n.sni.ifEmpty { n.host.ifEmpty { n.addr } }).put("timeoutMs", 8000).toString()))
         } catch (e: Throwable) { JSONObject().put("error", e.message ?: "error") }
         val sha = Node.pinNormalize(r.optString("sha256"))
-        if (sha.isEmpty()) { log("Could not read the server certificate: " + r.optString("error")); return n }
+        if (sha.isEmpty()) { log("Could not read the server certificate" + if (n.locked) "" else ": " + r.optString("error")); return n }   // the reason can hold the server's IP
         if (sha == Node.pinNormalize(n.pcs)) return n
         val refreshed = n.pcs.isNotEmpty()
         n.pcs = sha
