@@ -52,9 +52,9 @@ class Dec22FixesTest {
     }
 
     @Test fun networkChangeKeepsPlainXrayConfigs() {
-        for (x in listOf("vless", "vmess", "trojan", "ss", "http")) assertTrue(x, keepsOverNetworks(x, false))
-        for (x in listOf("wg", "hy2", "ovpn")) assertFalse(x, keepsOverNetworks(x, false))
-        assertFalse(keepsOverNetworks("ssh", true))
+        for (x in listOf("vless", "vmess", "trojan", "ss", "http", "socks")) assertEquals(x, 12_000L, netTryMs(x))
+        for (x in listOf("wg", "hy2", "udp", "dnstt", "vay", "slip", "v2dns")) assertEquals(x, 4_000L, netTryMs(x))
+        for (x in listOf("ssh", "ovpn")) assertEquals(x, 0L, netTryMs(x))
     }
 
     @Test fun oldSubscriptionDownloadIsNotSaved() {
