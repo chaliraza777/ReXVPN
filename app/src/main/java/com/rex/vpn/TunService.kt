@@ -69,9 +69,16 @@ internal object RetryWait {
     fun max(c: android.content.Context): Int = maxTries(Store.str(c, "retry_max", "10"))
 }
 
-/** Can this config simply go on when Wi-Fi changes to mobile data? Not when a tunnel of its own (SSH, DNS,
- *  UDP Custom) or one long UDP session (WireGuard, Hysteria2) belongs to the old network. Pure, tested. */
-internal fun keepsOverNetworks(type: String, helper: Boolean): Boolean = !helper && type !in setOf("wg", "hy2", "ovpn")
+/** After Wi-Fi changed to mobile data, or the internet came back: how long to wait for an answer through the
+ *  running tunnel before it is started again. Xray configs and SOCKS dial every connection anew, so they just
+ *  go on. WireGuard, Hysteria2, DNS tunnels and UDP Custom can move to the new network by themselves. The one
+ *  TCP connection of SSH dies with the old network: start it again at once. Pure, tested. */
+internal fun netTryMs(type: String): Long = when (type) {
+    "ssh", "ovpn" -> 0L
+    "wg", "hy2", "udp" -> 4_000L
+    in Node.TUNNELS -> 4_000L
+    else -> 12_000L
+}
 
 /** OpenVPN after the phone woke up: 0 = keep watching, 1 = fine, 2 = dead. Dead means that data went out
  *  and nothing at all came back for 15 s (the server itself sends something every 10 s). Pure, unit-tested. */
@@ -138,7 +145,8 @@ class TunService : VpnService() {
         const val SWITCH = "com.rex.vpn.SWITCH"
         /** The notification was swiped away while the VPN runs (Android 14+ allows it): put it back. */
         const val NOTIF = "com.rex.vpn.NOTIF"
-        private const val CH = "vpn"
+        private const val CH = "vpn_status"
+        private const val OLD_CH = "vpn"
 
         fun start(c: Context) {
             val i = Intent(c, TunService::class.java).setAction(START)
@@ -196,7 +204,7 @@ class TunService : VpnService() {
         // was on (the user did not stop it). After STOP it stays off.
         if (intent == null && !on && !Store.flag(this, "was_on", false)) { stopIfIdle(); return START_NOT_STICKY }
         // already connecting / connected: a second tap does not start a second engine
-        foreground(if (on && Core.state == Core.ON) "Connected · " + Core.name else "Connecting…")
+        foreground(if (on && Core.state == Core.ON) "Connected" else "Connecting…")
         if (on && Core.state == Core.BLOCKED) { begin(); return START_STICKY }   // tap while kill-switch blocked = retry now
         if (on) return START_STICKY
         begin()
@@ -330,6 +338,8 @@ class TunService : VpnService() {
                 val em = e.message ?: e.javaClass.simpleName
                 Core.log(if (AuthFail.isAuth(em)) em else "Error: " + em)
                 if (e is Fatal || !Core.auto(this)) { shutdown(null, retry = e !is Fatal); return }
+                // no internet yet (e.g. right after a phone start): wait for it, this try does not count
+                if (!online()) { stopEngines(); if (!waitOnline(g)) return; continue }
                 tries++
                 if (RetryWait.exhausted(tries, RetryWait.max(this))) {
                     shutdown("Could not connect after $tries tries. Tap connect to try again (Settings → Reconnect tries).", retry = false); return
@@ -473,7 +483,7 @@ class TunService : VpnService() {
     }
 
     private fun connected(n: Node) {
-        Core.go(Core.ON)
+        synchronized(lock) { quietJob = null; Core.go(Core.ON) }
         nextExpCheck = 0L; watchExpiry(gen, n)
         Core.log("VPN service started")
         Core.log("Connected")
@@ -581,13 +591,15 @@ class TunService : VpnService() {
     private fun ovpnUp(g: Int, n: Node) {
         val o = Ovpn(this, n, { s -> openOvpnTun(g, n, s) }, { fd -> protect(fd) }) { st ->
             when (st) {
-                "CONNECTED" -> if (alive(g) && Core.state != Core.ON) connected(n)
-                "RECONNECTING" -> if (alive(g)) { Core.go(Core.CONNECTING); foreground("Reconnecting…") }
+                "CONNECTED" -> { ovDownAt = 0L; if (alive(g) && Core.state != Core.ON) connected(n) }
+                // the VPN interface stays: shown as "Reconnecting…" only when it takes long (see supervise)
+                "RECONNECTING" -> if (alive(g)) { if (ovDownAt == 0L) ovDownAt = System.currentTimeMillis(); if (Core.state != Core.ON) foreground("Reconnecting…") }
                 "LOST" -> if (alive(g)) events.offer("engine")
                 // wrong login while connected/reconnecting: stop for good instead of trying the same password forever
                 "AUTHFAIL" -> if (alive(g)) Thread { shutdown(AuthFail.message("OpenVPN"), retry = false) }.start()
             }
         }
+        ovDownAt = 0L
         synchronized(lock) { if (!alive(g)) throw Stopped(); ovpn = o }
         try { o.start() } catch (e: Exception) {
             o.stop()
@@ -641,6 +653,7 @@ class TunService : VpnService() {
         // after "Reconnect tries" instead of reconnecting forever.
         var deadRounds = 0
         var answered = firstPingOk
+        var engineLost = false   // the engine itself ended
         fun again(why: String): Boolean {
             if (!answered) deadRounds++ else deadRounds = 0
             answered = false
@@ -649,32 +662,45 @@ class TunService : VpnService() {
                 return false
             }
             n = freshNode(n) ?: run { shutdown("The config was removed (subscription refresh): choose another one", retry = false); return false }
-            reconnect(g, n, why)
+            reconnect(g, n, why, quiet = true)
+            engineLost = false
+            events.removeIf { it == "engine" }
             return alive(g)
         }
+        var netAt = 0L
         var ovWakeAt = 0L; var ovRx = 0L; var ovTx = 0L
         while (alive(g)) {
             val ev = events.poll(Battery.pollSecs(screenOn()), TimeUnit.SECONDS)   // events still wake it at once
             if (!alive(g)) return
-            if (Core.state == Core.ON) { watchExpiry(g, n); SubSync.autoAll(this) }   // auto update: looks at most every 10 minutes
+            if (Core.state == Core.ON && hasNet) { watchExpiry(g, n); SubSync.autoAll(this) }   // auto update: looks at most every 10 minutes
             when (ev) {
-                "lost" -> { Core.go(Core.CONNECTING); foreground("Waiting for internet…"); Core.log("No internet: waiting…"); continue }
+                // Without internet the VPN stays on ("Connected"), like the phone's own VPN: nothing leaks, and
+                // nothing is restarted for it. It goes on by itself when the internet is back.
+                "lost" -> {
+                    if (hasNet) continue   // old news: already back
+                    fails = 0; ovWakeAt = 0
+                    Core.log("Connection lost: no internet. The VPN stays on and goes on when it is back")
+                    if (Core.state != Core.ON) foreground("Waiting for internet…")
+                    continue
+                }
                 "net" -> {
-                    Thread.sleep(1000); while (events.peek() == "net") events.poll()
+                    Thread.sleep(1000); events.removeIf { it == "net" }
                     if (!alive(g)) return
-                    if (!Core.auto(this)) { shutdown("Network changed and auto reconnect is off: disconnected"); return }
-                    if (ovpn != null) { Core.log("Network changed: OpenVPN reconnects"); ovpn?.networkChange(); continue }
-                    // Plain Xray configs dial every connection anew, so they often just go on over the new
-                    // network: ask first, and restart only when nothing comes back.
-                    if (keepsOverNetworks(n.type, helper != null) && core?.isRunning == true &&
-                        (Core.tunnelPingBounded(this, 3000) > 0 || (alive(g) && hasNet && Core.tunnelPingBounded(this, 3000) > 0))) {
-                        if (!alive(g)) return
+                    if (!hasNet) continue
+                    netAt = System.currentTimeMillis(); ovWakeAt = 0; fails = 0
+                    val o0 = ovpn; val h0 = helper
+                    val ms = if (o0 == null && !engineLost && (h0 == null || h0.alive) && core?.isRunning == true) netTryMs(n.type) else 0L
+                    if (ms > 0 && answers(g, ms)) {
                         Core.log("Network changed: the connection goes on")
-                        answered = true; deadRounds = 0; fails = 0
+                        answered = true; deadRounds = 0
+                        events.removeIf { it == "net" }
                         if (Core.state != Core.ON) { Core.go(Core.ON); foreground("Connected"); QuickTile.refresh(this); RexWidget.refresh(this) }
                         continue
                     }
                     if (!alive(g)) return
+                    if (!hasNet) continue   // gone again meanwhile
+                    if (!Core.auto(this)) { shutdown("Network changed and auto reconnect is off: disconnected"); return }
+                    if (o0 != null && o0.alive && !engineLost) { Core.log("Network changed: OpenVPN moves to it"); o0.networkChange(); continue }
                     // counted like any reconnect: a dead server can not dodge the limit through network changes
                     if (!again("Network changed, reconnecting…")) return; fails = 0; continue
                 }
@@ -682,10 +708,11 @@ class TunService : VpnService() {
                     n = freshNode(n) ?: run { shutdown("The config was removed (subscription refresh): choose another one", retry = false); return }
                     reconnect(g, n, "Reconnecting with the new settings…"); fails = 0; continue }
                 "wake" -> {
-                    if (!Core.auto(this) || Core.state != Core.ON) continue
+                    if (!Core.auto(this) || Core.state != Core.ON || !online()) continue
                     val h0 = helper; val o0 = ovpn
                     val dead = when {
-                        o0 != null -> !o0.alive || !o0.connected
+                        // reconnecting by itself since a moment: let it
+                        o0 != null -> !o0.alive || (!o0.connected && System.currentTimeMillis() - ovDownAt > QUIET_MS)
                         h0 != null && !h0.alive -> true
                         else -> Core.tunnelPingBounded(this) <= 0 && Core.tunnelPingBounded(this) <= 0
                     }
@@ -694,18 +721,18 @@ class TunService : VpnService() {
                     else if (o0 != null) { ovWakeAt = System.currentTimeMillis(); ovRx = o0.rx; ovTx = o0.tx }
                     continue
                 }
-                "engine" -> {
-                    if (Core.auto(this)) { if (!again("Connection lost, reconnecting…")) return }
-                    else { shutdown("Connection lost and auto reconnect is off: disconnected"); return }
-                    continue
-                }
+                "engine" -> engineLost = true   // handled below, once there is internet
             }
+            if (!online()) { fails = 0; continue }   // no internet: a restart could only fail and use up the tries
             val h = helper; val o = ovpn
             if (o != null && ovWakeAt > 0) when (ovpnAfterWake(System.currentTimeMillis() - ovWakeAt, o.rx - ovRx, o.tx - ovTx)) {
                 1 -> ovWakeAt = 0
                 2 -> { ovWakeAt = 0; Core.log("Phone woke up, OpenVPN gets no answer: reconnecting"); o.networkChange(); continue }
             }
-            if ((h != null && !h.alive) || (o != null && !o.alive)) {
+            // OpenVPN reconnects by itself: say so only when it takes long
+            if (o != null && o.alive && !o.connected && ovDownAt > 0 && Core.state == Core.ON &&
+                System.currentTimeMillis() - maxOf(ovDownAt, netAt) > QUIET_MS) { Core.go(Core.CONNECTING); foreground("Reconnecting…") }
+            if (engineLost || (h != null && !h.alive) || (o != null && !o.alive)) {
                 if (Core.auto(this)) { if (!again("Connection lost, reconnecting…")) return }
                 else { shutdown("Connection lost and auto reconnect is off: disconnected"); return }
                 fails = 0; continue
@@ -724,15 +751,41 @@ class TunService : VpnService() {
         }
     }
 
-    private fun reconnect(g: Int, n: Node, why: String) {
+    /** How long a restart by itself may take before the screen says "Reconnecting…". */
+    private val QUIET_MS = 12_000L
+    /** The restart that is not shown yet (null = none). Changed only under [lock]. */
+    private var quietJob: Any? = null
+
+    /** Start the engines again. [quiet] = the app does this by itself: the VPN stays "Connected" (its interface
+     *  is there all the time, nothing leaks) unless it takes longer than [QUIET_MS]. */
+    private fun reconnect(g: Int, n: Node, why: String, quiet: Boolean = false) {
         Core.log(why)
-        Core.go(Core.CONNECTING)
-        foreground("Reconnecting…")
-        RexWidget.refresh(this); QuickTile.refresh(this)
+        val job = Any()
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        fun show() {
+            val now = synchronized(lock) {
+                if (quietJob !== job || !alive(g) || !hasNet) false
+                else { quietJob = null; Core.go(Core.CONNECTING); true }
+            }
+            if (now) { foreground("Reconnecting…"); RexWidget.refresh(this); QuickTile.refresh(this) }
+        }
+        synchronized(lock) { quietJob = job }
+        if (quiet && Core.state == Core.ON) Core.main.postDelayed({ show() }, QUIET_MS)
+        else {
+            synchronized(lock) { quietJob = null }
+            Core.go(Core.CONNECTING)
+            foreground("Reconnecting…")
+            RexWidget.refresh(this); QuickTile.refresh(this)
+        }
         var t = 0
         while (alive(g)) {
             stopEngines()
-            try { connectOnce(g, n); acquireWakeLock(); Core.log("Reconnected"); return }
+            events.removeIf { it != "restart" }   // news from before this start: it uses the network of now
+            try {
+                connectOnce(g, n); acquireWakeLock()
+                synchronized(lock) { if (quietJob === job) quietJob = null }   // up again: nothing to show
+                Core.log("Reconnected"); return
+            }
             catch (e: Stopped) { return }
             catch (e: Throwable) {
                 if (!alive(g)) return
@@ -740,6 +793,9 @@ class TunService : VpnService() {
                 val rm = e.message ?: ""
                 val wait = RetryWait.ms(this)
                 if (e is Fatal) { Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: $rm"); shutdown(null, retry = false); return }
+                // No internet: wait for it, this try does not count (the VPN used to end after 10 of them)
+                if (!online()) { stopEngines(); if (!waitOnline(g)) return; t = 0; continue }
+                if (android.os.SystemClock.elapsedRealtime() - t0 > QUIET_MS) show()
                 if (RetryWait.exhausted(t, RetryWait.max(this))) {
                     Core.log(if (AuthFail.isAuth(rm)) rm else "Reconnect failed: $rm")
                     shutdown("Could not reconnect after $t tries. Tap connect to try again (Settings → Reconnect tries).", retry = false); return
@@ -753,6 +809,47 @@ class TunService : VpnService() {
     }
 
     @Volatile private var hasNet = true
+    @Volatile private var lostAt = 0L
+    /** OpenVPN is reconnecting by itself since then (0 = it is connected). */
+    @Volatile private var ovDownAt = 0L
+
+    /** Does the phone have any real internet network (not a VPN)? */
+    @Suppress("DEPRECATION")
+    private fun anyNet(): Boolean = try {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        cm.allNetworks.any { x -> cm.getNetworkCapabilities(x)?.let {
+            it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && !it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) } == true }
+    } catch (e: Exception) { true }
+
+    /** Internet there? If Android's "it is back" news was missed, notice it here instead of waiting forever. */
+    private fun online(): Boolean {
+        if (hasNet) return true
+        if (android.os.SystemClock.elapsedRealtime() - lostAt < 5000 || !anyNet()) return false
+        hasNet = true
+        events.offer("net")
+        return true
+    }
+
+    /** Wait until there is internet. false = the session ended meanwhile. */
+    private fun waitOnline(g: Int): Boolean {
+        Core.log("No internet: waiting for it…")
+        if (Core.state != Core.ON) foreground("Waiting for internet…")
+        while (alive(g) && !online()) Thread.sleep(500)
+        if (!alive(g)) return false
+        if (Core.state != Core.ON) foreground("Connecting…")
+        Thread.sleep(1000)   // the network needs a moment before it carries data
+        return alive(g)
+    }
+
+    /** Does the running tunnel answer within [ms]? Several short tries: a new network needs some seconds. */
+    private fun answers(g: Int, ms: Long): Boolean {
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        while (alive(g) && hasNet && android.os.SystemClock.elapsedRealtime() - t0 < ms) {
+            if (Core.tunnelPingBounded(this, 3000) > 0) return alive(g)
+            Thread.sleep(300)
+        }
+        return false
+    }
 
     private var screenRx: android.content.BroadcastReceiver? = null
 
@@ -765,7 +862,8 @@ class TunService : VpnService() {
                 if (!alive(g)) return
                 when (i.action) {
                     Intent.ACTION_SCREEN_OFF -> off = System.currentTimeMillis()
-                    Intent.ACTION_SCREEN_ON -> { if (off > 0 && System.currentTimeMillis() - off > 120_000) events.offer("wake"); off = 0 }
+                    Intent.ACTION_SCREEN_ON -> { if (off > 0 && System.currentTimeMillis() - off > 120_000) events.offer("wake"); off = 0
+                        if (Core.state == Core.ON) Thread { try { notifySpeed() } catch (e: Throwable) { } }.start() }   // the card is right at once
                 }
             }
         }
@@ -793,6 +891,7 @@ class TunService : VpnService() {
         var lastAddrs = setOf<String>()
         var lastNet = ""
         var lost = false
+        hasNet = anyNet(); lostAt = 0L
         fun isVpn(net: Network) = try { cm.getNetworkCapabilities(net)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true } catch (e: Exception) { false }
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(net: Network) {
@@ -817,7 +916,7 @@ class TunService : VpnService() {
             }
             override fun onLost(net: Network) {
                 if (!alive(g) || isVpn(net)) return
-                hasNet = false; lost = true; lastKey = ""
+                hasNet = false; lostAt = android.os.SystemClock.elapsedRealtime(); lost = true; lastKey = ""
                 events.offer("lost")
             }
         }
@@ -843,7 +942,7 @@ class TunService : VpnService() {
 
     // ---------------------------------------------------------------- traffic
 
-    private var profId = ""
+    @Volatile private var profId = ""
     @Volatile private var pinging = false
     private var savedBytes = 0L
     // Daily usage history bookkeeping (deltas since the last save)
@@ -944,15 +1043,15 @@ class TunService : VpnService() {
     /** Country code for the notification flag: name first, cached lookup next, locked = name only.
      *  Null = unknown, shown as the plain globe. */
     private fun notifFlagCode(): String? {
-        val prof = Store.selected(this)
-        val n = prof?.node
+        val sh = shown(); val prof = sh.p; val n = sh.n
         Geo.codeFromName(n?.name)?.let { return it }
         if (prof == null || n == null || n.locked || Lock.isLockedLink(prof.link)) return null
         if (flagForId == prof.id) flagCodeCache?.let { return it }
         val host = n.addr.trim(); if (host.isEmpty()) return null
         val cached = Store.geoCache(this, host)
         if (cached?.code != null) { flagForId = prof.id; flagCodeCache = cached.code; return cached.code }
-        if (!flagBusy) {
+        if (cached?.fresh == true) return null   // looked up, country unknown: not again every second
+        if (!flagBusy && hasNet) {
             flagBusy = true
             Thread {
                 val code = Geo.lookupCode(host)
@@ -961,7 +1060,7 @@ class TunService : VpnService() {
                 if (Core.state == Core.ON) notifySpeed()
             }.start()
         }
-        return cached?.code
+        return null
     }
 
     private var flagBmpKey = ""
@@ -1002,8 +1101,8 @@ class TunService : VpnService() {
      *  left, plain rectangular flag on the right. Totals + timer stay in the decorated header
      *  (subText + chronometer), so the card carries no redundant totals line.
      *  Text colours are set explicitly for the system dark/light card (defaults rendered too dark). */
-    private fun cardViews(name: String, text: String, waiting: Boolean = false): RemoteViews {
-        val rv = RemoteViews(packageName, R.layout.notif_wave)
+    private fun cardViews(name: String, text: String, small: Boolean = false): RemoteViews {
+        val rv = RemoteViews(packageName, if (small) R.layout.notif_small else R.layout.notif_wave)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         rv.setTextViewText(R.id.n_title, name)
@@ -1016,10 +1115,22 @@ class TunService : VpnService() {
     @Volatile private var directRx = 0L
     @Volatile private var directTx = 0L
 
+    private class Shown(val id: String, val at: Long, val p: Profile?, val n: Node?, val group: String?)
+    @Volatile private var shownNow: Shown? = null
+
+    /** The config on the card: the one that RUNS (another one can be chosen in the list meanwhile). Kept for
+     *  30 s: reading all configs from the locked storage again every second cost battery. */
+    private fun shown(): Shown {
+        val id = profId; val now = android.os.SystemClock.elapsedRealtime()
+        shownNow?.let { if (id.isNotEmpty() && it.id == id && now - it.at < 30_000) return it }
+        val p = if (id.isEmpty()) Store.selected(this) else Store.profiles(this).firstOrNull { it.id == id }
+        val g = p?.group?.let { gid -> if (gid == "default") null else Store.groups(this).firstOrNull { it.id == gid }?.name }
+        return Shown(id, now, p, p?.node, g).also { shownNow = it }
+    }
+
     /** "[Group] config name" (no group shown for the Default list) — the card's name line. */
     private fun nameTitle(): String {
-        val p = Store.selected(this)
-        val g = p?.group?.let { id -> if (id == "default") null else Store.groups(this).firstOrNull { it.id == id }?.name }
+        val g = shown().group
         val n = Core.name.ifEmpty { "ReX VPN" }
         return if (g.isNullOrEmpty()) n else "[$g] $n"
     }
@@ -1027,7 +1138,7 @@ class TunService : VpnService() {
     /** Flag emoji + name, for the plain (non-custom-card) notification title. */
     private fun title(): String = Geo.flag(notifFlagCode()) + "  " + nameTitle()
 
-    private var lastNotifKey = ""
+    @Volatile private var lastNotifKey = ""
 
     private fun screenOn(): Boolean = try {
         (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
@@ -1044,26 +1155,30 @@ class TunService : VpnService() {
         if (!interactive) return
         val dn = Core.rxSpeed; val up = Core.txSpeed
         val sp = maxOf(dn, up); if (sp > peak) peak = sp
-        val px = notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
-        val dc = notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
-        val sub = "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
+        val speed = Store.flag(this, "nspeed", true)
+        val net = hasNet
+        val px = if (!net) "No internet · VPN stays on" else if (!speed) "Connected" else notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
+        val dc = if (!net) "Goes on by itself when it is back" else if (!speed) "" else notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
+        // closed card: one line only
+        val one = if (!net || !speed) px else "↓ " + Store.size(dn) + "/s   ↑ " + Store.size(up) + "/s"
+        val sub = if (!speed) "" else "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
         val t = title()
         // …and none for unchanged content.
         val key = t + "|" + px + "|" + dc + "|" + sub
         if (!NotifGate.shouldPost(interactive, key != lastNotifKey)) return
         lastNotifKey = key
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val b = builder(t, px)
-        b.setSubText(sub)   // header keeps session totals; chronometer keeps the timer
-        if (Store.flag(this, "nspeed", true)) {
+        val b = builder(t, one)
+        if (sub.isNotEmpty()) b.setSubText(sub)   // header keeps session totals; chronometer keeps the timer
+        val full = (px + "\n" + dc).trim()
+        if (speed) {
             try {
-                val rv = cardViews(nameTitle(), px + "\n" + dc)
                 b.setStyle(Notification.DecoratedCustomViewStyle())
-                    .setCustomContentView(rv).setCustomBigContentView(rv)
+                    .setCustomContentView(cardViews(nameTitle(), one, small = true)).setCustomBigContentView(cardViews(nameTitle(), full))
             } catch (e: Throwable) {
-                b.setStyle(Notification.BigTextStyle().bigText(px + "\n" + dc))   // OEM fallback
+                b.setStyle(Notification.BigTextStyle().bigText(full))   // OEM fallback
             }
-        } else b.setStyle(Notification.BigTextStyle().bigText(px + "\n" + dc))
+        } else b.setStyle(Notification.BigTextStyle().bigText(full))
         // Re-check right before posting: a disconnect that landed while this
         // card was being built must not leave a standing notification.
         if (!on || !NotifGate.shouldShow(Core.state)) return
@@ -1140,21 +1255,36 @@ class TunService : VpnService() {
         }.start()
     }
 
+    private var channelReady = false
+    /** The channel stands higher in the list than the old "silent" one, because Android opens the top
+     *  notification by itself. No sound, no vibration. What the user set on the old channel is kept. */
+    private fun channel(nm: NotificationManager) {
+        if (channelReady) return
+        val old = nm.getNotificationChannel(OLD_CH)?.importance
+        val imp = if (old == null || old == NotificationManager.IMPORTANCE_LOW) NotificationManager.IMPORTANCE_DEFAULT else old
+        nm.createNotificationChannel(NotificationChannel(CH, "VPN", imp).also {
+            it.setShowBadge(false); it.setSound(null, null); it.enableVibration(false); it.enableLights(false) })
+        if (old != null) try { nm.deleteNotificationChannel(OLD_CH) } catch (e: Exception) { }
+        channelReady = true
+    }
+
     private fun builder(title: String, text: String): Notification.Builder {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CH, "VPN", NotificationManager.IMPORTANCE_LOW).also { it.setShowBadge(false) })
+        channel(nm)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, TunService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val sw = PendingIntent.getActivity(this, 2, Intent(this, SwitchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         val re = PendingIntent.getService(this, 3, Intent(this, TunService::class.java).setAction(RESTART), PendingIntent.FLAG_IMMUTABLE)
-        val ok = Core.state == Core.ON
+        val ok = Core.state == Core.ON && hasNet
         val nb = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else @Suppress("DEPRECATION") Notification.Builder(this)
         nb.setSmallIcon(if (ok) R.drawable.ic_stat else R.drawable.ic_stat_wait).setContentTitle(title).setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setShowWhen(Core.state == Core.ON).setWhen(Core.since).setUsesChronometer(Core.state == Core.ON).setColor(if (ok) 0xFF1BAE6B.toInt() else 0xFFF0B44C.toInt())
             .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .addAction(Notification.Action.Builder(null, "Switch", sw).build())
             .addAction(Notification.Action.Builder(null, "Reconnect", re).build())
+            .setCategory(Notification.CATEGORY_SERVICE).setLocalOnly(true)
             .setDeleteIntent(PendingIntent.getService(this, 4, Intent(this, TunService::class.java).setAction(NOTIF), PendingIntent.FLAG_IMMUTABLE))
+        if (Build.VERSION.SDK_INT >= 31) nb.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         return nb
     }
 
@@ -1162,10 +1292,11 @@ class TunService : VpnService() {
         val t = if (Core.name.isEmpty()) "ReX VPN" else title()
         val b = builder(t, text)
         if (Store.flag(this, "nspeed", true)) try {
-            val rv = cardViews(if (Core.name.isEmpty()) "ReX VPN" else nameTitle(), text, waiting = Core.state != Core.ON)
-            b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(rv).setCustomBigContentView(rv)
+            val name = if (Core.name.isEmpty()) "ReX VPN" else nameTitle()
+            b.setStyle(Notification.DecoratedCustomViewStyle()).setCustomContentView(cardViews(name, text, small = true)).setCustomBigContentView(cardViews(name, text))
         } catch (e: Throwable) { }
         val n = b.build()
+        lastNotifKey = ""   // the next speed line is new again
         if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE) else startForeground(1, n)
     }
 }

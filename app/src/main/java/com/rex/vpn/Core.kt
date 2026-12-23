@@ -114,7 +114,7 @@ object Core {
 
     /** A connection setting changed while connected: the "Reconnect to apply changes" bar shows until Apply (or disconnect). */
     @Volatile var pendingApply = false
-    fun go(s: Int) { state = s; if (s == ON) since = System.currentTimeMillis(); if (s == OFF) pendingApply = false; changed() }
+    fun go(s: Int) { val was = state; state = s; if (s == ON && was != ON) since = System.currentTimeMillis(); if (s == OFF) pendingApply = false; changed() }
 
     /** Logs belong to the session: clearing the app from recents while disconnected wipes them,
      *  but a live VPN keeps its log (the service keeps running after the task is swiped away). */
