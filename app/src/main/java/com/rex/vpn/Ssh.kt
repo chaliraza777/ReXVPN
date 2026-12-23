@@ -1010,6 +1010,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
 }
 
 /** One opened TCP stream to a destination (SSH channel or SOCKS5 CONNECT). */
+/** The most one connection may have on its way or waiting: 4 MB for full speed on far servers, less on phones with little memory. */
+internal val SSH_WINDOW: Int = (Runtime.getRuntime().maxMemory() / 64).coerceIn(1L shl 20, 4L shl 20).toInt()
+
 class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit)
 
 /** Local SOCKS5 (no auth) for Xray: CONNECT opens one SSH direct-tcpip channel (or a
@@ -1079,38 +1082,28 @@ class SshSocks(
                 openTcp?.invoke(host, port) ?: run {
                     val ses = session() ?: run { reply(1); s.close(); return }
                     val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
-                    bigWindow(ch)
+                    val ci = com.jcraft.jsch.FlowInput.attach(ch, SSH_WINDOW)   // one slow app never holds up the others
                     ch.setHost(host)
                     ch.setPort(port)
-                    val ci = ch.inputStream
                     val co = ch.outputStream
                     try { ch.connect(20000) } catch (e: Exception) { reply(5); throw e }
-                    TcpConn(ci, co) { try { ch.disconnect() } catch (e: Exception) {} }
+                    TcpConn(ci, co) { ci.close(); try { ch.disconnect() } catch (e: Exception) {} }
                 }
             } catch (e: Exception) { reply(5); throw e }
             o.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush()
-            val t = Thread { pump(conn.inp, o); try { s.shutdownOutput() } catch (e: Exception) {} }
+            val got = java.util.concurrent.atomic.AtomicLong()
+            val t = Thread { pump(conn.inp, o, got); try { s.shutdownOutput() } catch (e: Exception) {} }
             t.start()
             pump(i, conn.out)
             try { conn.out.close() } catch (e: Exception) {}
-            t.join(30000)
+            // the app has said everything, but its download may still run: as long as data comes, keep it
+            while (t.isAlive) { val b = got.get(); t.join(30000); if (got.get() == b) break }
             conn.close()
         } catch (e: Exception) {
         } finally { try { s.close() } catch (e: Exception) {} }
     }
 
-    /** JSch's default 128 KB channel window caps throughput on high-latency links; 4 MB / 32 KB packets fix that. */
-    private fun bigWindow(ch: com.jcraft.jsch.Channel) {
-        try {
-            val k = com.jcraft.jsch.Channel::class.java
-            fun call(m: String, v: Int) = k.getDeclaredMethod(m, Int::class.javaPrimitiveType).also { it.isAccessible = true }.invoke(ch, v)
-            call("setLocalWindowSizeMax", 4 shl 20)
-            call("setLocalWindowSize", 4 shl 20)
-            call("setLocalPacketSize", 0x8000)
-        } catch (e: Throwable) {}
-    }
-
-    private fun pump(a: InputStream, b: OutputStream) {
+    private fun pump(a: InputStream, b: OutputStream, count: java.util.concurrent.atomic.AtomicLong? = null) {
         val buf = ByteArray(65536)
         try {
             while (true) {
@@ -1118,6 +1111,7 @@ class SshSocks(
                 if (k < 0) break
                 b.write(buf, 0, k)
                 b.flush()
+                count?.addAndGet(k.toLong())
             }
         } catch (e: Exception) {}
     }
@@ -1170,13 +1164,12 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         r = UdpRelay {
             val ses = session ?: return@UdpRelay null
             val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
-            bigWindow(ch)
+            val ci = com.jcraft.jsch.FlowInput.attach(ch, SSH_WINDOW); val co = ch.outputStream
             ch.setHost("127.0.0.1")
             ch.setPort(Core.udpgwPort(c))
-            val ci = ch.inputStream; val co = ch.outputStream
             ch.connect(15000)
             UdpGwClient(ci, co, { conid, src, srcPort, payload -> r.onGwPacket(conid, src, srcPort, payload) },
-                { try { ch.disconnect() } catch (e: Exception) {} }).also { it.start() }
+                { ci.close(); try { ch.disconnect() } catch (e: Exception) {} }).also { it.start() }
         }
         r
     }
@@ -1250,16 +1243,6 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         try { ses.connect((deadline - System.nanoTime() / 1_000_000).coerceIn(1000, 30000).toInt()) } catch (e: Exception) { session = null
             throw Exception(AuthFail.clearOrNull(label, e.message) ?: (label + " login: " + (e.message ?: "failed"))) }
         return ses to factory
-    }
-
-    private fun bigWindow(ch: com.jcraft.jsch.Channel) {
-        try {
-            val k = com.jcraft.jsch.Channel::class.java
-            fun call(m: String, v: Int) = k.getDeclaredMethod(m, Int::class.javaPrimitiveType).also { it.isAccessible = true }.invoke(ch, v)
-            call("setLocalWindowSizeMax", 4 shl 20)
-            call("setLocalWindowSize", 4 shl 20)
-            call("setLocalPacketSize", 0x8000)
-        } catch (e: Throwable) {}
     }
 
     override fun stop() {

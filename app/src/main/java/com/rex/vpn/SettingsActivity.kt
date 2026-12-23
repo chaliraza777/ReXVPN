@@ -333,9 +333,9 @@ class SettingsActivity : Base() {
         tog("wakelock", true, "WakeLock", "Keeps the CPU awake while connected, so the VPN does not drop with the screen off. Turn off to save battery")
         sec("SSH options")
         pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"))
-        tog("autore", true, "Auto reconnect", "Try again after an error, reconnect when Wi-Fi / data changes or the server stops answering")
+        tog("autore", true, "Auto reconnect", "Try again after an error, reconnect when Wi-Fi / data changes or the server stops answering. A connection that worked is never given up")
         if (Core.auto(this)) {
-            pick("retry_max", "10", "Reconnect tries", listOf("10", "Unlimited"))
+            pick("retry_max", "10", "Reconnect tries (server never answered)", listOf("10", "Unlimited"))
             pick("retry_wait", "3 s", "Wait between tries", listOf("3 s", "5 s", "10 s"))
         }
         togRow("game", false, "🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { changedConn() }
@@ -380,7 +380,7 @@ class SettingsActivity : Base() {
         sec("Network")
         txt("mtu", "1500", "VPN MTU (1280–1500)", true, range = 1280..1500)
         txt("testurl", "https://www.gstatic.com/generate_204", "Ping test URL", range = SettingCheck.URL)
-        row("Battery optimization", "Keep the VPN alive in the background", null) {
+        row("Battery optimization", if (Core.batteryFree(this)) "Allowed: the phone lets the VPN run while it is locked" else "Not allowed yet: the phone may stop the VPN when it is locked. Tap to allow", null) {
             try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (e: Exception) {
                 try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) { }
             }

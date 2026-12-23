@@ -1329,7 +1329,15 @@ class MainActivity : Base() {
         } else go()
     }
 
-    private fun go() { TunService.start(this) }   // stay on the main page; logs via the capsule Logs segment
+    private fun go() {   // stay on the main page; logs via the capsule Logs segment
+        TunService.start(this)
+        // Asked once, by Android's own window: without it many phones stop the VPN soon after the screen goes off.
+        if (!Core.batteryFree(this) && !Store.flag(this, "batt_asked", false)) {
+            Store.setFlag(this, "batt_asked", true)
+            @Suppress("BatteryLife")
+            try { startActivity(Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:$packageName"))) } catch (e: Exception) { }
+        }
+    }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
