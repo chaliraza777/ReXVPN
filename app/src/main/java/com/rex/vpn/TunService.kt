@@ -1229,7 +1229,11 @@ class TunService : VpnService() {
         (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
     } catch (e: Throwable) { true }
 
-    private fun notifySpeed() {
+    /** One at a time: an older text written after a newer one used to stay on the card. */
+    private val cardLock = Any()
+    private fun notifySpeed() = synchronized(cardLock) { postSpeed() }
+
+    private fun postSpeed() {
         if (!on || !NotifGate.shouldShow(Core.state)) return
         // Battery: no notification work at all while the screen is off (the system
         // chronometer keeps the timer by itself); lastNotifKey stays stale, so the
@@ -1371,7 +1375,9 @@ class TunService : VpnService() {
         return nb
     }
 
-    private fun foreground(text: String) {
+    private fun foreground(text: String) = synchronized(cardLock) { postForeground(text) }
+
+    private fun postForeground(text: String) {
         val t = if (Core.name.isEmpty()) "ReX VPN" else title()
         val b = builder(t, text)
         if (Store.flag(this, "nspeed", true)) try {

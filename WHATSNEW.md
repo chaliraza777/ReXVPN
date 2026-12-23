@@ -8,6 +8,7 @@
 - **Connect and Ping** never wait for a subscription update, and Update all is faster
 - **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
 - **Notification**: name, Proxy, Direct and total data also while it is closed; "No internet" when there is none
+- **SSH and DNS tunnels**: a paused video or a slow download no longer stops every other website and app
 - **HTTP proxy**: websites load every time, also when the answers arrive together on mobile data
 - **Hysteria2** links with a self-signed certificate and no pin connect too
 - **SSH and OpenVPN** try again when the server still counts the old session, instead of stopping with "wrong password"
