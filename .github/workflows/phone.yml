@@ -13,7 +13,7 @@ jobs:
       matrix:
         api: [34, 36]
         cfg: [v2, ssh, ovpn]
-        src: [old, new]
+        src: [new]
     env:
       NDK_VERSION: 30.0.16248370
     steps:

@@ -1,3 +1,27 @@
+diff --git a/WHATSNEW.md b/WHATSNEW.md
+index 660a522..3dd4f67 100644
+--- a/WHATSNEW.md
++++ b/WHATSNEW.md
+@@ -2,14 +2,16 @@
+ 
+ - **Faster first page** with HTTP proxy, VLESS and Trojan configs on port 80
+ - **Your configs stay safe** when the phone's secure storage is busy: the list comes back by itself
+-- **Stays connected**: without internet the VPN stays on, and goes on at once when it is back
++- **Never gives up**: a VPN that worked stays on by itself. Without internet it waits, and it goes on within seconds when the internet is back, however long that took
++- **Lock and unlock**: right after unlock the app checks the connection and repairs it at once. If the phone itself stopped the app, the log says so
++- **Switching between Wi-Fi and mobile data** starts clean on the new network, so apps do not hang on old connections
+ - **Connect and Ping** never wait for a subscription update, and Update all is faster
+ - **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
+-- **Notification**: name and speed also fit while it is closed; it always shows the config that is running
++- **Notification**: name, Proxy, Direct and total data also while it is closed; "No internet" when there is none
+ - **HTTP proxy**: websites load every time, also when the answers arrive together on mobile data
+ - **Hysteria2** links with a self-signed certificate and no pin connect too
+ - **SSH and OpenVPN** try again when the server still counts the old session, instead of stopping with "wrong password"
+-- **Battery**: the phone can sleep while there is no internet
++- **Battery**: asks once to be allowed to run while the phone is locked
+ - Usage on the cards counts every byte once; Ping all keeps its results when the list refreshes
+ 
+ # v1.0.31
 diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
 index 2a84589..9d642e8 100644
 --- a/app/src/main/AndroidManifest.xml
@@ -71,7 +95,7 @@ index 02ce5de..feac259 100644
                  try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) { }
              }
 diff --git a/app/src/main/java/com/rex/vpn/TunService.kt b/app/src/main/java/com/rex/vpn/TunService.kt
-index 2faf8ee..0968a82 100644
+index 2faf8ee..f9e5f24 100644
 --- a/app/src/main/java/com/rex/vpn/TunService.kt
 +++ b/app/src/main/java/com/rex/vpn/TunService.kt
 @@ -52,8 +52,8 @@ internal object NetRule {
@@ -461,7 +485,28 @@ index 2faf8ee..0968a82 100644
      }
  
      private fun unwatchNetwork() {
-@@ -1191,8 +1239,6 @@ class TunService : VpnService() {
+@@ -1133,7 +1181,7 @@ class TunService : VpnService() {
+      *  left, plain rectangular flag on the right. Totals + timer stay in the decorated header
+      *  (subText + chronometer), so the card carries no redundant totals line.
+      *  Text colours are set explicitly for the system dark/light card (defaults rendered too dark). */
+-    private fun cardViews(name: String, text: String, small: Boolean = false): RemoteViews {
++    private fun cardViews(name: String, text: String, small: Boolean = false, total: String = ""): RemoteViews {
+         val rv = RemoteViews(packageName, if (small) R.layout.notif_small else R.layout.notif_wave)
+         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+             android.content.res.Configuration.UI_MODE_NIGHT_YES
+@@ -1141,6 +1189,11 @@ class TunService : VpnService() {
+         rv.setTextViewText(R.id.n_text, text)
+         rv.setTextColor(R.id.n_title, if (night) 0xFFFFFFFF.toInt() else 0xFF14181F.toInt())
+         rv.setTextColor(R.id.n_text, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
++        if (small && total.isNotEmpty()) {
++            rv.setViewVisibility(R.id.n_total, android.view.View.VISIBLE)
++            rv.setTextViewText(R.id.n_total, total)
++            rv.setTextColor(R.id.n_total, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
++        }
+         plainFlag(Geo.flag(notifFlagCode()))?.let { rv.setImageViewBitmap(R.id.n_flag, it) }
+         return rv
+     }
+@@ -1191,8 +1244,6 @@ class TunService : VpnService() {
          val net = hasNet
          val px = if (!net) "No internet · VPN stays on" else if (!speed) "Connected" else notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
          val dc = if (!net) "Goes on by itself when it is back" else if (!speed) "" else notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
@@ -470,7 +515,7 @@ index 2faf8ee..0968a82 100644
          val sub = if (!speed) "" else "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
          val t = title()
          // …and none for unchanged content.
-@@ -1200,13 +1246,13 @@ class TunService : VpnService() {
+@@ -1200,13 +1251,13 @@ class TunService : VpnService() {
          if (!NotifGate.shouldPost(interactive, key != lastNotifKey)) return
          lastNotifKey = key
          val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -482,23 +527,23 @@ index 2faf8ee..0968a82 100644
              try {
                  b.setStyle(Notification.DecoratedCustomViewStyle())
 -                    .setCustomContentView(cardViews(nameTitle(), one, small = true)).setCustomBigContentView(cardViews(nameTitle(), full))
-+                    .setCustomContentView(cardViews(nameTitle(), full, small = true)).setCustomBigContentView(cardViews(nameTitle(), full))
++                    .setCustomContentView(cardViews(nameTitle(), full, small = true, total = Store.size(Core.sessRx + Core.sessTx))).setCustomBigContentView(cardViews(nameTitle(), full))
              } catch (e: Throwable) {
                  b.setStyle(Notification.BigTextStyle().bigText(full))   // OEM fallback
              }
 diff --git a/app/src/main/res/layout/notif_small.xml b/app/src/main/res/layout/notif_small.xml
-index 032ad58..1711044 100644
+index 032ad58..7839588 100644
 --- a/app/src/main/res/layout/notif_small.xml
 +++ b/app/src/main/res/layout/notif_small.xml
 @@ -1,5 +1,6 @@
  <?xml version="1.0" encoding="utf-8"?>
 -<!-- The card while it is closed: name and one short line, so nothing is cut off. Same ids as notif_wave. -->
-+<!-- The card while it is closed: name, Proxy and Direct; totals and timer are in the header. Sizes in dp: Android gives a closed card
++<!-- The card while it is closed: name, Proxy and Direct, and the total data under the flag (a closed card has no header). Sizes in dp: Android gives a closed card
 +     a fixed height, and larger system text would cut the last line off. Same ids as notif_wave. -->
  <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
      android:layout_width="match_parent" android:layout_height="wrap_content"
      android:orientation="horizontal" android:gravity="center_vertical"
-@@ -9,9 +10,9 @@
+@@ -9,11 +10,15 @@
          android:layout_width="0dp" android:layout_height="wrap_content"
          android:layout_weight="1" android:orientation="vertical">
          <TextView android:id="@+id/n_title" android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -507,9 +552,18 @@ index 032ad58..1711044 100644
          <TextView android:id="@+id/n_text" android:layout_width="match_parent" android:layout_height="wrap_content"
 -            android:includeFontPadding="false" android:textSize="12sp" android:maxLines="1" android:ellipsize="end"/>
 +            android:includeFontPadding="false" android:textSize="12dp" android:maxLines="2" android:ellipsize="end"/>
++    </LinearLayout>
++    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
++        android:layout_marginStart="8dp" android:orientation="vertical" android:gravity="center_horizontal">
++        <ImageView android:id="@+id/n_flag" android:layout_width="28dp" android:layout_height="21dp"
++            android:scaleType="fitCenter" android:contentDescription="Server country"/>
++        <TextView android:id="@+id/n_total" android:layout_width="wrap_content" android:layout_height="wrap_content"
++            android:includeFontPadding="false" android:textSize="12dp" android:maxLines="1" android:visibility="gone"/>
      </LinearLayout>
-     <ImageView android:id="@+id/n_flag" android:layout_width="30dp" android:layout_height="22dp"
-         android:layout_marginStart="8dp" android:scaleType="fitCenter"
+-    <ImageView android:id="@+id/n_flag" android:layout_width="30dp" android:layout_height="22dp"
+-        android:layout_marginStart="8dp" android:scaleType="fitCenter"
+-        android:contentDescription="Server country"/>
+ </LinearLayout>
 diff --git a/app/src/test/java/com/rex/vpn/Dec22FixesTest.kt b/app/src/test/java/com/rex/vpn/Dec22FixesTest.kt
 index a58027a..5002662 100644
 --- a/app/src/test/java/com/rex/vpn/Dec22FixesTest.kt

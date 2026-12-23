@@ -41,6 +41,10 @@ def closed(tag,x):
     m=None if 1 else re.search(r'content-desc="Collapse"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
     if m: a=list(map(int,m.groups())); sh(f"input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}"); time.sleep(2)
     subprocess.run(f"adb exec-out screencap -p > /tmp/out/{tag}.png",shell=True); pic(tag)
+def full(tag):
+    subprocess.run(f"adb exec-out screencap -p > /tmp/out/{tag}.png; convert /tmp/out/{tag}.png -resize 40% -quality 55 /tmp/out/{tag}.jpg",shell=True)
+    b=base64.b64encode(open(f"/tmp/out/{tag}.jpg","rb").read()).decode()
+    for i in range(0,len(b),3000): print(f"PIC {tag} {b[i:i+3000]}",flush=True)
 def close(): sh("cmd statusbar collapse"); time.sleep(1)
 def upto(n,want=True,label=''):
     s=time.time()
@@ -96,7 +100,12 @@ for k in only:
     sh("input keyevent SLEEP"); time.sleep(3); sh(f"su 0 kill -STOP {pid}"); time.sleep(20); sh(f"su 0 kill -CONT {pid}"); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard")
     check(k+" after freeze",upto(12,label='page')); time.sleep(3); say("   freeze noticed: "+str(said("The phone stopped ReX VPN",n0)))
     check(k+" button Reconnect","tap Reconnect true" in card("Reconnect")); time.sleep(6); check(k+" after Reconnect",vpn() and upto(25,label='page'))
-    check(k+" button Switch","tap Switch true" in card("Switch")); time.sleep(3); subprocess.run("adb exec-out screencap -p > /tmp/out/switch.png",shell=True); pic("switch"); sh("input keyevent BACK"); time.sleep(1); check(k+" still on after Switch window",vpn() and net(5))
+    sh("cmd statusbar expand-notifications"); time.sleep(2); sh("input tap 382 930"); time.sleep(3); top=sh("dumpsys activity activities | grep -m1 ResumedActivity"); check(k+" button Switch opens the list","SwitchActivity" in top); full("switchfull"); sh("input keyevent BACK"); close(); time.sleep(1); check(k+" still on after Switch window",vpn() and net(5))
     check(k+" button Stop","tap Stop true" in card("Stop")); time.sleep(4); check(k+" notification gone","notif NONE" in card()); check(k+" VPN off",not vpn()); check(k+" net without VPN",net(5))
+say("--- first connect from the app: Android asks for the battery permission"); sh("cmd deviceidle whitelist -com.rex.vpn"); n0=len(LAST); rx(do='token'); time.sleep(1.5)
+tok=[x.split('token ')[1] for x in LAST[n0:] if 'TEST token' in x]
+if tok:
+    sh(f"am start -n com.rex.vpn/.MainActivity -a com.rex.vpn.CONNECT --es rx_token {tok[0]}"); time.sleep(5); top=sh("dumpsys activity activities | grep -m1 ResumedActivity"); say("   top "+top[:150]); full("battery")
+    check("battery window","IgnoreBattery" in top); sh("input keyevent BACK"); time.sleep(2); check("VPN on from the app",vpn() and upto(20,label='page')); full("main")
 say("===== FAILED: "+(', '.join(bad) or 'none'))
 subprocess.run("adb logcat -d -v time > /tmp/out/logcat.txt; adb shell dumpsys connectivity > /tmp/out/conn.txt",shell=True)
