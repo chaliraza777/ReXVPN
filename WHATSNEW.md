@@ -6,6 +6,10 @@
 - **Connect and Ping** never wait for a subscription update, and Update all is faster
 - **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
 - **Notification**: name and speed also fit while it is closed; it always shows the config that is running
+- **Hysteria2** links with a self-signed certificate and no pin connect too
+- **SSH and OpenVPN** try again when the server still counts the old session, instead of stopping with "wrong password"
+- **Battery**: the phone can sleep while there is no internet
+- Usage on the cards counts every byte once; Ping all keeps its results when the list refreshes
 
 # v1.0.31
 

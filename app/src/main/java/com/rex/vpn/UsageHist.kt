@@ -35,6 +35,9 @@ object UsageHist {
 
     enum class Period { DAY, WEEK, MONTH }
 
+    /** The server's name in the history: name + address, so configs with one name stay apart (locked = name only). */
+    fun serverName(n: Node): String = if (n.locked) n.displayName else n.displayName + " · " + n.addr + ":" + n.port
+
     private val fmt: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     fun key(d: LocalDate): String = d.format(fmt)
     fun parseKey(k: String): LocalDate? = try { LocalDate.parse(k, fmt) } catch (e: Exception) { null }

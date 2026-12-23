@@ -57,6 +57,25 @@ class Dec22FixesTest {
         for (x in listOf("ssh", "ovpn")) assertEquals(x, 0L, netTryMs(x))
     }
 
+    @Test fun quicPinReaderAnswer() {
+        val h = "ab".repeat(32)
+        assertEquals(h to "", QuicPin.parse("PIN $h\n"))
+        assertEquals("" to "no answer from the server", QuicPin.parse("ERR no answer from the server"))
+        assertEquals("", QuicPin.parse("PIN zz").first); assertEquals("", QuicPin.parse("").first)
+    }
+
+    @Test fun refreshKeepsThePinTheAppRead() {
+        val pin = "cd".repeat(32)
+        for (l0 in listOf("hysteria2://u:p@a.example.com:443/?insecure=1#A", "vless://11111111-1111-1111-1111-111111111111@a.example.com:443?security=tls&allowInsecure=1&type=tcp#A")) {
+            val panel = Node.parse(l0)!!.toLink()
+            val saved = Node.parse(l0)!!.also { it.pcs = pin }.toLink()
+            assertTrue(saved != panel)
+            assertEquals(listOf(saved), Store.keepPins(listOf(saved), listOf(panel)))   // same config: nothing changed
+            val moved = Node.parse(l0)!!.also { it.port = 8443 }.toLink()
+            assertEquals(listOf(moved), Store.keepPins(listOf(saved), listOf(moved)))   // really changed: the new one
+        }
+    }
+
     @Test fun oldSubscriptionDownloadIsNotSaved() {
         assertNull(SubSync.saveProblem("https://a/1", "https://a/1"))
         assertTrue(SubSync.saveProblem("https://a/1", "https://a/2")!!.contains("link was changed"))

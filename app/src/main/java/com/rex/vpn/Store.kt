@@ -307,7 +307,8 @@ object Store {
         val sel = p(c).getString("sel", "") ?: ""
         val selWasHere = all.any { it.id == sel && it.group == group }
         val hid = groups(c).firstOrNull { it.id == group }?.hidden ?: emptySet<String>()
-        val links = nodes.map { it.toLink() }.filter { l -> l !in hid && subKey(l) !in hid }
+        val links = keepPins(all.filter { it.group == group }.map { it.link },
+            nodes.map { it.toLink() }.filter { l -> l !in hid && subKey(l) !in hid })
         val l = mergeGroup(all, group, links, { subKey(it) }) { UUID.randomUUID().toString() }
         saveProfiles(c, l)
         if (l.none { it.id == sel }) {
@@ -315,6 +316,22 @@ object Store {
             return selWasHere
         }
         return false
+    }
+
+    /**
+     * The panel's link of a self-signed server ("insecure") has no certificate pin; the app read it and
+     * saved it in the config. Such a link is still the same config: keep the saved one. Without this
+     * every refresh looked like a change and reconnected the VPN. Pure, tested.
+     */
+    internal fun keepPins(old: List<String>, links: List<String>): List<String> {
+        val bare = HashMap<String, String>()
+        for (l in old) {
+            val n = Node.parse(l) ?: continue
+            if (n.locked || !n.insecure || n.pcs.isEmpty()) continue
+            n.pcs = ""
+            bare[n.toLink()] = l
+        }
+        return links.map { bare[it] ?: it }
     }
 
     /**

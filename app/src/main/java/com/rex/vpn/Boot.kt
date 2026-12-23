@@ -12,7 +12,9 @@ class Boot : BroadcastReceiver() {
         // should bring the VPN back without waiting for a reboot. Both are protected broadcasts.
         if (i.action != Intent.ACTION_BOOT_COMPLETED && i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         Lock.arm(c)
-        if (!Store.flag(c, "boot", false) || Store.selected(c) == null || VpnService.prepare(c) != null) return
+        if (!Store.flag(c, "boot", false) || VpnService.prepare(c) != null) return
+        // no config; but right after a phone start they may only not be readable yet: the service waits for that
+        if (Store.selected(c) == null && !Store.unreadable) return
         // After an app update: only if the VPN was on when the update came, never after the user stopped it.
         if (i.action == Intent.ACTION_MY_PACKAGE_REPLACED && !Store.flag(c, "was_on", false)) return
         try { TunService.start(c) } catch (e: Throwable) { }

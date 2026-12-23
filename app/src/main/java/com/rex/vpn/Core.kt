@@ -184,6 +184,8 @@ object Core {
     @Volatile var txSpeed = 0L
     @Volatile var sessRx = 0L
     @Volatile var sessTx = 0L
+    /** Goes up when the session counters start from zero (a new connection). */
+    @Volatile var sessNo = 0
     /** Session bytes already written to the daily usage history, so the
      *  Usage card can add the not-yet-saved remainder live. */
     @Volatile var histSavedRx = 0L
@@ -427,14 +429,18 @@ object Core {
      * of failing forever after a certificate renewal.
      * SSH is excluded: its TLS runs in Ssh.kt (Skip ON = no check at all), and fetching the
      * pin directly would bypass the proxy and pin the wrong certificate. Hysteria2 is QUIC:
-     * a TCP fetch can pin a different service on the same port, so it is excluded too.
+     * a TCP fetch can pin a different service on the same port, so [QuicPin] reads that one.
      */
     fun pinned(c: Context, p: Profile): Node? {
         val n = p.node ?: return null
         env(c)
-        if (n.type == "ssh" || n.type == "hy2") return n
+        if (n.type == "ssh") return n
         if (n.sec != "tls" || !n.insecure) return n
-        val r = try {
+        val hy = n.type == "hy2"
+        // Hysteria2: a pin that came with the link is used as it is; only one read here is read again
+        // (the server may have a new certificate by now).
+        if (hy && Node.pinNormalize(n.pcs).let { it.isNotEmpty() && it != Store.str(c, "hp_" + p.id, "") }) return n
+        val r = if (hy) QuicPin.fetch(c, n).let { (pin, why) -> JSONObject().put("sha256", pin).put("error", why) } else try {
             JSONObject(libv2ray.Libv2ray.fetchTlsCertSha256(JSONObject().put("address", n.addr).put("port", n.port)
                 .put("serverName", n.sni.ifEmpty { n.host.ifEmpty { n.addr } }).put("timeoutMs", 8000).toString()))
         } catch (e: Throwable) { JSONObject().put("error", e.message ?: "error") }
@@ -443,6 +449,7 @@ object Core {
         if (sha == Node.pinNormalize(n.pcs)) return n
         val refreshed = n.pcs.isNotEmpty()
         n.pcs = sha
+        if (hy) Store.setStr(c, "hp_" + p.id, sha)
         val pinnedLink = n.toLink()
         Store.editProfiles(c) { all -> all.firstOrNull { it.id == p.id }?.link = pinnedLink }
         log((if (refreshed) "Server certificate changed; pin refreshed (" else "Pinned the server certificate (") + sha.take(12) + "…)")
