@@ -776,8 +776,25 @@ class MainActivity : Base() {
     /** Subscription saves seen by this screen (an automatic update in the background reloads the lists). */
     private var seenSubs = Core.subsVersion
     private var storageTold = false
+    private var lockedDlg: AlertDialog? = null
     /** The phone's secure storage failed: say it on the screen, not only in the log. */
     private fun storageWarn() {
+        if (isFinishing) return
+        val lost = Store.lostNote(this)
+        if (!Store.unreadable) lockedDlg?.let { try { it.dismiss() } catch (e: Exception) { }; lockedDlg = null; if (!lost) toast("Your configs are back") }
+        if (lost) AlertDialog.Builder(this).setTitle("Saved configs could not be opened")
+            .setMessage("The phone lost the key that locks your configs, so the old list can not be opened any more.\n\nPaste your subscription link again to get them back.")
+            .setPositiveButton("OK", null).show()
+        if (Store.unreadable) {
+            if (Store.unreadableLong && lockedDlg == null) lockedDlg = AlertDialog.Builder(this).setTitle("Your configs are safe")
+                .setMessage("The phone's secure storage does not open them right now. ReX VPN keeps trying, and they come back by themselves.\n\nIf it takes long, restart the phone.")
+                .setPositiveButton("OK", null)
+                .setNeutralButton("Start with an empty list") { _, _ ->
+                    AlertDialog.Builder(this).setTitle("Start with an empty list?").setMessage("The saved configs and subscriptions can not be opened after this. Try restarting the phone first.")
+                        .setPositiveButton("Start empty") { _, _ -> lockedDlg = null; Store.startFresh(applicationContext) }.setNegativeButton("Cancel", null).show()
+                }.show()
+            return
+        }
         if (!Store.storageBroken) { storageTold = false; return }
         if (storageTold || isFinishing) return
         storageTold = true
@@ -807,7 +824,7 @@ class MainActivity : Base() {
     }
 
     override fun onResume() {
-        super.onResume(); Core.listen(onCore); applyBar?.sync(); SubSync.autoAll(this, now0 = true); seenSubs = Core.subsVersion; reload(); drawState(true); ui.post(tick); drawGame(); autoUsage(); autoAdList()
+        super.onResume(); Core.listen(onCore); applyBar?.sync(); SubSync.autoAll(this, now0 = true); seenSubs = Core.subsVersion; reload(); drawState(true); ui.post(tick); drawGame(); storageWarn(); autoUsage(); autoAdList()
     }
 
     /** Block ads is ON by default: fetch the ad list (~2 MB) once in the background, then apply it. */
@@ -830,8 +847,8 @@ class MainActivity : Base() {
         if (due.isEmpty()) return
         due.forEach { Store.setStr(this, "usage_at_" + it.id, now.toString()) }
         bg {
-            for (g in due) {   // one at a time: Core.subInfo holds the last answer
-                val info = try { synchronized(Core) { Core.fetchSub(g.url, g.pin); Core.subInfo } }
+            for (g in due) {   // quietly, one at a time
+                val info = try { Core.fetchSub(g.url, g.pin); Core.subInfo }
                     catch (e: Core.CertConfirm) { runOnUiThread { if (!isFinishing) toast("Panel certificate changed for " + g.name + " — refresh the subscription to confirm it") }; null }
                     catch (e: Throwable) { null } ?: continue
                 runOnUiThread {

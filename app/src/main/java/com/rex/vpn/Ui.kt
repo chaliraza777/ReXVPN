@@ -356,7 +356,7 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
                 status.text = (if (pct >= 0) "Downloading…  $pct%" else "Downloading…") + "  ·  " + String.format(Locale.US, "%.1f MB", got / 1048576.0)
             },
             done = { err ->
-                if (err == null) { status.text = "Saved in Download · installing…"; d.setCancelable(true); core_dismissLater(d) }
+                if (err == null) { d.setCancelable(true); core_dismissLater(d) }
                 else if (err.isNotEmpty()) { status.text = err; status.setTextColor(C.red); upd.visibility = View.VISIBLE; row.visibility = View.VISIBLE; bar.visibility = View.GONE; d.setCancelable(true) }
             })
     }

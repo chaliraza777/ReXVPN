@@ -37,8 +37,24 @@ class Dec22FixesTest {
         assertEquals(253, Node.parse(v.toLink())!!.qlen)
         assertEquals(150, Node.parse(slipnet("vaydns", "150"))!!.qlen)
         assertEquals(0, Node.parse(slipnet("vaydns", "9999"))!!.qlen)   // not a length: the app's default
-        assertEquals(253, Node.DEFAULT_QLEN)
+        assertEquals(200, Node.DEFAULT_QLEN)
+        val l = v.toLink(); assertEquals(253, Node.parse(l.replace("ql=253", "ql=900"))!!.qlen); assertEquals(0, Node.parse(l.replace("ql=253", "ql=5"))!!.qlen)
         assertEquals(400, Node.parse(slipnet("slipstream", "101"))!!.keep)   // SlipNet's 5000 is not the engine's value
+    }
+
+    @Test fun configsAddedWhileStorageIsLockedJoinTheOldOnes() {
+        val old = """[{"id":"a","link":"x"},{"id":"b","link":"y"}]"""
+        val j = org.json.JSONArray(Store.joinSaved(old, """[{"id":"b","link":"new"},{"id":"c","link":"z"}]"""))
+        assertEquals(listOf("a:x", "b:y", "c:z"), (0 until j.length()).map { j.getJSONObject(it).let { o -> o.getString("id") + ":" + o.getString("link") } })
+        assertEquals(2, org.json.JSONArray(Store.joinSaved(old, "[]")).length())   // an empty list never replaces the saved one
+        assertEquals(old, Store.joinSaved(old, null))
+        assertEquals("""{"d":1}""", Store.joinSaved("""{"d":1}""", "{}"))
+    }
+
+    @Test fun networkChangeKeepsPlainXrayConfigs() {
+        for (x in listOf("vless", "vmess", "trojan", "ss", "http")) assertTrue(x, keepsOverNetworks(x, false))
+        for (x in listOf("wg", "hy2", "ovpn")) assertFalse(x, keepsOverNetworks(x, false))
+        assertFalse(keepsOverNetworks("ssh", true))
     }
 
     @Test fun oldSubscriptionDownloadIsNotSaved() {

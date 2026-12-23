@@ -61,14 +61,113 @@ object Store {
     }
     @Volatile private var lastEncFail = 0L
 
-    private fun decText(t: String): String {
-        if (!t.startsWith("enc1:")) return t
-        return try {
-            val raw = android.util.Base64.decode(t.substring(5), android.util.Base64.NO_WRAP)
-            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, key(), javax.crypto.spec.GCMParameterSpec(128, raw.copyOfRange(0, 12)))
-            String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8)
-        } catch (e: Exception) { "" }   // never a known value: callers treat "" as missing/corrupt
+    /** What came out of a locked value: the text, "the Keystore can not do it now", or "never again". */
+    private class Dec(val text: String?, val lost: Boolean)
+
+    /** Open a locked value: a few tries, as the Keystore can be briefly busy (e.g. right after a
+     *  phone start). Never makes a new key: that would destroy the only key the old values have. */
+    private fun decText(t: String): Dec {
+        val raw = try { android.util.Base64.decode(t.substring(5), android.util.Base64.NO_WRAP) } catch (e: Exception) { return Dec(null, true) }
+        if (raw.size < 28) return Dec(null, true)
+        var lost = false
+        for (i in 1..3) {
+            try {
+                val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                val k = (ks.getEntry("rex_vpn_store", null) as? java.security.KeyStore.SecretKeyEntry)?.secretKey
+                if (k == null) lost = true
+                else {
+                    val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+                    cipher.init(javax.crypto.Cipher.DECRYPT_MODE, k, javax.crypto.spec.GCMParameterSpec(128, raw.copyOfRange(0, 12)))
+                    return Dec(String(cipher.doFinal(raw.copyOfRange(12, raw.size)), Charsets.UTF_8), false)
+                }
+            } catch (e: Exception) { lost = e is javax.crypto.BadPaddingException }   // wrong key or damaged data
+            if (i < 3) try { Thread.sleep(60L * i) } catch (x: InterruptedException) { }
+        }
+        return Dec(null, lost)
+    }
+
+    /** Saved values the Keystore can not open right now (since when). They stay untouched on disk: what
+     *  is saved meanwhile waits in [unsaved] and is joined to them when the Keystore works again. */
+    private val waiting = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val opener = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** true = saved configs exist but can not be opened at this moment. */
+    val unreadable get() = waiting.isNotEmpty()
+    /** The same, and it already takes so long that the user should be told. */
+    val unreadableLong get() = waiting.values.any { android.os.SystemClock.elapsedRealtime() - it > 8000 }
+
+    /** Two saved lists as one: everything in [old], then what [now] has that [old] has not (by id).
+     *  Anything that is not a list: [old] stays. Pure, tested. */
+    internal fun joinSaved(old: String, now: String?): String {
+        val a = try { JSONArray(old) } catch (e: Exception) { return old }
+        val b = try { JSONArray(now ?: return old) } catch (e: Exception) { return old }
+        val ids = (0 until a.length()).mapNotNull { a.optJSONObject(it)?.optString("id") }.toHashSet()
+        for (i in 0 until b.length()) b.optJSONObject(i)?.let { if (ids.add(it.optString("id"))) a.put(it) }
+        return a.toString()
+    }
+
+    /** Keep a value that can never be opened again aside, and free its place. */
+    private fun setAside(c: Context, k: String, raw: String) {
+        try {
+            val e = p(c).edit()
+            if (p(c).getString(k + "_corrupt", null) == null) e.putString(k + "_corrupt", raw)
+            if (k == "profiles" || k == "groups") e.putBoolean("lost_note", true)
+            e.remove(k).commit()
+        } catch (e: Exception) { }
+        Core.log("Note: stored " + k + " could not be decrypted and was kept aside")
+    }
+
+    /** The user must be told once that saved configs were lost. */
+    fun lostNote(c: Context): Boolean = p(c).getBoolean("lost_note", false).also { if (it) p(c).edit().remove("lost_note").apply() }
+
+    @Synchronized private fun openAgain(c: Context, k: String) {
+        val raw = p(c).getString(k, null)
+        val r = if (raw == null) Dec(null, false) else decText(raw)
+        if (raw != null && r.text == null && !r.lost) return   // still not working
+        val mine = unsaved.remove(k)
+        waiting.remove(k)
+        if (r.lost && raw != null) setAside(c, k, raw)
+        if (mine != null) putSecret(c, k, if (r.text != null) joinSaved(r.text, mine) else mine)
+        if (r.text != null) Core.log("Secure storage works again: saved " + k + " opened")
+    }
+
+    /** Try the waiting values again in the background until they open; the screen then reloads. */
+    private fun openLater(c0: Context) {
+        if (!opener.compareAndSet(false, true)) return
+        val c = c0.applicationContext
+        Thread {
+            try {
+                var n = 0
+                while (waiting.isNotEmpty()) {
+                    Thread.sleep(1000L * (++n).coerceAtMost(15))
+                    val before = waiting.size
+                    waiting.keys.toList().forEach { openAgain(c, it) }
+                    if (waiting.size != before) Core.subsVersion++
+                    Core.changed()
+                }
+            } catch (e: Throwable) { } finally { opener.set(false) }
+            if (waiting.isNotEmpty()) openLater(c)
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** Give the Keystore a moment (background threads only). false = the configs still can not be opened. */
+    fun waitReadable(c: Context, maxMs: Long, go: () -> Boolean): Boolean {
+        profiles(c); groups(c)
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        while (unreadable && go() && android.os.SystemClock.elapsedRealtime() - t0 < maxMs) Thread.sleep(200)
+        return !unreadable
+    }
+
+    /** The user gave up on configs that do not open: start with an empty list and a new key. */
+    @Synchronized fun startFresh(c: Context) {
+        val ks = waiting.keys.toList()
+        if (ks.isEmpty()) return
+        for (k in ks) { p(c).getString(k, null)?.let { setAside(c, k, it) }; waiting.remove(k) }
+        p(c).edit().remove("lost_note").apply()   // the user knows
+        try { java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("rex_vpn_store") } catch (e: Exception) { }
+        lastEncFail = 0L
+        for (k in ks) unsaved[k]?.let { putSecret(c, k, it) }
+        Core.subsVersion++; Core.changed()
     }
 
     /** Values that could not be saved locked (Keystore not working): kept in memory only, never
@@ -87,21 +186,23 @@ object Store {
     }
 
     private fun secret(c: Context, k: String, d: String): String {
-        unsaved[k]?.let { v ->
+        if (waiting.containsKey(k)) return unsaved[k] ?: d
+        if (unsaved.containsKey(k)) synchronized(this) {
             // Keystore was down at the last save: try to save it locked now.
-            putSecret(c, k, v)
-            return v
+            unsaved[k]?.let { v -> putSecret(c, k, v); return v }
         }
         val raw = try { p(c).getString(k, null) } catch (e: Exception) { null } ?: return d
         if (raw.startsWith("enc1:")) {
-            val v = decText(raw)
-            if (v.isEmpty() && raw.length > 40) {
-                // Undecryptable (key lost / corrupt): keep the blob aside once, so the next save
-                // does not permanently overwrite configs that might still be recoverable.
-                try { if (p(c).getString(k + "_corrupt", null) == null) p(c).edit().putString(k + "_corrupt", raw).apply() } catch (e: Exception) { }
-                Core.log("Note: stored " + k + " could not be decrypted and was kept aside")
+            decText(raw).let { r -> r.text?.let { return it }
+                synchronized(this) {
+                    if (p(c).getString(k, null) != raw) return secret(c, k, d)   // saved anew meanwhile
+                    if (r.lost) { setAside(c, k, raw); return d }
+                    if (waiting.putIfAbsent(k, android.os.SystemClock.elapsedRealtime()) == null)
+                        Core.log("Note: the phone's secure storage does not open the saved " + k + " right now. They are safe; trying again…")
+                }
+                openLater(c)
+                return unsaved[k] ?: d
             }
-            return v
         }
         // Plain text from an older version: rewrite it locked now. If the Keystore does not work,
         // it stays as it was (never a new plain copy) until a locked save works.
@@ -110,6 +211,7 @@ object Store {
     }
 
     private fun putSecret(c: Context, k: String, v: String) {
+        if (waiting.containsKey(k)) { unsaved[k] = v; return }   // never write over saved data that just can not be opened now
         val ok = saveLocked(k, v, ::encText, { e -> p(c).edit().putString(k, e).apply() }, unsaved)
         if (!ok && !encWarned) {
             encWarned = true

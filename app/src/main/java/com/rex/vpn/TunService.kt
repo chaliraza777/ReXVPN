@@ -69,6 +69,10 @@ internal object RetryWait {
     fun max(c: android.content.Context): Int = maxTries(Store.str(c, "retry_max", "10"))
 }
 
+/** Can this config simply go on when Wi-Fi changes to mobile data? Not when a tunnel of its own (SSH, DNS,
+ *  UDP Custom) or one long UDP session (WireGuard, Hysteria2) belongs to the old network. Pure, tested. */
+internal fun keepsOverNetworks(type: String, helper: Boolean): Boolean = !helper && type !in setOf("wg", "hy2", "ovpn")
+
 /** OpenVPN after the phone woke up: 0 = keep watching, 1 = fine, 2 = dead. Dead means that data went out
  *  and nothing at all came back for 15 s (the server itself sends something every 10 s). Pure, unit-tested. */
 internal fun ovpnAfterWake(ms: Long, rx: Long, tx: Long): Int = when {
@@ -222,7 +226,7 @@ class TunService : VpnService() {
      */
     private fun freshNode(old: Node): Node? {
         if (profId.isEmpty()) return old
-        val p = Store.profiles(this).firstOrNull { it.id == profId } ?: return null
+        val p = Store.profiles(this).firstOrNull { it.id == profId } ?: return if (Store.unreadable) old else null
         val n = Core.pinned(this, p) ?: return null
         if (n.locked != old.locked) return old   // locked rules were checked at start: never swap kinds mid-session
         if (n.toLink() != old.toLink()) Core.log("Using the updated config" + if (n.locked) "" else " · " + n.addr + ":" + n.port)
@@ -267,11 +271,14 @@ class TunService : VpnService() {
         Lock.arm(this)
         Core.env(this)
         Procs.reap(this)
+        // right after a phone start the secure storage can need some seconds
+        val open = Store.waitReadable(this, 15_000) { alive(g) }
+        if (!alive(g)) return
         val p = Store.selected(this)
         Core.switching = false
         Core.go(Core.CONNECTING)
         val n = p?.let { Core.pinned(this, it) }
-        if (n == null) { Core.log("No config selected"); if (alive(g)) shutdown(null); return }
+        if (n == null) { Core.log(if (open) "No config selected" else "The phone's secure storage does not open your configs right now. They are safe: try again in a moment, or restart the phone"); if (alive(g)) shutdown(null); return }
         Core.name = n.displayName
         Core.runningLink = Store.profiles(this).firstOrNull { it.id == p.id }?.link ?: p.link   // after the pin check, which may save a new link
         Core.runningId = p.id
@@ -657,6 +664,17 @@ class TunService : VpnService() {
                     if (!alive(g)) return
                     if (!Core.auto(this)) { shutdown("Network changed and auto reconnect is off: disconnected"); return }
                     if (ovpn != null) { Core.log("Network changed: OpenVPN reconnects"); ovpn?.networkChange(); continue }
+                    // Plain Xray configs dial every connection anew, so they often just go on over the new
+                    // network: ask first, and restart only when nothing comes back.
+                    if (keepsOverNetworks(n.type, helper != null) && core?.isRunning == true &&
+                        (Core.tunnelPingBounded(this, 3000) > 0 || (alive(g) && hasNet && Core.tunnelPingBounded(this, 3000) > 0))) {
+                        if (!alive(g)) return
+                        Core.log("Network changed: the connection goes on")
+                        answered = true; deadRounds = 0; fails = 0
+                        if (Core.state != Core.ON) { Core.go(Core.ON); foreground("Connected"); QuickTile.refresh(this); RexWidget.refresh(this) }
+                        continue
+                    }
+                    if (!alive(g)) return
                     // counted like any reconnect: a dead server can not dodge the limit through network changes
                     if (!again("Network changed, reconnecting…")) return; fails = 0; continue
                 }

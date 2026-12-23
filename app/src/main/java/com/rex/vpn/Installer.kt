@@ -254,7 +254,7 @@ object Installer {
                     }
                 }
                 val saved = fromSaved || keep(a, f, name)
-                if (saved) say("Saved in Download · installing…")
+                say(if (saved) "Saved in Download · installing…" else "Installing…")
                 lastName = name
                 val pi = a.packageManager.packageInstaller
                 val sp = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
