@@ -16,6 +16,23 @@ class TestRx : BroadcastReceiver() {
                 Log.i("REX", "TEST added $id parsed=" + (Node.parse(link)?.label ?: "NO"))
             }
             "go" -> { Log.i("REX", "TEST prepare=" + android.net.VpnService.prepare(c.applicationContext)); Store.select(c, i.getStringExtra("id")!!); if (Core.state == Core.OFF) TunService.start(c) else TunService.switchTo(c) }
+            "notif" -> {
+                val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                val n = nm.activeNotifications.firstOrNull { it.id == 1 }?.notification
+                if (n == null) { Log.i("REX", "TEST notif NONE"); return }
+                fun txt(rv: android.widget.RemoteViews?) = try { val v = rv!!.apply(c.applicationContext, android.widget.FrameLayout(c))
+                    v.findViewById<android.widget.TextView>(R.id.n_title).text.toString() + " / " + v.findViewById<android.widget.TextView>(R.id.n_text).text.toString().replace("\n", " ; ") } catch (e: Throwable) { "?" + e }
+                Log.i("REX", "TEST notif closed=[" + txt(n.contentView) + "] open=[" + txt(n.bigContentView) + "] head=[" + n.extras.getCharSequence("android.subText") + "]")
+                i.getStringExtra("tap")?.let { t -> val a = n.actions.firstOrNull { it.title.toString() == t }; Log.i("REX", "TEST tap $t " + (a != null)); a?.actionIntent?.send() }
+            }
+            "watch" -> {
+                val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+                fun k(n: android.net.Network) = n.toString() + (if (cm.getNetworkCapabilities(n)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true) " VPN" else " real")
+                cm.registerDefaultNetworkCallback(object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(n: android.net.Network) { Log.i("REX", "TEST default-news up " + k(n)) }
+                    override fun onLost(n: android.net.Network) { Log.i("REX", "TEST default-news lost $n") }
+                })
+            }
             "stop" -> TunService.stop(c)
             "set" -> { Store.setStr(c, i.getStringExtra("k")!!, i.getStringExtra("v")!!) }
         }

@@ -7,8 +7,15 @@ def sh(c,t=40):
     except subprocess.TimeoutExpired: return 'TIMEOUT'
 def rx(**k): return sh("am broadcast --receiver-foreground -a rx.TEST -n com.rex.vpn/.TestRx "+' '.join(f"--es {a} '{b}'" for a,b in k.items()))
 lc=subprocess.Popen(['adb','logcat','-v','time','-s','REX:I','AndroidRuntime:E'],stdout=subprocess.PIPE,text=True)
+LAST=[]
 def logs():
-    for l in lc.stdout: say("   | "+l.strip()[6:220])
+    for l in lc.stdout:
+        LAST.append(l.strip()); say("   | "+l.strip()[6:260])
+def card(tap=None):
+    """What the notification says (its real views); tap = press one of its buttons."""
+    n=len(LAST); rx(do='notif',**({'tap':tap} if tap else {})); time.sleep(1.5)
+    return ' '.join(x for x in LAST[n:] if 'TEST notif' in x or 'TEST tap' in x)
+def said(t,since): return any(t in x for x in LAST[since:])
 threading.Thread(target=logs,daemon=True).start()
 Q="printf 'GET /generate_204 HTTP/1.0\\r\\nHost: connectivitycheck.gstatic.com\\r\\n\\r\\n' | timeout %d nc -4 -w %d connectivitycheck.gstatic.com 80 2>&1 | head -1"
 def net(t=3): return ' 204' in sh(Q%(t,t),20)
@@ -25,14 +32,14 @@ def shade(tag):
     t=[a for a in re.findall(r'text="([^"]+)"',x)]
     say("   shade "+tag+": "+' / '.join(t)[:400]); return x,' / '.join(t)
 def pic(tag):
-    if not any(x in tag for x in ("-on","closed","data-70","switch")): return
+    if not any(x in tag for x in ("-on","closed","data-125","switch")): return
     subprocess.run(f"convert /tmp/out/{tag}.png -crop 1080x1100+0+0 -resize 50% -quality 55 /tmp/out/{tag}.jpg",shell=True)
     b=base64.b64encode(open(f"/tmp/out/{tag}.jpg","rb").read()).decode()
     for i in range(0,len(b),3000): print(f"PIC {tag} {b[i:i+3000]}",flush=True)
 def closed(tag,x):
-    m=re.search(r'content-desc="Collapse"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+    sh("input tap 964 642"); time.sleep(2)
+    m=None if 1 else re.search(r'content-desc="Collapse"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
     if m: a=list(map(int,m.groups())); sh(f"input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}"); time.sleep(2)
-    else: say("   (no Collapse button: it is closed already)")
     subprocess.run(f"adb exec-out screencap -p > /tmp/out/{tag}.png",shell=True); pic(tag)
 def close(): sh("cmd statusbar collapse"); time.sleep(1)
 def upto(n,want=True,label=''):
@@ -61,7 +68,7 @@ for k in ('v2','ssh','ovpn'):
 time.sleep(2)
 only=os.environ.get('ONLY','v2,ssh,ovpn').split(',')
 for k in only:
-    say(f"===== {k} ====="); rx(do='go',id=k); time.sleep(6)
+    say(f"===== {k} ====="); rx(do='watch'); rx(do='go',id=k); time.sleep(6)
     for _ in range(40):
         if vpn(): break
         time.sleep(1)
@@ -75,27 +82,21 @@ for k in only:
     o,n=run_during(25); check(f"{k} doze ({o}/{n})",o>=n-1)
     sh("cmd deviceidle unforce; cmd battery reset"); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); check(k+" after doze",upto(8,label='after doze'))
     for name,off,on in (("data","svc wifi disable; svc data disable","svc data enable"),("airplane","cmd connectivity airplane-mode enable","cmd connectivity airplane-mode disable")):
-        for sec in ((70,) if name=="data" else (6,30)):
-            say(f"--- {name} off {sec} s"); sh(off); time.sleep(4)
-            x,t=shade(f"{k}-{name}-{sec}"); close()
-            check(f"{k} {name}: notification says no internet","No internet" in t)
+        for sec in ((125,) if name=="data" else (6,30)):
+            n0=len(LAST); say(f"--- {name} off {sec} s"); sh(off); time.sleep(5); t=card()
+            check(f"{k} {name} {sec}s: notification says no internet","No internet" in t); check(f"{k} {name} {sec}s: log says connection lost",said("Connection lost: no internet",n0))
+            if sec>100: shade(f"{k}-{name}-{sec}"); close()
             check(f"{k} {name}: VPN stays on",vpn())
             time.sleep(max(0,sec-10)); check(f"{k} {name} {sec}s: still on at the end",vpn())
             sh(on); s=time.time(); wait_ip(True); say(f"   network back after {time.time()-s:.0f}s"); check(f"{k} {name} {sec}s: goes on",upto(25,label='page'))
     say("--- data -> wifi"); sh("svc wifi enable"); time.sleep(12); check(k+" data to wifi",upto(20,label='page'))
     say("--- wifi -> data"); sh("svc wifi disable"); time.sleep(3); check(k+" wifi to data",upto(20,label='page'))
     say("--- app swiped away"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(2); sh("input keyevent APP_SWITCH"); time.sleep(2); sh("input swipe 540 1200 540 100 150"); time.sleep(4); sh("input keyevent HOME"); check(k+" after swipe from recents",vpn() and net(5))
-    x,t=shade(k+"-buttons")
-    def tap(lbl):
-        m=re.search(r'text="%s"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'%lbl,x,re.I)
-        if not m: say("   no button "+lbl); return False
-        a=list(map(int,m.groups())); sh(f"input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}"); return True
-    if check(k+" button Reconnect",tap("Reconnect")): time.sleep(5); close(); check(k+" after Reconnect",upto(25,label='page'))
-    x,t=shade(k+"-buttons2")
-    if k!=only[-1]:
-        close(); continue
-    if check("button Switch",tap("Switch")): time.sleep(3); subprocess.run("adb exec-out screencap -p > /tmp/out/switch.png",shell=True); sh("input keyevent BACK"); close()
-    x,t=shade("stop"); 
-    if check("button Stop",tap("Stop")): time.sleep(3); x,t=shade("stopped"); check("notification gone","ReX" not in t and "Reconnect" not in t); check("VPN off",not vpn()); close(); check("net without VPN",net(5))
+    say("--- the phone freezes the app while locked (what strict phones do), 20 s"); n0=len(LAST); pid=sh("pidof com.rex.vpn").split()[0]
+    sh("input keyevent SLEEP"); time.sleep(3); sh(f"su 0 kill -STOP {pid}"); time.sleep(20); sh(f"su 0 kill -CONT {pid}"); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard")
+    check(k+" after freeze",upto(12,label='page')); time.sleep(3); say("   freeze noticed: "+str(said("The phone stopped ReX VPN",n0)))
+    check(k+" button Reconnect","tap Reconnect true" in card("Reconnect")); time.sleep(6); check(k+" after Reconnect",vpn() and upto(25,label='page'))
+    check(k+" button Switch","tap Switch true" in card("Switch")); time.sleep(3); subprocess.run("adb exec-out screencap -p > /tmp/out/switch.png",shell=True); pic("switch"); sh("input keyevent BACK"); time.sleep(1); check(k+" still on after Switch window",vpn() and net(5))
+    check(k+" button Stop","tap Stop true" in card("Stop")); time.sleep(4); check(k+" notification gone","notif NONE" in card()); check(k+" VPN off",not vpn()); check(k+" net without VPN",net(5))
 say("===== FAILED: "+(', '.join(bad) or 'none'))
 subprocess.run("adb logcat -d -v time > /tmp/out/logcat.txt; adb shell dumpsys connectivity > /tmp/out/conn.txt",shell=True)

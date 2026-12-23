@@ -1,3 +1,16 @@
+diff --git a/app/src/main/AndroidManifest.xml b/app/src/main/AndroidManifest.xml
+index 2a84589..9d642e8 100644
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -3,6 +3,8 @@
+     <uses-permission android:name="android.permission.INTERNET" />
+     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
++    <!-- to be told about the phone's real network while a VPN is on (Android 9 to 11) -->
++    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+     <!-- Android 8 and 9 only: keep a downloaded update in the Download folder -->
+     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
 diff --git a/app/src/main/java/com/rex/vpn/Core.kt b/app/src/main/java/com/rex/vpn/Core.kt
 index b117ea4..3bd0cca 100644
 --- a/app/src/main/java/com/rex/vpn/Core.kt
@@ -58,7 +71,7 @@ index 02ce5de..feac259 100644
                  try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) { }
              }
 diff --git a/app/src/main/java/com/rex/vpn/TunService.kt b/app/src/main/java/com/rex/vpn/TunService.kt
-index 2faf8ee..7b13ad9 100644
+index 2faf8ee..0968a82 100644
 --- a/app/src/main/java/com/rex/vpn/TunService.kt
 +++ b/app/src/main/java/com/rex/vpn/TunService.kt
 @@ -52,8 +52,8 @@ internal object NetRule {
@@ -111,7 +124,7 @@ index 2faf8ee..7b13ad9 100644
          if (n.type == "ovpn") { Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = "" } // no Xray inbound to serve leak test
          watchNetwork(g)
          watchScreen(g)
-+        watchFreeze(g)
++        watchPhone(g)
 +        worked = false
          var tries = 0
          var cur: Node = n
@@ -249,9 +262,28 @@ index 2faf8ee..7b13ad9 100644
                  if (!pause(g, wait, wakeOnNet = true)) return
                  events.removeIf { it == "net" || it == "wake" }
              }
-@@ -855,8 +853,8 @@ class TunService : VpnService() {
-         events.offer("net")
-         return true
+@@ -838,25 +836,12 @@ class TunService : VpnService() {
+     /** OpenVPN is reconnecting by itself since then (0 = it is connected). */
+     @Volatile private var ovDownAt = 0L
+ 
+-    /** Does the phone have any real internet network (not a VPN)? */
+-    @Suppress("DEPRECATION")
+-    private fun anyNet(): Boolean = try {
+-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+-        cm.allNetworks.any { x -> cm.getNetworkCapabilities(x)?.let {
+-            it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && !it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) } == true }
+-    } catch (e: Exception) { true }
+-
+-    /** Internet there? If Android's "it is back" news was missed, notice it here instead of waiting forever. */
++    /** Internet there? */
+     private fun online(): Boolean {
+-        if (hasNet) return true
+-        if (android.os.SystemClock.elapsedRealtime() - lostAt < 5000 || !anyNet()) return false
+-        hasNet = true
+-        acquireWakeLock()
+-        events.offer("net")
+-        return true
++        return hasNet   // kept right by watchNetwork and watchPhone
      }
 -    /** Without internet for more than a minute. */
 -    private fun offlineLong() = !hasNet && android.os.SystemClock.elapsedRealtime() - lostAt > 60_000
@@ -260,7 +292,7 @@ index 2faf8ee..7b13ad9 100644
  
      /** Wait until there is internet. false = the session ended meanwhile. */
      private fun waitOnline(g: Int): Boolean {
-@@ -870,7 +868,10 @@ class TunService : VpnService() {
+@@ -870,7 +855,10 @@ class TunService : VpnService() {
          return alive(g)
      }
  
@@ -272,7 +304,7 @@ index 2faf8ee..7b13ad9 100644
      private fun answers(g: Int, ms: Long): Boolean {
          val t0 = android.os.SystemClock.elapsedRealtime()
          while (alive(g) && hasNet && android.os.SystemClock.elapsedRealtime() - t0 < ms) {
-@@ -882,7 +883,7 @@ class TunService : VpnService() {
+@@ -882,7 +870,7 @@ class TunService : VpnService() {
  
      private var screenRx: android.content.BroadcastReceiver? = null
  
@@ -281,7 +313,7 @@ index 2faf8ee..7b13ad9 100644
      private fun watchScreen(g: Int) {
          unwatchScreen()
          var off = 0L
-@@ -891,7 +892,7 @@ class TunService : VpnService() {
+@@ -891,7 +879,7 @@ class TunService : VpnService() {
                  if (!alive(g)) return
                  when (i.action) {
                      Intent.ACTION_SCREEN_OFF -> off = System.currentTimeMillis()
@@ -290,52 +322,146 @@ index 2faf8ee..7b13ad9 100644
                          if (Core.state == Core.ON) Thread { try { notifySpeed() } catch (e: Throwable) { } }.start() }   // the card is right at once
                  }
              }
-@@ -925,7 +926,9 @@ class TunService : VpnService() {
-         val cb = object : ConnectivityManager.NetworkCallback() {
-             override fun onAvailable(net: Network) {
-                 if (!alive(g) || isVpn(net)) return
-+                val back = !hasNet
-                 hasNet = true
-+                if (back) notifyNow()
-                 synchronized(lock) { if (alive(g)) acquireWakeLock() }   // it was let go during a long time without internet
-                 try { setUnderlyingNetworks(arrayOf(net)) } catch (e: Exception) { }
-                 // Back after "no internet", or a different network took over (Wi-Fi ↔ data) without
-@@ -946,13 +949,34 @@ class TunService : VpnService() {
-             }
-             override fun onLost(net: Network) {
-                 if (!alive(g) || isVpn(net)) return
-+                if (hasNet) Core.log("Connection lost: no internet. The VPN stays on and goes on when it is back")
-                 hasNet = false; lostAt = android.os.SystemClock.elapsedRealtime(); lost = true; lastKey = ""
-                 events.offer("lost")
-+                notifyNow()
-             }
-         }
-         try { cm.registerDefaultNetworkCallback(cb); netCb = cb } catch (e: Exception) { }
+@@ -909,48 +897,108 @@ class TunService : VpnService() {
+         try { unregisterReceiver(r) } catch (e: Exception) { }
      }
  
++    @Volatile private var netLost = false   // the phone was without internet: the next network counts as a change
++    @Volatile private var netId = ""
++    private var netKey = ""
++    private var netAddrs = setOf<String>()
++
++    /** The internet is gone / back. Called by Android's news and by our own look every 2 s ([watchPhone]):
++     *  whoever sees it first. */
++    private fun netGone(g: Int) {
++        synchronized(netLock) {
++            if (!alive(g) || !hasNet) return
++            hasNet = false; netLost = true; netKey = ""; lostAt = android.os.SystemClock.elapsedRealtime()
++        }
++        Core.log("Connection lost: no internet. The VPN stays on and goes on when it is back")
++        try { setUnderlyingNetworks(null) } catch (e: Exception) { }
++        events.offer("lost")
++        notifyNow()
++    }
++    private fun netUp(g: Int, net: Network) {
++        val id = net.toString()
++        val news = synchronized(netLock) {
++            if (!alive(g)) return
++            val back = !hasNet || netLost
++            val other = netId.isNotEmpty() && netId != id
++            hasNet = true; netLost = false; netId = id
++            if (back || other) netKey = ""
++            if (back) 1 else if (other) 2 else 0
++        }
++        try { setUnderlyingNetworks(arrayOf(net)) } catch (e: Exception) { }
++        if (news == 0) return
++        synchronized(lock) { if (alive(g)) acquireWakeLock() }   // it was let go during a long time without internet
++        Core.log(if (news == 1) "Internet is back" else "Network changed")
++        events.offer("net")
++        notifyNow()
++    }
++    private val netLock = Any()
++
+     /**
+-     * Wi-Fi ↔ mobile data. A change counts only when the phone's real network (not a VPN) gets a different
+-     * interface or address: Android also reports small updates of the same network, and those must not reconnect.
++     * Wi-Fi ↔ mobile data, and no internet at all. Asks for the phone's best REAL network (never a VPN).
++     * The "default network" news that was used before is about the VPN itself on many phones, so a lost
++     * connection was never noticed: the VPN tried to reach the server without internet until it gave up.
+      */
+     private fun watchNetwork(g: Int) {
+         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+         unwatchNetwork()
+-        var lastKey = ""
+-        var lastAddrs = setOf<String>()
+-        var lastNet = ""
+-        var lost = false
+-        hasNet = anyNet(); lostAt = 0L
+-        fun isVpn(net: Network) = try { cm.getNetworkCapabilities(net)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true } catch (e: Exception) { false }
++        synchronized(netLock) { hasNet = realNet() != null; netLost = !hasNet; lostAt = 0L; netId = ""; netKey = ""; netAddrs = setOf() }
+         val cb = object : ConnectivityManager.NetworkCallback() {
+-            override fun onAvailable(net: Network) {
+-                if (!alive(g) || isVpn(net)) return
+-                hasNet = true
+-                synchronized(lock) { if (alive(g)) acquireWakeLock() }   // it was let go during a long time without internet
+-                try { setUnderlyingNetworks(arrayOf(net)) } catch (e: Exception) { }
+-                // Back after "no internet", or a different network took over (Wi-Fi ↔ data) without
+-                // a link change call: reconnect now instead of waiting.
+-                val id = net.toString()
+-                if ((lost || (lastNet.isNotEmpty() && lastNet != id)) && lastNet != "") { Core.log("Network changed"); events.offer("net"); lost = false; lastKey = "" }
+-                lastNet = id
+-            }
++            override fun onAvailable(net: Network) { netUp(g, net) }
+             override fun onLinkPropertiesChanged(net: Network, lp: android.net.LinkProperties) {
+-                if (!alive(g) || isVpn(net)) return
++                // Android also reports small updates of the same network: only a different interface or address counts.
+                 // IPv6 addresses count too: on IPv6-only mobile data the IPv4 list is empty and a change was never seen.
+                 val key = net.toString() + " " + (lp.interfaceName ?: "")
+                 val now = lp.linkAddresses.map { it.address }.filter { !it.isLinkLocalAddress }.mapNotNull { it.hostAddress }.toSet()
+-                val real = NetRule.changed(lastKey, lastAddrs, key, now)
+-                lastKey = key; lastAddrs = now
+-                if (real || lost) { Core.log("Network changed (" + (lp.interfaceName ?: "?") + ")"); events.offer("net") }
+-                lost = false
+-            }
+-            override fun onLost(net: Network) {
+-                if (!alive(g) || isVpn(net)) return
+-                hasNet = false; lostAt = android.os.SystemClock.elapsedRealtime(); lost = true; lastKey = ""
+-                events.offer("lost")
++                val real = synchronized(netLock) {
++                    if (!alive(g) || net.toString() != netId) return
++                    NetRule.changed(netKey, netAddrs, key, now).also { netKey = key; netAddrs = now }
++                }
++                if (real) { Core.log("Network changed (" + (lp.interfaceName ?: "?") + ")"); events.offer("net") }
+             }
++            override fun onLost(net: Network) { if (realNet() == null) netGone(g) }
+         }
+-        try { cm.registerDefaultNetworkCallback(cb); netCb = cb } catch (e: Exception) { }
++        val want = android.net.NetworkRequest.Builder()   // "not a VPN" is part of every new request
++            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
++        try {
++            if (Build.VERSION.SDK_INT >= 31) cm.registerBestMatchingNetworkCallback(want, cb, Core.main)
++            else if (Build.VERSION.SDK_INT >= 28) cm.requestNetwork(want, cb)
++            else cm.registerDefaultNetworkCallback(cb)
++            netCb = cb
++        } catch (e: Exception) { Core.log("Network news not available (" + e.javaClass.simpleName + "): looking every 2 s instead") }
++    }
++
++    /** A real network of the phone with internet (never a VPN), null = none. */
++    @Suppress("DEPRECATION")
++    private fun realNet(): Network? {
++        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
++        return cm.allNetworks.firstOrNull { x -> cm.getNetworkCapabilities(x)?.let {
++            it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED) &&
++                !it.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) } == true }
++    }
++
 +    /** "No internet" on the card (or gone from it) at once, not with the next speed line. */
 +    private fun notifyNow() { Thread { try { if (Core.state == Core.ON) notifySpeed() } catch (e: Throwable) { } }.apply { isDaemon = true }.start() }
 +
-+    /** Some phones stop apps a few seconds after the screen goes off, also a connected VPN. It can only be seen
++    /** Every 2 s: is there a network, and did the phone let us run? Some phones stop apps a few seconds after the screen goes off, also a connected VPN. That can only be seen
 +     *  afterwards: a 2 s wait that took much longer. Say it in the log, and look at the tunnel at once. */
-+    private fun watchFreeze(g: Int) {
++    private fun watchPhone(g: Int) {
 +        Thread {
-+            var told = 0
++            var told = 0; var none = 0
 +            while (alive(g)) {
 +                val t0 = android.os.SystemClock.elapsedRealtime()
 +                try { Thread.sleep(2000) } catch (e: InterruptedException) { return@Thread }
 +                val s = frozenSecs(2000, android.os.SystemClock.elapsedRealtime() - t0)
-+                if (s == 0 || !alive(g) || (!hasNet && offlineLong())) continue
++                if (!alive(g)) return@Thread
++                // Android's network news can be missing or late: look ourselves too (two looks in a row = really gone)
++                try {
++                    val net = realNet()
++                    if (net == null) { if (++none >= 2) netGone(g) } else { none = 0; if (!hasNet) netUp(g, net) }
++                } catch (e: Exception) { }
++                if (s == 0 || (!hasNet && offlineLong())) continue
 +                if (told++ < 20) Core.log("The phone stopped ReX VPN for $s s (its battery saver). Settings → Battery optimization → Allow")
 +                if ("wake" !in events) events.offer("wake")
 +            }
 +        }.apply { isDaemon = true }.start()
-+    }
-+
+     }
+ 
      private fun unwatchNetwork() {
-         val cb = netCb ?: return
-         netCb = null
-@@ -1191,8 +1215,6 @@ class TunService : VpnService() {
+@@ -1191,8 +1239,6 @@ class TunService : VpnService() {
          val net = hasNet
          val px = if (!net) "No internet · VPN stays on" else if (!speed) "Connected" else notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
          val dc = if (!net) "Goes on by itself when it is back" else if (!speed) "" else notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
@@ -344,7 +470,7 @@ index 2faf8ee..7b13ad9 100644
          val sub = if (!speed) "" else "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
          val t = title()
          // …and none for unchanged content.
-@@ -1200,13 +1222,13 @@ class TunService : VpnService() {
+@@ -1200,13 +1246,13 @@ class TunService : VpnService() {
          if (!NotifGate.shouldPost(interactive, key != lastNotifKey)) return
          lastNotifKey = key
          val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
