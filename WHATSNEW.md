@@ -2,6 +2,7 @@
 
 - **Faster first page** with HTTP proxy, VLESS and Trojan configs on port 80
 - **Your configs stay safe** when the phone's secure storage is busy: the list comes back by itself
+- **Wi-Fi to mobile data**: V2Ray configs go on without a restart when the tunnel still answers
 - **Connect and Ping** never wait for a subscription update, and Update all is faster
 - **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
 

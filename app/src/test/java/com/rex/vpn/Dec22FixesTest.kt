@@ -51,6 +51,12 @@ class Dec22FixesTest {
         assertEquals("""{"d":1}""", Store.joinSaved("""{"d":1}""", "{}"))
     }
 
+    @Test fun networkChangeKeepsPlainXrayConfigs() {
+        for (x in listOf("vless", "vmess", "trojan", "ss", "http")) assertTrue(x, keepsOverNetworks(x, false))
+        for (x in listOf("wg", "hy2", "ovpn")) assertFalse(x, keepsOverNetworks(x, false))
+        assertFalse(keepsOverNetworks("ssh", true))
+    }
+
     @Test fun oldSubscriptionDownloadIsNotSaved() {
         assertNull(SubSync.saveProblem("https://a/1", "https://a/1"))
         assertTrue(SubSync.saveProblem("https://a/1", "https://a/2")!!.contains("link was changed"))
