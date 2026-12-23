@@ -1,8 +1,8 @@
 diff --git a/WHATSNEW.md b/WHATSNEW.md
-index 660a522..3dd4f67 100644
+index 660a522..1b56d6e 100644
 --- a/WHATSNEW.md
 +++ b/WHATSNEW.md
-@@ -2,14 +2,16 @@
+@@ -2,14 +2,17 @@
  
  - **Faster first page** with HTTP proxy, VLESS and Trojan configs on port 80
  - **Your configs stay safe** when the phone's secure storage is busy: the list comes back by itself
@@ -14,6 +14,7 @@ index 660a522..3dd4f67 100644
  - **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
 -- **Notification**: name and speed also fit while it is closed; it always shows the config that is running
 +- **Notification**: name, Proxy, Direct and total data also while it is closed; "No internet" when there is none
++- **SSH and DNS tunnels**: a paused video or a slow download no longer stops every other website and app
  - **HTTP proxy**: websites load every time, also when the answers arrive together on mobile data
  - **Hysteria2** links with a self-signed certificate and no pin connect too
  - **SSH and OpenVPN** try again when the server still counts the old session, instead of stopping with "wrong password"
@@ -35,6 +36,108 @@ index 2a84589..9d642e8 100644
      <!-- Android 8 and 9 only: keep a downloaded update in the Download folder -->
      <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
      <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+diff --git a/app/src/main/java/com/jcraft/jsch/FlowInput.java b/app/src/main/java/com/jcraft/jsch/FlowInput.java
+new file mode 100644
+index 0000000..de7cb44
+--- /dev/null
++++ b/app/src/main/java/com/jcraft/jsch/FlowInput.java
+@@ -0,0 +1,96 @@
++package com.jcraft.jsch;
++
++import java.io.IOException;
++import java.io.InputStream;
++import java.io.OutputStream;
++import java.util.ArrayDeque;
++
++/**
++ * What the server sends on one SSH channel, with real flow control.
++ *
++ * JSch keeps 32 KB per channel and asks the server for more as soon as data ARRIVES. When one app on the phone
++ * takes its data slowly (a paused video, a background download), those 32 KB are full, JSch's only reading thread
++ * waits for that app, and every other connection of the whole session stands still. Here the reading thread never
++ * waits, and the server is asked for more only after the app has TAKEN data, so at most one window is kept.
++ *
++ * In JSch's package because it sends JSch's own window message. ReX VPN code, not a part of JSch.
++ */
++public final class FlowInput extends InputStream {
++    private final Channel ch;
++    private final int window, step;
++    private final ArrayDeque<byte[]> q = new ArrayDeque<>();
++    private int pos;            // read position in the first block
++    private int taken;          // taken by the app, not yet told to the server
++    private boolean eof;
++
++    private FlowInput(Channel ch, int window) {
++        this.ch = ch; this.window = window; this.step = Math.max(32 * 1024, window / 8);
++    }
++
++    /** Before connect(). [window] = the most that is on its way or waiting for the app. */
++    public static FlowInput attach(Channel ch, int window) {
++        final FlowInput f = new FlowInput(ch, window);
++        ch.setLocalWindowSizeMax(Integer.MIN_VALUE);   // JSch itself never asks for more: only f does
++        ch.setLocalWindowSize(window);
++        ch.setLocalPacketSize(0x8000);
++        ch.setOutputStream(new OutputStream() {
++            @Override public void write(int b) { write(new byte[] {(byte) b}, 0, 1); }
++            @Override public void write(byte[] b, int off, int len) {
++                if (len <= 0) return;
++                byte[] c = new byte[len];
++                System.arraycopy(b, off, c, 0, len);
++                synchronized (f.q) { if (!f.eof) { f.q.add(c); f.q.notifyAll(); } }
++            }
++            @Override public void close() { synchronized (f.q) { f.eof = true; f.q.notifyAll(); } }
++        });
++        return f;
++    }
++
++    @Override public int read() throws IOException {
++        byte[] one = new byte[1];
++        return read(one, 0, 1) < 0 ? -1 : one[0] & 255;
++    }
++
++    @Override public int read(byte[] b, int off, int len) throws IOException {
++        if (len == 0) return 0;
++        int n = 0, tell = 0;
++        synchronized (q) {
++            while (q.isEmpty()) {
++                if (eof) return -1;
++                try { q.wait(); } catch (InterruptedException e) { throw new IOException("interrupted"); }
++            }
++            while (n < len && !q.isEmpty()) {
++                byte[] h = q.peek();
++                int k = Math.min(len - n, h.length - pos);
++                System.arraycopy(h, pos, b, off + n, k);
++                n += k; pos += k;
++                if (pos == h.length) { q.poll(); pos = 0; }
++            }
++            taken += n;
++            if (taken >= step && !eof) { tell = taken; taken = 0; }
++        }
++        if (tell > 0) more(tell);
++        return n;
++    }
++
++    @Override public int available() {
++        synchronized (q) { int s = -pos; for (byte[] c : q) s += c.length; return Math.max(0, s); }
++    }
++
++    /** The app is gone: nothing is kept any more. */
++    @Override public void close() { synchronized (q) { eof = true; q.clear(); pos = 0; q.notifyAll(); } }
++
++    private void more(int n) {
++        try {
++            Session s = ch.getSession();
++            Buffer buf = new Buffer(100);
++            Packet p = new Packet(buf);
++            p.reset();
++            buf.putByte((byte) Session.SSH_MSG_CHANNEL_WINDOW_ADJUST);
++            buf.putInt(ch.getRecipient());
++            buf.putInt(n);
++            synchronized (ch) { if (!ch.close) s.write(p); }
++            ch.setLocalWindowSize(window);   // only a number for JSch's own check, which must never fire
++        } catch (Exception e) { }   // the session ended: the reader sees the end by itself
++    }
++}
 diff --git a/app/src/main/java/com/rex/vpn/Core.kt b/app/src/main/java/com/rex/vpn/Core.kt
 index b117ea4..3bd0cca 100644
 --- a/app/src/main/java/com/rex/vpn/Core.kt
@@ -94,8 +197,109 @@ index 02ce5de..feac259 100644
              try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (e: Exception) {
                  try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) { }
              }
+diff --git a/app/src/main/java/com/rex/vpn/Ssh.kt b/app/src/main/java/com/rex/vpn/Ssh.kt
+index 93c786c..4052566 100644
+--- a/app/src/main/java/com/rex/vpn/Ssh.kt
++++ b/app/src/main/java/com/rex/vpn/Ssh.kt
+@@ -1010,6 +1010,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
+ }
+ 
+ /** One opened TCP stream to a destination (SSH channel or SOCKS5 CONNECT). */
++/** The most one connection may have on its way or waiting: 4 MB for full speed on far servers, less on phones with little memory. */
++internal val SSH_WINDOW: Int = (Runtime.getRuntime().maxMemory() / 64).coerceIn(1L shl 20, 4L shl 20).toInt()
++
+ class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit)
+ 
+ /** Local SOCKS5 (no auth) for Xray: CONNECT opens one SSH direct-tcpip channel (or a
+@@ -1079,38 +1082,28 @@ class SshSocks(
+                 openTcp?.invoke(host, port) ?: run {
+                     val ses = session() ?: run { reply(1); s.close(); return }
+                     val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
+-                    bigWindow(ch)
++                    val ci = com.jcraft.jsch.FlowInput.attach(ch, SSH_WINDOW)   // one slow app never holds up the others
+                     ch.setHost(host)
+                     ch.setPort(port)
+-                    val ci = ch.inputStream
+                     val co = ch.outputStream
+                     try { ch.connect(20000) } catch (e: Exception) { reply(5); throw e }
+-                    TcpConn(ci, co) { try { ch.disconnect() } catch (e: Exception) {} }
++                    TcpConn(ci, co) { ci.close(); try { ch.disconnect() } catch (e: Exception) {} }
+                 }
+             } catch (e: Exception) { reply(5); throw e }
+             o.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush()
+-            val t = Thread { pump(conn.inp, o); try { s.shutdownOutput() } catch (e: Exception) {} }
++            val got = java.util.concurrent.atomic.AtomicLong()
++            val t = Thread { pump(conn.inp, o, got); try { s.shutdownOutput() } catch (e: Exception) {} }
+             t.start()
+             pump(i, conn.out)
+             try { conn.out.close() } catch (e: Exception) {}
+-            t.join(30000)
++            // the app has said everything, but its download may still run: as long as data comes, keep it
++            while (t.isAlive) { val b = got.get(); t.join(30000); if (got.get() == b) break }
+             conn.close()
+         } catch (e: Exception) {
+         } finally { try { s.close() } catch (e: Exception) {} }
+     }
+ 
+-    /** JSch's default 128 KB channel window caps throughput on high-latency links; 4 MB / 32 KB packets fix that. */
+-    private fun bigWindow(ch: com.jcraft.jsch.Channel) {
+-        try {
+-            val k = com.jcraft.jsch.Channel::class.java
+-            fun call(m: String, v: Int) = k.getDeclaredMethod(m, Int::class.javaPrimitiveType).also { it.isAccessible = true }.invoke(ch, v)
+-            call("setLocalWindowSizeMax", 4 shl 20)
+-            call("setLocalWindowSize", 4 shl 20)
+-            call("setLocalPacketSize", 0x8000)
+-        } catch (e: Throwable) {}
+-    }
+-
+-    private fun pump(a: InputStream, b: OutputStream) {
++    private fun pump(a: InputStream, b: OutputStream, count: java.util.concurrent.atomic.AtomicLong? = null) {
+         val buf = ByteArray(65536)
+         try {
+             while (true) {
+@@ -1118,6 +1111,7 @@ class SshSocks(
+                 if (k < 0) break
+                 b.write(buf, 0, k)
+                 b.flush()
++                count?.addAndGet(k.toLong())
+             }
+         } catch (e: Exception) {}
+     }
+@@ -1170,13 +1164,12 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet:
+         r = UdpRelay {
+             val ses = session ?: return@UdpRelay null
+             val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
+-            bigWindow(ch)
++            val ci = com.jcraft.jsch.FlowInput.attach(ch, SSH_WINDOW); val co = ch.outputStream
+             ch.setHost("127.0.0.1")
+             ch.setPort(Core.udpgwPort(c))
+-            val ci = ch.inputStream; val co = ch.outputStream
+             ch.connect(15000)
+             UdpGwClient(ci, co, { conid, src, srcPort, payload -> r.onGwPacket(conid, src, srcPort, payload) },
+-                { try { ch.disconnect() } catch (e: Exception) {} }).also { it.start() }
++                { ci.close(); try { ch.disconnect() } catch (e: Exception) {} }).also { it.start() }
+         }
+         r
+     }
+@@ -1252,16 +1245,6 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet:
+         return ses to factory
+     }
+ 
+-    private fun bigWindow(ch: com.jcraft.jsch.Channel) {
+-        try {
+-            val k = com.jcraft.jsch.Channel::class.java
+-            fun call(m: String, v: Int) = k.getDeclaredMethod(m, Int::class.javaPrimitiveType).also { it.isAccessible = true }.invoke(ch, v)
+-            call("setLocalWindowSizeMax", 4 shl 20)
+-            call("setLocalWindowSize", 4 shl 20)
+-            call("setLocalPacketSize", 0x8000)
+-        } catch (e: Throwable) {}
+-    }
+-
+     override fun stop() {
+         dead = true
+         running = false
 diff --git a/app/src/main/java/com/rex/vpn/TunService.kt b/app/src/main/java/com/rex/vpn/TunService.kt
-index 2faf8ee..f9e5f24 100644
+index 2faf8ee..9c5cf15 100644
 --- a/app/src/main/java/com/rex/vpn/TunService.kt
 +++ b/app/src/main/java/com/rex/vpn/TunService.kt
 @@ -52,8 +52,8 @@ internal object NetRule {
@@ -506,7 +710,20 @@ index 2faf8ee..f9e5f24 100644
          plainFlag(Geo.flag(notifFlagCode()))?.let { rv.setImageViewBitmap(R.id.n_flag, it) }
          return rv
      }
-@@ -1191,8 +1244,6 @@ class TunService : VpnService() {
+@@ -1176,7 +1229,11 @@ class TunService : VpnService() {
+         (getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+     } catch (e: Throwable) { true }
+ 
+-    private fun notifySpeed() {
++    /** One at a time: an older text written after a newer one used to stay on the card. */
++    private val cardLock = Any()
++    private fun notifySpeed() = synchronized(cardLock) { postSpeed() }
++
++    private fun postSpeed() {
+         if (!on || !NotifGate.shouldShow(Core.state)) return
+         // Battery: no notification work at all while the screen is off (the system
+         // chronometer keeps the timer by itself); lastNotifKey stays stale, so the
+@@ -1191,8 +1248,6 @@ class TunService : VpnService() {
          val net = hasNet
          val px = if (!net) "No internet · VPN stays on" else if (!speed) "Connected" else notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
          val dc = if (!net) "Goes on by itself when it is back" else if (!speed) "" else notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
@@ -515,7 +732,7 @@ index 2faf8ee..f9e5f24 100644
          val sub = if (!speed) "" else "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
          val t = title()
          // …and none for unchanged content.
-@@ -1200,13 +1251,13 @@ class TunService : VpnService() {
+@@ -1200,13 +1255,13 @@ class TunService : VpnService() {
          if (!NotifGate.shouldPost(interactive, key != lastNotifKey)) return
          lastNotifKey = key
          val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -531,6 +748,17 @@ index 2faf8ee..f9e5f24 100644
              } catch (e: Throwable) {
                  b.setStyle(Notification.BigTextStyle().bigText(full))   // OEM fallback
              }
+@@ -1320,7 +1375,9 @@ class TunService : VpnService() {
+         return nb
+     }
+ 
+-    private fun foreground(text: String) {
++    private fun foreground(text: String) = synchronized(cardLock) { postForeground(text) }
++
++    private fun postForeground(text: String) {
+         val t = if (Core.name.isEmpty()) "ReX VPN" else title()
+         val b = builder(t, text)
+         if (Store.flag(this, "nspeed", true)) try {
 diff --git a/app/src/main/res/layout/notif_small.xml b/app/src/main/res/layout/notif_small.xml
 index 032ad58..7839588 100644
 --- a/app/src/main/res/layout/notif_small.xml

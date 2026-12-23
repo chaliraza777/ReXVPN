@@ -78,6 +78,10 @@ for k in only:
         time.sleep(1)
     if not check(k+" connect",vpn() and upto(40,label='first page')): continue
     say("notif "+notif()); x,t=shade(k+"-on"); closed(k+"-closed",x); close()
+    if k!="v2":
+        # five downloads that nobody takes (paused video): the rest must go on
+        for _ in range(5): subprocess.Popen(["adb","shell","(printf 'GET /1GB.zip HTTP/1.0\\r\\nHost: speedtest.tele2.net\\r\\n\\r\\n'; sleep 40) | timeout 40 nc -4 -w 40 speedtest.tele2.net 80 | (sleep 40)"])
+        time.sleep(6); o,n=run_during(20); check(f"{k} with paused downloads ({o}/{n})",o>=n-1); time.sleep(16)
     say("--- lock 15 s"); sh("input keyevent SLEEP"); time.sleep(10); o,n=run_during(12); check(f"{k} works while locked ({o}/{n})",o>=n-1)
     sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); check(k+" after unlock",net(5))
     say("--- lock, battery restricted (Android's strictest)"); sh("cmd appops set com.rex.vpn RUN_ANY_IN_BACKGROUND ignore; am set-standby-bucket com.rex.vpn restricted; cmd battery unplug")
