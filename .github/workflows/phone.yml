@@ -2,6 +2,7 @@ name: Phone test (no release)
 on:
   push:
     branches: ['test/phone']
+concurrency: { group: phone, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:

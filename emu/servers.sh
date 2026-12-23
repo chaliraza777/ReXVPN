@@ -12,7 +12,7 @@ useradd -m -s /bin/bash rexu || true; echo 'rexu:rexpass1' | chpasswd
 mkdir -p /run/sshd; ssh-keygen -A
 printf 'Port 20022\nPasswordAuthentication yes\nUsePAM yes\nAllowTcpForwarding yes\nPidFile /tmp/srv/sshd.pid\n' > sshd.conf
 /usr/sbin/sshd -f /tmp/srv/sshd.conf -E /tmp/out/sshd.log
-echo "rexssh://direct/rexu:rexpass1@10.0.2.2:20022?insecure=1#SSH" > ssh.link
+echo "rexssh://ssh/rexu:rexpass1@10.0.2.2:20022?insecure=1#SSH" > ssh.link
 # OpenVPN TCP
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj /CN=ca 2>/dev/null
 for n in server client; do openssl req -newkey rsa:2048 -nodes -keyout $n.key -out $n.csr -subj /CN=$n 2>/dev/null
