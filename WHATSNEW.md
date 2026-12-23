@@ -2,14 +2,16 @@
 
 - **Faster first page** with HTTP proxy, VLESS and Trojan configs on port 80
 - **Your configs stay safe** when the phone's secure storage is busy: the list comes back by itself
-- **Stays connected**: without internet the VPN stays on, and goes on at once when it is back
+- **Never gives up**: a VPN that worked stays on by itself. Without internet it waits, and it goes on within seconds when the internet is back, however long that took
+- **Lock and unlock**: right after unlock the app checks the connection and repairs it at once. If the phone itself stopped the app, the log says so
+- **Switching between Wi-Fi and mobile data** starts clean on the new network, so apps do not hang on old connections
 - **Connect and Ping** never wait for a subscription update, and Update all is faster
 - **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
-- **Notification**: name and speed also fit while it is closed; it always shows the config that is running
+- **Notification**: name, Proxy, Direct and total data also while it is closed; "No internet" when there is none
 - **HTTP proxy**: websites load every time, also when the answers arrive together on mobile data
 - **Hysteria2** links with a self-signed certificate and no pin connect too
 - **SSH and OpenVPN** try again when the server still counts the old session, instead of stopping with "wrong password"
-- **Battery**: the phone can sleep while there is no internet
+- **Battery**: asks once to be allowed to run while the phone is locked
 - Usage on the cards counts every byte once; Ping all keeps its results when the list refreshes
 
 # v1.0.31

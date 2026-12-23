@@ -1181,7 +1181,7 @@ class TunService : VpnService() {
      *  left, plain rectangular flag on the right. Totals + timer stay in the decorated header
      *  (subText + chronometer), so the card carries no redundant totals line.
      *  Text colours are set explicitly for the system dark/light card (defaults rendered too dark). */
-    private fun cardViews(name: String, text: String, small: Boolean = false): RemoteViews {
+    private fun cardViews(name: String, text: String, small: Boolean = false, total: String = ""): RemoteViews {
         val rv = RemoteViews(packageName, if (small) R.layout.notif_small else R.layout.notif_wave)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
@@ -1189,6 +1189,11 @@ class TunService : VpnService() {
         rv.setTextViewText(R.id.n_text, text)
         rv.setTextColor(R.id.n_title, if (night) 0xFFFFFFFF.toInt() else 0xFF14181F.toInt())
         rv.setTextColor(R.id.n_text, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
+        if (small && total.isNotEmpty()) {
+            rv.setViewVisibility(R.id.n_total, android.view.View.VISIBLE)
+            rv.setTextViewText(R.id.n_total, total)
+            rv.setTextColor(R.id.n_total, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
+        }
         plainFlag(Geo.flag(notifFlagCode()))?.let { rv.setImageViewBitmap(R.id.n_flag, it) }
         return rv
     }
@@ -1252,7 +1257,7 @@ class TunService : VpnService() {
         if (speed) {
             try {
                 b.setStyle(Notification.DecoratedCustomViewStyle())
-                    .setCustomContentView(cardViews(nameTitle(), full, small = true)).setCustomBigContentView(cardViews(nameTitle(), full))
+                    .setCustomContentView(cardViews(nameTitle(), full, small = true, total = Store.size(Core.sessRx + Core.sessTx))).setCustomBigContentView(cardViews(nameTitle(), full))
             } catch (e: Throwable) {
                 b.setStyle(Notification.BigTextStyle().bigText(full))   // OEM fallback
             }
