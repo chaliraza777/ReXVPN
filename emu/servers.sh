@@ -16,7 +16,7 @@ echo "rexssh://ssh/rexu:rexpass1@10.0.2.2:20022?insecure=1#SSH" > ssh.link
 # OpenVPN TCP
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj /CN=ca 2>/dev/null
 for n in server client; do openssl req -newkey rsa:2048 -nodes -keyout $n.key -out $n.csr -subj /CN=$n 2>/dev/null
- printf "extendedKeyUsage=${n}Auth\n" > e; openssl x509 -req -in $n.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out $n.crt -days 30 -extfile e 2>/dev/null; done
+ printf "keyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=${n}Auth\n" > e; openssl x509 -req -in $n.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out $n.crt -days 30 -extfile e 2>/dev/null; done
 cat > s.conf <<J
 port 20194
 proto tcp-server

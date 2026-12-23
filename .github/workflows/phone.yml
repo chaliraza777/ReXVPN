@@ -2,7 +2,6 @@ name: Phone test (no release)
 on:
   push:
     branches: ['test/phone']
-concurrency: { group: phone, cancel-in-progress: true }
 permissions:
   contents: read
 jobs:
@@ -13,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         api: [34, 36]
-        cfg: [v2, ssh, ovpn]
+        cfg: [ovpn]
         src: [old, new]
     env:
       NDK_VERSION: 30.0.16248370

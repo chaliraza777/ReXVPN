@@ -62,7 +62,10 @@ time.sleep(2)
 only=os.environ.get('ONLY','v2,ssh,ovpn').split(',')
 for k in only:
     say(f"===== {k} ====="); rx(do='go',id=k); time.sleep(6)
-    if not check(k+" connect",upto(40,label='first page') and vpn()): continue
+    for _ in range(40):
+        if vpn(): break
+        time.sleep(1)
+    if not check(k+" connect",vpn() and upto(40,label='first page')): continue
     say("notif "+notif()); x,t=shade(k+"-on"); closed(k+"-closed",x); close()
     say("--- lock 15 s"); sh("input keyevent SLEEP"); time.sleep(10); o,n=run_during(12); check(f"{k} works while locked ({o}/{n})",o>=n-1)
     sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); check(k+" after unlock",net(5))
