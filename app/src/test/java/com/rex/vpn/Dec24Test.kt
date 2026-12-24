@@ -68,6 +68,13 @@ class Dec24Test {
         assertEquals(0L to 0L, Store.decodeAdded("{\"x\":[-4,\"a\"]}")["x"])
     }
 
+    @Test fun theConnectionTimeIsNeverCut() {
+        assertEquals(1f, CapsuleGeo.wordScale(150, 72f, 46f, 25), 0f)
+        val s = CapsuleGeo.wordScale(130, 72f, 46f, 25)
+        assertTrue(s < 1f && 72f * s + 46f + 25 <= 130.01f)
+        assertEquals(0.7f, CapsuleGeo.wordScale(100, 72f, 46f, 25), 0f); assertEquals(0.8f, CapsuleGeo.timeScale(0.7f), 0f); assertEquals(1f, CapsuleGeo.timeScale(0.9f), 0f)
+    }
+
     @Test fun switchSheetHeightWhileSliding() {
         assertEquals(224, switchPageHeight(2, 100, 110, 24, 900))
         assertEquals(900, switchPageHeight(500, 100, 110, 24, 900))
