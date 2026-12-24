@@ -150,11 +150,7 @@ class SwitchActivity : Base() {
             val chrome = panel.paddingTop + panel.paddingBottom +
                 handle.measuredHeight + dp(6) + bar.measuredHeight +
                 (if (tabsRow.visibility == View.VISIBLE) tabsRow.measuredHeight else 0) +
-<<<<<<< HEAD
-                (if (divider.visibility == View.VISIBLE) divider.measuredHeight else 0) + dp(8)
-=======
                 (if (dots.visibility == View.VISIBLE) dots.measuredHeight else 0) + dp(8)
->>>>>>> feat/new-look
             most = switchListMaxHeight(resources.displayMetrics.heightPixels, chrome, dp(140))
             // It grows for a longer list, but never shrinks while open: the finger would suddenly be outside it.
             tall = maxOf(tall, wanted())
