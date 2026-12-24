@@ -225,7 +225,7 @@ class MainActivity : Base() {
         logEmpty.gravity = Gravity.CENTER
         logEmpty.setPadding(dp(32), dp(48), dp(32), 0)
         logEmpty.visibility = View.GONE
-        p2.addView(logEmpty, lp(MATCH, WRAP))
+        p2.addView(logEmpty, p2.indexOfChild(logList), lp(MATCH, WRAP))   // above the empty list, near the top
         logEmptyView = logEmpty
         logsOverlay = p2
 
