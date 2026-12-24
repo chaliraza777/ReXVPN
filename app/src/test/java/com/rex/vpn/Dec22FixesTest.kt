@@ -51,10 +51,11 @@ class Dec22FixesTest {
         assertEquals("""{"d":1}""", Store.joinSaved("""{"d":1}""", "{}"))
     }
 
-    @Test fun networkChangeKeepsPlainXrayConfigs() {
-        for (x in listOf("vless", "vmess", "trojan", "ss", "http", "socks")) assertEquals(x, 12_000L, netTryMs(x))
-        for (x in listOf("wg", "hy2", "udp", "dnstt", "vay", "slip", "v2dns")) assertEquals(x, 4_000L, netTryMs(x))
-        for (x in listOf("ssh", "ovpn")) assertEquals(x, 0L, netTryMs(x))
+    @Test fun workingConnectionIsNeverGivenUp() {
+        assertFalse(deadLine(2, 0)); assertTrue(deadLine(3, 0))
+        assertFalse(deadLine(9, 50_000))   // data still comes in
+        assertEquals(0, frozenSecs(2000, 2100)); assertEquals(0, frozenSecs(2000, 8000)); assertEquals(58, frozenSecs(2000, 60_000))
+        assertEquals(3_000L, againWait(3_000, 1)); assertEquals(10_000L, againWait(3_000, 11)); assertEquals(30_000L, againWait(3_000, 500))
     }
 
     @Test fun quicPinReaderAnswer() {

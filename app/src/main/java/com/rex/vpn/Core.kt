@@ -153,6 +153,8 @@ object Core {
     private fun mux(c: Context) = Store.flag(c, "mux", false) && !game(c)
     /** Auto-reconnect (default on): retry every 3 s after a failure, restart when the server stops answering. */
     fun auto(c: Context) = Store.flag(c, "autore", true)
+    /** Android's battery saver leaves this app alone. */
+    fun batteryFree(c: Context): Boolean = try { (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(c.packageName) } catch (e: Exception) { true }
 
     /** Kill switch (Settings, default off): if the VPN drops, traffic stays blocked inside the
      *  TUN instead of leaking direct, until it reconnects or the user disconnects manually.
