@@ -1,7 +1,7 @@
 name: Phone test (no release)
 on:
   push:
-    branches: ['test/phone']
+    branches: ['test/perf']
 permissions:
   contents: read
 jobs:
@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34, 36]
+        api: [34]
         cfg: [v2, ssh, ovpn]
         src: [new]
     env:
@@ -56,7 +56,7 @@ jobs:
           mkdir -p /tmp/ovout; cp /tmp/ovpn/b/openvpn /tmp/ovout/libovpn.so
       - name: Debug APK (x86_64)
         run: |
-          [ "${{ matrix.src }}" = old ] || git apply emu/fix.patch
+          true
           cp /tmp/ovout/libovpn.so app/src/main/jniLibs/x86_64/
           sed -i 's/abiFilters += listOf("arm64-v8a", "armeabi-v7a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
@@ -79,7 +79,7 @@ jobs:
       - name: Phone test
         timeout-minutes: 32
         env: { ONLY: '${{ matrix.cfg }}' }
-        run: python3 emu/run.py
+        run: python3 emu/perf.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}-${{ matrix.src }}', path: /tmp/out }

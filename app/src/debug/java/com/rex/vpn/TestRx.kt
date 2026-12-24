@@ -25,6 +25,7 @@ class TestRx : BroadcastReceiver() {
                 Log.i("REX", "TEST notif closed=[" + txt(n.contentView) + "] open=[" + txt(n.bigContentView) + "] head=[" + n.extras.getCharSequence("android.subText") + "]")
                 i.getStringExtra("tap")?.let { t -> val a = n.actions.firstOrNull { it.title.toString() == t }; Log.i("REX", "TEST tap $t " + (a != null)); a?.actionIntent?.send() }
             }
+            "many" -> Store.editProfiles(c) { l -> val a = l.first().link; for (i in 1..(i.getStringExtra("n")!!.toInt())) l.add(Profile("m$i", "default", a.substringBefore('#') + "#Server%20$i")) }
             "token" -> Log.i("REX", "TEST token " + Store.internalToken(c))
             "watch" -> {
                 val cm = c.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
