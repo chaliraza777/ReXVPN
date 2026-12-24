@@ -47,12 +47,12 @@ private class SheetLayout(context: Context) : LinearLayout(context) {
 internal fun switchPageHeight(rows: Int, rowPx: Int, emptyPx: Int, padPx: Int, maxPx: Int): Int =
     minOf(maxPx.toLong(), if (rows == 0) emptyPx.toLong() else rows.toLong() * rowPx + padPx).toInt()
 
-/** Between two pages the sheet grows or shrinks with the finger. */
+/** Between two pages the height moves with the finger. */
 internal fun switchBetween(a: Int, b: Int, part: Float): Int = (a + (b - a) * part.coerceIn(0f, 1f)).toInt()
 
 /**
- * Holds the pages. A few configs give a short sheet, many give the ~80% sheet and scroll inside; while the
- * finger slides from one group to the next the height moves along.
+ * Holds the pages. A few configs give a short sheet, many give the ~80% sheet and scroll inside; sliding to a
+ * longer group makes it grow with the finger.
  */
 private class PagesBox(context: Context, private val heightPx: () -> Int) : FrameLayout(context) {
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
@@ -81,6 +81,7 @@ class SwitchActivity : Base() {
     private var selId: String? = null
     private var allIn = false
     private var none = false              // no configs at all
+    private var tall = 0
     private var at = 0; private var part = 0f   // where the finger is, between page [at] and the next
     private var entering = true           // the first cards come in one after another, only once
     /** Cards that left the screen are used again, by every page: hundreds of configs need only a few cards. */
@@ -151,7 +152,9 @@ class SwitchActivity : Base() {
                 (if (divider.visibility == View.VISIBLE) divider.measuredHeight else 0) + dp(8)
             val max = switchListMaxHeight(resources.displayMetrics.heightPixels, chrome, dp(140))
             fun h(i: Int) = switchPageHeight(pages.getOrNull(i)?.size ?: 0, rowPx, dp(110), dp(24), max)
-            if (part > 0f && at + 1 < pages.size) switchBetween(h(at), h(at + 1), part) else h(at)
+            // It grows for a longer list, but never shrinks while open: the finger would suddenly be outside it.
+            tall = maxOf(tall, if (part > 0f && at + 1 < pages.size) switchBetween(h(at), h(at + 1), part) else h(at))
+            minOf(tall, max)
         }
         pager = ViewPager2(this)
         pager.offscreenPageLimit = 1
@@ -214,7 +217,7 @@ class SwitchActivity : Base() {
         val chipsVisible = if (shown.isEmpty()) View.GONE else View.VISIBLE
         tabsRow.visibility = chipsVisible
         divider.visibility = chipsVisible
-        at = shown.indexOfFirst { it.id == tab }.coerceAtLeast(0); part = 0f
+        at = shown.indexOfFirst { it.id == tab }.coerceAtLeast(0); part = 0f; tall = 0
         pager.adapter?.notifyDataSetChanged()
         pager.setCurrentItem(at, false)
         sheetPages.requestLayout()
@@ -383,7 +386,7 @@ class SwitchActivity : Base() {
             toast(if (Core.state == Core.ON) "Already connected" else "Already connecting"); finish(); return
         }
         Store.select(this, p.id)
-        Store.tab = p.group
+        Store.tab = p.group; Store.setStr(this, "tab", p.group)
         val name = p.node?.name ?: ""
         if (Core.state != Core.OFF) { toast("Switching to $name"); TunService.switchTo(this) }
         else if (android.net.VpnService.prepare(this) != null) {
