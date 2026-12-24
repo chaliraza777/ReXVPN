@@ -81,7 +81,7 @@ class SwitchActivity : Base() {
     private var selId: String? = null
     private var allIn = false
     private var none = false              // no configs at all
-    private var tall = 0
+    private var tall = 0; private var most = 0
     private var at = 0; private var part = 0f   // where the finger is, between page [at] and the next
     private var entering = true           // the first cards come in one after another, only once
     /** Cards that left the screen are used again, by every page: hundreds of configs need only a few cards. */
@@ -150,11 +150,10 @@ class SwitchActivity : Base() {
                 handle.measuredHeight + dp(6) + bar.measuredHeight +
                 (if (tabsRow.visibility == View.VISIBLE) tabsRow.measuredHeight else 0) +
                 (if (divider.visibility == View.VISIBLE) divider.measuredHeight else 0) + dp(8)
-            val max = switchListMaxHeight(resources.displayMetrics.heightPixels, chrome, dp(140))
-            fun h(i: Int) = switchPageHeight(pages.getOrNull(i)?.size ?: 0, rowPx, dp(110), dp(24), max)
+            most = switchListMaxHeight(resources.displayMetrics.heightPixels, chrome, dp(140))
             // It grows for a longer list, but never shrinks while open: the finger would suddenly be outside it.
-            tall = maxOf(tall, if (part > 0f && at + 1 < pages.size) switchBetween(h(at), h(at + 1), part) else h(at))
-            minOf(tall, max)
+            tall = maxOf(tall, wanted())
+            minOf(tall, most)
         }
         pager = ViewPager2(this)
         pager.offscreenPageLimit = 1
@@ -166,6 +165,7 @@ class SwitchActivity : Base() {
             override fun onPageScrolled(position: Int, offset: Float, px: Int) {
                 if (position == at && offset == part) return
                 at = position; part = offset
+                if (wanted() <= tall) return   // nothing to grow: no new layout for every step of the finger
                 if (sheetPages.isInLayout) sheetPages.post { sheetPages.requestLayout() } else sheetPages.requestLayout()
             }
         })
@@ -185,6 +185,12 @@ class SwitchActivity : Base() {
         setIntent(intent)
         tab = Store.selected(this)?.group ?: Store.tab.takeIf { it != MainActivity.ALL } ?: "default"
         if (::pager.isInitialized) draw()
+    }
+
+    /** Height for the page(s) in view now. */
+    private fun wanted(): Int {
+        fun h(i: Int) = switchPageHeight(pages.getOrNull(i)?.size ?: 0, rowPx, dp(110), dp(24), most)
+        return if (part > 0f && at + 1 < pages.size) switchBetween(h(at), h(at + 1), part) else h(at)
     }
 
     /** The height of one card with its gap, measured once with the phone's own font size. */
