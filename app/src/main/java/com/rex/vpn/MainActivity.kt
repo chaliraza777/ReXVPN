@@ -333,7 +333,7 @@ class MainActivity : Base() {
         status = label("Not Connected", 14.5f, C.onAccent, true)
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
         status.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        statusRow.addView(status)
+        statusRow.addView(status, lp(0, WRAP, 1f))   // on a narrow phone the word gets smaller, the time is never cut
         timerChip = label("", 10.5f, 0xFF5EEAD4.toInt(), true)
         timerChip.maxLines = 1
         timerChip.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
@@ -380,7 +380,10 @@ class MainActivity : Base() {
         val pillW = dp(CapsuleGeo.stackWidth(screenDp).toInt())
         stack.orientation = LinearLayout.VERTICAL
         stack.gravity = Gravity.CENTER_HORIZONTAL
-        stack.addView(statusRow, lp(pillW, dp(21)))
+        // like the config chip below: grows to the right when the time needs it, never over the power button
+        statusRow.minimumWidth = pillW
+        statusRow.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> v.translationX = ((r - l - pillW) / 2f).coerceAtLeast(0f) }
+        stack.addView(statusRow, lp(WRAP, dp(21)))
         // outlined speed pill: speeds on one line, TOTAL under them
         val speedPill = LinearLayout(this)
         speedPill.orientation = LinearLayout.VERTICAL
@@ -1122,6 +1125,9 @@ class MainActivity : Base() {
             drawDots(at)
         } else {
             pageGroups = groups   // fresh usage figures, same pages
+            // the group was changed outside this screen (Switch list): show its page, not only its marked tab
+            val at = groups.indexOfFirst { it.id == Store.tab }
+            if (at >= 0 && pager?.currentItem != at) { pager?.setCurrentItem(at, false); drawDots(at) }
         }
         // Tab chips: rebuild only when the group set/names change; selection just restyles.
         val chipKey = groups.joinToString("|") { it.id + ":" + it.name }
