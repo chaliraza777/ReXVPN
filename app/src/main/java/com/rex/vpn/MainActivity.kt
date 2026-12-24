@@ -40,10 +40,11 @@ class MainActivity : Base() {
         const val CONNECT = "com.rex.vpn.CONNECT"
         const val TOGGLE = "com.rex.vpn.TOGGLE"
         const val PING = "com.rex.vpn.PING"
+        const val GAME = "com.rex.vpn.GAME"
         /** The virtual "All configs" page (Settings toggle); never stored as a group. */
         const val ALL = "__all"
         /** Action chips on the Subscriptions screen: the config cards' look, a little bigger to tap. */
-        private const val SUB_ICON_DP = 32
+        private const val SUB_ICON_DP = 29
     }
     private val pool = Executors.newFixedThreadPool(6)
     /** Background work that never crashes when it lands after the screen closed
@@ -115,6 +116,7 @@ class MainActivity : Base() {
     private var logsIcon: Ico? = null
     private lateinit var pill: FrameLayout
     private var dots: List<View> = listOf()
+    private val DRAWER_DP = 268
     private val logAd = LogAd()
     private val ui = Handler(Looper.getMainLooper())
     private var lastListState = ""
@@ -142,7 +144,7 @@ class MainActivity : Base() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        clearHoldToggle()
+        holdShortcuts()
         Store.tab = Store.str(this, "tab", "default")   // remember the last subscription tab across restarts
         maybeCheckUpdate()
         val frame = FrameLayout(this)
@@ -154,11 +156,11 @@ class MainActivity : Base() {
         // top bar
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(6), dp(10), dp(4), dp(4))
+        bar.setPadding(dp(5), dp(6), dp(4), 0)
         bar.addView(ico("menu") { drawer(true) })
         bar.addView(label("ReX VPN", 19f, C.text, true).also {
-            it.setPadding(dp(8), 0, 0, 0); it.maxLines = 1
-            it.setAutoSizeTextTypeUniformWithConfiguration(13, 19, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            it.setPadding(dp(6), 0, 0, 0); it.maxLines = 1; it.gravity = Gravity.CENTER_VERTICAL
+            it.setAutoSizeTextTypeUniformWithConfiguration(13, 17, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }, lp(0, dp(30), 1f))
         bar.addView(ico("paste") { importClipboard() })
         bar.addView(ico("qr") { scanQr() })
@@ -177,7 +179,7 @@ class MainActivity : Base() {
         hs.isHorizontalScrollBarEnabled = false
         tabs = LinearLayout(this)
         tabs.gravity = Gravity.CENTER_VERTICAL
-        tabs.setPadding(dp(12), dp(6), dp(12), dp(6))
+        tabs.setPadding(dp(12), dp(4), dp(12), dp(6))
         tabsScroll = hs
         hs.addView(tabs)
         root.addView(hs)
@@ -197,16 +199,14 @@ class MainActivity : Base() {
         lb.gravity = Gravity.CENTER_VERTICAL
         lb.setPadding(dp(16), dp(10), dp(8), dp(4))
         lb.addView(label("Logs", 17f, C.text, true), lp(0, WRAP, 1f))
-        val lv = label("⚡", 17f, C.amber, true)
-        lv.gravity = Gravity.CENTER
+        val lv = Ico(this, "bolt")
         lv.contentDescription = "Continuous ping"
         lv.setOnClickListener { liveTap() }
         liveBtn = lv
         lb.addView(lv, lp(dp(36), dp(36)).also { it.marginEnd = dp(4) })
         lb.addView(rowIco("copy", C.accent) { copyText(synchronized(Core.logs) { Core.logs.joinToString("\n") { BannerHtml.plainLogLine(it) } }) })
         lb.addView(rowIco("trash", C.red) { Core.clearLogs() })
-        val logsClose = label("✕", 17f, C.muted, true)
-        logsClose.gravity = Gravity.CENTER
+        val logsClose = Ico(this, "close"); logsClose.color = C.muted
         logsClose.contentDescription = "Close logs"
         logsClose.background = press(0x00000000, dp(18).toFloat())
         logsClose.setOnClickListener { showLogs(false) }
@@ -330,7 +330,7 @@ class MainActivity : Base() {
         val statusRow = LinearLayout(this)
         statusRow.orientation = LinearLayout.HORIZONTAL
         statusRow.gravity = Gravity.CENTER
-        status = label("Not Connected", 14.5f, C.onAccent, true)
+        status = label("Not Connected", 14f, C.onAccent, true)
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
         statusRow.addView(status)
         timerChip = label("", 10.5f, 0xFF5EEAD4.toInt(), true)
@@ -348,7 +348,7 @@ class MainActivity : Base() {
         fab.orientation = LinearLayout.VERTICAL
         fab.gravity = Gravity.CENTER
         fab.contentDescription = "Connect"
-        fab.background = fabBg(C.deep, C.accent)
+        fab.background = fabBg(0xFF7F70F7.toInt(), 0xFF6A35E0.toInt())
         fab.elevation = dp(4).toFloat()
         fabIcon = Ico(this, "power"); fabIcon.color = C.onAccent; fabIcon.glyphScale = 0.72f
         // icon/spinner scale with the button so nothing clips on small screens
@@ -447,9 +447,7 @@ class MainActivity : Base() {
         pill.enterAnim()
 
         // 🎮 Game mode inside the capsule, right beside LOGS (mirrors the power button on the left)
-        val gm = label("🎮", 17f, C.onAccent, true)
-        gm.gravity = Gravity.CENTER
-        gm.contentDescription = "Game mode"
+        val gm = Ico(this, "game")
         gm.setOnClickListener { gameTap() }
         gm.setOnLongClickListener { gameInfo(); true }
         gameBtn = gm
@@ -484,7 +482,7 @@ class MainActivity : Base() {
     private fun pageType(id: String): Int { val k = "$pageGen|$id"; val i = pageTypeIds.indexOf(k); if (i >= 0) return i; pageTypeIds.add(k); return pageTypeIds.size - 1 }
     /** Subscription id → name, for the small "📂 name" on the All page. */
     private var groupNames: Map<String, String> = mapOf()
-    private var gameBtn: TextView? = null
+    private var gameBtn: Ico? = null
 
     /** 🎮 Game mode on / off. Connected: reconnects with the new settings in a second. */
     private fun gameTap() {
@@ -507,12 +505,13 @@ class MainActivity : Base() {
     private fun drawGame() {
         val b = gameBtn ?: return
         val on = Core.game(this)
-        // inside the purple capsule: amber circle when on, soft glass circle when off
+        // inside the capsule: gold when on, soft white when off
+        b.color = if (on) 0xFFFFE08A.toInt() else C.onAccent
         b.background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x40FFFFFF),
-            box(if (on) C.amber else 0x26FFFFFF, dp(20).toFloat(), if (on) C.amber else 0x55FFFFFF, dp(1)), null)
-        b.alpha = if (on) 1f else 0.95f
+            box(if (on) 0xFF7A4C06.toInt() else 0x1FFFFFFF, dp(20).toFloat(), if (on) 0xFFFFE08A.toInt() else 0x59FFFFFF, dp(1)), null)
+        b.contentDescription = if (on) "Game mode, on" else "Game mode"
     }
-    private var liveBtn: TextView? = null
+    private var liveBtn: Ico? = null
 
     /** ⚡ in the log header: continuous ping (every 2 s through the tunnel, written in the log) on / off. */
     private fun liveTap() {
@@ -528,20 +527,26 @@ class MainActivity : Base() {
         val b = liveBtn ?: return
         if (lastLive == Core.live) return   // drawState runs per log line; don't realloc the bg each time
         lastLive = Core.live
-        b.setTextColor(if (Core.live) C.onAccent else C.amber)
-        b.background = box(if (Core.live) C.amber else (C.amber and 0x00FFFFFF) or 0x22000000, dp(18).toFloat())
+        b.color = if (Core.live) (if (C.light) C.onAccent else 0xFF2A1D00.toInt()) else C.amber
+        b.background = box(if (Core.live) C.amber else C.soft(C.amber), dp(18).toFloat())
     }
     private var drawerView: FrameLayout? = null
     private val errs = HashMap<String, String>()
     private val geoCodes = HashMap<String, String?>()   // host -> country code (null = asked, unknown)
     private val geoBusy = HashSet<String>()             // hosts with a lookup already running
 
-    /** No long-press Rex Toggle shortcut (Ali asked to remove it): clear any
-     *  dynamic one an older build published. The widget Rex Toggle stays. */
-    private fun clearHoldToggle() {
+    /** Hold the app icon: Connect / Stop, Switch config, Ping all (from the manifest) and Game mode. They carry
+     *  this app's own token, so they work at once, and no other app can use them. */
+    private fun holdShortcuts() {
         try {
             val sm = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
-            sm.removeDynamicShortcuts(listOf("toggle"))
+            fun one(id: String, t: String, icon: Int, i: Intent, rank: Int) = android.content.pm.ShortcutInfo.Builder(this, id)
+                .setShortLabel(t).setLongLabel(t).setIcon(android.graphics.drawable.Icon.createWithResource(this, icon)).setRank(rank)
+                .setIntent(i.putExtra("rx_token", Store.internalToken(this)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)).build()
+            sm.dynamicShortcuts = listOf(
+                one("quick_connect", "Connect / Stop", R.drawable.ic_sc_connect, Intent(this, ToggleActivity::class.java).setAction(TOGGLE), 0),
+                one("quick_switch", "Switch config", R.drawable.ic_sc_switch, Intent(this, SwitchActivity::class.java).setAction(Intent.ACTION_VIEW), 1),
+                one("quick_game", "Game mode", R.drawable.ic_sc_game, Intent(this, MainActivity::class.java).setAction(GAME), 2))
         } catch (e: Exception) { }
     }
 
@@ -587,22 +592,18 @@ class MainActivity : Base() {
         return v
     }
 
-    /** A menu row: line icon + text (used by the ⋮ menu and the side menu). */
+    /** A menu row: icon on its soft square + text (used by the ⋮ menu and the side menu). */
     private fun menuRow(kind: String, t: String, sub: String = "", tint: Int = C.accent, go: () -> Unit): View {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.setPadding(dp(14), dp(10), dp(18), dp(10))
-        r.background = press(0x00000000, dp(10).toFloat())
-        val ib = FrameLayout(this)
-        ib.background = box((tint and 0x00FFFFFF) or 0x22000000, dp(10).toFloat())
-        val ic = Ico(this, kind); ic.color = tint
-        ib.addView(ic, FrameLayout.LayoutParams(dp(34), dp(34)))
-        r.addView(ib, lp(dp(34), dp(34)))
+        r.setPadding(dp(8), dp(6), dp(10), dp(6))
+        r.background = press(0x00000000, dp(13).toFloat())
+        r.addView(iconBox(kind, tint, 31))
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.setPadding(dp(14), 0, 0, 0)
-        c.addView(label(t, 15f, C.text))
-        if (sub.isNotEmpty()) c.addView(label(sub, 11f, C.muted))
+        c.setPadding(dp(12), 0, 0, 0)
+        c.addView(label(t, 14.5f, if (tint == C.red && sub.isEmpty()) C.red else C.text))
+        if (sub.isNotEmpty()) c.addView(label(sub, 11f, C.muted).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
         r.addView(c, lp(0, WRAP, 1f))
         r.setOnClickListener { go() }
         return r
@@ -612,18 +613,18 @@ class MainActivity : Base() {
     private fun moreMenu(anchor: View) {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.background = glass(C.card, dp(18).toFloat(), C.line, 1)
+        col.background = glass(C.sheet, dp(20).toFloat(), C.line, 1)
         col.elevation = dp(12).toFloat()
         col.setPadding(dp(6), dp(6), dp(6), dp(6))
-        val pw = android.widget.PopupWindow(col, dp(250), WRAP, true)
+        val pw = android.widget.PopupWindow(col, dp(232), WRAP, true)
         fun add(k: String, t: String, tint: Int = C.accent, go: () -> Unit) = col.addView(menuRow(k, t, "", tint) { pw.dismiss(); go() }, lp(MATCH, WRAP))
         val g = Store.groups(this).firstOrNull { it.id == Store.tab && it.id != "default" }
         add("bolt", "Ping all", C.green) { pingAll() }
         add("sort", "Sort by ping") { sortByPing() }
-        if (g != null) add("refresh", "Update subscription") { update(g) }
+        if (g != null) add("refresh", "Update subscription", C.green) { update(g) }
         add("link", "Add subscription") { addSub() }
-        add("log", "Import from file") { openFile.launch(arrayOf("*/*")) }
-        add("share", "Export this tab to file") {
+        add("log", "Import from file", C.blue) { openFile.launch(arrayOf("*/*")) }
+        add("share", "Export this tab to file", C.blue) {
             val lines = list.filter { it.node?.locked != true && !Lock.isLockedLink(it.link) }.mapNotNull { it.node?.toLink() ?: it.link }   // locked configs are never exported (by node or by raw link)
             if (lines.isEmpty()) toast("Nothing to export here") else saveText(Store.groups(this).firstOrNull { it.id == Store.tab }?.name ?: "configs", lines.joinToString("\n"))
         }
@@ -631,7 +632,7 @@ class MainActivity : Base() {
         pw.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
         pw.elevation = dp(12).toFloat()
         pw.animationStyle = android.R.style.Animation_Dialog
-        pw.showAsDropDown(anchor, -dp(206), -dp(4))
+        pw.showAsDropDown(anchor, -dp(188), -dp(4))
     }
 
     /** Settings → "All configs in Default". */
@@ -674,23 +675,23 @@ class MainActivity : Base() {
     private var drawerHead: LinearLayout? = null
     private fun buildDrawer(frame: FrameLayout): FrameLayout {
         val over = FrameLayout(this)
-        over.setBackgroundColor(0x99000000.toInt())
+        over.setBackgroundColor(0x80000000.toInt())
         over.visibility = View.GONE
         over.setOnClickListener { drawer(false) }
         val panel = LinearLayout(this)
         panel.orientation = LinearLayout.VERTICAL
-        val pbg = android.graphics.drawable.GradientDrawable().also { it.colors = intArrayOf(C.card, C.bg); val r = dp(22).toFloat(); it.cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) }
+        val pbg = android.graphics.drawable.GradientDrawable().also { it.setColor(C.sheet); val r = dp(22).toFloat(); it.cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f) }
         panel.background = pbg
         panel.isClickable = true
         panel.elevation = dp(16).toFloat()
-        panel.setPadding(dp(12), dp(34), dp(12), dp(16))
+        panel.setPadding(dp(10), dp(30), dp(10), dp(12))
         val v = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
 
         // header
         val head = LinearLayout(this)
         head.orientation = LinearLayout.VERTICAL
-        head.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(C.deep, C.accent)).also { it.cornerRadius = dp(18).toFloat() }
-        head.setPadding(dp(16), dp(16), dp(16), dp(16))
+        head.background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF6456EE.toInt(), 0xFF7434E4.toInt())).also { it.cornerRadius = dp(17).toFloat() }
+        head.setPadding(dp(13), dp(13), dp(13), dp(13))
         val hr = LinearLayout(this)
         hr.gravity = Gravity.CENTER_VERTICAL
         val logo = ImageView(this)
@@ -699,7 +700,7 @@ class MainActivity : Base() {
         logo.contentDescription = "ReX VPN"
         // Hold the logo: pin the Rex Toggle shortcut to the home screen.
         logo.setOnLongClickListener { pinRexToggle(); true }
-        hr.addView(logo, lp(dp(46), dp(46)))
+        hr.addView(logo, lp(dp(40), dp(40)))
         val tc = LinearLayout(this)
         tc.orientation = LinearLayout.VERTICAL
         tc.setPadding(dp(12), 0, 0, 0)
@@ -709,31 +710,32 @@ class MainActivity : Base() {
         head.addView(hr)
         val st = LinearLayout(this)
         st.orientation = LinearLayout.VERTICAL
-        st.background = box(0x26FFFFFF, dp(12).toFloat())
-        st.setPadding(dp(12), dp(9), dp(12), dp(9))
-        head.addView(st, lp(MATCH, WRAP).also { it.topMargin = dp(14) })
+        st.background = box(0x521E0A5A, dp(11).toFloat())
+        st.setPadding(dp(11), dp(8), dp(11), dp(8))
+        head.addView(st, lp(MATCH, WRAP).also { it.topMargin = dp(11) })
         drawerHead = st
         panel.addView(head, lp(MATCH, WRAP))
 
         val items = LinearLayout(this)
         items.orientation = LinearLayout.VERTICAL
-        items.setPadding(0, dp(10), 0, 0)
+        items.setPadding(0, dp(2), 0, 0)
         fun item(k: String, t: String, sub: String = "", tint: Int = C.accent, go: () -> Unit) = items.addView(menuRow(k, t, sub, tint) { drawer(false); go() }, lp(MATCH, WRAP))
-        fun sec(t: String) = items.addView(label(t.uppercase(), 11f, C.muted, true).also { it.setPadding(dp(16), dp(12), 0, dp(4)); it.letterSpacing = 0.08f })
-        item("link", "Subscriptions", "Your subscription links: update, share, edit, delete") { showSubs() }
+        fun sec(t: String) = items.addView(label(t, 11f, C.muted, true).also { it.setPadding(dp(8), dp(9), 0, dp(2)) })
+        sec("Configs")
+        item("link", "Subscriptions", "Update, share, edit, delete") { showSubs() }
         sec("Tools")
-        item("globe", "IP + DNS leak test", "Public IP, country, ISP and DNS check") { myIp() }
+        item("globe", "IP + DNS leak test", "IP, country, ISP and DNS", C.green) { myIp() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
-        item("tile", "Add Rex Toggle", "Connect / stop shortcut on the home screen") { pinRexToggle() }
-        item("log", "Logs") { showLogs(true) }
-        item("usage", "Usage", "Day, week and month usage card") { startActivity(Intent(this, UsageActivity::class.java)) }
-        item("id", "My device ID", "For configs locked to this phone") { showDeviceId() }
+        item("tile", "Add Rex Toggle", "Shortcut on the home screen", C.green) { pinRexToggle() }
+        item("log", "Logs", "What the VPN is doing", C.blue) { showLogs(true) }
+        item("usage", "Usage", "Day, week and month", C.gold) { startActivity(Intent(this, UsageActivity::class.java)) }
+        item("id", "My device ID", "For configs locked to this phone", C.blue) { showDeviceId() }
         sec("App")
-        item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme") { Store.setFlag(this, "light", !C.light); recreate() }
-        item("globe", "Rules", "Block ads / torrent, sites direct or through the VPN") { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "rules")) }
-        item("apps", "App filter", "Choose which apps use the VPN") { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "apps")) }
-        item("gear", "Settings") { startActivity(Intent(this, SettingsActivity::class.java)) }
-        item("info", "About") {
+        item(if (C.light) "moon" else "sun", if (C.light) "Dark theme" else "Light theme", if (C.light) "Pure black background" else "White background") { Store.setFlag(this, "light", !C.light); recreate() }
+        item("shield", "Rules", "Block ads, choose sites", C.red) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "rules")) }
+        item("apps", "App filter", "Which apps use the VPN", C.blue) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "apps")) }
+        item("gear", "Settings", "Connection, network, look") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        item("info", "About", "Version and updates", C.gold) {
             AlertDialog.Builder(this).setTitle("ReX VPN $v")
                 .setMessage("A simple VPN client for your own servers (any V2Ray panel).\nOpen source: github.com/chaliraza777/ReXVPN")
                 .setPositiveButton("OK", null).show()
@@ -743,7 +745,7 @@ class MainActivity : Base() {
         sv.addView(items)
         panel.addView(sv, lp(MATCH, 0, 1f))
         panel.addView(label("For your own servers only", 11f, C.muted).also { it.gravity = Gravity.CENTER; it.setPadding(0, dp(8), 0, 0) }, lp(MATCH, WRAP))
-        over.addView(panel, FrameLayout.LayoutParams(dp(300), MATCH, Gravity.START))
+        over.addView(panel, FrameLayout.LayoutParams(dp(DRAWER_DP), MATCH, Gravity.START))
         frame.addView(over, FrameLayout.LayoutParams(MATCH, MATCH))
         return over
     }
@@ -754,7 +756,7 @@ class MainActivity : Base() {
         val n = selectedProfile?.node
         val (t, col) = when (Core.state) { Core.ON -> "● Connected" to 0xFF7CF5BE.toInt(); Core.CONNECTING -> "● Connecting…" to 0xFFFFD98A.toInt(); Core.BLOCKED -> "🛡 Blocked · kill switch" to 0xFFF0B44C.toInt(); else -> "○ Not connected" to C.onAccent }
         st.addView(label(t, 13f, col, true))
-        st.addView(label(n?.name?.ifEmpty { "No name" } ?: "No config selected", 13f, C.onAccent).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
+        st.addView(label(n?.name?.ifEmpty { "No name" } ?: "No config selected", 13.5f, C.onAccent, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
         if (n != null) st.addView(label(n.label + (if (Core.state == Core.ON) "  ·  " + Store.size(Core.sessRx + Core.sessTx) else ""), 11f, 0xCCFFFFFF.toInt()))
     }
 
@@ -764,11 +766,11 @@ class MainActivity : Base() {
         if (open) {
             drawHead()
             o.visibility = View.VISIBLE
-            panel.translationX = -dp(300).toFloat()
+            panel.translationX = -dp(DRAWER_DP).toFloat()
             panel.animate().translationX(0f).setDuration(180).start()
             o.alpha = 0f; o.animate().alpha(1f).setDuration(180).start()
         } else {
-            panel.animate().translationX(-dp(300).toFloat()).setDuration(160).start()
+            panel.animate().translationX(-dp(DRAWER_DP).toFloat()).setDuration(160).start()
             o.animate().alpha(0f).setDuration(160).withEndAction { o.visibility = View.GONE }.start()
         }
     }
@@ -895,18 +897,19 @@ class MainActivity : Base() {
         if (stream != null) { confirmFile(stream); return }
         if (i?.action == Intent.ACTION_VIEW && (i.data?.scheme == "content" || i.data?.scheme == "file")) { i.data?.let { confirmFile(it) }; return }
         when (i?.action) {
-            CONNECT, TOGGLE, PING -> {
+            CONNECT, TOGGLE, PING, GAME -> {
                 val act = i.action
                 val run = {
                     when (act) {
                         CONNECT -> if (Core.state == Core.OFF) toggle()
                         TOGGLE -> toggle()
+                        GAME -> gameTap()
                         else -> ui.postDelayed({ pingAll() }, 300)
                     }
                 }
                 if (i.getStringExtra("rx_token") == Store.internalToken(this)) run()
                 else AlertDialog.Builder(this).setTitle("ReX VPN")
-                    .setMessage(if (act == PING) "Ping all configs?" else if (Core.state == Core.OFF) "Connect the VPN?" else "Disconnect the VPN?")
+                    .setMessage(if (act == PING) "Ping all configs?" else if (act == GAME) "Turn Game mode on or off?" else if (Core.state == Core.OFF) "Connect the VPN?" else "Disconnect the VPN?")
                     .setPositiveButton("Yes") { _, _ -> run() }.setNegativeButton("No", null).show()
                 return
             }
@@ -953,7 +956,7 @@ class MainActivity : Base() {
     private fun drawDots(p: Int) {
         // fixed-size dots, scaled not resized: changing layout width mid-swipe caused a visible jump
         dots.forEachIndexed { i, v ->
-            v.background = box(C.accent, dp(3).toFloat())
+            v.background = box(C.fill, dp(3).toFloat())
             v.animate().scaleX(if (i == p) 3f else 1f).alpha(if (i == p) 1f else 0.45f).setDuration(180).start()
         }
     }
@@ -1079,10 +1082,7 @@ class MainActivity : Base() {
     /** Restyle cached tab chips for the current selection (no rebuild, no reload). */
     private fun restyleTabs() {
         for ((id, chip) in tabChips) {
-            val on = id == Store.tab
-            chip.setTextColor(if (on) C.onAccent else C.text)
-            chip.typeface = if (on) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-            chip.background = press(if (on) C.accent else C.card, dp(16).toFloat(), if (on) C.accent else C.line, 1)
+            chipLook(chip, id == Store.tab)
         }
         // keep the selected chip on screen when swiping pages
         val chip = tabChips[Store.tab] ?: return
@@ -1117,7 +1117,7 @@ class MainActivity : Base() {
             val ds = ArrayList<View>()
             for (i in groups.indices) {
                 val d = View(this)
-                d.background = box(C.accent, dp(3).toFloat())
+                d.background = box(C.fill, dp(3).toFloat())
                 dotsRow.addView(d, lp(dp(6), dp(6)).also { if (i < groups.size - 1) it.marginEnd = dp(14) })
                 ds.add(d)
             }
@@ -1136,11 +1136,10 @@ class MainActivity : Base() {
         if (chipKey != tabChipKey) {
             tabChipKey = chipKey
             tabs.removeAllViews(); tabChips.clear()
-            val add = label("＋", 18f, C.onAccent, true)
-            add.gravity = Gravity.CENTER
-            add.background = press(C.accent, dp(12).toFloat())
+            val add = Ico(this, "add"); add.color = C.onAccent
+            add.background = press(C.fill, dp(11).toFloat())
             add.setOnClickListener { addSub() }
-            tabs.addView(add, lp(dp(36), dp(36)).also { it.marginEnd = dp(8) })
+            tabs.addView(add, lp(dp(32), dp(32)).also { it.marginEnd = dp(8) })
             for (g in groups) {
                 val c = chip(g.name, g.id == Store.tab)
                 c.setOnClickListener { selectTab(g.id, true) }
@@ -1189,10 +1188,10 @@ class MainActivity : Base() {
      *  blue connecting, dark red while the kill switch holds. */
     private fun barBg(state: Int): android.graphics.drawable.GradientDrawable {
         val colors = when (state) {
-            Core.ON -> intArrayOf(0xFF0F766E.toInt(), 0xFF115E59.toInt(), 0xFF042F2E.toInt())
-            Core.CONNECTING -> intArrayOf(0xFF2563EB.toInt(), 0xFF1D4ED8.toInt(), 0xFF172554.toInt())
+            Core.ON -> intArrayOf(0xFF11766B.toInt(), 0xFF0B5A51.toInt(), 0xFF06302F.toInt())
+            Core.CONNECTING -> intArrayOf(0xFF2563C9.toInt(), 0xFF1A4796.toInt(), 0xFF0D2656.toInt())
             Core.BLOCKED -> intArrayOf(0xFF991B1B.toInt(), 0xFF7F1D1D.toInt(), 0xFF450A0A.toInt())
-            else -> intArrayOf(0xFF8B5CF6.toInt(), 0xFF6D28D9.toInt(), 0xFF4C1D95.toInt())
+            else -> intArrayOf(0xFF6A5AF0.toInt(), 0xFF5038C4.toInt(), 0xFF2D1B85.toInt())
         }
         val g = android.graphics.drawable.GradientDrawable(
             android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors)
@@ -1267,16 +1266,16 @@ class MainActivity : Base() {
         fab.animate().cancel(); fab.scaleX = 1f; fab.scaleY = 1f
         pill.background = barBg(Core.state)
         fab.background = when (Core.state) {
-            Core.ON -> fabBg(0xFF14B8A6.toInt(), 0xFF0F766E.toInt())
+            Core.ON -> fabBg(0xFF18B5A4.toInt(), 0xFF0F7D72.toInt())
             Core.CONNECTING -> fabBg(0xFF3B82F6.toInt(), 0xFF1D4ED8.toInt())
             Core.BLOCKED -> fabBg(0xFFEF4444.toInt(), 0xFFB91C1C.toInt())
-            else -> fabBg(C.deep, C.accent)
+            else -> fabBg(0xFF7F70F7.toInt(), 0xFF6A35E0.toInt())
         }
         fabRing.background = ringBg(when (Core.state) {
             Core.ON -> 0xFF5EEAD4.toInt()
-            Core.CONNECTING -> 0xFF93C5FD.toInt()
+            Core.CONNECTING -> 0xFFA9D0FF.toInt()
             Core.BLOCKED -> 0xFFFCA5A5.toInt()
-            else -> 0x66FFFFFF.toInt()
+            else -> 0xFFCFC7FF.toInt()
         })
         val connecting = Core.state == Core.CONNECTING
         fabIcon.visibility = if (connecting) View.GONE else View.VISIBLE
@@ -1425,11 +1424,11 @@ class MainActivity : Base() {
     private fun addMenu() {
         sheet("Add config", listOf(
             Item("link", "Add subscription") { addSub() },
-            Item("paste", "Import from clipboard") { importClipboard() },
-            Item("qr", "Scan QR code") { scanQr() },
-            Item("log", "Import from file") { openFile.launch(arrayOf("*/*")) },
-            Item("edit", "Add manual config", C.accent) { manual("vless") },
-        ))
+            Item("paste", "Import from clipboard", tint = C.green) { importClipboard() },
+            Item("qr", "Scan QR code", tint = C.blue) { scanQr() },
+            Item("log", "Import from file", tint = C.gold) { openFile.launch(arrayOf("*/*")) },
+            Item("edit", "Add manual config") { manual("vless") },
+        ), arrows = true)
     }
 
     private fun manual(type: String) { startActivity(Intent(this, EditActivity::class.java).putExtra("type", type).putExtra("group", "default")) }
@@ -1554,7 +1553,6 @@ class MainActivity : Base() {
         bar.addView(upAll, lp(WRAP, WRAP))
         bar.addView(ico("plus") { addSub() }.also { it.contentDescription = "Add subscription" })
         root.addView(bar)
-        root.addView(View(this).also { it.setBackgroundColor(C.line) }, lp(MATCH, dp(1)).also { it.leftMargin = dp(12); it.rightMargin = dp(12) })
         val list = LinearLayout(this)
         list.orientation = LinearLayout.VERTICAL
         list.setPadding(dp(12), dp(8), dp(12), dp(24))
@@ -1608,21 +1606,21 @@ class MainActivity : Base() {
             val card = LinearLayout(this)
             card.orientation = LinearLayout.VERTICAL
             card.background = box(C.card, dp(16).toFloat(), C.line, 1)
-            card.setPadding(dp(14), dp(12), dp(12), dp(12))
+            card.setPadding(dp(12), dp(9), dp(10), dp(10))
             // name + automatic update switch
             val top = LinearLayout(this)
             top.gravity = Gravity.CENTER_VERTICAL
             top.addView(label(g.name, 16f, C.text, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END }, lp(0, WRAP, 1f))
             top.addView(label("Auto update", 12f, C.muted).also { it.setPadding(dp(8), 0, dp(8), 0) })
-            val sw = subSwitch(g.auto && SubSync.autoOn(this))
+            val sw = switchView(g.auto && SubSync.autoOn(this))
             sw.contentDescription = "Auto update " + g.name
             sw.setOnClickListener {
                 if (!SubSync.autoOn(this)) { toast("Turn on Auto update subscription in Settings first"); return@setOnClickListener }
                 val now = Store.editGroups(this) { all -> all.firstOrNull { it.id == g.id }?.let { it.auto = !it.auto; it.auto } } ?: return@setOnClickListener
                 g.auto = now
-                paintSubSwitch(sw, now)
+                sw.paintSwitch(now)
             }
-            top.addView(sw, lp(dp(46), dp(26)))
+            top.addView(sw)
             card.addView(top, lp(MATCH, WRAP))
             card.addView(label(g.url, 12f, C.muted).also { it.maxLines = 2; it.ellipsize = TextUtils.TruncateAt.END; it.setPadding(0, dp(4), 0, 0) }, lp(MATCH, WRAP))
             val busy = SubSync.busy(g.id)
@@ -1649,23 +1647,9 @@ class MainActivity : Base() {
                 try { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, g.url), null)) } catch (e: Exception) { }
             }
             act("trash", "Delete", C.red) { deleteSub(g) }
-            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(8) })
-            list.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
+            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(6) })
+            list.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(8) })
         }
-    }
-
-    private fun subSwitch(on: Boolean): LinearLayout {
-        val s = LinearLayout(this)
-        s.setPadding(dp(3), dp(3), dp(3), dp(3))
-        s.addView(View(this), lp(dp(20), dp(20)))
-        paintSubSwitch(s, on)
-        return s
-    }
-
-    private fun paintSubSwitch(s: LinearLayout, on: Boolean) {
-        s.gravity = if (on) Gravity.END else Gravity.START
-        s.background = box(if (on) C.deep else C.line, dp(13).toFloat())
-        s.getChildAt(0)?.background = box(if (on) -0x1 else C.muted, dp(10).toFloat())
     }
 
     private fun deleteSub(g: Group) {
@@ -1984,18 +1968,16 @@ class MainActivity : Base() {
      *  small rounded rectangle, never a circle. */
     private fun smallBox(t: TextView, color: Int) {
         t.setTextColor(color)
-        t.background = box((color and 0x00FFFFFF) or 0x26000000,
-            dp(RowStyle.CHIP_RADIUS_DP).toFloat(), (color and 0x00FFFFFF) or 0x59000000, 1)
+        t.background = box(C.soft(color), dp(RowStyle.CHIP_RADIUS_DP).toFloat(), C.edge(color), 1)
     }
 
     /** Row action chip: line icon on a soft accent-tint rounded square (a little highlighted). */
     private fun rowChip(kind: String, color: Int, desc: String): View {
         val v = Ico(this, kind)
         v.color = color
-        v.glyphScale = 0.56f
+        v.glyphScale = 0.6f
         v.contentDescription = desc
-        v.background = press((color and 0x00FFFFFF) or 0x24000000, dp(9).toFloat(),
-            (color and 0x00FFFFFF) or 0x59000000, 1)
+        v.background = press(C.soft(color), dp(9).toFloat(), C.edge(color), 1)
         v.layoutParams = lp(dp(RowStyle.ICON_DP), dp(RowStyle.ICON_DP))
         return v
     }
@@ -2017,8 +1999,8 @@ class MainActivity : Base() {
         val panelUsed = g.up + g.down
         if (panelUsed == 0L && g.total == 0L && g.expire == 0L && cfgUsed == 0L) { subCard.visibility = View.GONE; return }
         subCard.visibility = View.VISIBLE
-        subCard.background = glass(C.card, dp(18).toFloat(), C.line, 1)
-        subCard.setPadding(dp(14), dp(10), dp(14), dp(10))
+        subCard.background = glass(C.card, dp(16).toFloat(), C.line, 1)
+        subCard.setPadding(dp(12), dp(8), dp(12), dp(8))
         val top = LinearLayout(this)
         top.gravity = Gravity.CENTER_VERTICAL
         val used = if (panelUsed > 0 || g.total > 0) panelUsed else cfgUsed
@@ -2034,7 +2016,7 @@ class MainActivity : Base() {
             val track = FrameLayout(this)
             track.background = box(C.line, dp(3).toFloat())
             val fill = View(this)
-            fill.background = box(if (f > 0.9) C.red else if (f > 0.7) C.amber else C.accent, dp(3).toFloat())
+            fill.background = box(if (f > 0.9) C.red else if (f > 0.7) C.amber else C.fill, dp(3).toFloat())
             track.addView(fill, FrameLayout.LayoutParams(0, MATCH))
             track.post { fill.layoutParams = FrameLayout.LayoutParams((track.width * f).toInt().coerceAtLeast(dp(4)), MATCH) }
             subCard.addView(track, lp(MATCH, dp(6)).also { it.topMargin = dp(8) })
@@ -2051,7 +2033,7 @@ class MainActivity : Base() {
      *  holder's current profile, so a recycled row can never act on a stale config. */
     private class RowHolder(
         val wrap: FrameLayout, val card: LinearLayout,
-        val name: TextView, val host: TextView, val proto: TextView,
+        val name: TextView, val live: View, val host: TextView, val proto: TextView,
         val ping: TextView, val usage: TextView, val flag: TextView,
         val watchB: View, val shareB: View, val editB: View, val lockB: View, val trashB: View
     ) {
@@ -2081,14 +2063,30 @@ class MainActivity : Base() {
             val c = this@MainActivity
             val card = LinearLayout(c)
             card.orientation = LinearLayout.VERTICAL
-            card.setPadding(dp(10), dp(8), dp(10), dp(8))
+            card.setPadding(dp(10), dp(7), dp(9), dp(8))
 
             val nm = label("", RowStyle.NAME_SP, C.text, true)
             nm.maxLines = 1; nm.ellipsize = TextUtils.TruncateAt.END
-            card.addView(nm, lp(MATCH, WRAP))
+            val live = label("● Connected", 10.5f, C.green, true)
+            live.maxLines = 1; live.visibility = View.GONE
+            // a long name gets shorter, "Connected" beside it stays whole
+            val nameRow = object : LinearLayout(c) {
+                override fun onMeasure(w: Int, h: Int) {
+                    val room = MeasureSpec.getSize(w)
+                    var used = 0
+                    if (live.visibility == View.VISIBLE) { live.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED); used = live.measuredWidth + dp(7) }
+                    val most = (room - used).coerceAtLeast(0)
+                    if (nm.maxWidth != most) nm.maxWidth = most
+                    super.onMeasure(w, h)
+                }
+            }
+            nameRow.gravity = Gravity.CENTER_VERTICAL
+            nameRow.addView(nm, lp(WRAP, WRAP))
+            nameRow.addView(live, lp(WRAP, WRAP).also { it.marginStart = dp(7) })
+            card.addView(nameRow, lp(MATCH, WRAP))
             val h = label("", RowStyle.HOST_SP, C.muted)
             h.maxLines = 1; h.ellipsize = TextUtils.TruncateAt.END
-            card.addView(h, lp(MATCH, WRAP).also { it.topMargin = dp(2) })
+            card.addView(h, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
 
             // Bottom line: each item its own small coloured box, compact.
             fun bottomBox(size: Float, color: Int, bold: Boolean, maxDp: Int): TextView {
@@ -2108,9 +2106,10 @@ class MainActivity : Base() {
             val proto = bottomBox(RowStyle.PROTO_SP, C.accent, true, protoMax)
             val ping = bottomBox(RowStyle.PING_SP, C.green, true, 56)
             val usage = bottomBox(RowStyle.USAGE_SP, C.gold, true, 60)
-            // Plain rectangular flag emoji in its own box — no circle, no ring.
-            val flag = bottomBox(RowStyle.FLAG_SP, C.coral, false, 44)
-            flag.setPadding(dp(5), dp(1), dp(5), dp(1))
+            // The flag as it is — no box, no circle, no ring.
+            val flag = bottomBox(RowStyle.FLAG_SP, C.text, false, 44)
+            flag.background = null
+            flag.setPadding(dp(3), 0, dp(3), 0)
 
             val bottom = LinearLayout(c)
             bottom.gravity = Gravity.CENTER_VERTICAL
@@ -2124,12 +2123,12 @@ class MainActivity : Base() {
             val trashB = rowChip("trash", C.red, "Delete config")
             for (b in listOf(watchB, editB, shareB, lockB, trashB))
                 bottom.addView(b, lp(dp(RowStyle.ICON_DP), dp(RowStyle.ICON_DP)).also { it.marginStart = dp(5) })
-            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(5) })
+            card.addView(bottom, lp(MATCH, WRAP).also { it.topMargin = dp(3) })
 
             val wrap = FrameLayout(c)
-            wrap.setPadding(0, dp(4), 0, dp(4))
+            wrap.setPadding(0, dp(3), 0, dp(3))
             wrap.addView(card)
-            val holder = RowHolder(wrap, card, nm, h, proto, ping, usage, flag, watchB, shareB, editB, lockB, trashB)
+            val holder = RowHolder(wrap, card, nm, live, h, proto, ping, usage, flag, watchB, shareB, editB, lockB, trashB)
             wrap.tag = holder
             flag.setOnClickListener { toast(Geo.countryName(holder.flagCode).ifEmpty { "Server country unknown" }) }
             watchB.setOnClickListener { holder.profile?.let { pingOne(it) } }
@@ -2212,6 +2211,7 @@ class MainActivity : Base() {
             // usage box: one compact total (live session folded in for the
             // connected config; a pre-split lifetime total shows as-is)
             val live = Core.state == Core.ON && Core.runningId == p.id
+            holder.live.visibility = if (live) View.VISIBLE else View.GONE
             // only what is not in the saved figures yet (they get this session's data every 30 s)
             val (no, inDown, inUp) = savedPart
             val same = no == Core.sessNo
@@ -2234,7 +2234,7 @@ class MainActivity : Base() {
             holder.editB.visibility = if (!locked) View.VISIBLE else View.GONE
             if (holder.lastSel != sel) {   // glass card + green selected border, only when selection flips
                 holder.lastSel = sel
-                holder.card.background = press(if (sel) C.sel else C.card, dp(18).toFloat(), if (sel) C.green else C.line, if (sel) dp(2) else 1)
+                holder.card.background = press(if (sel) C.sel else C.card, dp(16).toFloat(), if (sel) C.live else C.line, if (sel) dp(3) / 2 else 1)
             }
             holder.card.isSelected = sel
             return holder.wrap

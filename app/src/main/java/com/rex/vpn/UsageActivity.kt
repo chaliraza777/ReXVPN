@@ -25,7 +25,7 @@ class UsageActivity : Base() {
     private lateinit var pane: LinearLayout
 
     private val palette = intArrayOf(
-        0xFF7C3AED.toInt(), 0xFF14B8A6.toInt(), 0xFF22C55E.toInt(),
+        0xFF6A5AF0.toInt(), 0xFF14B8A6.toInt(), 0xFF22C55E.toInt(),
         0xFFF59E0B.toInt(), 0xFF3B82F6.toInt(), 0xFF94A3B8.toInt()
     )
 
@@ -36,12 +36,11 @@ class UsageActivity : Base() {
         root.background = pageBg()
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(8), dp(12), dp(8), dp(4))
-        val back = label("←", 22f, C.accent, true)
-        back.gravity = Gravity.CENTER
-        back.contentDescription = "Back"
+        bar.setPadding(dp(8), dp(8), dp(8), 0)
+        val back = Ico(this, "back")
+        back.background = press(0x00000000, dp(20).toFloat())
         back.setOnClickListener { finish() }
-        bar.addView(back, lp(dp(44), dp(44)))
+        bar.addView(back, lp(dp(42), dp(42)))
         bar.addView(label("Usage", 18f, C.text, true))
         root.addView(bar)
         pane = LinearLayout(this)
@@ -61,11 +60,9 @@ class UsageActivity : Base() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        // very light subtle outline so white cards don't look flat/plain
-        val border = if (C.light) 0x1F000000 else 0x2EFFFFFF
-        c.background = glass(C.card, dp(20).toFloat(), border, dp(1))
-        c.setPadding(dp(18), dp(16), dp(18), dp(16))
-        pane.addView(c, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
+        c.background = glass(C.card, dp(16).toFloat(), C.line, 1)
+        c.setPadding(dp(14), dp(12), dp(14), dp(12))
+        pane.addView(c, lp(MATCH, WRAP).also { it.topMargin = dp(8) })
         return c
     }
 
@@ -79,13 +76,13 @@ class UsageActivity : Base() {
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
             col.gravity = Gravity.CENTER
-            col.minimumHeight = dp(52)
+            col.minimumHeight = dp(44)
             col.setPadding(dp(6), dp(6), dp(6), dp(6))
             col.addView(label(t, 13f, if (i == selected) C.text else C.muted, i == selected).also {
                 it.gravity = Gravity.CENTER; it.maxLines = 1
             }, lp(MATCH, WRAP))
             val under = View(this)
-            under.background = box(if (i == selected) C.accent else 0, dp(2).toFloat())
+            under.background = box(if (i == selected) C.fill else 0, dp(2).toFloat())
             col.addView(under, lp(dp(32), dp(3)).also {
                 it.topMargin = dp(6); it.gravity = Gravity.CENTER_HORIZONTAL
             })
