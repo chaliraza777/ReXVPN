@@ -58,17 +58,18 @@ jobs:
       - name: Debug APK (x86_64)
         run: |
           true
-          cp /tmp/ovout/libovpn.so app/src/main/jniLibs/x86_64/
-          sed -i 's/abiFilters += listOf("arm64-v8a", "armeabi-v7a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts
-          sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
-          grep -n 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt
-          gradle testDebugUnitTest assembleDebug --no-daemon -q || { python3 - <<'P'
+          gradle testDebugUnitTest --no-daemon -q || { python3 - <<'P'
           import glob,re
           for f in glob.glob('app/build/test-results/**/*.xml',recursive=True):
               s=open(f).read()
               for m in re.finditer(r'<testcase name="([^"]+)"[^>]*>\s*<failure message="([^"]{0,300})',s): print("UNIT FAIL",f.split('/')[-1],m.group(1),m.group(2))
           P
           exit 1; }
+          cp /tmp/ovout/libovpn.so app/src/main/jniLibs/x86_64/
+          sed -i 's/abiFilters += listOf("arm64-v8a", "armeabi-v7a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts
+          sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
+          grep -n 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt
+          gradle assembleDebug --no-daemon -q
           cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
           git fetch -q --depth 1 origin main; rm -rf app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml; git checkout -q FETCH_HEAD -- app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
