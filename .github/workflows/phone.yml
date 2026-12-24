@@ -11,9 +11,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [34]
-        cfg: [v2, ssh, ovpn]
-        src: [new]
+        include:
+          - { api: 34, cfg: v2, old: 0 }
+          - { api: 34, cfg: ovpn, old: 1 }
+          - { api: 36, cfg: ssh, old: 0 }
     env:
       NDK_VERSION: 30.0.16248370
     steps:
@@ -61,8 +62,17 @@ jobs:
           sed -i 's/abiFilters += listOf("arm64-v8a", "armeabi-v7a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
           grep -n 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt
-          gradle assembleDebug --no-daemon -q
-          ls -la app/build/outputs/apk/debug
+          gradle testDebugUnitTest assembleDebug --no-daemon -q || { python3 - <<'P'
+          import glob,re
+          for f in glob.glob('app/build/test-results/**/*.xml',recursive=True):
+              s=open(f).read()
+              for m in re.finditer(r'<testcase name="([^"]+)"[^>]*>\s*<failure message="([^"]{0,300})',s): print("UNIT FAIL",f.split('/')[-1],m.group(1),m.group(2))
+          P
+          exit 1; }
+          cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
+          git fetch -q --depth 1 origin main; rm -rf app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml; git checkout -q FETCH_HEAD -- app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml
+          sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
+          gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk
       - name: Servers
         run: sudo bash emu/servers.sh
       - name: Phone start
@@ -75,11 +85,31 @@ jobs:
           printf 'hw.keyboard=yes\ndisk.dataPartition.size=4G\n' >> $ANDROID_AVD_HOME/t.avd/config.ini
           nohup $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -memory 4096 -cores 3 > /tmp/out/emu.log 2>&1 &
           for i in $(seq 100); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; pgrep -f qemu > /dev/null || [ $i -lt 5 ] || { cat /tmp/out/emu.log; exit 1; }; sleep 3; done
-          sleep 15; adb install -g app/build/outputs/apk/debug/*.apk
+          sleep 15
       - name: Phone test
         timeout-minutes: 32
-        env: { ONLY: '${{ matrix.cfg }}' }
-        run: python3 emu/perf.py
+        env: { ONLY: '${{ matrix.cfg }}', OLD: '${{ matrix.old }}' }
+        run: |
+          for u in http://proof.ovh.net/files/1Gb.dat http://cachefly.cachefly.net/200mb.test http://ipv4.download.thinkbroadband.com/200MB.zip; do [ "$(curl -s -m 8 -o /dev/null -w '%{http_code}' -r 0-1000 $u)" = 206 ] && export DL=$u && break; done; echo "download from $DL"
+          python3 emu/t3.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}-${{ matrix.src }}', path: /tmp/out }
+        with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
+  udpcustom:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: UDP Custom engine, login on its local port
+        run: |
+          set -e
+          git clone -q --depth 1 -b v1.3.5 https://github.com/apernet/hysteria /tmp/h; cp -r /tmp/h /tmp/hs
+          python3 tools/hy1_patch.py /tmp/h/core/cs/client.go; (cd /tmp/h/app && go build -o /tmp/cli ./cmd); (cd /tmp/hs/app && go build -o /tmp/srv ./cmd)
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/k.pem -out /tmp/c.pem -days 9 -subj /CN=x 2>/dev/null
+          echo '{"listen":":36712","cert":"/tmp/c.pem","key":"/tmp/k.pem","obfs":"2023@ePro.Dev.Team","auth_str":"u:p","alpn":"h3"}' > /tmp/s.json
+          /tmp/srv -c /tmp/s.json server > /tmp/s.log 2>&1 &
+          echo '{"server":"127.0.0.1:36712","protocol":"udp","obfs":"2023@ePro.Dev.Team","auth_str":"u:p","alpn":"h3","server_name":"x","insecure":true,"up_mbps":50,"down_mbps":10,"retry":3,"retry_interval":2,"socks5":{"listen":"127.0.0.1:4100","timeout":300,"user":"rex","password":"secret36"}}' > /tmp/c.json
+          sleep 2; /tmp/cli -c /tmp/c.json client > /tmp/c.log 2>&1 & sleep 5; cat /tmp/c.log
+          echo "with login: $(curl -s -m 10 -o /dev/null -w '%{http_code}' -x socks5h://rex:secret36@127.0.0.1:4100 http://connectivitycheck.gstatic.com/generate_204)"
+          echo "no login:   $(curl -s -m 10 -o /dev/null -w '%{http_code}' -x socks5h://127.0.0.1:4100 http://connectivitycheck.gstatic.com/generate_204 || true)"
+          echo "wrong:      $(curl -s -m 10 -o /dev/null -w '%{http_code}' -x socks5h://rex:no@127.0.0.1:4100 http://connectivitycheck.gstatic.com/generate_204 || true)"
+          /tmp/xray/xray version 2>/dev/null || true
