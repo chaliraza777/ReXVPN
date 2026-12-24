@@ -443,6 +443,10 @@ object CapsuleGeo {
     /** Free width between the pill column and the game button: the config chip may grow into it. */
     fun chipExtra(screenDp: Int): Double = (capsuleWidth(screenDp) - segWidth(screenDp) - 2 - gameSize(screenDp) - 6 -
         stackLeft(screenDp) - stackWidth(screenDp)).coerceAtLeast(0.0)
+    /** Status line: how much smaller (1 = not) the word "Connected" must be so that the whole time fits beside it. */
+    fun wordScale(room: Int, word: Float, time: Float, gaps: Int): Float = ((room - gaps - time) / word).coerceIn(0.7f, 1f)
+    /** Only when the word is already as small as it may get does the time get smaller too. */
+    fun timeScale(word: Float): Float = if (word <= 0.7f) 0.8f else 1f
     fun gameSize(screenDp: Int): Int = if (screenDp <= 340) 34 else 40
     /** Widest protocol badge that leaves room for the dot and "1234 ms" beside it. */
     fun badgeMax(screenDp: Int): Int = (stackWidth(screenDp) + chipExtra(screenDp) - 76).toInt().coerceAtLeast(34)
