@@ -21,7 +21,7 @@ class TestRx : BroadcastReceiver() {
                 val n = nm.activeNotifications.firstOrNull { it.id == 1 }?.notification
                 if (n == null) { Log.i("REX", "TEST notif NONE"); return }
                 fun txt(rv: android.widget.RemoteViews?) = try { val v = rv!!.apply(c.applicationContext, android.widget.FrameLayout(c))
-                    v.findViewById<android.widget.TextView>(R.id.n_title).text.toString() + " / " + listOf(R.id.n_text, R.id.n_proxy, R.id.n_direct, R.id.n_total).mapNotNull { v.findViewById<android.widget.TextView>(it) }.filter { it.visibility == 0 }.joinToString(" ") { it.text.toString().replace("\n", " ; ") } } catch (e: Throwable) { "?" + e }
+                    v.findViewById<android.widget.TextView>(R.id.n_title).text.toString() + " / " + listOf("n_text", "n_proxy", "n_direct", "n_total").map { n -> c.resources.getIdentifier(n, "id", c.packageName) }.filter { it != 0 }.mapNotNull { v.findViewById<android.widget.TextView>(it) }.filter { it.visibility == 0 }.joinToString(" ") { it.text.toString().replace("\n", " ; ") } } catch (e: Throwable) { "?" + e }
                 Log.i("REX", "TEST notif closed=[" + txt(n.contentView) + "] open=[" + txt(n.bigContentView) + "] head=[" + n.extras.getCharSequence("android.subText") + "]")
                 i.getStringExtra("tap")?.let { t -> val a = n.actions.firstOrNull { it.title.toString() == t }; Log.i("REX", "TEST tap $t " + (a != null)); a?.actionIntent?.send() }
             }
@@ -62,27 +62,6 @@ class TestRx : BroadcastReceiver() {
                     for (x in 1..2) l.add(Profile("o$x", "gOffice", "vless://11111111-2222-3333-4444-555555555555@o$x.example.com:443?security=tls&type=ws#Canada%20Office%20$x", 180 + x))
                 }
                 Store.select(c, i.getStringExtra("id")!!); Log.i("REX", "TEST sample " + Store.profiles(c).size)
-            }
-            "draw" -> {   // icons and widgets as pictures (no launcher needed)
-                val d = c.resources.displayMetrics.density; fun px(v: Int) = (v * d).toInt()
-                val b = android.graphics.Bitmap.createBitmap(px(380), px(430), android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); cv.drawColor(0xFF1F4058.toInt())
-                fun pic(id: Int, x: Int, y: Int, z: Int, tint: Int = 0) { val p = c.getDrawable(id)!!.mutate(); if (tint != 0) p.setTint(tint); p.setBounds(px(x), px(y), px(x + z), px(y + z)); p.draw(cv) }
-                listOf(R.drawable.ic_stat_off, R.drawable.ic_stat_wait, R.drawable.ic_stat, R.drawable.ic_stat_re, R.drawable.ic_stat_lost, R.drawable.ic_stat_game).forEachIndexed { n, r -> pic(r, 10 + n * 60, 10, 44); pic(r, 20 + n * 60, 60, 16) }
-                listOf(R.drawable.ic_toggle_off, R.drawable.ic_toggle_wait, R.drawable.ic_toggle_on, R.drawable.ic_toggle_lost).forEachIndexed { n, r -> pic(r, 10 + n * 76, 90, 60) }
-                listOf(R.drawable.ic_sc_connect, R.drawable.ic_sc_switch, R.drawable.ic_sc_ping, R.drawable.ic_sc_game, R.drawable.logo).forEachIndexed { n, r -> pic(r, 10 + n * 62, 165, 48) }
-                pic(R.mipmap.ic_launcher, 322, 165, 48)
-                var y = 225
-                val w = RexWidget.Companion::class.java.declaredMethods.first { it.name == "wide" }.also { it.isAccessible = true }
-                val was = Core.state; val nn = Core.noNet
-                for ((st, no) in listOf(Core.OFF to false, Core.ON to false, Core.ON to true)) {
-                    Core.state = st; Core.noNet = no
-                    val v = (w.invoke(RexWidget.Companion, c) as android.widget.RemoteViews).apply(c.applicationContext, android.widget.FrameLayout(c))
-                    v.measure(android.view.View.MeasureSpec.makeMeasureSpec(px(340), android.view.View.MeasureSpec.EXACTLY), android.view.View.MeasureSpec.makeMeasureSpec(px(60), android.view.View.MeasureSpec.EXACTLY)); v.layout(0, 0, px(340), px(60))
-                    cv.save(); cv.translate(px(20).toFloat(), px(y).toFloat()); v.draw(cv); cv.restore(); y += 67
-                }
-                Core.state = was; Core.noNet = nn
-                java.io.File(c.getExternalFilesDir(null), "draw.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-                Log.i("REX", "TEST draw ok")
             }
             "token" -> Log.i("REX", "TEST token " + Store.internalToken(c))
             "watch" -> {
