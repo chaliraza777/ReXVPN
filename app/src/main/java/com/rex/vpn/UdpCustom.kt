@@ -85,7 +85,8 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
             .put("up_mbps", up.coerceIn(1, 10000)).put("down_mbps", down.coerceIn(1, 10000))
             .put("disable_mtu_discovery", pmtu)
             .put("retry", 3).put("retry_interval", 2)
-            .put("socks5", JSONObject().put("listen", "127.0.0.1:$port").put("timeout", 300))
+            .put("socks5", JSONObject().put("listen", "127.0.0.1:$port").put("timeout", 300)
+                .put("user", LocalLogin.user).put("password", LocalLogin.pass))
 
         fun freePort(): Int = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         fun open(p: Int): Boolean = try { Socket().use { it.connect(InetSocketAddress("127.0.0.1", p), 300) }; true } catch (e: Exception) { false }

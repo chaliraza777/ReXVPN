@@ -240,7 +240,7 @@ class Node {
                 .put("mux", JSONObject().put("enabled", true).put("concurrency", 16).put("xudpConcurrency", 16).put("xudpProxyUDP443", "reject"))
         }
         if (localPort > 0) return JSONObject().put("tag", "proxy").put("protocol", "socks")
-            .put("settings", JSONObject().put("address", "127.0.0.1").put("port", localPort))
+            .put("settings", JSONObject().put("address", "127.0.0.1").put("port", localPort).put("user", LocalLogin.user).put("pass", LocalLogin.pass))
         if (type == "hy2") {
             val t = JSONObject().put("serverName", sni.ifEmpty { addr })
                 .put("alpn", JSONArray(if (alpn.isNotEmpty()) alpn.split(',').map { it.trim() }.filter { it.isNotEmpty() } else listOf("h3")))
