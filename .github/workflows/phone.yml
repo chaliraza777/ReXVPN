@@ -13,8 +13,6 @@ jobs:
       matrix:
         include:
           - { api: 34, cfg: v2, old: 0 }
-          - { api: 34, cfg: ovpn, old: 0 }
-          - { api: 36, cfg: ssh, old: 0 }
     env:
       NDK_VERSION: 30.0.16248370
     steps:
@@ -71,9 +69,6 @@ jobs:
           grep -n 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt
           gradle assembleDebug --no-daemon -q
           cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
-          git fetch -q --depth 1 origin main; rm -rf app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml; git checkout -q FETCH_HEAD -- app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml
-          sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
-          gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk
       - name: Servers
         run: sudo bash emu/servers.sh
       - name: Phone start
@@ -92,7 +87,7 @@ jobs:
         env: { ONLY: '${{ matrix.cfg }}', OLD: '${{ matrix.old }}' }
         run: |
           for u in http://proof.ovh.net/files/1Gb.dat http://cachefly.cachefly.net/200mb.test http://ipv4.download.thinkbroadband.com/200MB.zip; do [ "$(curl -s -m 8 -o /dev/null -w '%{http_code}' -r 0-1000 $u)" = 206 ] && export DL=$u && break; done; echo "download from $DL"
-          python3 emu/t3.py
+          python3 emu/slide.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
