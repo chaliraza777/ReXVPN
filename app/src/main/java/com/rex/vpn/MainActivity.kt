@@ -248,6 +248,7 @@ class MainActivity : Base() {
             override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {}
         }
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageScrollStateChanged(state: Int) { android.util.Log.i("REX", "T home state $state at ${pager.currentItem}") }
             override fun onPageSelected(position: Int) {
                 // Cheap sync only — NO reload() here (rebuilding tabs/cards/lists mid-swipe was the lag).
                 drawDots(position)

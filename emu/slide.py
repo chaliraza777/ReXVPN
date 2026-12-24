@@ -134,6 +134,11 @@ def many(where,y,ms):
     say(f"{where} {ms} ms: {ok} of {n} slides | pages {path} | "+' | '.join(l.strip() for l in sh("dumpsys gfxinfo com.rex.vpn").splitlines() if re.search(r'Total frames|Janky frames:|50th percentile|90th percentile',l)))
     sh("dumpsys gfxinfo com.rex.vpn reset"); return ok,n
 sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(4); sh("dumpsys gfxinfo com.rex.vpn reset")
+
+for _ in range(3):
+    x,t=texts(); m=re.search(r'text="Later"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+    if m: a=list(map(int,m.groups())); sh(f"input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}"); time.sleep(3)
+say("home: "+' / '.join(texts()[1])[:200])
 many("Home",900,120); many("Home",900,300)
 sh("input keyevent HOME"); time.sleep(1); sh("su 0 am start -n com.rex.vpn/.SwitchActivity"); time.sleep(3)
 r=[many("Switch",1470,120),many("Switch",1470,300)]

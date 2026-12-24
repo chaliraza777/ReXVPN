@@ -162,7 +162,8 @@ class SwitchActivity : Base() {
         (pager.getChildAt(0) as? RecyclerView)?.let { it.itemAnimator = null; it.overScrollMode = View.OVER_SCROLL_NEVER }
         pager.adapter = Pages()
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
-            override fun onPageSelected(position: Int) { shown.getOrNull(position)?.let { if (it.id != tab) { tab = it.id; restyleTabs() } } }
+            override fun onPageScrollStateChanged(state: Int) { android.util.Log.i("REX", "T state $state at ${pager.currentItem}") }
+            override fun onPageSelected(position: Int) { android.util.Log.i("REX", "T selected $position"); shown.getOrNull(position)?.let { if (it.id != tab) { tab = it.id; restyleTabs() } } }
             override fun onPageScrolled(position: Int, offset: Float, px: Int) {
                 if (position == at && offset == part) return
                 at = position; part = offset
@@ -179,6 +180,10 @@ class SwitchActivity : Base() {
         draw()
     }
 
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean {
+        android.util.Log.i("REX", "T ev ${e.actionMasked} x=${e.x.toInt()} y=${e.y.toInt()} hist=${e.historySize} t=${e.eventTime - e.downTime}")
+        return super.dispatchTouchEvent(e).also { if (e.actionMasked != 2) android.util.Log.i("REX", "T ev done $it") }
+    }
     /** Re-entered from the notification/tile/widget while already open (singleTask): show fresh state. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
