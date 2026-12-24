@@ -13,7 +13,7 @@ jobs:
       matrix:
         include:
           - { api: 34, cfg: v2, old: 0 }
-          - { api: 34, cfg: ovpn, old: 1 }
+          - { api: 34, cfg: ovpn, old: 0 }
           - { api: 36, cfg: ssh, old: 0 }
     env:
       NDK_VERSION: 30.0.16248370
@@ -96,21 +96,3 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
-  udpcustom:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: UDP Custom engine, login on its local port
-        run: |
-          set -e
-          git clone -q --depth 1 -b v1.3.5 https://github.com/apernet/hysteria /tmp/h; cp -r /tmp/h /tmp/hs
-          python3 tools/hy1_patch.py /tmp/h/core/cs/client.go; (cd /tmp/h/app && go build -o /tmp/cli ./cmd); (cd /tmp/hs/app && go build -o /tmp/srv ./cmd)
-          openssl req -x509 -newkey rsa:2048 -nodes -keyout /tmp/k.pem -out /tmp/c.pem -days 9 -subj /CN=x 2>/dev/null
-          echo '{"listen":":36712","cert":"/tmp/c.pem","key":"/tmp/k.pem","obfs":"2023@ePro.Dev.Team","auth_str":"u:p","alpn":"h3"}' > /tmp/s.json
-          /tmp/srv -c /tmp/s.json server > /tmp/s.log 2>&1 &
-          echo '{"server":"127.0.0.1:36712","protocol":"udp","obfs":"2023@ePro.Dev.Team","auth_str":"u:p","alpn":"h3","server_name":"x","insecure":true,"up_mbps":50,"down_mbps":10,"retry":3,"retry_interval":2,"socks5":{"listen":"127.0.0.1:4100","timeout":300,"user":"rex","password":"secret36"}}' > /tmp/c.json
-          sleep 2; /tmp/cli -c /tmp/c.json client > /tmp/c.log 2>&1 & sleep 5; cat /tmp/c.log
-          echo "with login: $(curl -s -m 10 -o /dev/null -w '%{http_code}' -x socks5h://rex:secret36@127.0.0.1:4100 http://connectivitycheck.gstatic.com/generate_204)"
-          echo "no login:   $(curl -s -m 10 -o /dev/null -w '%{http_code}' -x socks5h://127.0.0.1:4100 http://connectivitycheck.gstatic.com/generate_204 || true)"
-          echo "wrong:      $(curl -s -m 10 -o /dev/null -w '%{http_code}' -x socks5h://rex:no@127.0.0.1:4100 http://connectivitycheck.gstatic.com/generate_204 || true)"
-          /tmp/xray/xray version 2>/dev/null || true

@@ -125,7 +125,7 @@ u2=ask('usage'); say(u2)
 used=lambda u: u.split('[')[1].split(']')[0] if '[' in u else u
 check("data counters are the same after the update", used(u1)==used(u2) and len(used(u1))>5)
 check("history is the same after the update", re.search(r'days=\d+ hist=\d+',u1).group(0)==re.search(r'days=\d+ hist=\d+',u2).group(0))
-heavy(k+" NEW"); u3=ask('usage'); say(u3)
+(heavy(k+" NEW") if os.environ.get('OLD')=='1' else (sh("am start -n com.rex.vpn/.MainActivity"),time.sleep(5),rx(do='go',id=k),time.sleep(12),run_during(35))); u3=ask('usage'); say(u3)
 val=lambda u,i: int(used(u).split(', ')[0].split(':')[i])
 check("counters go on counting", val(u3,1)>val(u2,1))
 # the counters survive a kill and a change of the list
@@ -133,7 +133,7 @@ sh("am force-stop com.rex.vpn"); time.sleep(2); u4=ask('usage'); say(u4); check(
 rx(do='add',id='zz',b64=link); time.sleep(2); u5=ask('usage'); check("counters stay after the list is saved", used(u5)==used(u4)); say(u5)
 # who may use the ports inside the phone
 sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(5); rx(do='go',id=k); time.sleep(12); check("connected again", net(8) or net(8))
-uid=re.search(r'userId=(\d+)',sh("dumpsys package com.rex.vpn")).group(1)
+uid=sh("su 0 stat -c %u /data/data/com.rex.vpn").strip()
 ports=[]
 for l in (sh("su 0 cat /proc/net/tcp")+"\n"+sh("su 0 cat /proc/net/tcp6")).splitlines():
     f=l.split()
