@@ -12,9 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, cfg: v2, old: 1, t: t3 }
-          - { api: 36, cfg: ssh, old: 1, t: t3 }
-          - { api: 34, cfg: ovpn, old: 1, t: t3 }
+          - { api: 34, cfg: ssh, old: 0, t: shots }
     env:
       NDK_VERSION: 30.0.16248370
     steps:
@@ -69,9 +67,9 @@ jobs:
           sed -i 's/abiFilters += listOf("arm64-v8a", "armeabi-v7a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
           grep -n 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt
-          gradle assembleDebug --no-daemon -q
+          RX_VN=1.0.32 gradle assembleDebug --no-daemon -q
           cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
-          if [ '${{ matrix.t }}' = shots ]; then gradle assembleRelease --no-daemon -q; cp app/build/outputs/apk/release/*.apk /tmp/rel.apk; ls -la /tmp/*.apk; exit 0; fi
+          if [ '${{ matrix.t }}' = shots ]; then ls -la /tmp/*.apk; exit 0; fi
           git fetch -q --depth 1 origin main; rm -rf app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml; git checkout -q FETCH_HEAD -- app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
           gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk

@@ -52,9 +52,9 @@ class TestRx : BroadcastReceiver() {
                     fun a(id: String, link: String, ms: Int, u: Long) { l.add(Profile(id, "default", link, ms, u, u / 10, u - u / 10)) }
                     a("s2", "rexssh://wstls/u:p@vpn.example.com:443?path=/&host=h.example.com&insecure=1#Germany%20Work%20WebSocket", 105, 704_000)
                     a("s3", "vless://11111111-2222-3333-4444-555555555555@vpn.example.com:8443?security=reality&type=tcp&sni=a.example.com&pbk=abc&fp=chrome#Austria%20Fast%20Reality", 84, 750_000_000)
-                    a("s4", "ovpn://" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("client\ndev tun\nproto tcp\nremote vpn.example.com 3128\n".toByteArray()) + "#Germany%20Office%20OpenVPN", 104, 89_400_000)
+                    a("s4", "ss://" + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString("aes-256-gcm:pw".toByteArray()) + "@vpn.example.com:8388#Singapore%20Shadowsocks", 104, 89_400_000)
                     a("s5", "hysteria2://pw@vpn.example.com:443?sni=a.example.com&insecure=1#Netherlands%20Hysteria", 640, 1_000_000)
-                    a("s6", "trojan://pw@vpn.example.com:443?security=tls&type=ws&path=%2F#A%20very%20long%20config%20name%20that%20does%20not%20fit%20on%20one%20line%20of%20the%20phone", 0, 0)
+                    a("s6", "trojan://pw@vpn.example.com:443?security=tls&type=ws&path=%2F#France%20Trojan", 72, 41_000_000)
                     a("s7", "wireguard://cHJpdmF0ZWtleXByaXZhdGVrZXlwcml2YXRla2V5MTI=@vpn.example.com:51820?publickey=cHVibGlja2V5cHVibGlja2V5cHVibGlja2V5cHVibGk=&address=10.0.0.2/32#Germany%20WireGuard", 89, 640_000)
                     a("s8", "vmess://" + java.util.Base64.getEncoder().encodeToString("{\"v\":\"2\",\"ps\":\"USA VMess\",\"add\":\"vpn.example.com\",\"port\":\"443\",\"id\":\"11111111-2222-3333-4444-555555555555\",\"net\":\"grpc\",\"tls\":\"tls\"}".toByteArray()), 255, 816_000)
                     a("s9", "socks5://u:p@vpn.example.com:1080#SOCKS%20home", -1, 0)
@@ -62,6 +62,18 @@ class TestRx : BroadcastReceiver() {
                     for (x in 1..2) l.add(Profile("o$x", "gOffice", "vless://11111111-2222-3333-4444-555555555555@o$x.example.com:443?security=tls&type=ws#Canada%20Office%20$x", 180 + x))
                 }
                 Store.select(c, i.getStringExtra("id")!!); Log.i("REX", "TEST sample " + Store.profiles(c).size)
+            }
+            "draw" -> {
+                val d = c.resources.displayMetrics.density; fun px(v: Int) = (v * d).toInt()
+                val b = android.graphics.Bitmap.createBitmap(px(270), px(120), android.graphics.Bitmap.Config.ARGB_8888); val cv = android.graphics.Canvas(b); cv.drawColor(0xFF1F4058.toInt())
+                var x = 4
+                for ((w, h) in listOf(80 to 104, 70 to 86, 60 to 74)) {
+                    val v = android.view.LayoutInflater.from(c).inflate(R.layout.widget, null)
+                    v.measure(android.view.View.MeasureSpec.makeMeasureSpec(px(w), 1 shl 30), android.view.View.MeasureSpec.makeMeasureSpec(px(h), 1 shl 30)); v.layout(0, 0, px(w), px(h))
+                    cv.save(); cv.translate(px(x).toFloat(), px(6).toFloat()); v.draw(cv); cv.restore(); x += w + 8
+                }
+                java.io.File(c.getExternalFilesDir(null), "draw.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                Log.i("REX", "TEST draw ok")
             }
             "token" -> Log.i("REX", "TEST token " + Store.internalToken(c))
             "watch" -> {
