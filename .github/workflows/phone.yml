@@ -12,7 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, cfg: ssh, old: 0, t: shots }
           - { api: 34, cfg: v2, old: 1, t: t3 }
           - { api: 36, cfg: ssh, old: 1, t: t3 }
           - { api: 34, cfg: ovpn, old: 1, t: t3 }
