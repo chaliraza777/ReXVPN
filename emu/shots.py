@@ -33,7 +33,7 @@ def shade(tag):
     say("   shade "+tag+": "+' / '.join(t)[:400]); return x,' / '.join(t)
 def pic(tag):
     if True: return
-    subprocess.run(f"convert /tmp/out/{tag}.png -crop 1080x1100+0+0 -resize 50% -quality 55 /tmp/out/{tag}.jpg",shell=True)
+    subprocess.run(f"convert /tmp/out/{tag}.png -crop 1080x1100+0+0 -quality 55 /tmp/out/{tag}.jpg",shell=True)
     b=base64.b64encode(open(f"/tmp/out/{tag}.jpg","rb").read()).decode()
     for i in range(0,len(b),3000): print(f"PIC {tag} {b[i:i+3000]}",flush=True)
 def closed(tag,x):
@@ -42,7 +42,7 @@ def closed(tag,x):
     if m: a=list(map(int,m.groups())); sh(f"input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}"); time.sleep(2)
     subprocess.run(f"adb exec-out screencap -p > /tmp/out/{tag}.png",shell=True); pic(tag)
 def full(tag):
-    subprocess.run(f"adb exec-out screencap -p > /tmp/out/{tag}.png; convert /tmp/out/{tag}.png -resize 50% -quality 85 /tmp/out/{tag}.jpg",shell=True)
+    subprocess.run(f"adb exec-out screencap -p > /tmp/out/{tag}.png; convert /tmp/out/{tag}.png -quality 85 /tmp/out/{tag}.jpg",shell=True)
     b=base64.b64encode(open(f"/tmp/out/{tag}.jpg","rb").read()).decode()
     for i in range(0,len(b),3000): print(f"PIC {tag} {b[i:i+3000]}",flush=True)
 def close(): sh("cmd statusbar collapse"); time.sleep(1)
@@ -135,12 +135,17 @@ rx(do='add',id=k,b64=link); time.sleep(3); say(ask('sample',id=k)); say(ask('dra
 subprocess.run("adb pull /sdcard/Android/data/com.rex.vpn/files/draw.png /tmp/out/dr.png; convert /tmp/out/dr.png -quality 88 /tmp/out/draw.jpg",shell=True)
 b=base64.b64encode(open("/tmp/out/draw.jpg","rb").read()).decode()
 for i in range(0,len(b),3000): print(f"PIC draw {b[i:i+3000]}",flush=True)
+
+sh("cmd statusbar add-tile com.rex.vpn/.QuickTile")
+def shade(n): sh("cmd statusbar expand-notifications"); time.sleep(3); full(n); sh("cmd statusbar collapse"); time.sleep(1)
 for th,v in (("light","1"),("dark","0")):
-    rx(do='flag',k='light',v=v); sh("cmd uimode night "+("no" if v=="1" else "yes")); home()
+    rx(do='flag',k='light',v=v); sh("cmd uimode night "+("no" if v=="1" else "yes")); home(); clean(); time.sleep(2); full(th+"-off")
     rx(do='go',id=k); time.sleep(14); net(6); clean(); time.sleep(3); full(th+"-on")
     tapt('Menu'); full(th+"-drawer"); back()
-    sh("cmd statusbar expand-notifications"); time.sleep(3); full(th+"-notif"); sh("cmd statusbar collapse"); time.sleep(1)
+    shade(th+"-notif")
     sh("su 0 am start -n com.rex.vpn/.SettingsActivity"); time.sleep(3); full(th+"-set"); back()
-    sh("su 0 am start -n com.rex.vpn/.SwitchActivity"); time.sleep(3); full(th+"-switch"); back()
+    sh("su 0 am start -n com.rex.vpn/.SwitchActivity"); time.sleep(3); full(th+"-switch"); sh("input swipe 950 1900 150 1900 300"); time.sleep(2); full(th+"-switch2"); back()
+    sh("su 0 am start -n com.rex.vpn/.EditActivity"); time.sleep(3); full(th+"-new"); back()
+    sh("cmd connectivity airplane-mode enable"); time.sleep(9); clean(); shade(th+"-lost"); sh("cmd connectivity airplane-mode disable"); time.sleep(9)
     rx(do='stop'); time.sleep(4)
 check("no crash", not any('FATAL' in l for l in LAST)); say("===== FAILED: "+(', '.join(bad) or 'none'))
