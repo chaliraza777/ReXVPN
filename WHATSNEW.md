@@ -1,5 +1,10 @@
 # ReX VPN v1.0.32
 
+- **New look**: a new purple icon, clearer icons and colours on every screen, smaller text and tighter spacing. Everything is still where it was; Settings are sorted into groups
+- **A logo for each state** in the status bar: connecting, connected, reconnecting, no internet and game mode each have their own
+- **Notification**: name, state, flag and three boxes for Proxy, Direct and Total, with Switch, Reconnect and Stop
+- **New toggles**: the quick panel tile and the home screen toggle show the state, and there is a wide home screen toggle with the config name
+- **Hold the app icon** for Connect, Switch and Game mode
 - **Faster first page** with HTTP proxy, VLESS and Trojan configs on port 80
 - **Your configs stay safe** when the phone's secure storage is busy: the list comes back by itself
 - **Never gives up**: a VPN that worked stays on by itself. Without internet it waits, and it goes on within seconds when the internet is back, however long that took
@@ -7,7 +12,7 @@
 - **Switching between Wi-Fi and mobile data** starts clean on the new network, so apps do not hang on old connections
 - **Connect and Ping** never wait for a subscription update, and Update all is faster
 - **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
-- **Notification**: name, Proxy, Direct and total data also while it is closed; "No internet" when there is none
+- **Closed notification** shows name, Proxy, Direct and total data too, and "No internet" when there is none
 - **SSH and DNS tunnels**: a paused video or a slow download no longer stops every other website and app
 - **HTTP proxy**: websites load every time, also when the answers arrive together on mobile data
 - **Hysteria2** links with a self-signed certificate and no pin connect too
