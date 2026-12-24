@@ -1,0 +1,86 @@
+package com.rex.vpn
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.Socket
+
+/** The phone-internal ports have a login, the data counters a file of their own, and the Switch list slides. */
+class Dec24Test {
+    private fun hello(user: String, pass: String) =
+        byteArrayOf(5, 1, 2, 1, user.length.toByte()) + user.toByteArray() + byteArrayOf(pass.length.toByte()) + pass.toByteArray()
+
+    @Test fun onlyThisAppMayUseTheLocalPort() {
+        val o = ByteArrayOutputStream()
+        assertTrue(LocalLogin.accept(ByteArrayInputStream(hello(LocalLogin.user, LocalLogin.pass)), o))
+        assertArrayEquals(byteArrayOf(5, 2, 1, 0), o.toByteArray())
+        val bad = ByteArrayOutputStream()
+        assertFalse(LocalLogin.accept(ByteArrayInputStream(hello(LocalLogin.user, "guess")), bad))
+        assertArrayEquals(byteArrayOf(5, 2, 1, 1), bad.toByteArray())
+        val none = ByteArrayOutputStream()   // a program that offers no login
+        assertFalse(LocalLogin.accept(ByteArrayInputStream(byteArrayOf(5, 1, 0)), none))
+        assertArrayEquals(byteArrayOf(5, 0xFF.toByte()), none.toByteArray())
+        assertFalse(LocalLogin.accept(ByteArrayInputStream(byteArrayOf(5, 1, 2, 1, 3, 'r'.code.toByte())), ByteArrayOutputStream()))   // cut off
+        assertFalse(LocalLogin.accept(ByteArrayInputStream("GET / HTTP/1.1".toByteArray()), ByteArrayOutputStream()))
+        assertEquals(36, LocalLogin.pass.length)
+    }
+
+    @Test fun aRealConnectionThroughTheLocalPort() {
+        val far = java.net.ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+        Thread { while (true) { val c = try { far.accept() } catch (e: Exception) { break }; Thread { c.use { it.getInputStream().copyTo(it.getOutputStream()) } }.start() } }.apply { isDaemon = true }.start()
+        val socks = SshSocks({ null }, openTcp = { _, p -> val c = Socket("127.0.0.1", p); TcpConn(c.getInputStream(), c.getOutputStream()) { c.close() } })
+        socks.start()
+        val c = SocksHelper.dial("127.0.0.1", socks.port, LocalLogin.user, LocalLogin.pass, "127.0.0.1", far.localPort)
+        c.out.write("hello".toByteArray()); c.out.flush()
+        val b = ByteArray(5); var n = 0; while (n < 5) { val k = c.inp.read(b, n, 5 - n); if (k < 0) break; n += k }
+        assertEquals("hello", String(b)); c.close()
+        for (pw in listOf("", "wrong")) {
+            val ok = try { SocksHelper.dial("127.0.0.1", socks.port, if (pw.isEmpty()) "" else LocalLogin.user, pw, "127.0.0.1", far.localPort).close(); true } catch (e: Exception) { false }
+            assertFalse("login '$pw' must not pass", ok)
+        }
+        socks.stop(); far.close()
+    }
+
+    @Test fun theEnginesKnowTheLogin() {
+        val n = Node(); n.type = "ssh"; n.addr = "vpn.example.com"; n.port = 443; n.id = "u:p"
+        val s = n.outbound(false, false, 4000).getJSONObject("settings")
+        assertEquals(LocalLogin.user, s.getString("user")); assertEquals(LocalLogin.pass, s.getString("pass"))
+        n.type = "udp"
+        val h = UdpCustom.configJson(n, "1.2.3.4", 4001, 50, 10, false).getJSONObject("socks5")
+        assertEquals(LocalLogin.user, h.getString("user")); assertEquals(LocalLogin.pass, h.getString("password"))
+    }
+
+    @Test fun hotspotPortsAreOnlyForTheHotspot() {
+        fun num(a: String) = a.split('.').fold(0L) { x, y -> x * 256 + y.toLong() }
+        fun outside(a: String) = Core.OUTSIDE.any { val (net, bits) = it.split('/'); val m = (0xFFFFFFFFL shl (32 - bits.toInt())) and 0xFFFFFFFFL; num(a) and m == num(net) and m }
+        for (a in listOf("192.168.43.17", "192.168.0.1", "10.42.0.9", "172.16.0.1", "172.31.255.254", "127.0.0.1", "169.254.3.3")) assertFalse(a, outside(a))
+        for (a in listOf("8.8.8.8", "100.64.3.4", "172.32.0.1", "172.15.9.9", "192.167.1.1", "192.169.1.1", "11.0.0.1", "9.255.1.1", "223.5.5.5", "126.1.1.1", "128.0.0.1")) assertTrue(a, outside(a))
+    }
+
+    @Test fun dataCountersKeepTheirNumbers() {
+        val a = Store.decodeAdded(Store.encodeAdded(mapOf("x" to (5L to 7L), "gone" to (1L to 1L))))
+        assertEquals(5L to 7L, a["x"])
+        val l = Store.withAdded(mutableListOf(Profile("x", "default", "l", used = 100, usedUp = 40, usedDown = 60), Profile("y", "default", "l")), a)
+        assertEquals(112L, l[0].used); assertEquals(47L, l[0].usedUp); assertEquals(65L, l[0].usedDown); assertEquals(0L, l[1].used)
+        assertTrue(Store.decodeAdded("").isEmpty()); assertTrue(Store.decodeAdded("broken").isEmpty())
+        assertEquals(0L to 0L, Store.decodeAdded("{\"x\":[-4,\"a\"]}")["x"])
+    }
+
+    @Test fun theConnectionTimeIsNeverCut() {
+        assertEquals(1f, CapsuleGeo.wordScale(150, 72f, 46f, 25), 0f)
+        val s = CapsuleGeo.wordScale(130, 72f, 46f, 25)
+        assertTrue(s < 1f && 72f * s + 46f + 25 <= 130.01f)
+        assertEquals(0.7f, CapsuleGeo.wordScale(100, 72f, 46f, 25), 0f); assertEquals(0.8f, CapsuleGeo.timeScale(0.7f), 0f); assertEquals(1f, CapsuleGeo.timeScale(0.9f), 0f)
+    }
+
+    @Test fun switchSheetHeightWhileSliding() {
+        assertEquals(224, switchPageHeight(2, 100, 110, 24, 900))
+        assertEquals(900, switchPageHeight(500, 100, 110, 24, 900))
+        assertEquals(110, switchPageHeight(0, 100, 110, 24, 900))
+        assertEquals(900, switchPageHeight(Int.MAX_VALUE, 1000, 110, 24, 900))
+        assertEquals(200, switchBetween(200, 800, 0f)); assertEquals(500, switchBetween(200, 800, 0.5f)); assertEquals(800, switchBetween(200, 800, 1f))
+        assertEquals(500, switchBetween(800, 200, 0.5f))
+    }
+}

@@ -1015,7 +1015,34 @@ internal val SSH_WINDOW: Int = (Runtime.getRuntime().maxMemory() / 64).coerceIn(
 
 class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit)
 
-/** Local SOCKS5 (no auth) for Xray: CONNECT opens one SSH direct-tcpip channel (or a
+/**
+ * The login of the engines' ports inside the phone (127.0.0.1), new at every app start and known only to this app.
+ * Without it every other app on the phone could find such a port and use the VPN server through it, also an app
+ * that the user left out of the VPN.
+ */
+internal object LocalLogin {
+    val user: String = "rex"
+    val pass: String = ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+
+    /** The server side of the SOCKS5 greeting: true = this app, go on. */
+    fun accept(i: InputStream, o: OutputStream): Boolean {
+        if (i.read() != 5) return false
+        val n = i.read(); if (n < 0) return false
+        var ok = false
+        repeat(n) { if (i.read() == 2) ok = true }
+        if (!ok) { o.write(byteArrayOf(5, 0xFF.toByte())); o.flush(); return false }
+        o.write(byteArrayOf(5, 2)); o.flush()
+        if (i.read() != 1) return false
+        fun part(): ByteArray? { val l = i.read(); if (l < 0) return null; val b = ByteArray(l); var a = 0
+            while (a < l) { val k = i.read(b, a, l - a); if (k < 0) return null; a += k }; return b }
+        val u = part() ?: return false; val p = part() ?: return false
+        val good = MessageDigest.isEqual(u, user.toByteArray()) and MessageDigest.isEqual(p, pass.toByteArray())
+        o.write(byteArrayOf(1, if (good) 0 else 1)); o.flush()
+        return good
+    }
+}
+
+/** Local SOCKS5 (with [LocalLogin]) for Xray: CONNECT opens one SSH direct-tcpip channel (or a
  *  SOCKS5 CONNECT for plain SOCKS configs); UDP ASSOCIATE relays via badvpn-udpgw
  *  when a [relay] is given, so game/voice UDP works over SSH like NetMod. */
 class SshSocks(
@@ -1052,9 +1079,9 @@ class SshSocks(
         try {
             s.tcpNoDelay = true
             val i = s.getInputStream(); val o = s.getOutputStream()
-            if (i.read() != 5) { s.close(); return }
-            val nm = i.read(); if (nm < 0) { s.close(); return }; repeat(nm) { i.read() }
-            o.write(byteArrayOf(5, 0)); o.flush()
+            s.soTimeout = 15000   // whoever connects and says nothing does not stay
+            if (!LocalLogin.accept(i, o)) { s.close(); return }
+            s.soTimeout = 0
             if (i.read() != 5) { s.close(); return }
             val cmd = i.read(); i.read()
             val host = when (i.read()) {

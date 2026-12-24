@@ -27,6 +27,14 @@ class Group(val id: String, var name: String, var url: String, var pin: String =
  */
 object Store {
     private fun p(c: Context) = c.getSharedPreferences("rv", Context.MODE_PRIVATE)
+    /** The data counters have a small file of their own: they are written all the time, and Android writes a whole
+     *  file each time. In the file above that was every config again, megabytes with a big list. */
+    private fun q(c: Context) = c.getSharedPreferences("rv_use", Context.MODE_PRIVATE)
+    private fun file(c: Context, k: String) = if (k == "usage_hist") q(c) else p(c)
+
+    /** Goes up when the saved configs or subscriptions change: whoever keeps a copy looks here, not in the storage. */
+    val rev: Int get() = revs.get()
+    private val revs = java.util.concurrent.atomic.AtomicInteger()
 
     private fun key(): javax.crypto.SecretKey {
         val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -109,10 +117,11 @@ object Store {
     /** Keep a value that can never be opened again aside, and free its place. */
     private fun setAside(c: Context, k: String, raw: String) {
         try {
-            val e = p(c).edit()
-            if (p(c).getString(k + "_corrupt", null) == null) e.putString(k + "_corrupt", raw)
+            val e = file(c, k).edit()
+            if (file(c, k).getString(k + "_corrupt", null) == null) e.putString(k + "_corrupt", raw)
             if (k == "profiles" || k == "groups") e.putBoolean("lost_note", true)
             e.remove(k).commit()
+            opened.remove(k); revs.incrementAndGet()
         } catch (e: Exception) { }
         Core.log("Note: stored " + k + " could not be decrypted and was kept aside")
     }
@@ -121,13 +130,14 @@ object Store {
     fun lostNote(c: Context): Boolean = p(c).getBoolean("lost_note", false).also { if (it) p(c).edit().remove("lost_note").apply() }
 
     @Synchronized private fun openAgain(c: Context, k: String) {
-        val raw = p(c).getString(k, null)
+        val raw = file(c, k).getString(k, null)
         val r = if (raw == null) Dec(null, false) else decText(raw)
         if (raw != null && r.text == null && !r.lost) return   // still not working
         val mine = unsaved.remove(k)
         waiting.remove(k)
         if (r.lost && raw != null) setAside(c, k, raw)
         if (mine != null) putSecret(c, k, if (r.text != null) joinSaved(r.text, mine) else mine)
+        revs.incrementAndGet()
         if (r.text != null) Core.log("Secure storage works again: saved " + k + " opened")
     }
 
@@ -162,10 +172,13 @@ object Store {
     @Synchronized fun startFresh(c: Context) {
         val ks = waiting.keys.toList()
         if (ks.isEmpty()) return
-        for (k in ks) { p(c).getString(k, null)?.let { setAside(c, k, it) }; waiting.remove(k) }
+        for (k in ks) { file(c, k).getString(k, null)?.let { setAside(c, k, it) }; waiting.remove(k) }
         p(c).edit().remove("lost_note").apply()   // the user knows
+        val others = opened.filterKeys { it !in ks }   // open in memory, but locked with the key that goes now
+        opened.clear()
         try { java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.deleteEntry("rex_vpn_store") } catch (e: Exception) { }
         lastEncFail = 0L
+        for ((k, v) in others) putSecret(c, k, v.second)
         for (k in ks) unsaved[k]?.let { putSecret(c, k, it) }
         Core.subsVersion++; Core.changed()
     }
@@ -185,17 +198,22 @@ object Store {
         return true
     }
 
+    /** The last opened text of each locked value, with the locked text it came from. Every look at the configs
+     *  opened the whole list with the phone's secure chip again: slow and hot with hundreds of configs. */
+    private val opened = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+
     private fun secret(c: Context, k: String, d: String): String {
         if (waiting.containsKey(k)) return unsaved[k] ?: d
         if (unsaved.containsKey(k)) synchronized(this) {
             // Keystore was down at the last save: try to save it locked now.
             unsaved[k]?.let { v -> putSecret(c, k, v); return v }
         }
-        val raw = try { p(c).getString(k, null) } catch (e: Exception) { null } ?: return d
+        val raw = try { file(c, k).getString(k, null) } catch (e: Exception) { null } ?: return d
         if (raw.startsWith("enc1:")) {
-            decText(raw).let { r -> r.text?.let { return it }
+            opened[k]?.let { (locked, text) -> if (locked == raw) return text }
+            decText(raw).let { r -> r.text?.let { opened[k] = raw to it; return it }
                 synchronized(this) {
-                    if (p(c).getString(k, null) != raw) return secret(c, k, d)   // saved anew meanwhile
+                    if (file(c, k).getString(k, null) != raw) return secret(c, k, d)   // saved anew meanwhile
                     if (r.lost) { setAside(c, k, raw); return d }
                     if (waiting.putIfAbsent(k, android.os.SystemClock.elapsedRealtime()) == null)
                         Core.log("Note: the phone's secure storage does not open the saved " + k + " right now. They are safe; trying again…")
@@ -211,8 +229,14 @@ object Store {
     }
 
     private fun putSecret(c: Context, k: String, v: String) {
+        try { put(c, k, v) } finally { if (k != "usage_hist") revs.incrementAndGet() }   // after the write: a reader never keeps old data as new
+    }
+
+    private fun put(c: Context, k: String, v: String) {
         if (waiting.containsKey(k)) { unsaved[k] = v; return }   // never write over saved data that just can not be opened now
-        val ok = saveLocked(k, v, ::encText, { e -> p(c).edit().putString(k, e).apply() }, unsaved)
+        // nothing changed since the last save: no new locking, no new write
+        opened[k]?.let { (locked, text) -> if (text == v && !unsaved.containsKey(k) && file(c, k).getString(k, null) == locked) return }
+        val ok = saveLocked(k, v, ::encText, { e -> file(c, k).edit().putString(k, e).apply(); opened[k] = e to v }, unsaved)
         if (!ok && !encWarned) {
             encWarned = true
             Core.log("Note: the phone's secure storage is not working right now: changes are kept until the app closes and saved locked as soon as it works (never as plain text)")
@@ -248,9 +272,32 @@ object Store {
             .toMutableList()
     }
 
-    fun profiles(c: Context): MutableList<Profile> = decodeProfiles(secret(c, "profiles", "[]"))
+    fun profiles(c: Context): MutableList<Profile> = withAdded(decodeProfiles(secret(c, "profiles", "[]")), added(c))
 
-    @Synchronized fun saveProfiles(c: Context, l: List<Profile>) = putSecret(c, "profiles", encodeProfiles(l))
+    /** Always called with a list from [profiles]: its counters already hold what [addUsed] noted. */
+    @Synchronized fun saveProfiles(c: Context, l: List<Profile>) {
+        val a = added(c)
+        if (a.isNotEmpty()) {
+            if (unreadable) l.forEach { a.remove(it.id) } else a.clear()   // configs that can not be read now: theirs stay
+            q(c).edit().putString("add", encodeAdded(a)).apply()
+        }
+        putSecret(c, "profiles", encodeProfiles(l))
+    }
+
+    /** Data used since the configs were last saved: config id to (down, up). */
+    private fun added(c: Context): MutableMap<String, Pair<Long, Long>> = decodeAdded(try { q(c).getString("add", "") ?: "" } catch (e: Exception) { "" })
+    internal fun encodeAdded(m: Map<String, Pair<Long, Long>>): String =
+        JSONObject().also { o -> m.forEach { (k, v) -> o.put(k, JSONArray().put(v.first).put(v.second)) } }.toString()
+    internal fun decodeAdded(s: String): MutableMap<String, Pair<Long, Long>> {
+        val o = try { JSONObject(s) } catch (e: Exception) { return HashMap() }
+        val m = HashMap<String, Pair<Long, Long>>()
+        for (k in o.keys()) o.optJSONArray(k)?.let { m[k] = it.optLong(0).coerceAtLeast(0) to it.optLong(1).coerceAtLeast(0) }
+        return m
+    }
+    internal fun withAdded(l: MutableList<Profile>, a: Map<String, Pair<Long, Long>>): MutableList<Profile> {
+        if (a.isNotEmpty()) for (x in l) a[x.id]?.let { (down, up) -> x.used += down + up; x.usedDown += down; x.usedUp += up }
+        return l
+    }
 
     /** Read, change and save the configs as ONE step. Two saves at the same moment (a subscription
      *  download, a ping, an edit) used to write over each other, and a delete or edit was lost. */
@@ -497,18 +544,21 @@ object Store {
 
     /** Add bytes used through a config (kept per config, shown ↑/↓ on its row). */
     @Synchronized fun addUsed(c: Context, id: String, down: Long, up: Long) {
-        if (down <= 0 && up <= 0) return
-        val l = profiles(c); val x = l.firstOrNull { it.id == id } ?: return
-        x.used += down.coerceAtLeast(0) + up.coerceAtLeast(0)
-        x.usedDown += down.coerceAtLeast(0); x.usedUp += up.coerceAtLeast(0)
-        saveProfiles(c, l)
+        if (id.isEmpty() || down <= 0 && up <= 0) return
+        val a = added(c); val was = a[id] ?: (0L to 0L)
+        a[id] = was.first + down.coerceAtLeast(0) to was.second + up.coerceAtLeast(0)
+        q(c).edit().putString("add", encodeAdded(a)).apply()
     }
 
     /** Daily usage history for the Usage card. Encrypted like profiles:
      *  it contains config display names. Starts empty in v1.0.14 — older
      *  usage is never back-filled into days that were not measured. */
-    fun usageHist(c: Context): MutableMap<String, UsageHist.Day> =
-        UsageHist.decode(secret(c, "usage_hist", "{}"))
+    fun usageHist(c: Context): MutableMap<String, UsageHist.Day> {
+        p(c).getString("usage_hist", null)?.let { old ->   // from the versions that kept it with the configs
+            if (q(c).getString("usage_hist", null) != null || q(c).edit().putString("usage_hist", old).commit()) p(c).edit().remove("usage_hist").apply()
+        }
+        return UsageHist.decode(secret(c, "usage_hist", "{}"))
+    }
 
     @Synchronized fun recordUsage(
         c: Context, down: Long, up: Long, sessSec: Long,
@@ -519,7 +569,7 @@ object Store {
         putSecret(c, "usage_hist", UsageHist.encode(hist))
     }
 
-    @Synchronized fun clearUsageHist(c: Context) = putSecret(c, "usage_hist", "{}")
+    @Synchronized fun clearUsageHist(c: Context) { p(c).edit().remove("usage_hist").apply(); putSecret(c, "usage_hist", "{}") }
 
     fun size(b0: Long): String {
         val b = b0.coerceAtLeast(0)

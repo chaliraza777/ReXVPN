@@ -332,11 +332,9 @@ class MainActivity : Base() {
         statusRow.gravity = Gravity.CENTER
         status = label("Not Connected", 14.5f, C.onAccent, true)
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
-        status.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         statusRow.addView(status)
         timerChip = label("", 10.5f, 0xFF5EEAD4.toInt(), true)
         timerChip.maxLines = 1
-        timerChip.setAutoSizeTextTypeUniformWithConfiguration(8, 11, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         timerChip.background = box(0x59000000.toInt(), dp(12).toFloat(), 0x33FFFFFF, dp(1))
         timerChip.setPadding(dp(7), dp(3), dp(7), dp(3))
         timerChip.visibility = View.GONE
@@ -380,7 +378,14 @@ class MainActivity : Base() {
         val pillW = dp(CapsuleGeo.stackWidth(screenDp).toInt())
         stack.orientation = LinearLayout.VERTICAL
         stack.gravity = Gravity.CENTER_HORIZONTAL
-        stack.addView(statusRow, lp(pillW, dp(21)))
+        // like the config chip below: grows to the right when the time needs it, never over the power button
+        // On a narrow phone or with big letters the word gets smaller: the time is never cut.
+        val room = pillW + dp(CapsuleGeo.chipExtra(screenDp).toInt())
+        val word = CapsuleGeo.wordScale(room, status.paint.measureText("Connected"), timerChip.paint.measureText("00:00:00"), dp(8) + dp(7) * 2 + dp(3))
+        status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, status.textSize * word)
+        timerChip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, timerChip.textSize * CapsuleGeo.timeScale(word))
+        statusRow.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> v.translationX = minOf((r - l - pillW) / 2f, (pillW + 2 * (room - pillW) - (r - l)) / 2f).coerceAtLeast(0f) }
+        stack.addView(statusRow, lp(WRAP, dp(21)))
         // outlined speed pill: speeds on one line, TOTAL under them
         val speedPill = LinearLayout(this)
         speedPill.orientation = LinearLayout.VERTICAL
@@ -1122,6 +1127,9 @@ class MainActivity : Base() {
             drawDots(at)
         } else {
             pageGroups = groups   // fresh usage figures, same pages
+            // the group was changed outside this screen (Switch list): show its page, not only its marked tab
+            val at = groups.indexOfFirst { it.id == Store.tab }
+            if (at >= 0 && pager?.currentItem != at) { pager?.setCurrentItem(at, false); drawDots(at) }
         }
         // Tab chips: rebuild only when the group set/names change; selection just restyles.
         val chipKey = groups.joinToString("|") { it.id + ":" + it.name }

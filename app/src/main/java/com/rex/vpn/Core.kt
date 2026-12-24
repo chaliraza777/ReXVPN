@@ -279,6 +279,16 @@ object Core {
     }
 
     /** Proxy-tethering SOCKS5 settings (pure, unit-tested): no password (Ali: proxy password removed). */
+    /** Every IPv4 address that is not a home or hotspot network. The hotspot ports have no login, so nobody from
+     *  the internet or the mobile network may use them, only devices on this phone's hotspot or Wi-Fi. */
+    internal val OUTSIDE = listOf(
+        "0.0.0.0/5", "8.0.0.0/7", "11.0.0.0/8", "12.0.0.0/6", "16.0.0.0/4", "32.0.0.0/3", "64.0.0.0/3", "96.0.0.0/4", "112.0.0.0/5", "120.0.0.0/6",
+        "124.0.0.0/7", "126.0.0.0/8", "128.0.0.0/3", "160.0.0.0/5", "168.0.0.0/8", "169.0.0.0/9", "169.128.0.0/10", "169.192.0.0/11",
+        "169.224.0.0/12", "169.240.0.0/13", "169.248.0.0/14", "169.252.0.0/15", "169.255.0.0/16", "170.0.0.0/7", "172.0.0.0/12", "172.32.0.0/11",
+        "172.64.0.0/10", "172.128.0.0/9", "173.0.0.0/8", "174.0.0.0/7", "176.0.0.0/4", "192.0.0.0/9", "192.128.0.0/11", "192.160.0.0/13",
+        "192.169.0.0/16", "192.170.0.0/15", "192.172.0.0/14", "192.176.0.0/12", "192.192.0.0/10", "193.0.0.0/8", "194.0.0.0/7", "196.0.0.0/6",
+        "200.0.0.0/5", "208.0.0.0/4", "224.0.0.0/3")
+
     internal fun tetherSocksSettings(): JSONObject = JSONObject().put("auth", "noauth").put("udp", true).put("userLevel", 8)
 
     /** Proxy-tethering HTTP settings (pure, unit-tested): no login. */
@@ -382,6 +392,8 @@ object Core {
         o.put("dns", JSONObject().put("servers", JSONArray(ds)).put("queryStrategy", if (Store.flag(c, "ipv6", false)) "UseIP" else "UseIPv4"))
         if (tun && testProxyPort > 0) rules.put(JSONObject().put("type", "field")
             .put("inboundTag", JSONArray().put("rex-test")).put("outboundTag", "proxy"))
+        if (tun && Store.flag(c, "share", false) && !tetherSkip) rules.put(JSONObject().put("type", "field")
+            .put("inboundTag", JSONArray().put("socks").put("http")).put("source", JSONArray(OUTSIDE)).put("outboundTag", "block"))
         if (tcpOnly || tun) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "53").put("outboundTag", "dns-out"))
         userRules(c, rules)
         if (Store.flag(c, "quic", false) && !game(c)) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
