@@ -333,6 +333,7 @@ class MainActivity : Base() {
         status = label("Not Connected", 14.5f, C.onAccent, true)
         status.maxLines = 1; status.ellipsize = TextUtils.TruncateAt.END
         status.setAutoSizeTextTypeUniformWithConfiguration(11, 15, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        status.gravity = Gravity.CENTER
         statusRow.addView(status, lp(0, WRAP, 1f))   // on a narrow phone the word gets smaller, the time is never cut
         timerChip = label("", 10.5f, 0xFF5EEAD4.toInt(), true)
         timerChip.maxLines = 1
