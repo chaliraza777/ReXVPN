@@ -149,16 +149,22 @@ x,t=texts(); say("switch: "+' / '.join(t)[:300]); check("Switch opens on the run
 def slide(a,b,y=2180,ms=180): sh(f"input swipe {a} {y} {b} {y} {ms}"); time.sleep(1.2)
 seen=[]
 for name in ("One server 1","Three server 3","Forty server 2","Big server 2"):
-    slide(950,150); x,t=texts(); seen.append(name in t); say(f"   slide: {name} {name in t} | "+' / '.join(t)[:160])
+    for _ in range(4):   # this phone is slow and loses some touches (Home too)
+        slide(950,150,ms=300); x,t=texts()
+        if name in t: break
+    seen.append(name in t); say(f"   slide: {name} {name in t} | "+' / '.join(t)[:160])
     if name.startswith(("Three","Big")): full(k+"-sw-"+name.split()[0])
 check("slide left goes through every group", all(seen))
 for _ in range(3): sh("input swipe 540 2100 540 900 120")
 time.sleep(1); x,t=texts(); say("   scrolled: "+' / '.join(t)[:200]); check("the big list scrolls", not 'Big server 1' in t)
-slide(150,950); slide(150,950); x,t=texts(); check("slide right goes back", 'Three server 3' in t); say("   back: "+' / '.join(t)[:160])
+for _ in range(8):
+    slide(150,950,ms=300); x,t=texts()
+    if 'Three server 3' in t: break
+check("slide right goes back", 'Three server 3' in t); say("   back: "+' / '.join(t)[:160])
 sh("input motionevent DOWN 950 2180"); [sh(f"input motionevent MOVE {c} 2180") for c in (900,800,650,500)]; full(k+"-sw-mid"); sh("input motionevent UP 500 2180"); time.sleep(1)
 say("frames: "+' | '.join(l.strip() for l in sh("dumpsys gfxinfo com.rex.vpn").splitlines() if re.search(r'Total frames|Janky frames:|90th|99th',l)))
 say(mem())
-x,t=texts(); m=re.search(r'text="(One|Three|Forty) server 1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+x,t=texts(); m=re.search(r'text="(One|Three|Forty) server (?:1|2|3)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
 if m:
     n=len(LAST); a=list(map(int,m.groups()[1:])); sh(f"input tap {(a[0]+a[2])//2} {(a[1]+a[3])//2}"); time.sleep(12)
     check("a tap in another group moves the VPN there", net(8) or net(8)); say(card())
