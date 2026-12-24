@@ -3,10 +3,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chaliraza777/ReXVPN/releases/latest"><img src="https://img.shields.io/github/v/release/chaliraza777/ReXVPN?label=latest%20release&color=3B2FC9" alt="Latest release"></a>
+  <a href="https://github.com/chaliraza777/ReXVPN/releases/latest"><img src="https://img.shields.io/github/v/release/chaliraza777/ReXVPN?label=latest%20release&color=5B43E0" alt="Latest release"></a>
   <a href="https://github.com/chaliraza777/ReXVPN/releases"><img src="https://img.shields.io/github/downloads/chaliraza777/ReXVPN/total?color=5EEAD4&label=downloads" alt="Downloads"></a>
   <a href="https://github.com/chaliraza777/ReXVPN/actions/workflows/build.yml"><img src="https://github.com/chaliraza777/ReXVPN/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-9B6CF6" alt="License: GPL-3.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-7C5CF2" alt="License: GPL-3.0"></a>
   <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
 </p>
 
@@ -26,15 +26,26 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 
-## 🆕 What's new in v1.0.31
+## 📱 Screenshots
 
-- 🔗 **Steadier connections** — OpenVPN stays up when you lock and unlock the phone, small network changes do not restart the VPN
-- ✅ **WireGuard and HTTP proxy** connect and open websites
-- 📚 **Subscriptions screen** — update all, usage, share, edit, automatic updates
-- 📋 **Paste, QR or import** takes you straight to the new config, and it blinks
-- 📶 **One ping everywhere** — bottom bar, config card and log
-- ⬇️ **Updates in the app** go on after a lost connection and stay in your Download folder
-- 🎨 Pure white and pure black themes, smoother lists and logs, less battery
+<p align="center">
+  <img src="docs/screenshots/home-light.jpg" width="19%" alt="Home, light theme">
+  <img src="docs/screenshots/home-dark.jpg" width="19%" alt="Home, dark theme">
+  <img src="docs/screenshots/notification.jpg" width="19%" alt="Notification with Proxy, Direct and Total">
+  <img src="docs/screenshots/switch.jpg" width="19%" alt="Switch list">
+  <img src="docs/screenshots/settings.jpg" width="19%" alt="Settings">
+</p>
+
+## 🆕 What's new in v1.0.32
+
+- 🎨 **New look** — a new purple icon, clearer colours and icons, compact screens, Settings sorted into groups
+- 🚦 **A logo for each state** in the status bar: connecting, connected, reconnecting, no internet, game mode
+- 🔔 **New notification** — name, state, flag, and Proxy / Direct / Total side by side
+- 🔘 **New toggles** — quick panel, home screen, and a wide one with the config name; hold the app icon for Connect, Switch and Game mode
+- 🔗 **Never gives up** — a VPN that worked stays on: it waits without internet and goes on within seconds when the internet is back
+- 👆 **Switch list** slides left and right between your groups
+- 🔋 **Lighter** — far less CPU and memory with long config lists, most of all with the screen off
+- 🛡️ **Safer** — other apps can not use the VPN through its inner ports, and the hotspot ports answer only your own network
 
 Everything in this version: [release notes](https://github.com/chaliraza777/ReXVPN/releases/latest)
 
@@ -46,7 +57,7 @@ Everything in this version: [release notes](https://github.com/chaliraza777/ReXV
 - **Country flag** on every config row, and **detailed connection logs** (SSL/TLS, WebSocket payload, server banner, UDP and proxy-tethering info)
 - **Locked configs** for providers, bound to the original app signature and format version
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
-- **Game mode**, per-app proxy, proxy tethering, rules, widget + Quick Settings tile, Switch popup
+- **Game mode**, per-app proxy, proxy tethering, rules, home screen toggles, Quick Settings tile, Switch popup
 - **IP + DNS leak test** built in
 - **Private by default** — configs encrypted on the phone, IPv6 tunnelled or blocked, no trackers
 
@@ -79,12 +90,12 @@ The SSH editor looks like the tools you already know: Remarks, Address, Port, Us
 ## 🧰 Features & tools
 
 - **Add configs any way** — paste a link, scan a QR, import a file, "Open with", or add a **subscription** (its own tab, pull to refresh). The app opens what you added and it blinks. Anything arriving from a link or another app asks for confirmation first.
-- **Auto reconnect** (on by default): retries every 3 s, reconnects in about a second when Wi-Fi ↔ mobile data changes, and by itself when the server stops answering. Locking the phone does not touch a working connection. **Disconnect always stops every engine.**
+- **Auto reconnect** (on by default): retries every 3 s, reconnects in about a second when Wi-Fi ↔ mobile data changes, and by itself when the server stops answering. Without internet it stays on and waits. Locking the phone does not touch a working connection. **Disconnect always stops every engine.**
 - **🎮 Game mode** — low-ping settings in one tap (Mux / Fragment off, UDP never blocked, MTU 1400, live ping).
 - **Reconnect to apply** — change a setting while connected and one tap on **Apply** uses it.
-- **Ping** every config, or continuous ping (⚡) in the log. Live **speed + session data** in the notification.
+- **Ping** every config, or continuous ping (⚡) in the log. Live **speed + session data** in the notification: Proxy, Direct and Total.
 - **Rules** — block ads / torrent, Saudi / Pakistan sites direct, plus your own direct / block / always-VPN site lists.
-- **Per-app proxy**, connect on start, **Rex Toggle widget**, **Quick Settings tile**, app-icon shortcuts.
+- **Per-app proxy**, connect on start, **Rex Toggle** for the home screen (small or wide), **Quick Settings tile**, and Connect / Switch / Game mode when you hold the app icon.
 - **Proxy tethering** — share the tunnel over your hotspot/Wi-Fi, as SOCKS5 and HTTP, with ports you can change. There is no password: turn it on only on a hotspot you trust.
 - **Update inside the app** — the download goes on after a lost connection, is checked before installing, and the APK stays in your Download folder.
 - Edit every field by hand; Host and SNI are free, NetMod / HTTP Custom style.
@@ -101,7 +112,7 @@ Export a config with the server details hidden from normal users, and optionally
 
 - No ads, no analytics SDKs, no account, no tracking. See [PRIVACY.md](PRIVACY.md).
 - Configs and subscription URLs are stored **encrypted** on the phone (Android Keystore AES-GCM); `allowBackup` is off and cleartext traffic is disabled.
-- Local proxy ports stay closed unless proxy tethering is on. IPv6 is tunnelled or blocked, never leaked.
+- The VPN's inner ports need a random login that changes, so other apps can not use them. The proxy tethering ports are open only while you turn it on, and answer only devices on your hotspot or Wi-Fi. IPv6 is tunnelled or blocked, never leaked.
 - Self-signed subscription panels ask you to confirm the certificate fingerprint before it is pinned — never silently trusted.
 - OpenVPN configs are cleaned through a directive allowlist (external credential files and scripts are stripped).
 - Release builds are obfuscated with R8; the mapping file is not published.
