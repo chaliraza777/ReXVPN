@@ -251,6 +251,16 @@ fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean
         w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         w.setGravity(Gravity.BOTTOM)
         w.setLayout(MATCH, WRAP)
+        // The sheet goes down to the very edge of the screen, behind the phone's own navigation bar.
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val nav = window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
+            w.attributes = w.attributes.also { a -> a.setFitInsetsTypes(android.view.WindowInsets.Type.statusBars()) }
+            w.navigationBarColor = android.graphics.Color.TRANSPARENT
+            w.isNavigationBarContrastEnforced = false
+            root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, dp(16) + nav)
+            val lightBar = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            w.insetsController?.setSystemBarsAppearance(if (C.light) lightBar else 0, lightBar)
+        }
     }
     d.show()
     root.translationY = 60f; root.alpha = 0f
