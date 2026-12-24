@@ -115,22 +115,32 @@ def heavy(tag):
     measure(tag+" 344 configs, app open"); sh("input keyevent HOME"); time.sleep(6); measure(tag+" 344 configs, home screen",60)
     sh("input keyevent SLEEP"); time.sleep(8); measure(tag+" 344 configs, screen off",125); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); time.sleep(3)
 
-def srv(): return subprocess.run("sudo tail -n 12 /tmp/out/ovpn-server.log | cut -c1-200",shell=True,capture_output=True,text=True).stdout
-def diag():
-    for c in ("ip -o addr show | grep tun","ip rule | head -30","su 0 cat /proc/net/dev | grep tun","ps -A -o PID,NAME,ARGS | grep -i ovpn | cut -c1-160","ping -c 2 -W 2 10.77.0.1 | tail -3","ping -c 2 -W 2 8.8.8.8 | tail -3","printf 'GET / HTTP/1.0\\r\\n\\r\\n' | timeout 5 nc -4 -w 5 1.1.1.1 80 | head -1","dumpsys connectivity | grep -i 'VPN' | head -4 | cut -c1-400","su 0 cat /proc/net/dev | grep tun"):
-        say("   $ "+c[:50]+" => "+sh(c,15).replace('\n',' ; ')[:900])
-    say("   server: "+srv().replace('\n',' ; ')[-1500:])
+
+subprocess.run("which tcpdump || sudo apt-get install -y -q tcpdump > /dev/null",shell=True)
+eth=subprocess.run("ip route get 8.8.8.8 | grep -o 'dev [^ ]*' | cut -d' ' -f2",shell=True,capture_output=True,text=True).stdout.strip()
+subprocess.Popen(f"sudo tcpdump -i tun9 -n -l -tttt 'tcp port 80 or udp port 53' > /tmp/out/tun9.txt 2>/dev/null",shell=True)
+subprocess.Popen(f"sudo tcpdump -i {eth} -n -l -tttt 'tcp port 80 or udp port 53' > /tmp/out/eth.txt 2>/dev/null",shell=True)
+def nlines(f): return sum(1 for _ in open(f,errors='ignore'))
+def tail(f,a): return ''.join(open(f,errors='ignore').readlines()[a:][:25])
 def rounds(tag,n):
     ok=0
     for r in range(n):
-        sh("am force-stop com.rex.vpn"); time.sleep(2 if r%2 else 5)
+        sh("am force-stop com.rex.vpn"); time.sleep(2)
         sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(5); rx(do='go',id=k); time.sleep(8)
-        a=net(6); say(f"{tag} round {r}: page {a}")
+        t0=time.time(); a=net(6); say(f"{tag} round {r}: page {a} in {time.time()-t0:.1f}s")
         if not a:
-            diag(); b=net(8); say(f"   again: {b}"); time.sleep(20); say(f"   20 s later: {net(8)}")
+            x,y=nlines('/tmp/out/tun9.txt'),nlines('/tmp/out/eth.txt'); t0=time.time()
+            say("   nc by address: "+sh("(printf 'GET / HTTP/1.0\\r\\n\\r\\n' | timeout 6 nc -4 -w 6 1.1.1.1 80 | head -1) 2>&1",10)+f" {time.time()-t0:.1f}s"); t0=time.time()
+            say("   by name: "+sh("(printf 'GET /generate_204 HTTP/1.0\\r\\nHost: connectivitycheck.gstatic.com\\r\\n\\r\\n' | timeout 6 nc -4 -w 6 connectivitycheck.gstatic.com 80) 2>&1 | head -2",10).replace('\n',' ')+f" {time.time()-t0:.1f}s")
+            time.sleep(1); say("   tun9:\n"+tail('/tmp/out/tun9.txt',x)); say("   eth:\n"+tail('/tmp/out/eth.txt',y))
+            say("   resolver: "+sh("dumpsys dnsresolver | grep -iE 'NetId|8.8.8.8|timeout|SERVFAIL' | tail -12",10).replace('\n',' ; ')[:900])
+            time.sleep(15); say(f"   later: {net(8)}")
         ok+=a
-    say(f"===== {tag}: {ok} of {n}")
-for tag,apk in (("NEW","/tmp/new.apk"),("OLD","/tmp/old.apk")):
-    subprocess.run("adb uninstall com.rex.vpn; adb install -g "+apk,shell=True); setup()
-    sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6); rx(do='add',id=k,b64=link); time.sleep(3)
-    rounds(tag,10)
+    return ok
+tot={}
+for q in range(4):
+    for tag,apk in (("OLD","/tmp/old.apk"),("NEW","/tmp/new.apk")):
+        subprocess.run("adb uninstall com.rex.vpn > /dev/null; adb install -g "+apk,shell=True); setup()
+        sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6); rx(do='add',id=k,b64=link); time.sleep(3)
+        tot[tag]=tot.get(tag,0)+rounds(tag,3)
+say(f"===== good of 12: {tot}")
