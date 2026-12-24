@@ -13,6 +13,10 @@
 - **Hysteria2** links with a self-signed certificate and no pin connect too
 - **SSH and OpenVPN** try again when the server still counts the old session, instead of stopping with "wrong password"
 - **Battery**: asks once to be allowed to run while the phone is locked
+- **Switch list**: slide left or right for the next group, like on the main screen
+- **Lighter**: with a long config list the app needs far less CPU and memory while connected, most of all with the screen off
+- **Safer**: other apps on the phone can not use the VPN through its inner ports, and the hotspot ports answer only devices on your hotspot or Wi-Fi
+- The main screen opens on the group you chose in Switch, and the connection time is always shown whole
 - Usage on the cards counts every byte once; Ping all keeps its results when the list refreshes
 
 # v1.0.31
