@@ -1,0 +1,9 @@
+<!-- Home screen toggle: the ReX VPN arch on its state colour, with a small light in the corner -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="60dp" android:height="60dp" android:viewportWidth="60" android:viewportHeight="60">
+    <path android:fillColor="#2563C9" android:pathData="M20,2 H40 A18,18 0 0,1 58,20 V40 A18,18 0 0,1 40,58 H20 A18,18 0 0,1 2,40 V20 A18,18 0 0,1 20,2 Z" />
+    <group android:translateX="10.4" android:translateY="10.6" android:scaleX="0.363" android:scaleY="0.363">
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="10" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M22,84 V54 A32,32 0 0,1 86,54 V84" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="12" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M37,62 L37.01,62 M54,62 L54.01,62 M71,62 L71.01,62" />
+    </group>
+    <path android:fillColor="#8FC3FF" android:strokeColor="#2563C9" android:strokeWidth="2.5" android:pathData="M46,8 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0" />
+</vector>

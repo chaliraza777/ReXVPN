@@ -45,12 +45,12 @@ class SettingsActivity : Base() {
         root.background = pageBg()
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(8), dp(12), dp(8), dp(4))
+        bar.setPadding(dp(8), dp(8), dp(8), 0)
         val back = Ico(this, "back")
         back.background = press(0x00000000, dp(20).toFloat())
         back.setOnClickListener { finish() }
         back.contentDescription = "Back"
-        bar.addView(back, lp(dp(44), dp(44)))
+        bar.addView(back, lp(dp(42), dp(42)))
         bar.addView(label(if (rulesPage) "Rules" else if (appsPage) "App filter" else "Settings", 18f, C.text, true))
         root.addView(bar)
         pane = LinearLayout(this)
@@ -78,36 +78,37 @@ class SettingsActivity : Base() {
     /** A connection setting changed: connected = the "Reconnect to apply changes" bar (Apply reconnects). */
     private fun changedConn() { applyBar.changed() }
 
-    private fun sec(t: String) { pane.addView(label(t, 13f, C.coral, true).also { it.setPadding(dp(18), dp(18), 0, dp(4)) }) }
-
-    /** Paint a switch in place (track colour, knob side) — no list rebuild. */
-    private fun paintSwitch(s: LinearLayout, on: Boolean) {
-        s.gravity = if (on) Gravity.END else Gravity.START
-        s.background = box(if (on) C.deep else C.line, dp(12).toFloat())
-        (s.getChildAt(0) as? View)?.background = box(if (on) -0x1 else C.muted, dp(9).toFloat())
-    }
-
-    private fun row(t: String, sub: String, sw: Boolean?, go: () -> Unit): LinearLayout {
+    /** A group of settings: its icon and name in its own colour. */
+    private fun sec(t: String, icon: String, tint: Int) {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.background = press(C.card, dp(16).toFloat(), C.line, 1)
-        r.setPadding(dp(18), dp(11), dp(18), dp(11))
+        r.setPadding(dp(16), dp(if (pane.childCount == 0) 4 else 12), dp(16), dp(4))
+        r.addView(iconBox(icon, tint, 25))
+        r.addView(label(t, 13f, tint, true).also { it.setPadding(dp(8), 0, 0, 0) })
+        pane.addView(r, lp(MATCH, WRAP))
+    }
+
+    /** One setting: name, one line about it, and at the right its switch ([sw]) or its value. */
+    private fun row(t: String, sub: String, sw: Boolean?, value: String = "", go: () -> Unit): LinearLayout {
+        val r = LinearLayout(this)
+        r.gravity = Gravity.CENTER_VERTICAL
+        r.background = press(C.card, dp(15).toFloat(), C.line, 1)
+        r.setPadding(dp(14), dp(7), dp(13), dp(8))
+        r.minimumHeight = dp(46)
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.addView(label(t, 15f, C.text))
-        if (sub.isNotEmpty()) c.addView(label(sub, 12f, C.muted))
+        c.addView(label(t, 14f, C.text))
+        if (sub.isNotEmpty()) c.addView(label(sub, 11f, C.muted))
         r.addView(c, lp(0, WRAP, 1f))
         if (sw != null) {
-            val s = LinearLayout(this)
-            s.setPadding(dp(3), dp(3), dp(3), dp(3))
-            val k = View(this)
-            s.addView(k, lp(dp(18), dp(18)))
-            paintSwitch(s, sw)
+            val s = switchView(sw)
             r.tag = s
-            r.addView(s, lp(dp(44), dp(24)))
-        }
+            (s.layoutParams as LinearLayout.LayoutParams).marginStart = dp(12)
+            r.addView(s)
+        } else if (value.isNotEmpty()) r.addView(label(value, 12.5f, C.accent, true).also {
+            it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END; it.maxWidth = dp(140) }, lp(WRAP, WRAP).also { it.marginStart = dp(12) })
         r.setOnClickListener { go() }
-        pane.addView(r, lp(MATCH, WRAP).also { it.setMargins(dp(14), dp(4), dp(14), dp(4)) })
+        pane.addView(r, lp(MATCH, WRAP).also { it.setMargins(dp(12), dp(3), dp(12), dp(3)) })
         if (animateRows) r.enterAnim()
         return r
     }
@@ -117,7 +118,7 @@ class SettingsActivity : Base() {
     private fun flip(r: LinearLayout?, k: String, d: Boolean): Boolean {
         val v = ToggleUi.next(Store.flag(this, k, d))
         Store.setFlag(this, k, v)
-        (r?.tag as? LinearLayout)?.let { paintSwitch(it, v) }
+        (r?.tag as? LinearLayout)?.paintSwitch(v)
         return v
     }
 
@@ -146,7 +147,8 @@ class SettingsActivity : Base() {
 
     /** Text setting. [range] = allowed numbers: a wrong value is refused with a message,
      *  never saved and then silently swapped for the old/default one later. */
-    private fun txt(k: String, d: String, t: String, num: Boolean = false, restart: Boolean = false, range: IntRange? = null) = row(t, Store.str(this, k, d), null) {
+    private fun txt(k: String, d: String, t: String, num: Boolean = false, restart: Boolean = false, range: IntRange? = null, sub: String = "", unit: String = "",
+                    show: (String) -> String = { it }) = row(t, sub, null, show(Store.str(this, k, d)) + unit) {
         val e = input(t, Store.str(this, k, d), if (num) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT)
         val dlg = AlertDialog.Builder(this).setTitle(t).setView(e)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
@@ -163,8 +165,8 @@ class SettingsActivity : Base() {
 
     /** Sidebar → Rules: what goes through the VPN, straight out, or nowhere. Used on the next connect (reconnects now if connected). */
     private fun drawRules() {
-        pane.addView(label("Connected? Tap Apply on the bar at the bottom to use the changes.", 12f, C.muted).also { it.setPadding(dp(18), dp(6), dp(18), 0) })
-        sec("Block")
+        pane.addView(label("Connected? Tap Apply on the bar at the bottom to use the changes.", 11f, C.muted).also { it.setPadding(dp(18), dp(6), dp(18), 0) })
+        sec("Block", "shield", C.red)
         val ads = Store.flag(this, "r_ads", true)
         row("🚫 Block ads", if (!Core.hasGeo(this)) "Ad and tracker sites, on the phone. Downloads the ad list once (~2 MB)" else "Ad and tracker sites, on the phone", ads) {
             if (ads) { Store.setFlag(this, "r_ads", false); applied(); return@row }
@@ -180,14 +182,14 @@ class SettingsActivity : Base() {
         }
         togRow("r_bt", true, "🧲 Block torrent", "Torrent downloads (TCP) are blocked. Games are not affected") { changedConn() }
         list("r_block", "✋ Block these sites", "e.g. tiktok.com, example.org")
-        sec("Straight out (not through the VPN)")
+        sec("Straight out (not through the VPN)", "globe", C.blue)
         togRow("r_sa", false, "🇸🇦 Saudi sites direct", "All .sa sites and bank apps go out directly: faster, no VPN warnings") { changedConn() }
         togRow("r_pk", false, "🇵🇰 Pakistan sites direct", "All .pk sites go out directly") { changedConn() }
         list("r_direct", "↗ Direct sites", "e.g. mybank.com, 192.168.50.0/24")
-        sec("Always through the VPN")
+        sec("Always through the VPN", "lock", C.accent)
         list("r_proxy", "🔒 VPN sites", "Wins over the rules above, e.g. a .sa site you want through the VPN")
         if (Core.hasGeo(this)) {
-            sec("Lists")
+            sec("Lists", "log", C.gold)
             row("Update the ad list", "Download the newest list", null) {
                 toast("Downloading…")
                 Thread { val err = Core.downloadGeo(this); runOnUiThread { if (!isFinishing) { toast(err?.let { "Download failed: $it" } ?: "Ad list updated"); applied() } } }.start()
@@ -214,7 +216,7 @@ class SettingsActivity : Base() {
 
     /** This phone's addresses on Wi-Fi / hotspot (what other devices type as the proxy). */
     private fun myIps(): List<String> = Core.hotspotIps()
-    private fun pick(k: String, d: String, t: String, opts: List<String>) = row(t, Store.str(this, k, d), null) {
+    private fun pick(k: String, d: String, t: String, opts: List<String>, sub: String = "") = row(t, sub, null, Store.str(this, k, d)) {
         AlertDialog.Builder(this).setTitle(t).setSingleChoiceItems(opts.toTypedArray(), opts.indexOf(Store.str(this, k, d))) { di, w -> Store.setStr(this, k, opts[w]); di.dismiss(); applyNow(k); draw() }.show()
     }
 
@@ -310,57 +312,56 @@ class SettingsActivity : Base() {
     }
 
     private fun drawPerApp() {
-        sec("Per-app proxy")
+        if (appsPage) sec("App filter", "apps", C.blue)
         val mode = Store.str(this, "apps_mode", "off")
         val n = Store.str(this, "apps", "").split(",").count { it.isNotBlank() }
-        row("Mode", mapOf("off" to "All apps use the VPN", "only" to "Only selected apps use the VPN", "bypass" to "Selected apps skip the VPN")[mode] ?: "", null) {
+        row("Per-app mode", mapOf("off" to "All apps use the VPN", "only" to "Only selected apps use the VPN", "bypass" to "Selected apps skip the VPN")[mode] ?: "", null,
+            mapOf("off" to "Off", "only" to "Only", "bypass" to "Skip")[mode] ?: "") {
             val keys = arrayOf("off", "only", "bypass")
             AlertDialog.Builder(this).setTitle("Per-app proxy")
                 .setSingleChoiceItems(arrayOf("Off (all apps)", "Only selected apps", "Bypass selected apps"), keys.indexOf(mode).coerceAtLeast(0)) { d, w -> Store.setStr(this, "apps_mode", keys[w]); d.dismiss(); changedConn(); draw() }
                 .show()
         }
-        if (mode != "off") row("Choose apps", if (n == 0) "None selected" else "$n app(s) selected", null) { pickApps() }
+        if (mode != "off") row("Choose apps", if (n == 0) "None selected" else "Apps on the list", null, n.toString()) { pickApps() }
     }
 
     private fun drawMain() {
-        sec("General")
-        tog("boot", false, "Connect on start", "Connect the selected config when the phone starts (after an app update only if it was connected)")
-        tog("nspeed", true, "Speed in notification", "Live ↓ ↑ speed, flag and line in the notification card (battery-friendly: pauses while the screen is off)")
-        tog("all_tab", false, "📚 All configs in Default", "The Default tab also shows every subscription's configs, with the subscription name (📂) under each")
-        tog("sub_auto", true, "Auto update subscription", "Download your subscriptions again by themselves (each one can be turned off on the Subscriptions screen)")
-        if (Store.flag(this, "sub_auto", true))
-            txt("sub_every", SubSync.DEFAULT_EVERY_MIN.toString(), "Update every (minutes, " + SubSync.EVERY_RANGE.first + "–" + SubSync.EVERY_RANGE.last + ")", true, range = SubSync.EVERY_RANGE)
-        tog("wakelock", true, "WakeLock", "Keeps the CPU awake while connected, so the VPN does not drop with the screen off. Turn off to save battery")
-        sec("SSH options")
-        pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"))
-        tog("autore", true, "Auto reconnect", "Try again after an error, reconnect when Wi-Fi / data changes or the server stops answering. A connection that worked is never given up")
+        sec("Connection", "power", C.green)
+        tog("boot", false, "Connect on start", "Connect when the phone starts (after an app update only if it was connected)")
+        togRow("game", false, "Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { changedConn() }
+        tog("autore", true, "Auto reconnect", "After an error or a network change, or when the server stops answering. A connection that worked is never given up")
         if (Core.auto(this)) {
-            pick("retry_max", "10", "Reconnect tries (server never answered)", listOf("10", "Unlimited"))
-            pick("retry_wait", "3 s", "Wait between tries", listOf("3 s", "5 s", "10 s"))
+            pick("retry_max", "10", "Reconnect tries", listOf("10", "Unlimited"), "Only when a server never answered")
+            pick("retry_wait", "3 s", "Wait between tries", listOf("3 s", "5 s", "10 s"), "Time before the next try")
         }
-        togRow("game", false, "🎮 Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { changedConn() }
-        row("Quick toggle", "Add ReX VPN to the quick settings panel", null) { QuickTile.askAdd(this) { toast(it) } }
-        row("Always-on VPN", "Android setting: keep the VPN on / block without VPN", null) {
+        tog("wakelock", true, "WakeLock", "The VPN does not drop with the screen off. Turn off to save battery")
+        val free = Core.batteryFree(this)
+        row("Battery optimization", if (free) "The phone lets the VPN run while it is locked" else "The phone may stop the VPN when it is locked. Tap to allow", null, if (free) "Allowed" else "Allow") {
+            try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (e: Exception) {
+                try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) { }
+            }
+        }
+        row("Always-on VPN", "Android setting: keep the VPN on, block without VPN", null, "Open") {
             try { startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) } catch (e: Exception) { }
         }
-        row("My device ID", Lock.deviceId(this) + "  (tap to copy)", null) {
-            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("id", Lock.deviceId(this))); toast("Copied")
-        }
+        row("Quick toggle", "Add ReX VPN to the quick settings panel", null, "Add") { QuickTile.askAdd(this) { toast(it) } }
+
+        sec("Apps and routing", "apps", C.blue)
         drawPerApp()
-        sec("Routing")
-        tog("ipv6", false, "Enable IPv6", "Your server must support IPv6. Off = IPv6 is blocked inside the VPN, never leaked around it")
         tog("lan", true, "Bypass LAN", "Reach your router, printer and camera directly")
-        tog("quic", false, "Block QUIC (UDP 443)", "Apps fall back to TCP: often faster on SSH / DNS tunnels")
-        pick("dstrat", "IPIfNonMatch", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"))
-        sec("Proxy tethering (hotspot)")
-        row("Proxy tethering", "Other devices on your Wi-Fi hotspot use this phone's VPN through its proxy", Store.flag(this, "share", false)) {
+        tog("ipv6", false, "Enable IPv6", "Your server must support it. Off = IPv6 is blocked inside the VPN, never leaked")
+        tog("quic", false, "Block QUIC (UDP 443)", "Apps fall back to TCP: often faster on SSH and DNS tunnels")
+        pick("dstrat", "IPIfNonMatch", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"), "How names are matched")
+
+        sec("Hotspot sharing", "hot", C.gold)
+        row("Proxy tethering", "Devices on your hotspot use this phone's VPN through its proxy", Store.flag(this, "share", false)) {
             Store.setFlag(this, "share", !Store.flag(this, "share", false)); changedConn(); draw()
         }
         if (Store.flag(this, "share", false)) {
-            txt("socks", "10808", "SOCKS5 port", true, restart = true, range = 1024..65535)
-            txt("http", "10809", "HTTP proxy port", true, restart = true, range = 1024..65535)
+            txt("socks", "10808", "SOCKS5 port", true, restart = true, range = 1024..65535, sub = "For apps with SOCKS5")
+            txt("http", "10809", "HTTP proxy port", true, restart = true, range = 1024..65535, sub = "For Wi-Fi proxy settings")
             val ips = myIps()
-            if (ips.isEmpty()) row("Turn on the hotspot", "No hotspot / Wi-Fi address found yet (tap to check again)", null) { draw() }
+            if (ips.isEmpty()) row("Turn on the hotspot", "No hotspot / Wi-Fi address found yet (tap to check again)", null, "Check") { draw() }
             // the ports really in use (a busy port moves to the next free one while connected)
             val on = Core.running != null && !Core.tetherSkip && Core.tetherSocks > 0
             val hp = if (on) Core.tetherHttp.toString() else Store.str(this, "http", "10809")
@@ -371,23 +372,23 @@ class SettingsActivity : Base() {
                 row("⚠ Tethering is off right now", "Its ports are busy. Close the other VPN/proxy app or change the ports, then reconnect", null) { }
             for (ip in ips) {
                 val h = "$ip:$hp"; val so = "$ip:$sp"
-                row("HTTP proxy  ·  $h", "Tap to copy", null) { copy(h) }
-                row("SOCKS5  ·  $so", "Tap to copy", null) { copy(so) }
-                row("Copy both", "For sending to the other device", null) { copy("HTTP proxy: $h\nSOCKS5: $so") }
+                row("HTTP proxy", h, null, "Copy") { copy(h) }
+                row("SOCKS5", so, null, "Copy") { copy(so) }
+                row("Both", "For sending to the other device", null, "Copy") { copy("HTTP proxy: $h\nSOCKS5: $so") }
             }
             row("Note", "Connected? Tap Apply on the bar at the bottom after a change. Works while the VPN is connected.", null) { }
         }
-        sec("Network")
-        txt("mtu", "1500", "VPN MTU (1280–1500)", true, range = 1280..1500)
-        txt("testurl", "https://www.gstatic.com/generate_204", "Ping test URL", range = SettingCheck.URL)
-        row("Battery optimization", if (Core.batteryFree(this)) "Allowed: the phone lets the VPN run while it is locked" else "Not allowed yet: the phone may stop the VPN when it is locked. Tap to allow", null) {
-            try { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) } catch (e: Exception) {
-                try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } catch (x: Exception) { }
-            }
-        }
-        sec("UDPGW (UDP over SSH / SOCKS)")
-        row("UDPGW port", Core.udpgwPort(this).toString() +
-            " · Applies to protocol SOCKS and SSH (games, voice, video UDP via badvpn-udpgw on the server)", null) {
+
+        sec("Network and DNS", "globe", C.blue)
+        txt("dns1", Core.DNS1, "DNS primary", range = SettingCheck.IP, sub = "Used first")
+        txt("dns2", Core.DNS2, "DNS secondary", range = SettingCheck.IP, sub = "Used when the first fails")
+        txt("mtu", "1500", "VPN MTU", true, range = 1280..1500, sub = "1280 to 1500")
+        txt("testurl", "https://www.gstatic.com/generate_204", "Ping test URL", range = SettingCheck.URL, sub = "Page used to measure ping",
+            show = { u -> u.substringAfter("://").substringBefore('/').removePrefix("www.") })
+
+        sec("SSH and UDP", "key", C.accent)
+        pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"), "Auto, 1.3 or 1.2")
+        row("UDPGW port", "Games, voice and video over SSH and SOCKS (badvpn-udpgw on the server)", null, Core.udpgwPort(this).toString()) {
             val e = input("UDPGW port", Core.udpgwPort(this).toString(), InputType.TYPE_CLASS_NUMBER)
             AlertDialog.Builder(this).setTitle("UDPGW port").setView(e)
                 .setPositiveButton("Save") { _, _ ->
@@ -397,15 +398,11 @@ class SettingsActivity : Base() {
                 }
                 .setNegativeButton("Cancel", null).show()
         }
-        sec("UDP Custom")
-        txt("udp_up", "50", "Upload speed (Mbps)", true, range = 1..10000)
-        txt("udp_down", "10", "Download speed (Mbps)", true, range = 1..10000)
-        row("Download tip", "These are speed hints for the engine. HTTP Custom uses 10; set Download to your real speed (e.g. 100) for faster downloads.", null) { }
-        tog("udp_pmtu", false, "Disable Path MTU discovery", "Turn on only if UDP Custom stalls on some networks: uses safer packet sizes, more stable but can be slower.")
-        sec("DNS")
-        txt("dns1", Core.DNS1, "DNS primary", range = SettingCheck.IP)
-        txt("dns2", Core.DNS2, "DNS secondary", range = SettingCheck.IP)
-        sec("Xray options")
+        txt("udp_up", "50", "UDP Custom upload", true, range = 1..10000, sub = "Speed hint for the engine", unit = " Mbps")
+        txt("udp_down", "10", "UDP Custom download", true, range = 1..10000, sub = "HTTP Custom uses 10. Set your real speed (e.g. 100) for faster downloads", unit = " Mbps")
+        tog("udp_pmtu", false, "Disable Path MTU discovery", "Only if UDP Custom stalls on some networks: more stable, can be slower")
+
+        sec("Xray", "cross", C.accent)
         tog("sniff", true, "Content sniffing", "Better routing by domain name")
         tog("mux", false, "Enable Mux", "Many connections in one tunnel (not with Vision or XHTTP)")
         tog("frag", false, "Enable Fragment", "Split the TLS hello: can help on strict networks")
@@ -414,28 +411,40 @@ class SettingsActivity : Base() {
             txt("frag_l", "50-100", "Fragment length")
             txt("frag_i", "10-20", "Fragment interval (ms)")
         }
-        pick("loglevel", "warning", "Log level", listOf("none", "error", "warning", "info", "debug"))
-        sec("Data")
+        pick("loglevel", "warning", "Log level", listOf("none", "error", "warning", "info", "debug"), "How much is written in Logs")
+
+        sec("Subscriptions", "link", C.green)
+        tog("sub_auto", true, "Auto update subscription", "Download them again by themselves (each one can be turned off on the Subscriptions screen)")
+        if (Store.flag(this, "sub_auto", true))
+            txt("sub_every", SubSync.DEFAULT_EVERY_MIN.toString(), "Update every", true, range = SubSync.EVERY_RANGE,
+                sub = "" + SubSync.EVERY_RANGE.first + " to " + SubSync.EVERY_RANGE.last + " minutes", unit = " min")
+        tog("all_tab", false, "All configs in Default", "Default also shows every subscription's configs, with the subscription name under each")
+
+        sec("Look and data", "moon", C.gold)
+        row("Theme", "Pure white or pure black", null, if (C.light) "Light" else "Dark") { Store.setFlag(this, "light", !C.light); recreate() }
+        tog("nspeed", true, "Speed in notification", "Proxy, Direct, total and flag (pauses while the screen is off)")
         val used = Store.profiles(this).sumOf { it.used }
-        row("Data used on all configs", Store.size(used), null) { }
-        row("Reset data usage", "Set every config's usage back to 0", null) {
+        row("Data used on all configs", "Since the last reset", null, Store.size(used)) { }
+        row("Reset data usage", "Every config back to 0", null, "Reset") {
             AlertDialog.Builder(this).setMessage("Reset data usage of all configs?").setPositiveButton("Reset") { _, _ ->
                 Store.editProfiles(this) { l -> l.forEach { it.used = 0; it.usedUp = 0; it.usedDown = 0 } }; Store.clearUsageHist(this); draw()
             }.setNegativeButton("Cancel", null).show()
         }
-        sec("Appearance")
-        row("Theme", if (C.light) "Light" else "Dark", null) { Store.setFlag(this, "light", !C.light); recreate() }
-        sec("About")
-        togRow("testupd", false, "Test updates", "Off: only public releases are offered. On: pre-release test builds are offered too") {
+
+        sec("About and updates", "info", C.blue)
+        row("ReX VPN", "github.com/chaliraza777/ReXVPN", null, try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/chaliraza777/ReXVPN"))) } catch (e: Exception) { }
+        }
+        row("Check for updates", "Look for a newer version on GitHub", null, "Check") { checkUpdates() }
+        togRow("testupd", false, "Test updates", "Off: only public releases are offered. On: test builds too") {
             // Turning it on must offer the beta NOW, not after the 6 h throttle /
             // a day's snooze / an old skip: clear those and check straight away.
             Store.setStr(this, "upchk", "0"); Store.setStr(this, "upsnooze", "0"); Store.setStr(this, "upskip", "")
             if (Store.flag(this, "testupd", false)) checkUpdates()
         }
-        row("ReX VPN " + (try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }), "github.com/chaliraza777/ReXVPN", null) {
-            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/chaliraza777/ReXVPN"))) } catch (e: Exception) { }
+        row("My device ID", Lock.deviceId(this), null, "Copy") {
+            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("id", Lock.deviceId(this))); toast("Copied")
         }
-        row("Check for updates", "Look for a newer version on GitHub", null) { checkUpdates() }
     }
 
     private fun checkUpdates() {

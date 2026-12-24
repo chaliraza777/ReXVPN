@@ -35,12 +35,16 @@ class QuickTile : TileService() {
         t.state = when (Core.state) { Core.OFF -> Tile.STATE_INACTIVE; else -> Tile.STATE_ACTIVE }
         t.label = "ReX VPN"
         if (Build.VERSION.SDK_INT >= 29) t.subtitle = when (Core.state) {
-            Core.ON -> p?.name?.ifEmpty { "Connected" } ?: "Connected"
+            Core.ON -> if (Core.noNet) "No internet, stays on" else p?.name?.ifEmpty { "Connected" } ?: "Connected"
             Core.CONNECTING -> "Connecting…"
             Core.BLOCKED -> "🛡 Blocked"
             else -> p?.name?.ifEmpty { "Off" } ?: "No config"
         }
-        t.icon = Icon.createWithResource(this, R.drawable.ic_stat)
+        t.icon = Icon.createWithResource(this, when (Core.state) {
+            Core.OFF -> R.drawable.ic_stat_off
+            Core.ON -> if (Core.noNet) R.drawable.ic_stat_lost else R.drawable.ic_stat
+            else -> R.drawable.ic_stat_wait
+        })
         t.updateTile()
     }
 
