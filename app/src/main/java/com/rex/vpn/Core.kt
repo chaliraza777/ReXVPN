@@ -114,6 +114,8 @@ object Core {
 
     /** A connection setting changed while connected: the "Reconnect to apply changes" bar shows until Apply (or disconnect). */
     @Volatile var pendingApply = false
+    /** Connected, but the phone has no internet right now (for the tile and the home screen toggles). */
+    @Volatile var noNet = false
     fun go(s: Int) { val was = state; state = s; if (s == ON && was != ON) since = System.currentTimeMillis(); if (s == OFF) pendingApply = false; changed() }
 
     /** Logs belong to the session: clearing the app from recents while disconnected wipes them,

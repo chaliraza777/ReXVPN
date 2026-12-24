@@ -51,12 +51,11 @@ class EditActivity : Base() {
         root.background = pageBg()
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(8), dp(12), dp(8), dp(8))
-        bar.addView(top("✕") { finish() })
-        bar.addView(label(if (p == null) "New config" else "Edit config", 18f, C.text, true).also { it.setPadding(dp(8), 0, 0, 0) }, lp(0, WRAP, 1f))
-        val pi = Ico(this, "paste"); pi.background = press(0, dp(22).toFloat()); pi.setOnClickListener { pasteIn() }
-        bar.addView(pi, lp(dp(44), dp(44)))
-        bar.addView(top("✓") { save() })
+        bar.setPadding(dp(8), dp(8), dp(8), dp(2))
+        bar.addView(top("close") { finish() })
+        bar.addView(label(if (p == null) "New config" else "Edit config", 18f, C.text, true).also { it.setPadding(dp(4), 0, 0, 0) }, lp(0, WRAP, 1f))
+        bar.addView(top("paste") { pasteIn() })
+        bar.addView(top("check") { save() })
         root.addView(bar)
         pane = LinearLayout(this)
         pane.orientation = LinearLayout.VERTICAL
@@ -69,13 +68,11 @@ class EditActivity : Base() {
         draw()
     }
 
-    private fun top(t: String, go: () -> Unit): TextView {
-        val v = label(t, 22f, C.accent, true)
-        v.gravity = Gravity.CENTER
+    private fun top(icon: String, go: () -> Unit): android.view.View {
+        val v = Ico(this, icon)
         v.background = press(0, dp(22).toFloat())
         v.setOnClickListener { go() }
-        v.contentDescription = when (t) { "✕" -> "Close"; "✓" -> "Save"; else -> t }
-        v.layoutParams = lp(dp(44), dp(44))
+        v.layoutParams = lp(dp(42), dp(42))
         return v
     }
 
@@ -144,8 +141,10 @@ class EditActivity : Base() {
     }
 
     private fun title(t: String, compact: Boolean = false, highlight: Boolean = false) =
-        pane.addView(label(t, 13f, if (highlight) C.accent else C.text, true)
-            .also { it.setPadding(dp(4), dp(if (compact) 9 else 14), 0, dp(if (compact) 4 else 5)) })
+        pane.addView(label(t, 12.5f, if (highlight) C.accent else C.text, true)
+            .also { it.setPadding(dp(4), dp(if (compact) 8 else 10), 0, dp(4)) })
+    /** The fields that matter most: violet border on a soft violet ground. */
+    private fun hot() = glass(if (C.light) 0xFFF4F1FF.toInt() else 0xFF151226.toInt(), dp(13).toFloat(), if (C.light) C.deep else 0xFF7C6FE8.toInt(), dp(3) / 2)
     private fun note(t: String) = pane.addView(label(t, 12f, C.muted).also { it.setPadding(dp(4), dp(4), 0, 0) })
 
     /** [compact]/[highlight] are the NetMod spacing/highlight (SSH editor, Address+Port pair); defaults keep other fields as before. */
@@ -153,8 +152,7 @@ class EditActivity : Base() {
                       compact: Boolean = false, highlight: Boolean = false, lines: Int = 1) {
         title(title, compact, highlight)
         val e = input(hint, v, if (num) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-        if (compact) e.setPadding(dp(12), dp(9), dp(12), dp(9))
-        if (highlight) e.background = glass(C.sel, dp(12).toFloat(), C.accent, 2)
+        if (highlight) e.background = hot()
         if (lines > 1) e.minLines = lines
         f[k] = e
         pane.addView(e)
@@ -165,12 +163,12 @@ class EditActivity : Base() {
         title(title, compact)
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.background = press(C.card, dp(12).toFloat(), C.line, 1)
-        r.setPadding(dp(14), dp(if (compact) 10 else 13), dp(14), dp(if (compact) 10 else 13))
+        r.background = press(C.card, dp(13).toFloat(), C.line, 1)
+        r.setPadding(dp(13), dp(9), dp(9), dp(9))
         r.addView(label(opts.firstOrNull { it.first == cur }?.second ?: cur, 15f, C.text), lp(0, WRAP, 1f))
-        val chev = label("⌄", 26f, C.accent, true)
-        chev.gravity = Gravity.CENTER
-        r.addView(chev, lp(dp(30), dp(30)))
+        val chev = Ico(this, "down"); chev.glyphScale = 0.9f
+        chev.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        r.addView(chev, lp(dp(20), dp(20)))
         r.setOnClickListener {
             read()
             val names = opts.map { it.second }.toTypedArray()
@@ -185,18 +183,13 @@ class EditActivity : Base() {
     private fun toggle(title: String, sub: String, on: Boolean, set: (Boolean) -> Unit) {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.setPadding(dp(4), dp(14), dp(4), dp(4))
+        r.setPadding(dp(4), dp(11), dp(4), dp(3))
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
         c.addView(label(title, 14f, C.text, true))
-        c.addView(label(sub, 12f, C.muted))
+        c.addView(label(sub, 11f, C.muted))
         r.addView(c, lp(0, WRAP, 1f))
-        val sw = LinearLayout(this)
-        sw.gravity = if (on) Gravity.END else Gravity.START
-        sw.background = box(if (on) C.accent else C.line, dp(12).toFloat())
-        sw.setPadding(dp(3), dp(3), dp(3), dp(3))
-        sw.addView(android.view.View(this).also { it.background = box(-0x1, dp(9).toFloat()) }, lp(dp(18), dp(18)))
-        r.addView(sw, lp(dp(44), dp(24)))
+        r.addView(switchView(on).also { (it.layoutParams as LinearLayout.LayoutParams).marginStart = dp(12) })
         r.setOnClickListener { read(); set(!on); draw() }
         pane.addView(r, lp(MATCH, WRAP))
     }
@@ -301,7 +294,7 @@ class EditActivity : Base() {
         pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(16), 0, 0) })
         pane.addView(raw)
         watchFields()
-        val b = button("✓  Save", true)
+        val b = button("Save", true)
         b.setOnClickListener { save() }
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }
@@ -328,12 +321,11 @@ class EditActivity : Base() {
         fun col(k: String, t: String, v: String, hint: String, num: Boolean, weight: Float): LinearLayout {
             val c = LinearLayout(this)
             c.orientation = LinearLayout.VERTICAL
-            c.addView(label(t, 13f, if (highlight) C.accent else C.text, true)
-                .also { it.setPadding(dp(4), dp(9), 0, dp(4)) })
+            c.addView(label(t, 12.5f, if (highlight) C.accent else C.text, true)
+                .also { it.setPadding(dp(4), dp(8), 0, dp(4)) })
             val e = input(hint, v, if (num) InputType.TYPE_CLASS_NUMBER
                 else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
-            e.setPadding(dp(12), dp(9), dp(12), dp(9))
-            if (highlight) e.background = glass(C.sel, dp(12).toFloat(), C.accent, 2)
+            if (highlight) e.background = hot()
             f[k] = e
             c.addView(e)
             row.addView(c, lp(0, WRAP, weight))
@@ -424,7 +416,7 @@ class EditActivity : Base() {
         pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(12), 0, 0) })
         pane.addView(raw)
         watchFields()
-        val b = button("✓  Save", true)
+        val b = button("Save", true)
         b.setOnClickListener { save() }
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(14) })
     }
@@ -486,7 +478,7 @@ class EditActivity : Base() {
         msg = label("", 13f, C.red)
         msg.setPadding(dp(4), dp(14), 0, 0)
         pane.addView(msg)
-        val b = button("✓  Save", true)
+        val b = button("Save", true)
         b.setOnClickListener { save() }
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }

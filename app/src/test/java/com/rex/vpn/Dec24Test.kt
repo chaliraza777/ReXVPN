@@ -83,4 +83,46 @@ class Dec24Test {
         assertEquals(200, switchBetween(200, 800, 0f)); assertEquals(500, switchBetween(200, 800, 0.5f)); assertEquals(800, switchBetween(200, 800, 1f))
         assertEquals(500, switchBetween(800, 200, 0.5f))
     }
+
+    @Test fun everyIconCanBeRead() {
+        for ((k, v) in Ico.SHAPES) for (d in listOf(v.first, v.second)) {
+            if (d.isEmpty()) continue
+            val n = androidx.core.graphics.PathParser.createNodesFromPathData(d)
+            assertNotNull(k, n)
+            assertEquals("$k: $d", d.count { it.isLetter() }, n!!.size)
+        }
+    }
+
+    /** Text on its soft ground must be easy to read, in both themes. */
+    @Test fun coloursAreReadable() {
+        fun lum(c: Int): Double { fun ch(v: Int): Double { val x = v / 255.0; return if (x <= 0.03928) x / 12.92 else Math.pow((x + 0.055) / 1.055, 2.4) }
+            return 0.2126 * ch(c shr 16 and 255) + 0.7152 * ch(c shr 8 and 255) + 0.0722 * ch(c and 255) }
+        fun contrast(a: Int, b: Int): Double { val x = lum(a); val y = lum(b); return (maxOf(x, y) + 0.05) / (minOf(x, y) + 0.05) }
+        val was = C.light
+        for (l in listOf(true, false)) {
+            C.set(l)
+            for ((n, c) in mapOf("accent" to C.accent, "green" to C.green, "gold" to C.gold, "red" to C.red, "blue" to C.blue, "amber" to C.amber, "coral" to C.coral, "muted" to C.muted)) {
+                assertTrue("$n on its box, light=$l: " + contrast(c, C.soft(c)), contrast(c, C.soft(c)) >= 4.5)
+                for (g in listOf(C.bg, C.card, C.row, C.sel, C.sheet)) assertTrue("$n on a page, light=$l: " + contrast(c, g), contrast(c, g) >= 4.5)
+            }
+            assertTrue(contrast(C.onAccent, C.fill) >= 4.5)
+        }
+        C.set(was)
+    }
+
+    @Test fun textIsCompactButReadable() {
+        assertEquals(9.5f, compact(9.5f), 0f); assertEquals(11f, compact(11f), 0f)
+        assertEquals(14f, compact(15f), 0.01f); assertEquals(17f, compact(19f), 0.01f)
+        var last = 0f; for (i in 8..24) { val v = compact(i.toFloat()); assertTrue(v > last && v <= i); last = v }
+    }
+
+    @Test fun oneLogoForEachState() {
+        assertEquals(StatusLook.ON, StatusLook.of(true, true, false, "Connected"))
+        assertEquals(StatusLook.GAME, StatusLook.of(true, true, true, "Connected"))
+        assertEquals(StatusLook.LOST, StatusLook.of(true, false, true, "Connected"))
+        assertEquals(StatusLook.LOST, StatusLook.of(false, false, false, "Waiting for internet…"))
+        assertEquals(StatusLook.AGAIN, StatusLook.of(false, true, false, "Reconnecting… (try 2)"))
+        assertEquals(StatusLook.WAIT, StatusLook.of(false, true, true, "Connecting…"))
+        assertEquals(5, StatusLook.values().map { it.icon }.toSet().size)
+    }
 }

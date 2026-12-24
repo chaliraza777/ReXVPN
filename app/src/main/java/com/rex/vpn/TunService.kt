@@ -50,6 +50,20 @@ internal object NetRule {
  * ticks every 5 s instead of 1 s, live/game ping stops, and the "is the server still
  * answering" check runs every 60 s instead of 15 s. Traffic totals stay exact.
  */
+/** The logo in the status bar and its colour on the card: a different one for every state. Pure, tested. */
+internal enum class StatusLook(val icon: Int, val color: Int) {
+    ON(R.drawable.ic_stat, 0xFF0F8F7E.toInt()), WAIT(R.drawable.ic_stat_wait, 0xFF2563C9.toInt()), AGAIN(R.drawable.ic_stat_re, 0xFF6A5AF0.toInt()),
+    LOST(R.drawable.ic_stat_lost, 0xFFB45309.toInt()), GAME(R.drawable.ic_stat_game, 0xFFBE2070.toInt());
+    companion object {
+        fun of(on: Boolean, net: Boolean, game: Boolean, text: String): StatusLook = when {
+            !net -> LOST
+            on -> if (game) GAME else ON
+            text.startsWith("Reconnecting") -> AGAIN
+            else -> WAIT
+        }
+    }
+}
+
 internal object Battery {
     fun meterSecs(screenOn: Boolean): Int = if (screenOn) 1 else 10
     /** supervise() wakes every 3 s (screen on) or 10 s (off): 5 polls = 15 s, 6 polls = 60 s. */
@@ -942,6 +956,7 @@ class TunService : VpnService() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         unwatchNetwork()
         synchronized(netLock) { hasNet = realNet() != null; netLost = !hasNet; lostAt = 0L; netId = ""; netKey = ""; netAddrs = setOf() }
+        Core.noNet = !hasNet
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(net: Network) { netUp(g, net) }
             override fun onLinkPropertiesChanged(net: Network, lp: android.net.LinkProperties) {
@@ -977,7 +992,7 @@ class TunService : VpnService() {
     }
 
     /** "No internet" on the card (or gone from it) at once, not with the next speed line. */
-    private fun notifyNow() { Thread { try { if (Core.state == Core.ON) notifySpeed() } catch (e: Throwable) { } }.apply { isDaemon = true }.start() }
+    private fun notifyNow() { Core.noNet = !hasNet; RexWidget.refresh(this); QuickTile.refresh(this); Thread { try { if (Core.state == Core.ON) notifySpeed() } catch (e: Throwable) { } }.apply { isDaemon = true }.start() }
 
     /** Every 2 s: is there a network, and did the phone let us run? Some phones stop apps a few seconds after the screen goes off, also a connected VPN. That can only be seen
      *  afterwards: a 2 s wait that took much longer. Say it in the log, and look at the tunnel at once. */
@@ -1096,6 +1111,7 @@ class TunService : VpnService() {
         try { Store.editProfiles(this) { all -> all.firstOrNull { it.id == id }?.ping = ms } } catch (e: Throwable) { }
         Core.tunnelPingNews = id to ms
         Core.changed()
+        RexWidget.refresh(this)
     }
 
     @Synchronized private fun saveUsage(g: Int = gen) {
@@ -1177,22 +1193,32 @@ class TunService : VpnService() {
         return bmp
     }
 
-    /** Custom notification card, NekoBox-style: config name + Proxy/Direct lines on the
-     *  left, plain rectangular flag on the right. Totals + timer stay in the decorated header
-     *  (subText + chronometer), so the card carries no redundant totals line.
-     *  Text colours are set explicitly for the system dark/light card (defaults rendered too dark). */
-    private fun cardViews(name: String, text: String, small: Boolean = false, total: String = ""): RemoteViews {
+    /** The notification's own card. Closed: name, two lines, flag and total. Open: name and state with the flag, then
+     *  Proxy, Direct and Total in their own boxes ([open]). Text colours are set for the system's dark/light card. */
+    private fun cardViews(name: String, text: String, small: Boolean = false, total: String = "", open: Boolean = false): RemoteViews {
         val rv = RemoteViews(packageName, if (small) R.layout.notif_small else R.layout.notif_wave)
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
+        fun c(dark: Long, light: Long) = (if (night) dark else light).toInt()
         rv.setTextViewText(R.id.n_title, name)
         rv.setTextViewText(R.id.n_text, text)
-        rv.setTextColor(R.id.n_title, if (night) 0xFFFFFFFF.toInt() else 0xFF14181F.toInt())
-        rv.setTextColor(R.id.n_text, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
+        rv.setTextColor(R.id.n_title, c(0xFFFFFFFF, 0xFF000000))
+        rv.setTextColor(R.id.n_text, if (open) (if (hasNet) c(0xFF5EEAD4, 0xFF0B7566) else c(0xFFFCD34D, 0xFFA34700)) else c(0xFFD9D9E2, 0xFF35353F))
         if (small && total.isNotEmpty()) {
             rv.setViewVisibility(R.id.n_total, android.view.View.VISIBLE)
             rv.setTextViewText(R.id.n_total, total)
-            rv.setTextColor(R.id.n_total, if (night) 0xFFD9DEE8.toInt() else 0xFF3A4152.toInt())
+            rv.setTextColor(R.id.n_total, c(0xFFFCD79B, 0xFF7A4206))
+        }
+        if (open) {
+            rv.setViewVisibility(R.id.n_boxes, android.view.View.VISIBLE)
+            fun put(id: Int, title: String, down: String, up: String, ink: Int, back: Int) {
+                val t = android.text.SpannableString("$title\n↓ $down\n↑ $up")
+                t.setSpan(android.text.style.ForegroundColorSpan(ink), 0, title.length, 0)
+                rv.setTextViewText(id, t); rv.setTextColor(id, c(0xFFFFFFFF, 0xFF000000)); rv.setInt(id, "setBackgroundResource", back)
+            }
+            put(R.id.n_proxy, "Proxy", Store.size(Core.rxSpeed) + "/s", Store.size(Core.txSpeed) + "/s", c(0xFFA6EFE2, 0xFF0B6156), if (night) R.drawable.nb_green_d else R.drawable.nb_green_l)
+            put(R.id.n_direct, "Direct", Store.size(directRx) + "/s", Store.size(directTx) + "/s", c(0xFFCBC3FF, 0xFF5B26BD), if (night) R.drawable.nb_violet_d else R.drawable.nb_violet_l)
+            put(R.id.n_total, "Total", Store.size(Core.sessRx), Store.size(Core.sessTx), c(0xFFFCD79B, 0xFF7A4206), if (night) R.drawable.nb_gold_d else R.drawable.nb_gold_l)
         }
         plainFlag(Geo.flag(notifFlagCode()))?.let { rv.setImageViewBitmap(R.id.n_flag, it) }
         return rv
@@ -1248,20 +1274,22 @@ class TunService : VpnService() {
         val net = hasNet
         val px = if (!net) "No internet · VPN stays on" else if (!speed) "Connected" else notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
         val dc = if (!net) "Goes on by itself when it is back" else if (!speed) "" else notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
-        val sub = if (!speed) "" else "↑ " + Store.size(Core.sessTx) + "  ↓ " + Store.size(Core.sessRx)
+        // the ping of this connection, the same number as in the app
+        val sub = Core.tunnelPingNews?.takeIf { net && it.first == Core.runningId && it.second > 0 }?.let { "" + it.second + " ms" } ?: ""
+        val say = if (!net) "No internet. The VPN stays on" else if (Core.game(this)) "Connected, game mode" else "Connected"
         val t = title()
         // …and none for unchanged content.
-        val key = t + "|" + px + "|" + dc + "|" + sub
+        val key = t + "|" + px + "|" + dc + "|" + sub + "|" + say + "|" + (if (speed) Core.sessRx + Core.sessTx else 0L)
         if (!NotifGate.shouldPost(interactive, key != lastNotifKey)) return
         lastNotifKey = key
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val b = builder(t, px)
-        if (sub.isNotEmpty()) b.setSubText(sub)   // header keeps session totals; chronometer keeps the timer
+        if (sub.isNotEmpty()) b.setSubText(sub)   // header: ping; the chronometer keeps the timer
         val full = (px + "\n" + dc).trim()
         if (speed) {
             try {
                 b.setStyle(Notification.DecoratedCustomViewStyle())
-                    .setCustomContentView(cardViews(nameTitle(), full, small = true, total = Store.size(Core.sessRx + Core.sessTx))).setCustomBigContentView(cardViews(nameTitle(), full))
+                    .setCustomContentView(cardViews(nameTitle(), full, small = true, total = Store.size(Core.sessRx + Core.sessTx))).setCustomBigContentView(cardViews(nameTitle(), say, open = true))
             } catch (e: Throwable) {
                 b.setStyle(Notification.BigTextStyle().bigText(full))   // OEM fallback
             }
@@ -1362,13 +1390,13 @@ class TunService : VpnService() {
         val stop = PendingIntent.getService(this, 1, Intent(this, TunService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val sw = PendingIntent.getActivity(this, 2, Intent(this, SwitchActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)
         val re = PendingIntent.getService(this, 3, Intent(this, TunService::class.java).setAction(RESTART), PendingIntent.FLAG_IMMUTABLE)
-        val ok = Core.state == Core.ON && hasNet
+        val look = StatusLook.of(Core.state == Core.ON, hasNet, Core.game(this), text)
         val nb = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else @Suppress("DEPRECATION") Notification.Builder(this)
-        nb.setSmallIcon(if (ok) R.drawable.ic_stat else R.drawable.ic_stat_wait).setContentTitle(title).setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
-            .setShowWhen(Core.state == Core.ON).setWhen(Core.since).setUsesChronometer(Core.state == Core.ON).setColor(if (ok) 0xFF1BAE6B.toInt() else 0xFFF0B44C.toInt())
-            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+        nb.setSmallIcon(look.icon).setContentTitle(title).setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+            .setShowWhen(Core.state == Core.ON).setWhen(Core.since).setUsesChronometer(Core.state == Core.ON).setColor(look.color)
             .addAction(Notification.Action.Builder(null, "Switch", sw).build())
             .addAction(Notification.Action.Builder(null, "Reconnect", re).build())
+            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .setCategory(Notification.CATEGORY_SERVICE).setLocalOnly(true)
             .setDeleteIntent(PendingIntent.getService(this, 4, Intent(this, TunService::class.java).setAction(NOTIF), PendingIntent.FLAG_IMMUTABLE))
         if (Build.VERSION.SDK_INT >= 31) nb.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)

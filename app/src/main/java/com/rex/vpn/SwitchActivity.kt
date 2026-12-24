@@ -72,7 +72,8 @@ class SwitchActivity : Base() {
     private lateinit var sheetPages: PagesBox
     private lateinit var tabs: LinearLayout
     private lateinit var tabsRow: HorizontalScrollView
-    private lateinit var divider: View
+    private lateinit var dots: LinearLayout
+    private lateinit var hint: View
     private var tab = ""
     /** One page per group that has configs. */
     private var shown: List<Group> = listOf()
@@ -115,7 +116,7 @@ class SwitchActivity : Base() {
         dim.safeArea()
         val panel = SheetLayout(this)
         panel.orientation = LinearLayout.VERTICAL
-        panel.background = glass(C.card, dp(26).toFloat(), C.line, 1)
+        panel.background = glass(C.sheet, dp(26).toFloat(), C.line, 1)
         panel.elevation = dp(18).toFloat()
         panel.isClickable = true   // taps on the sheet itself don't fall through to the dim/dismiss
         panel.setPadding(0, dp(6), 0, dp(4))
@@ -125,31 +126,31 @@ class SwitchActivity : Base() {
         val bar = LinearLayout(this)
         bar.orientation = LinearLayout.HORIZONTAL
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(8), dp(2), dp(16), dp(2))
-        val x = label("✕", 20f, C.muted, true)
-        x.gravity = Gravity.CENTER
-        x.contentDescription = "Close"
+        bar.setPadding(dp(8), 0, dp(18), 0)
+        val x = Ico(this, "close"); x.color = C.muted
         x.setOnClickListener { finish() }
-        bar.addView(x, lp(dp(44), dp(44)))
-        bar.addView(label("Switch", 19f, C.text, true), lp(0, WRAP, 1f))
+        bar.addView(x, lp(dp(42), dp(42)))
+        bar.addView(label("Switch", 18f, C.text, true), lp(0, WRAP, 1f))
+        hint = label("Slide left or right", 11f, C.muted)
+        bar.addView(hint, lp(WRAP, WRAP))
         panel.addView(bar, lp(MATCH, WRAP))
         // Group chips: their own row, measured and laid out above the list (never over it).
         tabs = LinearLayout(this)
         tabs.orientation = LinearLayout.HORIZONTAL
         tabs.gravity = Gravity.CENTER_VERTICAL
-        tabs.setPadding(dp(14), dp(4), dp(14), dp(10))
+        tabs.setPadding(dp(14), dp(2), dp(14), dp(6))
         tabsRow = HorizontalScrollView(this)
         tabsRow.isHorizontalScrollBarEnabled = false
         tabsRow.addView(tabs, FrameLayout.LayoutParams(WRAP, WRAP))
         panel.addView(tabsRow, lp(MATCH, WRAP))
-        divider = View(this)
-        divider.setBackgroundColor(C.line)
-        panel.addView(divider, lp(MATCH, 1).also { it.marginStart = dp(14); it.marginEnd = dp(14) })
+        dots = LinearLayout(this)
+        dots.gravity = Gravity.CENTER
+        panel.addView(dots, lp(MATCH, dp(10)))
         sheetPages = PagesBox(this) {
             val chrome = panel.paddingTop + panel.paddingBottom +
                 handle.measuredHeight + dp(6) + bar.measuredHeight +
                 (if (tabsRow.visibility == View.VISIBLE) tabsRow.measuredHeight else 0) +
-                (if (divider.visibility == View.VISIBLE) divider.measuredHeight else 0) + dp(8)
+                (if (dots.visibility == View.VISIBLE) dots.measuredHeight else 0) + dp(8)
             most = switchListMaxHeight(resources.displayMetrics.heightPixels, chrome, dp(140))
             // It grows for a longer list, but never shrinks while open: the finger would suddenly be outside it.
             tall = maxOf(tall, wanted())
@@ -163,6 +164,9 @@ class SwitchActivity : Base() {
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) { shown.getOrNull(position)?.let { if (it.id != tab) { tab = it.id; restyleTabs() } } }
             override fun onPageScrolled(position: Int, offset: Float, px: Int) {
+                // the dots move with the finger
+                for (i in 0 until dots.childCount) { val d = (1f - kotlin.math.abs(position + offset - i)).coerceIn(0f, 1f)
+                    dots.getChildAt(i).let { it.scaleX = 1f + 2f * d; it.alpha = 0.4f + 0.6f * d } }
                 if (position == at && offset == part) return
                 at = position; part = offset
                 if (wanted() <= tall) return   // nothing to grow: no new layout for every step of the finger
@@ -199,7 +203,7 @@ class SwitchActivity : Base() {
         h.fill("Name", "🇩🇪", "", "server:443", "SSH", 100, C.green, false, null, 0)
         h.root.measure(View.MeasureSpec.makeMeasureSpec(minOf(resources.displayMetrics.widthPixels, dp(560)) - dp(40), View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-        h.root.measuredHeight + dp(10)
+        h.root.measuredHeight + dp(7)
     }
 
     private fun draw() {
@@ -222,7 +226,11 @@ class SwitchActivity : Base() {
         }
         val chipsVisible = if (shown.isEmpty()) View.GONE else View.VISIBLE
         tabsRow.visibility = chipsVisible
-        divider.visibility = chipsVisible
+        val several = if (shown.size > 1) View.VISIBLE else View.GONE
+        hint.visibility = several; dots.visibility = several
+        dots.removeAllViews()
+        for (i in shown.indices) dots.addView(View(this).also { it.background = box(C.fill, dp(3).toFloat())
+            it.scaleX = if (shown[i].id == tab) 3f else 1f; it.alpha = if (shown[i].id == tab) 1f else 0.4f }, lp(dp(6), dp(6)).also { if (i < shown.size - 1) it.marginEnd = dp(14) })
         at = shown.indexOfFirst { it.id == tab }.coerceAtLeast(0); part = 0f; tall = 0
         pager.adapter?.notifyDataSetChanged()
         pager.setCurrentItem(at, false)
@@ -236,9 +244,7 @@ class SwitchActivity : Base() {
         for (i in 0 until tabs.childCount) {
             val on = shown.getOrNull(i)?.id == tab
             val t = tabs.getChildAt(i) as? android.widget.TextView ?: continue
-            t.setTextColor(if (on) C.onAccent else C.text)
-            t.typeface = if (on) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
-            t.background = press(if (on) C.accent else C.card, dp(16).toFloat(), if (on) C.accent else C.line, 1)
+            chipLook(t, on)
             if (on) tabsRow.post {
                 if (t.left < tabsRow.scrollX || t.right > tabsRow.scrollX + tabsRow.width)
                     tabsRow.smoothScrollTo((t.left - dp(14)).coerceAtLeast(0), 0)
@@ -271,7 +277,7 @@ class SwitchActivity : Base() {
             val i = holder.rows.items.indexOfFirst { it.id == selId }
             val top = dp(8) + i * rowPx
             holder.rv.doOnLaid { h ->
-                if (i > 0 && switchScrollTarget(top, top + rowPx - dp(10), h, dp(8)) > 0)
+                if (i > 0 && switchScrollTarget(top, top + rowPx - dp(7), h, dp(8)) > 0)
                     (holder.rv.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(i, 0)
             }
             (holder.rv.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
@@ -315,6 +321,7 @@ class SwitchActivity : Base() {
             val addr = (if (n == null) "" else if (n.locked) "locked config" else n.addr + ":" + n.port) +
                 (if (gid == "default" && p.group != "default") "  ·  📂 " + (names[p.group] ?: "Subscription") else "")
             holder.profile = p
+            holder.setProtoColor(RowStyle.protoColor(n))
             holder.fill(name, Geo.flag(code), Geo.countryName(code).ifEmpty { "Server country unknown" }, addr,
                 n?.label?.trim('(', ')') ?: "", p.ping, if (p.ping < 300) C.green else if (p.ping < 800) C.amber else C.red, cur,
                 if (!cur) null else when { Core.state == Core.ON -> "Connected"; Core.state == Core.BLOCKED -> "🛡 Blocked"; on -> "Connecting…"; else -> "Selected" },
@@ -334,52 +341,52 @@ class SwitchActivity : Base() {
     private inner class Card(isEmpty: Boolean = false, val root: LinearLayout = LinearLayout(this@SwitchActivity)) : RecyclerView.ViewHolder(root) {
         var profile: Profile? = null
         val empty: android.widget.TextView? = if (isEmpty) label("", 14f, C.muted) else null
-        private val flag = label("", 19f, C.text)
-        private val name = label("", 15.5f, C.text, true).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
-        private val state = pill("", C.green)
-        private val addr = label("", 12.5f, C.muted).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
-        private val proto = label("", 12.5f, C.accent).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
-        private val ping = label("", 13.5f, C.green, true)
+        private val flag = label("", 22f, C.text)
+        private val name = label("", 14.5f, C.text, true).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val state = label("", 11f, C.green, true)
+        private val addr = label("", 11.5f, C.muted).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val proto = label("", 11f, C.accent).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val ping = label("", 12.5f, C.green, true)
         private var wasCur: Boolean? = null
 
         init {
             root.orientation = LinearLayout.VERTICAL
-            root.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).also { it.bottomMargin = if (isEmpty) 0 else dp(10) }
+            root.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).also { it.bottomMargin = if (isEmpty) 0 else dp(7) }
             if (empty != null) {
                 empty.gravity = Gravity.CENTER
                 empty.setPadding(dp(16), dp(28), dp(16), dp(28))
                 root.addView(empty, lp(MATCH, WRAP))
             } else {
-                root.setPadding(dp(16), dp(12), dp(16), dp(12))
-                val r1 = LinearLayout(this@SwitchActivity)
-                r1.gravity = Gravity.CENTER_VERTICAL
-                r1.addView(flag, lp(WRAP, WRAP).also { it.marginEnd = dp(9) })
-                r1.addView(name, lp(0, WRAP, 1f))
-                r1.addView(state, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
-                root.addView(r1, lp(MATCH, WRAP))
-                val r2 = LinearLayout(this@SwitchActivity)
-                r2.gravity = Gravity.CENTER_VERTICAL
-                r2.setPadding(0, dp(4), 0, 0)
+                // flag | name, address, protocol | ping and state
+                root.orientation = LinearLayout.HORIZONTAL
+                root.gravity = Gravity.CENTER_VERTICAL
+                root.setPadding(dp(13), dp(8), dp(14), dp(8))
+                root.addView(flag, lp(WRAP, WRAP).also { it.marginEnd = dp(11) })
+                val c1 = LinearLayout(this@SwitchActivity)
+                c1.orientation = LinearLayout.VERTICAL
+                c1.addView(name, lp(MATCH, WRAP)); c1.addView(addr, lp(MATCH, WRAP).also { it.topMargin = dp(1) }); c1.addView(proto, lp(MATCH, WRAP).also { it.topMargin = dp(1) })
+                root.addView(c1, lp(0, WRAP, 1f))
                 val c2 = LinearLayout(this@SwitchActivity)
                 c2.orientation = LinearLayout.VERTICAL
-                c2.addView(addr); c2.addView(proto)
-                r2.addView(c2, lp(0, WRAP, 1f))
-                r2.addView(ping, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
-                root.addView(r2, lp(MATCH, WRAP))
+                c2.gravity = Gravity.END
+                c2.addView(ping); c2.addView(state, lp(WRAP, WRAP).also { it.topMargin = dp(2) })
+                root.addView(c2, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
                 root.setOnClickListener { profile?.let { pick(it) } }
             }
         }
 
+        fun setProtoColor(c: Int) = proto.setTextColor(c)
+
         fun fill(nm: String, fl: String, country: String, ad: String, pr: String, ms: Int, msColor: Int, cur: Boolean, st: String?, stColor: Int) {
             if (wasCur != cur) {
                 wasCur = cur
-                root.background = press(if (cur) C.sel else C.card, dp(18).toFloat(), if (cur) C.green else C.line, if (cur) dp(2) else 1)
+                root.background = press(if (cur) C.sel else C.card, dp(16).toFloat(), if (cur) C.live else C.line, if (cur) dp(3) / 2 else 1)
             }
             root.isSelected = cur
             flag.text = fl; flag.contentDescription = country
             name.text = nm
             state.visibility = if (st == null) View.GONE else View.VISIBLE
-            if (st != null) { state.text = st; state.setTextColor(stColor); state.background = box((stColor and 0x00FFFFFF) or 0x2A000000, dp(8).toFloat()) }
+            if (st != null) { state.text = st; state.setTextColor(stColor) }
             addr.text = ad; addr.visibility = if (ad.isEmpty()) View.GONE else View.VISIBLE
             proto.text = pr; proto.visibility = if (pr.isEmpty()) View.GONE else View.VISIBLE
             ping.visibility = if (ms > 0) View.VISIBLE else View.GONE

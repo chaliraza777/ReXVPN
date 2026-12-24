@@ -10,26 +10,44 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import java.util.Locale
 
-/** ReX colours: dark (neutral grey) or light (white), violet accent. onAccent = text on the accent colour. */
+/**
+ * ReX colours: pure black or pure white page, violet accent. Every colour has a soft background and a thin edge
+ * of its own ([soft], [edge]) for icon boxes and labels. [accent] is for text and icons, [fill] for filled
+ * shapes with [onAccent] on them.
+ */
 object C {
     var bg = 0; var card = 0; var card2 = 0; var sel = 0; var line = 0; var text = 0; var muted = 0; var logc = 0
-    var accent = 0; var deep = 0; var gold = 0; var green = 0; var red = 0; var amber = 0; var coral = 0; var ripple = 0
+    var accent = 0; var fill = 0; var deep = 0; var gold = 0; var green = 0; var red = 0; var amber = 0; var coral = 0; var blue = 0; var ripple = 0
+    /** Menus, side bar and sheets; the rows in them. */
+    var sheet = 0; var row = 0
+    /** A switch that is off; the border of the chosen config. */
+    var off = 0; const val live = 0xFF14B8A6.toInt()
     var light = false
     const val onAccent = -0x1
+    private var tints: Map<Int, Pair<Int, Int>> = mapOf()
+    fun soft(c: Int): Int = tints[c]?.first ?: ((c and 0x00FFFFFF) or 0x24000000)
+    fun edge(c: Int): Int = tints[c]?.second ?: ((c and 0x00FFFFFF) or 0x59000000)
     init { set(false) }
     fun set(l: Boolean) {
         light = l
-        deep = 0xFF6D5DF6.toInt()
+        deep = 0xFF6A5AF0.toInt()
+        fun c(v: Long) = v.toInt()
         if (l) {
             // high contrast: pure white page, black text, readable grey (owner's choice)
-            bg = 0xFFFFFFFF.toInt(); card = 0xFFFFFFFF.toInt(); card2 = 0xFFF4F4F4.toInt(); sel = 0xFFF1EDFF.toInt(); line = 0x40000000
-            text = 0xFF000000.toInt(); muted = 0xFF2E2E2E.toInt(); logc = 0xFF111111.toInt(); accent = 0xFF7C3AED.toInt()
-            gold = 0xFFB45309.toInt(); green = 0xFF0F9F5F.toInt(); red = 0xFFDC2626.toInt(); amber = 0xFFC27803.toInt(); coral = 0xFFC2410C.toInt(); ripple = 0x1F000000
+            bg = c(0xFFFFFFFF); card = bg; card2 = c(0xFFF4F4F6); sel = c(0xFFF0FBF8); line = c(0xFFD3D3DC); sheet = bg; row = card2; off = c(0xFF8B8B99)
+            text = c(0xFF000000); muted = c(0xFF45454F); logc = c(0xFF111111); accent = c(0xFF6A2FD8); fill = accent
+            gold = c(0xFF8A4B08); green = c(0xFF0B7566); red = c(0xFFC02626); amber = c(0xFFA34700); coral = c(0xFFA83A10); blue = c(0xFF0D4F86); ripple = 0x1F000000
+            tints = mapOf(accent to (c(0xFFEFE9FD) to c(0xFFCDBDF7)), green to (c(0xFFDCF5EF) to c(0xFFA9DFD1)), gold to (c(0xFFFBECD9) to c(0xFFECC99A)),
+                red to (c(0xFFFDE4E4) to c(0xFFF3B6B6)), blue to (c(0xFFDEF0FF) to c(0xFFABD3F5)), amber to (c(0xFFFDECCF) to c(0xFFF0CD97)),
+                coral to (c(0xFFFDE8DF) to c(0xFFF3C2AE)), muted to (c(0xFFF1F1F5) to c(0xFFD3D3DC)))
         } else {
             // high contrast: pure black page, white text, light grey (owner's choice); the accent stays violet
-            bg = 0xFF000000.toInt(); card = 0xFF0C0C0C.toInt(); card2 = 0xFF161616.toInt(); sel = 0xFF16132A.toInt(); line = 0x47FFFFFF
-            text = 0xFFFFFFFF.toInt(); muted = 0xFFD9D9D9.toInt(); logc = 0xFFF0F0F0.toInt(); accent = 0xFF8B7CF8.toInt()
-            gold = 0xFFFAC775.toInt(); green = 0xFF3FD18B.toInt(); red = 0xFFF26B6B.toInt(); amber = 0xFFF0B44C.toInt(); coral = 0xFFF0997B.toInt(); ripple = 0x22FFFFFF
+            bg = c(0xFF000000); card = c(0xFF0C0C10); card2 = c(0xFF1C1C23); sel = c(0xFF0C1D1A); line = c(0xFF30303B); sheet = c(0xFF131318); row = card2; off = c(0xFF55555F)
+            text = c(0xFFFFFFFF); muted = c(0xFFBDBDC9); logc = c(0xFFF0F0F0); accent = c(0xFFB3A7FF); fill = c(0xFF6A4BE8)
+            gold = c(0xFFFAC775); green = c(0xFF5EEAD4); red = c(0xFFFF9D9D); amber = c(0xFFFCD34D); coral = c(0xFFFFB08A); blue = c(0xFF8FCBFF); ripple = 0x22FFFFFF
+            tints = mapOf(accent to (c(0xFF1F1A38) to c(0xFF443A78)), green to (c(0xFF12352F) to c(0xFF245C51)), gold to (c(0xFF3A2811) to c(0xFF674A20)),
+                red to (c(0xFF3D1C22) to c(0xFF6D333C)), blue to (c(0xFF12304A) to c(0xFF24557C)), amber to (c(0xFF3A2D0A) to c(0xFF6B5518)),
+                coral to (c(0xFF3B2015) to c(0xFF6D402C)), muted to (c(0xFF1C1C23) to c(0xFF3A3A46)))
         }
     }
 }
@@ -56,23 +74,17 @@ fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
 fun box(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): GradientDrawable = glass(color, radius, stroke, strokeW)
 
-/** Light glass: translucent vertical gradient + soft luminous border (fake blur, cheap on lists). */
+/** A flat rounded shape with a thin border. */
 fun glass(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): GradientDrawable {
-    fun shift(c: Int, f: Float): Int {
-        val a = (c ushr 24) and 0xFF
-        fun ch(v: Int) = (v + (255 - v) * f).toInt().coerceIn(0, 255)
-        return (a shl 24) or (ch((c shr 16) and 0xFF) shl 16) or (ch((c shr 8) and 0xFF) shl 8) or ch(c and 0xFF)
-    }
-    val g = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(shift(color, if (C.light) 0.0f else 0.05f), color))
+    val g = GradientDrawable()
+    g.setColor(color)
     g.cornerRadius = radius
     if (strokeW > 0) g.setStroke(strokeW, stroke)
     return g
 }
 
-/** Page backdrop: soft violet-tinted gradient so glass cards have something to float over. */
-fun pageBg(): GradientDrawable = GradientDrawable(
-    GradientDrawable.Orientation.TL_BR,
-    if (C.light) intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt()) else intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt()))
+/** Page backdrop: pure white or pure black. */
+fun pageBg(): GradientDrawable = glass(C.bg, 0f)
 
 fun Context.press(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): Drawable =
     android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(C.ripple), glass(color, radius, stroke, strokeW), box(-0x1, radius))
@@ -95,17 +107,33 @@ fun View.morphBg(from: Int, to: Int, radius: Float) {
 fun Context.label(text: CharSequence, size: Float, color: Int, bold: Boolean = false): TextView {
     val t = TextView(this)
     t.text = text
-    t.textSize = size
+    t.textSize = compact(size)
     t.setTextColor(color)
-    if (bold) t.setTypeface(t.typeface, android.graphics.Typeface.BOLD)
+    if (bold) t.typeface = SEMI
     return t
+}
+
+/** Compact text: big sizes come down more than small ones, and nothing gets smaller than it was at 11 sp. Pure, tested. */
+internal fun compact(sp: Float): Float = if (sp <= 11f) sp else 11f + (sp - 11f) * 0.75f
+
+/** Names and buttons: a little stronger than normal text, not heavy. */
+val SEMI: android.graphics.Typeface by lazy {
+    if (android.os.Build.VERSION.SDK_INT >= 28) android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, 550, false)
+    else android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
 }
 
 fun Context.chip(text: String, on: Boolean): TextView {
     val t = label(text, 13f, if (on) C.onAccent else C.text, on)
-    t.background = press(if (on) C.accent else C.card, dp(16).toFloat(), if (on) C.accent else C.line, 1)
-    t.setPadding(dp(13), dp(7), dp(13), dp(7))
+    chipLook(t, on)
+    t.setPadding(dp(13), dp(6), dp(13), dp(6))
     return t
+}
+
+/** The look of a group tab: chosen or not. */
+fun Context.chipLook(t: TextView, on: Boolean) {
+    t.setTextColor(if (on) C.onAccent else C.text)
+    t.typeface = if (on) SEMI else android.graphics.Typeface.DEFAULT
+    t.background = press(if (on) C.fill else C.card, dp(16).toFloat(), if (on) C.fill else C.line, 1)
 }
 
 fun Context.input(hint: String, value: String = "", type: Int = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS): android.widget.EditText {
@@ -115,23 +143,23 @@ fun Context.input(hint: String, value: String = "", type: Int = android.text.Inp
     e.setText(value)
     e.setTextColor(C.text)
     e.setHintTextColor(C.muted)
-    e.textSize = 15f
-    e.background = glass(C.card, dp(14).toFloat(), C.line, 1)
-    e.setPadding(dp(14), dp(11), dp(14), dp(11))
+    e.textSize = compact(15f)
+    e.background = glass(C.card, dp(13).toFloat(), C.line, 1)
+    e.setPadding(dp(13), dp(9), dp(13), dp(9))
     return e
 }
 
 fun Context.button(text: String, primary: Boolean): TextView {
     val b = label(text, 15f, if (primary) C.onAccent else C.text, true)
     b.gravity = Gravity.CENTER
-    b.background = press(if (primary) C.accent else C.card2, dp(14).toFloat())
-    b.setPadding(dp(14), dp(13), dp(14), dp(13))
+    b.background = press(if (primary) C.fill else C.card2, dp(14).toFloat())
+    b.setPadding(dp(14), dp(11), dp(14), dp(11))
     return b
 }
 
 fun Context.pill(text: String, color: Int): TextView {
     val t = label(text, 10f, color, true)
-    t.background = box((color and 0x00FFFFFF) or 0x2A000000, dp(8).toFloat())
+    t.background = box(C.soft(color), dp(8).toFloat())
     t.setPadding(dp(7), dp(2), dp(7), dp(2))
     return t
 }
@@ -158,19 +186,43 @@ fun size(b: Double): String {
 }
 
 /** A bottom sheet with big rows. */
-class Item(val icon: String, val text: String, val color: Int = C.text, val go: () -> Unit)
+class Item(val icon: String, val text: String, val color: Int = C.text, val tint: Int = 0, val go: () -> Unit)
 
-fun android.app.Activity.sheet(title: String, items: List<Item>) {
+/** The app's on/off switch (a picture of the state; the row around it takes the tap). */
+fun Context.switchView(on: Boolean): LinearLayout {
+    val s = LinearLayout(this)
+    s.setPadding(dp(3), dp(3), dp(3), dp(3))
+    s.addView(View(this).also { it.background = box(-0x1, dp(9).toFloat()) }, lp(dp(17), dp(17)))
+    s.layoutParams = lp(dp(40), dp(23))
+    s.paintSwitch(on)
+    return s
+}
+fun LinearLayout.paintSwitch(on: Boolean) {
+    gravity = if (on) Gravity.END else Gravity.START
+    background = box(if (on) C.deep else C.off, context.dp(12).toFloat())
+}
+
+/** An icon on its soft square, in the colour [tint]: menus, side bar, sheets and Settings all use it. */
+fun Context.iconBox(kind: String, tint: Int, sizeDp: Int = 32): View {
+    val ib = android.widget.FrameLayout(this)
+    ib.background = box(C.soft(tint), dp(10).toFloat())
+    ib.addView(Ico(this, kind).also { it.color = tint; it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, android.widget.FrameLayout.LayoutParams(dp(sizeDp), dp(sizeDp)))
+    ib.layoutParams = lp(dp(sizeDp), dp(sizeDp))
+    return ib
+}
+
+/** [arrows]: a small arrow at the end of every row (rows that open something). */
+fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean = false) {
     val d = android.app.Dialog(this)
     d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     val root = LinearLayout(this)
     root.orientation = LinearLayout.VERTICAL
     val bg = GradientDrawable()
-    bg.colors = intArrayOf(C.card, C.card2)
-    val r = dp(22).toFloat()
+    bg.setColor(C.sheet)
+    val r = dp(26).toFloat()
     bg.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
     root.background = bg
-    root.setPadding(dp(16), dp(12), dp(16), dp(18))
+    root.setPadding(dp(14), dp(10), dp(14), dp(16))
     val h = View(this)
     h.background = box(C.line, dp(3).toFloat())
     root.addView(h, lp(dp(40), dp(5)).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.bottomMargin = dp(12) })
@@ -178,22 +230,19 @@ fun android.app.Activity.sheet(title: String, items: List<Item>) {
     for (it in items) {
         val row = LinearLayout(this)
         row.gravity = Gravity.CENTER_VERTICAL
-        row.background = press(C.card2, dp(12).toFloat())
-        row.setPadding(dp(12), dp(10), dp(14), dp(10))
+        row.background = press(C.row, dp(13).toFloat())
+        row.setPadding(dp(9), dp(6), dp(12), dp(6))
         if (it.icon.matches(Regex("[a-z]+"))) {
-            val tint = if (it.color == C.text) C.accent else it.color
-            val ib = android.widget.FrameLayout(this)
-            ib.background = box((tint and 0x00FFFFFF) or 0x22000000, dp(10).toFloat())
-            ib.addView(Ico(this, it.icon).also { v -> v.color = tint }, android.widget.FrameLayout.LayoutParams(dp(32), dp(32)))
-            row.addView(ib, lp(dp(32), dp(32)))
+            row.addView(iconBox(it.icon, if (it.tint != 0) it.tint else if (it.color == C.text) C.accent else it.color))
         } else {
             val ic = label(it.icon, 16f, it.color)
             ic.gravity = Gravity.CENTER
             row.addView(ic, lp(dp(30), WRAP))
         }
-        row.addView(label(it.text, 15f, it.color), lp(0, WRAP, 1f).also { l -> l.marginStart = dp(8) })
+        row.addView(label(it.text, 15f, it.color), lp(0, WRAP, 1f).also { l -> l.marginStart = dp(11) })
+        if (arrows) row.addView(Ico(this, "right").also { v -> v.color = C.muted; v.glyphScale = 0.8f; v.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(dp(18), dp(18)))
         row.setOnClickListener { _ -> d.dismiss(); it.go() }
-        root.addView(row, lp(MATCH, WRAP).also { l -> l.topMargin = dp(8) })
+        root.addView(row, lp(MATCH, WRAP).also { l -> l.topMargin = dp(6) })
     }
     val sv = android.widget.ScrollView(this)
     sv.addView(root)
@@ -202,6 +251,16 @@ fun android.app.Activity.sheet(title: String, items: List<Item>) {
         w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         w.setGravity(Gravity.BOTTOM)
         w.setLayout(MATCH, WRAP)
+        // The sheet goes down to the very edge of the screen, behind the phone's own navigation bar.
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            val nav = window.decorView.rootWindowInsets?.getInsets(android.view.WindowInsets.Type.navigationBars())?.bottom ?: 0
+            w.attributes = w.attributes.also { a -> a.setFitInsetsTypes(android.view.WindowInsets.Type.statusBars()) }
+            w.navigationBarColor = android.graphics.Color.TRANSPARENT
+            w.isNavigationBarContrastEnforced = false
+            root.setPadding(root.paddingLeft, root.paddingTop, root.paddingRight, dp(16) + nav)
+            val lightBar = android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            w.insetsController?.setSystemBarsAppearance(if (C.light) lightBar else 0, lightBar)
+        }
     }
     d.show()
     root.translationY = 60f; root.alpha = 0f
@@ -221,7 +280,7 @@ class ApplyBar(private val a: android.app.Activity, parent: android.widget.Frame
     init {
         view.orientation = LinearLayout.HORIZONTAL
         view.gravity = Gravity.CENTER_VERTICAL
-        view.background = box(C.card2, a.dp(18).toFloat(), C.accent, a.dp(1))
+        view.background = box(C.sheet, a.dp(18).toFloat(), C.accent, a.dp(1))
         view.elevation = a.dp(8).toFloat()
         view.setPadding(a.dp(16), a.dp(10), a.dp(10), a.dp(10))
         view.isClickable = true   // taps on the bar never reach the list under it
@@ -326,8 +385,8 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
     val root = LinearLayout(this)
     root.orientation = LinearLayout.VERTICAL
     root.gravity = Gravity.CENTER_HORIZONTAL
-    root.background = glass(C.card, dp(26).toFloat(), C.line, 1)
-    root.setPadding(dp(24), dp(24), dp(24), dp(18))
+    root.background = glass(C.sheet, dp(26).toFloat(), C.line, 1)
+    root.setPadding(dp(22), dp(20), dp(22), dp(14))
     val logo = android.widget.ImageView(this)
     logo.setImageResource(R.drawable.logo)
     root.addView(logo, lp(dp(72), dp(72)))
@@ -553,13 +612,11 @@ object RowStyle {
 
     /** One steady colour per protocol family (theme-aware via C). */
     fun protoColor(n: Node?): Int = when (n?.type) {
-        "vless" -> C.accent
-        "vmess" -> C.coral
-        "trojan" -> C.amber
-        "ss" -> C.green
-        "hy2" -> C.gold
-        "wg" -> C.green
-        "ssh", "dnstt", "vay", "slip" -> C.accent
+        "vless", "vmess", "wg" -> C.accent
+        "ssh", "ss" -> C.green
+        "dnstt", "vay", "slip", "v2dns", "socks", "http" -> C.blue
+        "ovpn", "trojan" -> C.gold
+        "udp", "hy2" -> C.red
         "locked" -> C.amber
         else -> if (n?.locked == true) C.amber else C.muted
     }
