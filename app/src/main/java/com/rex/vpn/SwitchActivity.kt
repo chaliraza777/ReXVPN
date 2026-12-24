@@ -5,10 +5,13 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.viewpager2.widget.ViewPager2
 
 /** Tallest the Switch sheet may grow: ~80% of the screen, however many configs there are. */
 internal fun switchSheetMaxHeight(screenHeightPx: Int): Int = (screenHeightPx * 0.80).toInt().coerceAtLeast(0)
@@ -40,34 +43,49 @@ private class SheetLayout(context: Context) : LinearLayout(context) {
     }
 }
 
+/** Height of one group's page: its rows (or the "no configs" line), never more than [maxPx]. */
+internal fun switchPageHeight(rows: Int, rowPx: Int, emptyPx: Int, padPx: Int, maxPx: Int): Int =
+    minOf(maxPx.toLong(), if (rows == 0) emptyPx.toLong() else rows.toLong() * rowPx + padPx).toInt()
+
+/** Between two pages the sheet grows or shrinks with the finger. */
+internal fun switchBetween(a: Int, b: Int, part: Float): Int = (a + (b - a) * part.coerceIn(0f, 1f)).toInt()
+
 /**
- * The config list: wraps a few configs, caps at [maxHeightPx] for many and scrolls the rest.
- * (Capping the ScrollView itself, rather than fixing the sheet height, is what lets a short
- * list shrink the sheet while a long one still scrolls inside the ~80% sheet.)
+ * Holds the pages. A few configs give a short sheet, many give the ~80% sheet and scroll inside; while the
+ * finger slides from one group to the next the height moves along.
  */
-private class CappedScrollView(context: Context, private val maxHeightPx: () -> Int) : ScrollView(context) {
+private class PagesBox(context: Context, private val heightPx: () -> Int) : FrameLayout(context) {
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-        val cap = maxHeightPx()
-        val mode = MeasureSpec.getMode(heightSpec)
-        val capped = if (cap > 0 && (mode == MeasureSpec.UNSPECIFIED || MeasureSpec.getSize(heightSpec) > cap))
-            MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST) else heightSpec
-        super.onMeasure(widthSpec, capped)
+        var h = heightPx()
+        if (MeasureSpec.getMode(heightSpec) != MeasureSpec.UNSPECIFIED) h = minOf(h, MeasureSpec.getSize(heightSpec))
+        super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
     }
 }
 
 /**
  * "Switch" from the notification (or the quick tile long press): a sheet over whatever is on screen with the
- * configs of each group. Tap one: it is selected and connected (a running VPN moves to it in a second).
+ * configs of each group; slide left or right for the next group, like on the main screen. Tap one: it is
+ * selected and connected (a running VPN moves to it in a second).
  */
 class SwitchActivity : Base() {
-    private lateinit var list: LinearLayout
+    private lateinit var pager: ViewPager2
+    private lateinit var sheetPages: PagesBox
     private lateinit var tabs: LinearLayout
     private lateinit var tabsRow: HorizontalScrollView
     private lateinit var divider: View
-    private lateinit var scroller: ScrollView
-    private var selectedCard: View? = null
-    private var firstDraw = true
     private var tab = ""
+    /** One page per group that has configs. */
+    private var shown: List<Group> = listOf()
+    private var pages: List<List<Profile>> = listOf()
+    private var names: Map<String, String> = mapOf()
+    private var selId: String? = null
+    private var allIn = false
+    private var none = false              // no configs at all
+    private var at = 0; private var part = 0f   // where the finger is, between page [at] and the next
+    private var entering = true           // the first cards come in one after another, only once
+    /** Cards that left the screen are used again, by every page: hundreds of configs need only a few cards. */
+    private val pool = RecyclerView.RecycledViewPool().also { it.setMaxRecycledViews(0, 24) }
+    private val nodes = HashMap<String, Node?>()
     private val geoCodes = HashMap<String, String?>()
     private val geoBusy = HashSet<String>()
 
@@ -126,23 +144,30 @@ class SwitchActivity : Base() {
         divider = View(this)
         divider.setBackgroundColor(C.line)
         panel.addView(divider, lp(MATCH, 1).also { it.marginStart = dp(14); it.marginEnd = dp(14) })
-        list = LinearLayout(this)
-        list.orientation = LinearLayout.VERTICAL
-        // Top gap so the first card clears the chips/divider; bottom padding (inside the
-        // scrolling child, so it is part of the scroll range) so the last card can be
-        // scrolled fully clear of the sheet's rounded bottom edge.
-        list.setPadding(dp(12), dp(8), dp(12), dp(16))
-        scroller = CappedScrollView(this) {
+        sheetPages = PagesBox(this) {
             val chrome = panel.paddingTop + panel.paddingBottom +
                 handle.measuredHeight + dp(6) + bar.measuredHeight +
                 (if (tabsRow.visibility == View.VISIBLE) tabsRow.measuredHeight else 0) +
                 (if (divider.visibility == View.VISIBLE) divider.measuredHeight else 0) + dp(8)
-            switchListMaxHeight(resources.displayMetrics.heightPixels, chrome, dp(140))
+            val max = switchListMaxHeight(resources.displayMetrics.heightPixels, chrome, dp(140))
+            fun h(i: Int) = switchPageHeight(pages.getOrNull(i)?.size ?: 0, rowPx, dp(110), dp(24), max)
+            if (part > 0f && at + 1 < pages.size) switchBetween(h(at), h(at + 1), part) else h(at)
         }
-        scroller.isVerticalScrollBarEnabled = true
-        scroller.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-        scroller.addView(list, FrameLayout.LayoutParams(MATCH, WRAP))
-        panel.addView(scroller, lp(MATCH, WRAP))
+        pager = ViewPager2(this)
+        pager.offscreenPageLimit = 1
+        pager.overScrollMode = View.OVER_SCROLL_NEVER
+        (pager.getChildAt(0) as? RecyclerView)?.let { it.itemAnimator = null; it.overScrollMode = View.OVER_SCROLL_NEVER }
+        pager.adapter = Pages()
+        pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
+            override fun onPageSelected(position: Int) { shown.getOrNull(position)?.let { if (it.id != tab) { tab = it.id; restyleTabs() } } }
+            override fun onPageScrolled(position: Int, offset: Float, px: Int) {
+                if (position == at && offset == part) return
+                at = position; part = offset
+                if (sheetPages.isInLayout) sheetPages.post { sheetPages.requestLayout() } else sheetPages.requestLayout()
+            }
+        })
+        sheetPages.addView(pager, FrameLayout.LayoutParams(MATCH, MATCH))
+        panel.addView(sheetPages, lp(MATCH, WRAP))
         // Height wraps the content (few configs = short sheet); the capped list keeps the
         // whole sheet within ~80% of the screen when there are many.
         dim.addView(panel, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
@@ -156,97 +181,200 @@ class SwitchActivity : Base() {
         super.onNewIntent(intent)
         setIntent(intent)
         tab = Store.selected(this)?.group ?: Store.tab.takeIf { it != MainActivity.ALL } ?: "default"
-        firstDraw = true
-        if (::list.isInitialized) draw()
+        if (::pager.isInitialized) draw()
+    }
+
+    /** The height of one card with its gap, measured once with the phone's own font size. */
+    private val rowPx: Int by lazy {
+        val h = Card()
+        h.fill("Name", "🇩🇪", "", "server:443", "SSH", 100, C.green, false, null, 0)
+        h.root.measure(View.MeasureSpec.makeMeasureSpec(minOf(resources.displayMetrics.widthPixels, dp(560)) - dp(40), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        h.root.measuredHeight + dp(10)
     }
 
     private fun draw() {
         val groups = Store.groups(this)
         val all = Store.profiles(this)
         // Settings → "All configs in Default": the Default chip lists every config, like the main screen.
-        val allIn = Store.flag(this, "all_tab", false)
-        val names = groups.associate { it.id to it.name }
-        val shown = groups.filter { g -> if (g.id == "default" && allIn) all.isNotEmpty() else all.any { it.group == g.id } }
+        allIn = Store.flag(this, "all_tab", false)
+        names = groups.associate { it.id to it.name }
+        shown = groups.filter { g -> if (g.id == "default" && allIn) all.isNotEmpty() else all.any { it.group == g.id } }
         if (shown.none { it.id == tab }) tab = shown.firstOrNull()?.id ?: ""
+        selId = Store.selected(this)?.id
+        none = all.isEmpty()
+        nodes.clear()
+        pages = if (shown.isEmpty()) listOf(listOf()) else shown.map { g -> if (g.id == "default" && allIn) all else all.filter { it.group == g.id } }
         tabs.removeAllViews()
-        for (g in shown) {
+        shown.forEachIndexed { i, g ->
             val t = chip(g.name, g.id == tab)
-            t.setOnClickListener { tab = g.id; draw() }
+            t.setOnClickListener { pager.setCurrentItem(i, true) }
             tabs.addView(t, lp(WRAP, WRAP).also { it.marginEnd = dp(8) })
         }
         val chipsVisible = if (shown.isEmpty()) View.GONE else View.VISIBLE
         tabsRow.visibility = chipsVisible
         divider.visibility = chipsVisible
-        list.removeAllViews()
-        selectedCard = null
-        val sel = Store.selected(this)?.id
-        val on = Core.state != Core.OFF
-        val mine = if (tab == "default" && allIn) all else all.filter { it.group == tab }
-        if (mine.isEmpty()) {
-            val empty = label(
-                if (all.isEmpty()) "No configs yet\nAdd one in ReX VPN, then tap Switch again." else "No configs here",
-                14f, C.muted)
-            empty.gravity = Gravity.CENTER
-            empty.setPadding(dp(16), dp(28), dp(16), dp(28))
-            list.addView(empty, lp(MATCH, WRAP))
+        at = shown.indexOfFirst { it.id == tab }.coerceAtLeast(0); part = 0f
+        pager.adapter?.notifyDataSetChanged()
+        pager.setCurrentItem(at, false)
+        sheetPages.requestLayout()
+        restyleTabs()
+        pager.postDelayed({ entering = false }, 600)
+    }
+
+    /** The chosen chip, and it stays in view while the pages slide. */
+    private fun restyleTabs() {
+        for (i in 0 until tabs.childCount) {
+            val on = shown.getOrNull(i)?.id == tab
+            val t = tabs.getChildAt(i) as? android.widget.TextView ?: continue
+            t.setTextColor(if (on) C.onAccent else C.text)
+            t.typeface = if (on) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
+            t.background = press(if (on) C.accent else C.card, dp(16).toFloat(), if (on) C.accent else C.line, 1)
+            if (on) tabsRow.post {
+                if (t.left < tabsRow.scrollX || t.right > tabsRow.scrollX + tabsRow.width)
+                    tabsRow.smoothScrollTo((t.left - dp(14)).coerceAtLeast(0), 0)
+            }
         }
-        for ((idx, p) in mine.withIndex()) {
-            val n = p.node
-            val cur = p.id == sel
-            val card = LinearLayout(this)
-            card.orientation = LinearLayout.VERTICAL
-            card.background = press(if (cur) C.sel else C.card, dp(18).toFloat(), if (cur) C.green else C.line, if (cur) dp(2) else 1)
-            card.setPadding(dp(16), dp(12), dp(16), dp(12))
-            card.isSelected = cur
+    }
+
+    private inner class Pages : RecyclerView.Adapter<PageHolder>() {
+        override fun getItemCount() = pages.size
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): PageHolder {
+            val rv = RecyclerView(this@SwitchActivity)
+            rv.layoutParams = RecyclerView.LayoutParams(MATCH, MATCH)
+            val lm = LinearLayoutManager(this@SwitchActivity)
+            lm.recycleChildrenOnDetach = true
+            rv.layoutManager = lm
+            rv.setRecycledViewPool(pool)
+            rv.itemAnimator = null
+            // Top gap so the first card clears the chips/divider; bottom padding so the last card can be
+            // scrolled fully clear of the sheet's rounded bottom edge.
+            rv.setPadding(dp(12), dp(8), dp(12), dp(16))
+            rv.clipToPadding = false
+            rv.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            return PageHolder(rv)
+        }
+        override fun onBindViewHolder(holder: PageHolder, position: Int) {
+            holder.rows.gid = shown.getOrNull(position)?.id ?: ""
+            holder.rows.items = pages.getOrNull(position) ?: listOf()
+            @Suppress("NotifyDataSetChanged") holder.rows.notifyDataSetChanged()
+            // On open: the selected/connected card is fully in view (its top under the chips), not below the fold.
+            val i = holder.rows.items.indexOfFirst { it.id == selId }
+            val top = dp(8) + i * rowPx
+            holder.rv.doOnLaid { h ->
+                if (i > 0 && switchScrollTarget(top, top + rowPx - dp(10), h, dp(8)) > 0)
+                    (holder.rv.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(i, 0)
+            }
+            (holder.rv.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(0, 0)
+        }
+    }
+
+    private inner class PageHolder(val rv: RecyclerView) : RecyclerView.ViewHolder(rv) {
+        val rows = Rows()
+        init { rv.adapter = rows }
+    }
+
+    /** Run [f] with the height once the view is laid out. */
+    private fun View.doOnLaid(f: (Int) -> Unit) {
+        addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+                if (b - t <= 0) return
+                removeOnLayoutChangeListener(this)
+                post { f(height) }
+            }
+        })
+        requestLayout()
+    }
+
+    private inner class Rows : RecyclerView.Adapter<Card>() {
+        var gid = ""
+        var items: List<Profile> = listOf()
+        override fun getItemCount() = maxOf(1, items.size)   // one line of text when there is nothing
+        override fun getItemViewType(position: Int) = if (items.isEmpty()) 1 else 0
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) = Card(viewType == 1)
+        override fun onBindViewHolder(holder: Card, position: Int) {
+            if (items.isEmpty()) {
+                holder.empty?.text = if (none) "No configs yet\nAdd one in ReX VPN, then tap Switch again." else "No configs here"
+                return
+            }
+            val p = items[position]
+            val n = nodes.getOrPut(p.id) { p.node }   // reading a link takes time: once per config
+            val cur = p.id == selId
+            val on = Core.state != Core.OFF
             val name = n?.name ?: "Config"
-            card.contentDescription = when {
+            val code = flagCode(p, n)
+            val addr = (if (n == null) "" else if (n.locked) "locked config" else n.addr + ":" + n.port) +
+                (if (gid == "default" && p.group != "default") "  ·  📂 " + (names[p.group] ?: "Subscription") else "")
+            holder.profile = p
+            holder.fill(name, Geo.flag(code), Geo.countryName(code).ifEmpty { "Server country unknown" }, addr,
+                n?.label?.trim('(', ')') ?: "", p.ping, if (p.ping < 300) C.green else if (p.ping < 800) C.amber else C.red, cur,
+                if (!cur) null else when { Core.state == Core.ON -> "Connected"; Core.state == Core.BLOCKED -> "🛡 Blocked"; on -> "Connecting…"; else -> "Selected" },
+                when { Core.state == Core.ON -> C.green; on -> C.amber; else -> C.accent })
+            holder.root.contentDescription = when {
                 cur && Core.state == Core.ON -> "$name, connected"
                 cur && on -> "$name, connecting"
                 cur -> "$name, selected"
                 else -> name
             }
-            val r1 = LinearLayout(this)
-            r1.orientation = LinearLayout.HORIZONTAL
-            r1.gravity = Gravity.CENTER_VERTICAL
-            val code = flagCode(p, n)
-            val fl = label(Geo.flag(code), 19f, C.text)
-            fl.contentDescription = Geo.countryName(code).ifEmpty { "Server country unknown" }
-            r1.addView(fl, lp(WRAP, WRAP).also { it.marginEnd = dp(9) })
-            r1.addView(label(name, 15.5f, C.text, true).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }, lp(0, WRAP, 1f))
-            if (cur) r1.addView(
-                pill(when { Core.state == Core.ON -> "Connected"; Core.state == Core.BLOCKED -> "🛡 Blocked"; on -> "Connecting…"; else -> "Selected" },
-                    when { Core.state == Core.ON -> C.green; on -> C.amber; else -> C.accent }),
-                lp(WRAP, WRAP).also { it.marginStart = dp(8) })
-            card.addView(r1, lp(MATCH, WRAP))
-            val r2 = LinearLayout(this)
-            r2.orientation = LinearLayout.HORIZONTAL
-            r2.gravity = Gravity.CENTER_VERTICAL
-            r2.setPadding(0, dp(4), 0, 0)
-            val addr = (if (n == null) "" else if (n.locked) "locked config" else n.addr + ":" + n.port) +
-                (if (tab == "default" && p.group != "default") "  ·  📂 " + (names[p.group] ?: "Subscription") else "")
-            val proto = n?.label?.trim('(', ')') ?: ""
-            val c2 = LinearLayout(this)
-            c2.orientation = LinearLayout.VERTICAL
-            if (addr.isNotEmpty()) c2.addView(label(addr, 12.5f, C.muted).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END })
-            if (proto.isNotEmpty()) c2.addView(label(proto, 12.5f, C.accent).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END })
-            r2.addView(c2, lp(0, WRAP, 1f))
-            if (p.ping > 0) r2.addView(label("${p.ping} ms", 13.5f, if (p.ping < 300) C.green else if (p.ping < 800) C.amber else C.red, true),
-                lp(WRAP, WRAP).also { it.marginStart = dp(8) })
-            card.addView(r2, lp(MATCH, WRAP))
-            card.setOnClickListener { pick(p) }
-            list.addView(card, lp(MATCH, WRAP).also { it.bottomMargin = dp(10) })
-            card.enterAnim(idx)
-            if (cur) selectedCard = card
+            holder.root.animate().cancel()
+            if (entering && position < 12) holder.root.enterAnim(position) else { holder.root.alpha = 1f; holder.root.translationY = 0f }
         }
-        // On open only: if the selected/connected card is below the fold, align it fully
-        // in view (its top under the chips, not half-clipped at the bottom edge).
-        if (firstDraw) {
-            firstDraw = false
-            scroller.post {
-                val card = selectedCard ?: return@post
-                val target = switchScrollTarget(card.top, card.bottom, scroller.height, dp(8))
-                if (target > 0) scroller.scrollTo(0, target)
+    }
+
+    /** One config card (or the "no configs" line), used again for other configs while scrolling. */
+    private inner class Card(isEmpty: Boolean = false, val root: LinearLayout = LinearLayout(this@SwitchActivity)) : RecyclerView.ViewHolder(root) {
+        var profile: Profile? = null
+        val empty: android.widget.TextView? = if (isEmpty) label("", 14f, C.muted) else null
+        private val flag = label("", 19f, C.text)
+        private val name = label("", 15.5f, C.text, true).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val state = pill("", C.green)
+        private val addr = label("", 12.5f, C.muted).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val proto = label("", 12.5f, C.accent).also { it.maxLines = 1; it.ellipsize = android.text.TextUtils.TruncateAt.END }
+        private val ping = label("", 13.5f, C.green, true)
+        private var wasCur: Boolean? = null
+
+        init {
+            root.orientation = LinearLayout.VERTICAL
+            root.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP).also { it.bottomMargin = if (isEmpty) 0 else dp(10) }
+            if (empty != null) {
+                empty.gravity = Gravity.CENTER
+                empty.setPadding(dp(16), dp(28), dp(16), dp(28))
+                root.addView(empty, lp(MATCH, WRAP))
+            } else {
+                root.setPadding(dp(16), dp(12), dp(16), dp(12))
+                val r1 = LinearLayout(this@SwitchActivity)
+                r1.gravity = Gravity.CENTER_VERTICAL
+                r1.addView(flag, lp(WRAP, WRAP).also { it.marginEnd = dp(9) })
+                r1.addView(name, lp(0, WRAP, 1f))
+                r1.addView(state, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
+                root.addView(r1, lp(MATCH, WRAP))
+                val r2 = LinearLayout(this@SwitchActivity)
+                r2.gravity = Gravity.CENTER_VERTICAL
+                r2.setPadding(0, dp(4), 0, 0)
+                val c2 = LinearLayout(this@SwitchActivity)
+                c2.orientation = LinearLayout.VERTICAL
+                c2.addView(addr); c2.addView(proto)
+                r2.addView(c2, lp(0, WRAP, 1f))
+                r2.addView(ping, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
+                root.addView(r2, lp(MATCH, WRAP))
+                root.setOnClickListener { profile?.let { pick(it) } }
             }
+        }
+
+        fun fill(nm: String, fl: String, country: String, ad: String, pr: String, ms: Int, msColor: Int, cur: Boolean, st: String?, stColor: Int) {
+            if (wasCur != cur) {
+                wasCur = cur
+                root.background = press(if (cur) C.sel else C.card, dp(18).toFloat(), if (cur) C.green else C.line, if (cur) dp(2) else 1)
+            }
+            root.isSelected = cur
+            flag.text = fl; flag.contentDescription = country
+            name.text = nm
+            state.visibility = if (st == null) View.GONE else View.VISIBLE
+            if (st != null) { state.text = st; state.setTextColor(stColor); state.background = box((stColor and 0x00FFFFFF) or 0x2A000000, dp(8).toFloat()) }
+            addr.text = ad; addr.visibility = if (ad.isEmpty()) View.GONE else View.VISIBLE
+            proto.text = pr; proto.visibility = if (pr.isEmpty()) View.GONE else View.VISIBLE
+            ping.visibility = if (ms > 0) View.VISIBLE else View.GONE
+            if (ms > 0) { ping.text = "$ms ms"; ping.setTextColor(msColor) }
         }
     }
 

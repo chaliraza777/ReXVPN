@@ -229,9 +229,11 @@ class UdpRelay(private val openClient: () -> UdpGwClient?) {
         sockets.add(sock)
         Thread {
             val buf = ByteArray(65536)
+            var owner: java.net.SocketAddress? = null   // the engine sends one flow from one port: nobody else's packets go in
             while (!stopped && !sock.isClosed) {
                 val pkt = DatagramPacket(buf, buf.size)
                 try { sock.receive(pkt) } catch (e: Exception) { break }
+                if (owner == null) owner = pkt.socketAddress else if (owner != pkt.socketAddress) continue
                 val parsed = parseSocksUdp(pkt.data, pkt.length) ?: continue
                 val (dest, destPort, payload) = parsed
                 val clientAddr = java.net.InetSocketAddress(pkt.address, pkt.port)

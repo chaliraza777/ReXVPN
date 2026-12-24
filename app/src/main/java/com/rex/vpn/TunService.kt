@@ -1068,7 +1068,7 @@ class TunService : VpnService() {
                 else if (Core.state == Core.OFF) contSec = 0
                 if (Core.state == Core.ON) notifySpeed()
                 k += secs
-                if (k % 30 < secs) saveUsage(g)
+                if (k % (if (awake) 30 else 120) < secs) saveUsage(g)   // it writes every config again: rarely while nobody looks
                 if (k % 300 < secs && Core.state == Core.ON && hasNet) acquireWakeLock()   // keeps it past its 12 hours
                 // live ping: ⚡ in the log (every 2 s, written to the log), or Game mode (every 4 s, shown only)
                 val game = Core.game(this)
@@ -1105,7 +1105,7 @@ class TunService : VpnService() {
         savedBytes = total
         // Same deltas into the daily history (server/protocol split for the
         // Usage card). Locked configs record only a generic name.
-        val node = Store.profiles(this).firstOrNull { it.id == profId }?.node
+        val node = shown().n
         // same-name configs stay apart in the Usage card (name + server; locked = name only)
         val server = node?.let { UsageHist.serverName(it) } ?: Core.name
         val proto = node?.label?.trim('(', ')') ?: ""
@@ -1200,17 +1200,17 @@ class TunService : VpnService() {
     @Volatile private var directRx = 0L
     @Volatile private var directTx = 0L
 
-    private class Shown(val id: String, val at: Long, val p: Profile?, val n: Node?, val group: String?)
+    private class Shown(val id: String, val at: Long, val rev: Int, val p: Profile?, val n: Node?, val group: String?)
     @Volatile private var shownNow: Shown? = null
 
-    /** The config on the card: the one that RUNS (another one can be chosen in the list meanwhile). Kept for
-     *  30 s: reading all configs from the locked storage again every second cost battery. */
+    /** The config on the card: the one that RUNS (another one can be chosen in the list meanwhile). Kept until the
+     *  saved configs change: reading all of them again and again cost battery and memory. */
     private fun shown(): Shown {
-        val id = profId; val now = android.os.SystemClock.elapsedRealtime()
-        shownNow?.let { if (id.isNotEmpty() && it.id == id && now - it.at < 30_000) return it }
+        val id = profId; val now = android.os.SystemClock.elapsedRealtime(); val rev = Store.rev
+        shownNow?.let { if (id.isNotEmpty() && it.id == id && it.rev == rev && (it.p != null || now - it.at < 30_000)) return it }
         val p = if (id.isEmpty()) Store.selected(this) else Store.profiles(this).firstOrNull { it.id == id }
         val g = p?.group?.let { gid -> if (gid == "default") null else Store.groups(this).firstOrNull { it.id == gid }?.name }
-        return Shown(id, now, p, p?.node, g).also { shownNow = it }
+        return Shown(id, now, rev, p, p?.node, g).also { shownNow = it }
     }
 
     /** "[Group] config name" (no group shown for the Default list) — the card's name line. */
