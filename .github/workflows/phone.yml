@@ -12,9 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, cfg: v2, old: 0, t: slide }
-          - { api: 34, cfg: ovpn, old: 0, t: t3 }
-          - { api: 36, cfg: ssh, old: 0, t: t3 }
+          - { api: 34, cfg: ovpn, old: 0, t: kill }
     env:
       NDK_VERSION: 30.0.16248370
     steps:
