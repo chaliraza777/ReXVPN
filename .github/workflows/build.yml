@@ -210,28 +210,18 @@ jobs:
           S=$(keytool -list -v -keystore "$KS" -storepass "$P" -alias rexvpn 2>/dev/null | grep -m1 'SHA256:' | awk '{print $2}' | tr -d ':')
           if [ -z "$S" ]; then echo "::error::Could not read the signing certificate"; exit 1; fi
           RX_KS="$KS" RX_PW="$P" RX_LOCK="$L" RX_SIG="$S" gradle assembleRelease --no-daemon
-          # The same app again for 64-bit phones only: without the 32-bit engines it is half the size.
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1); mkdir -p out64
-          cp app/build/outputs/apk/release/*.apk "$RUNNER_TEMP/a64.apk"
-          zip -qd "$RUNNER_TEMP/a64.apk" 'lib/armeabi-v7a/*' 'META-INF/CERT.*' 'META-INF/MANIFEST.MF'
-          "$BT/zipalign" -f -p 4 "$RUNNER_TEMP/a64.apk" "$RUNNER_TEMP/a64z.apk"
-          RX_PW="$P" "$BT/apksigner" sign --ks "$KS" --ks-key-alias rexvpn --ks-pass env:RX_PW --key-pass env:RX_PW \
-            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out out64/app.arm64.apk "$RUNNER_TEMP/a64z.apk"
-          "$BT/apksigner" verify --min-sdk-version 26 --print-certs out64/app.arm64.apk | grep -i "$S"
 
       # Every protocol needs its engine: a release without one of them is refused.
       - name: Check every engine is in the APK
-        run: python3 tools/check_apk_engines.py app/build/outputs/apk/release/*.apk $(ls out64/*.apk 2>/dev/null)
+        run: python3 tools/check_apk_engines.py app/build/outputs/apk/release/*.apk
 
       - name: Rename
         run: |
           mkdir out
           cp app/build/outputs/apk/release/*.apk "out/ReXVPN-${{ steps.ver.outputs.vn }}.apk"
-          # the file for all phones stays the first one everywhere: older versions of the app take the first APK
-          [ ! -f out64/app.arm64.apk ] || cp out64/app.arm64.apk "out/ReXVPN-${{ steps.ver.outputs.vn }}.arm64.apk"
           # Release notes + the hidden build number the in-app updater compares (never an older build).
           { cat WHATSNEW.md; printf '\n\n<!-- vc:%s -->\n' "$((100 + ${{ github.run_number }}))"; } > out/notes.md
-          python3 tools/update_json.py "${{ steps.ver.outputs.tag }}" "${{ steps.ver.outputs.pre }}" out/notes.md "out/ReXVPN-${{ steps.ver.outputs.vn }}.apk" $(ls out/*.arm64.apk 2>/dev/null) > out/update.json; ls -la out
+          python3 tools/update_json.py "${{ steps.ver.outputs.tag }}" "${{ steps.ver.outputs.pre }}" out/notes.md out/*.apk > out/update.json
           ls out
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4 (pinned)
@@ -267,8 +257,6 @@ jobs:
           name: ${{ needs.build.outputs.name }}
           prerelease: ${{ needs.build.outputs.pre }}
           body_path: out/notes.md
-          preserve_order: true
           files: |
-            out/ReXVPN-${{ needs.build.outputs.vn }}.apk
-            out/ReXVPN-${{ needs.build.outputs.vn }}.arm64.apk
+            out/*.apk
             out/update.json

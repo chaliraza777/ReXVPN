@@ -33,23 +33,15 @@ object Update {
     }
 
     private const val DL = "https://github.com/chaliraza777/ReXVPN/releases/download/"
-    /** This phone runs the small 64-bit file ("….arm64.apk", half the size)? */
-    internal var arm64: Boolean = try { android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a") } catch (e: Throwable) { false }
-
-    /** The release's APK file for this phone, only from this repo's own downloads. */
+    /** The release's APK file, only from this repo's own downloads. */
     internal fun apkOf(o: JSONObject): String {
-        val all = apks(o)
-        return (if (arm64) all.firstOrNull { it.endsWith(".arm64.apk", true) } else null) ?: all.firstOrNull { !it.endsWith(".arm64.apk", true) } ?: ""
-    }
-    private fun apks(o: JSONObject): List<String> {
-        val a = o.optJSONArray("assets") ?: return listOf()
-        val l = mutableListOf<String>()
+        val a = o.optJSONArray("assets") ?: return ""
         for (i in 0 until a.length()) {
             val x = a.optJSONObject(i) ?: continue
             val u = x.optString("browser_download_url")
-            if (x.optString("name").endsWith(".apk", true) && u.startsWith(DL) && !u.contains("/../")) l.add(u)
+            if (x.optString("name").endsWith(".apk", true) && u.startsWith(DL) && !u.contains("/../")) return u
         }
-        return l
+        return ""
     }
 
     /** SHA-256 of that APK as GitHub lists it ("sha256:…"), "" when GitHub does not say. */
