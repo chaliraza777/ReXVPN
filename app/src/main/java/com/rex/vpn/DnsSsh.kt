@@ -136,7 +136,8 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         dead = true
         running = false
         try { socks?.stop() } catch (e: Exception) { }
-        try { session?.disconnect() } catch (e: Exception) { }
+        val s = session; session = null
+        if (s != null) atMost(500) { s.disconnect() }   // never wait for a tunnel that does not answer; the engine ends next
         val p = proc; proc = null
         Procs.stop(p)
     }
