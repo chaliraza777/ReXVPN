@@ -322,7 +322,7 @@ object Core {
      *  no website opened. */
     const val TUN_DNS = "10.10.14.2"
     /** The DNS servers for the VPN interface (pure, unit-tested). */
-    internal fun tunDns(type: String, servers: List<String>): List<String> = if (tcpOnly(type, 1)) listOf(TUN_DNS) else servers
+    internal fun tunDns(type: String, servers: List<String>): List<String> = if (tcpOnly(type, 1) || type == "v2dns") listOf(TUN_DNS) else servers
     /** Long answers are asked again over TCP; everything else to that address (encrypted DNS) is refused at once,
      *  so Android asks the normal way without waiting (pure, unit-tested). */
     internal fun tunDnsRules(): List<JSONObject> = listOf(
@@ -395,7 +395,7 @@ object Core {
         if (plain) outs.put(JSONObject().put("tag", "fwd-out").put("protocol", "freedom")
             .put("settings", JSONObject().put("redirect", (if (n.addr.contains(':')) "[" + n.addr + "]" else n.addr) + ":" + n.port)))   // the name is looked up on the normal network: Xray's own DNS goes through this same tunnel and waited for itself (about 10 s)
         if (tcpOnly || tun) outs.put(JSONObject().put("tag", "dns-out").put("protocol", "dns")
-            .put("settings", JSONObject().put("nonIPQuery", if (tcpOnly) "reject" else "skip"))
+            .put("settings", JSONObject().put("nonIPQuery", if (tcpOnly || n.type == "v2dns") "reject" else "skip"))
             .also { d -> if (!tcpOnly) d.put("streamSettings", JSONObject().put("sockopt", JSONObject().put("dialerProxy", "proxy"))) })   // other lookups also go through the tunnel
         outs.put(JSONObject().put("tag", "direct").put("protocol", "freedom").put("settings", JSONObject().put("domainStrategy", "UseIP")))
         outs.put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
@@ -412,7 +412,8 @@ object Core {
         if (tcpOnly || tun) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "53").put("outboundTag", "dns-out"))
         if (tun) tunDnsRules().forEach { rules.put(it) }
         userRules(c, rules)
-        if (Store.flag(c, "quic", false) && !game(c)) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
+        // V2Ray + DNS: a DNS tunnel is far too slow for QUIC, browsers go on with TCP at once
+        if (Store.flag(c, "quic", false) && !game(c) || n.type == "v2dns") rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
         if (Store.flag(c, "lan", true)) rules.put(JSONObject().put("type", "field").put("outboundTag", "direct")
             .put("ip", JSONArray(listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10"))))
         // IPv6 off: refuse IPv6 destinations fast instead of handing them to a

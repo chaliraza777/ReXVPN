@@ -233,11 +233,11 @@ class Node {
     /** Xray outbound (tag "proxy"). localPort > 0: a local helper (SSH over a DNS tunnel, UDP Custom) gives SOCKS there. */
     fun outbound(mux: Boolean, fragment: Boolean, localPort: Int = 0): JSONObject {
         if (localPort > 0 && type == "v2dns") {
-            // V2Ray + DNS: VLESS (no TLS, the DNS tunnel is encrypted) to the local dnstt port; Mux keeps it to one stream
+            // V2Ray + DNS: VLESS (no TLS, the DNS tunnel is encrypted) to the local dnstt port. No Mux: the DNS tunnel has its own
+            // streams, so one slow download never holds up the others (measured: many times faster than with Mux on top).
             val s = JSONObject().put("address", "127.0.0.1").put("port", localPort).put("id", id).put("encryption", "none")
             return JSONObject().put("tag", "proxy").put("protocol", "vless").put("settings", s)
                 .put("streamSettings", JSONObject().put("network", "raw"))
-                .put("mux", JSONObject().put("enabled", true).put("concurrency", 16).put("xudpConcurrency", 16).put("xudpProxyUDP443", "reject"))
         }
         if (localPort > 0) return JSONObject().put("tag", "proxy").put("protocol", "socks")
             .put("settings", JSONObject().put("address", "127.0.0.1").put("port", localPort).put("user", LocalLogin.user).put("pass", LocalLogin.pass))
