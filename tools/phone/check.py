@@ -5,7 +5,7 @@ import base64, os, re, subprocess, sys, threading, time
 
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
-KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS"), ("ovpn", "OpenVPN"),
+KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("sshtls", "SSH TLS"), ("sshproxy", "SSH HTTP proxy"), ("v2", "VLESS"), ("ovpn", "OpenVPN"),
          ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
          ("dnstt", "SlowDNS"), ("vay", "VayDNS"), ("v2dns", "V2Ray + DNS"), ("socks", "SOCKS5"), ("http", "HTTP proxy")]
 
@@ -39,6 +39,15 @@ def page(wait):
         if " 204" in sh("printf 'GET /generate_204 HTTP/1.0\\r\\nHost: connectivitycheck.gstatic.com\\r\\n\\r\\n' | timeout 4 nc -4 -w 4 connectivitycheck.gstatic.com 80 2>&1 | head -1", 12): return time.time() - t
         time.sleep(0.5)
     return None
+def udp():
+    """A packet to a "game server" that only the VPN server can reach, and its answer."""
+    return any("pong hi" in sh("(echo hi; sleep 2) | timeout 4 nc -4 -u -w 2 44.128.0.7 5555", 8) for _ in range(3))
+def ping():
+    """Round trips inside the VPN (10th/50th/90th percent): sent often, then with pauses."""
+    return sh("/data/local/tmp/lat 44.128.0.7:5556", 40)
+def data():
+    """3 connections send 2 MB each and get it back; every byte must be right."""
+    r = sh("/data/local/tmp/lat 44.128.0.7:5556 2", 40); return r.startswith("ok"), r
 def tunnel(): return bool(sh("ip -o addr show | grep -E 'tun[0-9]'"))
 def step(name, ok, more=""):
     DONE.append(name); say(("PASS  " if ok else "FAIL  ") + name + (f"  ({more})" if more else ""))
@@ -81,6 +90,7 @@ def install(apk):
 threading.Thread(target=reader, daemon=True).start()
 sh("dumpsys deviceidle whitelist +com.rex.vpn"); sh("locksettings set-disabled true"); sh("settings put system screen_off_timeout 1800000")
 
+host("adb push /tmp/engines/lat /data/local/tmp/lat"); sh("chmod 755 /data/local/tmp/lat")
 say("--- 1. update from the last public version")
 install("/tmp/old.apk")
 for k, _ in KINDS: do("add", id=k, b64=base64.b64encode(open(f"/tmp/srv/{k}.link").read().strip().encode()).decode())
@@ -92,14 +102,39 @@ say("--- 2. every protocol: connect, a page opens, the update check answers")
 for k, name in KINDS:
     ok, why = connect(k)
     if not ok: off(); ok, why = connect(k); why += ", second try"
+    if k.startswith("ssh"): ok = ok and logged("SSH engine: fast", 0, 1) and not any("using the classic one" in l for l in LOG)
     step(name + ": connects and a page opens", ok, why)
+    if k in ("ssh", "sshwst", "v2"): step(name + ": UDP (games, calls)", udp())
+    if k in ("ssh", "sshwst", "v2"): say("      ping inside the VPN: " + ping())
     if k in ("ssh", "sshwst", "v2", "ovpn", "wg", "dnstt"): r = do("check", 60); step(name + ": update check", r.startswith("ok"), r)
     if k in ("ssh", "ovpn"): r = do("download", 180, u=APK); step(name + ": update download", r.startswith("ok"), r)
     off()
 
-say("--- 3. staying connected")
+say("--- 3. SSH packed in every way: connect, a page, 6 MB there and back")
+COMBOS = [l.split(" ", 1) for l in open("/tmp/srv/combos.txt").read().split("\n")]
+for k in [c for c, _ in COMBOS] + ["bad1", "bad2", "bad3"]: do("add", id=k, b64=base64.b64encode(open(f"/tmp/srv/{k}.link").read().strip().encode()).decode())
+full = os.environ.get("GITHUB_REF", "").startswith("refs/heads/test/")   # a release: the fast engine on one Android, the classic one on the other
+for eng in ("Classic", "Fast"):
+    if not full and (os.environ.get("API") == "34") != (eng == "Fast"): continue
+    do("set", k="sshengine", v=eng)
+    for k, name in COMBOS:
+        for again in ("", ", second try"):   # the test phone's own network goes away for a moment now and then
+            n = len(LOG); ok, why = connect(k); why += again
+            good = ok and logged("SSH engine: " + eng.lower(), n, 1); d, r = data() if good else (False, "")
+            if good and d: break
+            off()
+        step(f"{eng} engine, {name}", good and d, why + (", " + r if r else ""))
+    connect("c21")   # the way with the most around it
+    n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step(f"{eng} engine, WS TLS Proxy: the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
+    off()
+    for k in ("bad1", "bad2", "bad3"):
+        n = len(LOG); t = time.time(); do("go", id=k); ok = logged("wrong username or password", n, 35); t = time.time() - t; time.sleep(3); step(f"{eng} engine, wrong password is told clearly ({k})", ok and not tunnel(), f"after {t:.0f} s"); off()
+do("set", k="sshengine", v="Fast")
+
+say("--- 4. staying connected")
 connect("ssh"); ok, why = connect("v2"); step("switch to another config while connected", ok, why)
-ok, why = connect("ssh"); step("and back", ok, why)
+ok, why = connect("ssh"); step("and back", ok, why); say("      ping inside the VPN: " + ping())
+do("set", k="sshengine", v="Classic"); off(); n = len(LOG); ok, why = connect("sshtls"); step("SSH with the classic engine", ok and logged("SSH engine: classic", n, 1), why); say("      ping inside the VPN: " + ping()); off(); do("set", k="sshengine", v="Fast"); connect("ssh")
 sh("input keyevent SLEEP"); time.sleep(25); s = page(10); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); step("phone locked for 25 s: still connected", s is not None)
 sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("cmd connectivity airplane-mode disable"); s = page(60)
 step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")
@@ -110,7 +145,7 @@ swipe_away(); a = update_window(); gone = swipe_away(); time.sleep(4); p1 = part
 step("update window: app swiped away, its download ends (the VPN stays on)", bool(a) and gone and tunnel() and p1.get(a) == p2.get(a), f"{a}: {p1.get(a)} -> {p2.get(a)} bytes")
 b = update_window(); step("update window: Update now again downloads from the beginning", bool(b) and b != a, str(b)); swipe_away()
 
-say("--- 4. off means off")
+say("--- 5. off means off")
 r = do("check", 40); off(); time.sleep(2)
 step("stop: the VPN is gone", not tunnel()); r = do("check", 40); step("update check with the VPN off", r.startswith("ok"), r)
 step("no crash", not any("FATAL EXCEPTION" in l for l in LOG))

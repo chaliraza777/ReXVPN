@@ -94,6 +94,13 @@ jobs:
           done
           ls -la $GITHUB_WORKSPACE/app/src/main/jniLibs/*
 
+      - name: SSH engine (Go, engine/ssh), with its tests
+        run: |
+          set -e
+          ./engine/ssh/build.sh - test /tmp/gossh
+          mkdir -p app/src/main/jniLibs/arm64-v8a
+          ./engine/ssh/build.sh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/librexssh.so" arm64 /tmp/gossh
+
       - name: OpenVPN engine (OpenVPN 2.6, Android build, OpenSSL 3.0)
         run: |
           set -e

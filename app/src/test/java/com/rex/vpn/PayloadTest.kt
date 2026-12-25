@@ -1,0 +1,60 @@
+package com.rex.vpn
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.io.PushbackInputStream
+import java.net.SocketTimeoutException
+
+class PayloadTest {
+    private fun x(t: String) = Payload.expand(t, "h.example", 443, "p.example", 8880)
+
+    /** A server that says [t] and then nothing more (or closes). */
+    private class Says(t: ByteArray, val close: Boolean) : InputStream() {
+        val b = ByteArrayInputStream(t)
+        override fun read(): Int { val r = b.read(); if (r < 0 && !close) throw SocketTimeoutException(); return r }
+    }
+    private val seen = ArrayList<String>()
+    private fun until(t: String, close: Boolean = false): Payload.Answer { seen.clear()
+        return Payload.untilSsh(PushbackInputStream(Says(t.toByteArray(Charsets.ISO_8859_1), close), 32), { it.contains(" 101") || it.contains(" 200") }, 10, "Payload", { }, { seen.add(it) }) }
+    private fun fails(t: String, close: Boolean = false): String = try { until(t, close); "" } catch (e: Exception) { e.javaClass.simpleName + ": " + e.message }
+
+    @Test fun words() {
+        assertEquals("CONNECT h.example:443 HTTP/1.1\r\n\r\n", x("CONNECT [host_port] [protocol][crlf][crlf]"))
+        assertEquals("p.example 8880 p.example:8880", x("[proxy_host] [PROXY_PORT] [proxy_host_port]"))
+        assertEquals("\r\n\r\n\n\r\n\n\r", x("[crlf*2][lf][cr][lf][lfcr]")); assertEquals("a\r\nb", x("a\\r\\nb"))
+        assertEquals("CONNECT h.example:443 HTTP/1.0\r\n", x("[netData][crlf]")); assertEquals("[bughost]", x("[bughost]"))
+        assertTrue(x("[random=a;b;c]") in listOf("a", "b", "c")); assertNotEquals(x("[rotate=a;b]"), x("[rotate=a;b]"))
+        // only a line break after a word that ends a line is there for the eye
+        assertEquals("GET / HTTP/1.1\r\nHost: a\r\n\r\n", x("GET / HTTP/1.1[crlf]\nHost: a[crlf]\n[crlf]\n")); assertEquals("GET / HTTP/1.1\nHost: a\n\n", x("GET / HTTP/1.1\nHost: a\n\n"))
+        assertEquals("", x("[split][instant_split][delay_split]"))
+    }
+
+    @Test fun parts() {
+        fun p(t: String) = Payload.parts(t).map { x(it.text) to it.wait }
+        assertEquals(listOf("ab" to 0L), p("ab"))
+        assertEquals(listOf("a\r\n" to 0L, "b" to 60L, "c" to 0L, "d" to 1000L), p("a[crlf][split]b[instant_split]\nc[delay_split]d"))
+        assertEquals(3, Payload.requests("GET / HTTP/1.1[crlf][crlf][split]X / HTTP/1.2[crlf]GET / [protocol][crlf]")); assertEquals(1, Payload.requests("hello"))
+    }
+
+    @Test fun readsOnUntilSsh() {
+        val ssh = "SSH-2.0-OpenSSH_9.6\r\n"
+        fun rest(a: Payload.Answer) = String(a.inp.readNBytes(ssh.length), Charsets.ISO_8859_1)
+        // 403 with a page, 400 with a page that does not end its line, then the 101
+        val before = "HTTP/1.1 403 Forbidden\r\nContent-Length: 13\r\n\r\n<html>\nno</html>HTTP/1.1 400 Bad Request\r\n\r\nHTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n"
+        var a = until(before + ssh); assertEquals(false, a.ws); assertEquals(ssh, rest(a)); assertEquals(listOf("HTTP/1.1 403 Forbidden", "HTTP/1.1 400 Bad Request", "HTTP/1.1 101 Switching Protocols"), seen)
+        a = until(before + "\u0082\u0015" + ssh); assertEquals(true, a.ws); assertEquals(0x82, a.inp.read())
+        a = until("HTTP/1.1 200 OK\r\n\r\n\u0082\u0015" + ssh); assertEquals(true, a.ws); assertEquals(0x82, a.inp.read()); assertEquals(0x15, a.inp.read()); assertEquals(ssh, rest(a))
+        a = until(ssh); assertEquals(false, a.ws); assertEquals(ssh, rest(a)); a = until("HTTP/1.0 200 OK\n\nSSH-1.99-x\n"); assertEquals(false, a.ws); assertEquals('S'.code, a.inp.read())
+        assertNull(until("HTTP/1.1 101 Switching Protocols\r\n\r\n").ws)   // the server waits for us
+        assertEquals("IOException: Payload failed: HTTP/1.1 403 Forbidden", fails("HTTP/1.1 403 Forbidden\r\n\r\n"))
+        assertTrue(fails("HTTP/1.1 502 Bad Gateway\r\n\r\n", true).contains("502 Bad Gateway")); assertTrue(fails("").startsWith("SocketTimeout")); assertTrue(fails("", true).contains("closed"))
+    }
+
+    @Test fun beforeTlsNothingMoreIsTaken() {
+        fun left(t: String, more: Boolean): String { val i = Says(t.toByteArray(), false); Payload.untilGood(i, { it.contains(" 200") || it.contains(" 101") }, more, 10, "Proxy payload", { }, { }); return String(i.b.readBytes()) }
+        assertEquals("TLS", left("HTTP/1.1 200 OK\r\n\r\nTLS", false)); assertEquals("TLS", left("HTTP/1.1 403 No\r\n\r\nHTTP/1.1 101 Ok\r\nA: b\r\n\r\nTLS", true))
+        assertEquals("", left("HTTP/1.1 200 OK\r\n\r\n", true))
+    }
+}

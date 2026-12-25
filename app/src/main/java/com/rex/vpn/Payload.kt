@@ -1,0 +1,144 @@
+package com.rex.vpn
+
+import java.io.IOException
+import java.io.InputStream
+import java.io.PushbackInputStream
+import java.net.SocketTimeoutException
+
+/** The payload of an SSH config: its words, its parts, and what the server says to it. Pure code, unit-tested. */
+object Payload {
+    private val SPLIT = Regex("""\[(instant_split|split_instant|delay_split|split_delay|split)(?:=[^\]]*)?\]""", RegexOption.IGNORE_CASE)
+    private val WORD = Regex("""\[(proxy_host_port|proxy_host|proxy_port|host_port|ip_port|ssh|host|port|protocol|method|crlf|lfcr|cr|lf|real_raw|raw|netdata|ua|auth)(?:\*(\d{1,2}))?\]""", RegexOption.IGNORE_CASE)
+    private val CHOICE = Regex("""\[(rotate|random)=([^\]]*)\]""", RegexOption.IGNORE_CASE)
+    /** A line break in the text box right after a word that already ends a line or a part: only there to read it better. */
+    private val PRETTY = Regex("""(\[(?:crlf|lfcr|cr|lf|instant_split|split_instant|delay_split|split_delay|split)[^\]]*\])[ \t]*\r?\n""", RegexOption.IGNORE_CASE)
+    private const val UA = "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    private val turn = java.util.concurrent.atomic.AtomicInteger()
+
+    /** One part of a payload: sent by itself, [wait] ms after the one before. */
+    class Part(val text: String, val wait: Long)
+
+    private fun tidy(template: String): String {
+        var t = template
+        while (true) { val u = PRETTY.replace(t) { it.groupValues[1] }; if (u == t) return t; t = u }
+    }
+
+    /** Replace the words ([host], [crlf], …). The marks between parts stay out. */
+    fun expand(template: String, host: String, port: Int, proxyHost: String, proxyPort: Int): String {
+        val raw = "CONNECT $host:$port HTTP/1.0"
+        var t = tidy(template).replace("\\r\\n", "\r\n").replace("\\n", "\n").replace("\\r", "\r")
+        t = CHOICE.replace(t) { m ->
+            val l = m.groupValues[2].split(';')
+            if (m.groupValues[1].equals("random", true)) l.random() else l[Math.floorMod(turn.getAndIncrement(), l.size)]
+        }
+        t = SPLIT.replace(t, "")
+        return WORD.replace(t) { m ->
+            val v = when (m.groupValues[1].lowercase()) {
+                "proxy_host_port" -> "$proxyHost:$proxyPort"; "proxy_host" -> proxyHost; "proxy_port" -> proxyPort.toString()
+                "host_port", "ip_port", "ssh" -> "$host:$port"; "host" -> host; "port" -> port.toString()
+                "protocol" -> "HTTP/1.1"; "method" -> "GET"
+                "crlf" -> "\r\n"; "lfcr" -> "\n\r"; "cr" -> "\r"; "lf" -> "\n"
+                "real_raw" -> raw + "\r\n\r\n"; "raw", "netdata" -> raw; "ua" -> UA; else -> ""
+            }
+            v.repeat((m.groupValues[2].toIntOrNull() ?: 1).coerceIn(1, 20))
+        }
+    }
+
+    /** The parts of a payload, not yet expanded: [split] and [instant_split] = sent on their own at once, [delay_split] = a second later. */
+    fun parts(payload: String): List<Part> {
+        val template = tidy(payload)
+        val out = ArrayList<Part>(); var from = 0; var wait = 0L
+        for (m in SPLIT.findAll(template)) {
+            out.add(Part(template.substring(from, m.range.first), wait))
+            from = m.range.last + 1
+            wait = when { "delay" in m.value.lowercase() -> 1000L; "instant" in m.value.lowercase() -> 0L; else -> 60L }
+        }
+        out.add(Part(template.substring(from), wait))
+        return out.filter { it.text.isNotEmpty() }
+    }
+
+    /** How many answers a payload can get (its requests). */
+    fun requests(payload: String): Int = Regex("""HTTP/\d|\[(protocol|raw|real_raw|netdata)\]""", RegexOption.IGNORE_CASE).findAll(payload).count().coerceAtLeast(1)
+
+    /** How SSH goes on after a payload. [ws] null = the server is silent and waits for us. */
+    class Answer(val inp: InputStream, val ws: Boolean?)
+
+    private val STATUS = Regex("""HTTP/\d(?:\.\d)? \d{3}[^\r\n]*""")
+    private const val MAX = 4 shl 20
+
+    /**
+     * Read what comes back on a payload, up to the SSH server's first line, like the other tunnel apps do: a payload
+     * with several requests gets several answers, and only the last one opens the way. So a "403" or a page before it
+     * is skipped, not taken for the end. Nothing of SSH is consumed.
+     *
+     * [good] = this status can open the way; [limit] sets the read timeout in ms; [refused] = how long to wait for
+     * more after a status that is not good.
+     */
+    fun untilSsh(inp: PushbackInputStream, good: (String) -> Boolean, refused: Int, what: String,
+                 limit: (Int) -> Unit, onStatus: (String) -> Unit): Answer {
+        val last = ByteArray(12); var n = 0          // the last bytes, newest at the end
+        val line = StringBuilder(); var status = ""; var ok = false; var head = false; var upgraded = false
+        while (true) {
+            limit(if (status.isEmpty()) 15000 else if (ok) 5000 else refused)
+            val b = try { inp.read() } catch (e: SocketTimeoutException) {
+                if (status.isEmpty()) throw e
+                if (ok) return Answer(inp, null)
+                throw IOException("$what failed: " + status.take(80))
+            }
+            if (b < 0) throw IOException(if (status.isEmpty()) "Connection closed during handshake" else "$what failed: " + status.take(80) + " (then the connection was closed)")
+            if (upgraded) {   // the first byte after a "101": frames, or anything else
+                upgraded = false
+                if ((b and 0x80 != 0 || b == 1 || b == 2) && SshTransport.framingOf(b) == SshTransport.Framing.WS) { inp.unread(b); return Answer(inp, true) }
+            }
+            System.arraycopy(last, 1, last, 0, last.size - 1); last[last.size - 1] = b.toByte()
+            if (++n > MAX) throw IOException("$what: the server sends something else, not SSH")
+            if (b == '0'.code || b == '9'.code) {
+                val s = String(last, Charsets.ISO_8859_1)
+                val k = if (s.endsWith("SSH-2.0")) 7 else if (s.endsWith("SSH-1.99")) 8 else 0
+                if (k > 0) {
+                    val f = if (n < k + 2) 0 else frame(last, last.size - k, n - k)
+                    inp.unread(last, last.size - k - f, k + f)
+                    return Answer(inp, f > 0)
+                }
+            }
+            if (b != '\n'.code) { if (line.length < 8192) line.append(b.toChar()); continue }
+            val l = line.toString().trimEnd('\r'); line.setLength(0)
+            val st = STATUS.find(l)?.value
+            if (st != null) { status = st; ok = good(st); head = true; onStatus(st) }
+            else if (head && l.isEmpty()) { head = false; upgraded = status.contains(" 101") }
+        }
+    }
+
+    /** Length of the WebSocket frame header that ends just before [at] ([have] bytes came before it), 0 = none. */
+    private fun frame(b: ByteArray, at: Int, have: Int): Int {
+        fun u(i: Int) = b[i].toInt() and 0xFF
+        fun op(i: Int) = u(i) == 0x82 || u(i) == 0x81 || u(i) == 0x02 || u(i) == 0x01
+        if (have >= 4 && at >= 4 && op(at - 4) && u(at - 3) == 126 && (u(at - 2) shl 8 or u(at - 1)) >= 126) return 4
+        if (have >= 2 && at >= 2 && op(at - 2) && u(at - 1) in 7..125 && u(at - 1) != 10 && u(at - 1) != 13) return 2
+        return 0
+    }
+
+    /**
+     * The same before TLS (a proxy that takes the payload, then TLS to the server): read answers until one is good,
+     * and leave everything after it. [more] = the payload has more requests, so a good answer may not be the last.
+     */
+    fun untilGood(inp: InputStream, good: (String) -> Boolean, more: Boolean, refused: Int, what: String,
+                  limit: (Int) -> Unit, onStatus: (String) -> Unit) {
+        val line = StringBuilder(); var status = ""; var ok = false; var head = false; var n = 0
+        while (true) {
+            limit(if (status.isEmpty()) 15000 else if (ok && !head) 1500 else refused)
+            val b = try { inp.read() } catch (e: SocketTimeoutException) {
+                if (status.isEmpty()) throw e
+                if (ok) return
+                throw IOException("$what failed: " + status.take(80))
+            }
+            if (b < 0) throw IOException(if (status.isEmpty()) "Connection closed during handshake" else "$what failed: " + status.take(80))
+            if (++n > MAX) throw IOException("$what: the answer is too long")
+            if (b != '\n'.code) { if (line.length < 8192) line.append(b.toChar()); continue }
+            val l = line.toString().trimEnd('\r'); line.setLength(0)
+            val st = STATUS.find(l)?.value
+            if (st != null) { status = st; ok = good(st); head = true; onStatus(st) }
+            else if (head && l.isEmpty()) { head = false; if (ok && (!more || status.contains(" 101"))) return }
+        }
+    }
+}

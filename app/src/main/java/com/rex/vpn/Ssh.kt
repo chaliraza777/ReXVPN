@@ -32,18 +32,9 @@ import javax.net.ssl.X509TrustManager
  * This app is excluded from its own VPN, so these sockets go out directly.
  */
 object SshTransport {
-    /** Payload template placeholders, HTTP Injector style. */
-    fun expandPayload(template: String, host: String, port: Int, proxyHost: String, proxyPort: Int): String = template
-        .replace("[proxy_host_port]", "$proxyHost:$proxyPort")
-        .replace("[proxy_host]", proxyHost)
-        .replace("[proxy_port]", proxyPort.toString())
-        .replace("[host_port]", "$host:$port")
-        .replace("[protocol]", "HTTP/1.1")
-        .replace("[method]", "GET")
-        .replace("[host]", host)
-        .replace("[port]", port.toString())
-        .replace("[crlf]", "\r\n").replace("[cr]", "\r").replace("[lf]", "\n")
-        .replace("[split]", "")
+    /** Payload template placeholders, HTTP Injector style ([Payload] has them all). */
+    fun expandPayload(template: String, host: String, port: Int, proxyHost: String, proxyPort: Int): String =
+        Payload.expand(template, host, port, proxyHost, proxyPort)
 
     /** OpenSSH-style host-key fingerprint: SHA256:<base64 of the SHA-256 of the key blob, no padding>. */
     fun fingerprint(key: ByteArray): String =
@@ -505,7 +496,7 @@ class BannerDeadline(
 
     override fun read(b: ByteArray, off: Int, len: Int): Int = guarded {
         val r = inp.read(b, off, len)
-        for (i in 0 until r) feed(b[off + i])
+        if (!done) for (i in 0 until r) feed(b[off + i])
         r
     }
 
@@ -744,6 +735,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     @Volatile var usedWs: Boolean? = null
         private set
     @Volatile private var rawSock: Socket? = null
+    /** The TCP connection under everything. */
+    internal val tcp: Socket? get() = rawSock
     /** Cut the connection at once, whatever it is waiting for. */
     fun cut() { try { rawSock?.close() } catch (e: Exception) { } }
     fun framingKey() = n.addr + ":" + n.port + "|" + n.payload.hashCode() + "|" + n.sshMode
@@ -799,8 +792,12 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             var payloadSent = false
             if (viaProxy) {
                 if ((mode == "proxy" || payloadFirst) && n.payload.isNotEmpty()) {
-                    sendPayload(inp, out, setOf(101, 200), "Proxy payload")
+                    val pb = java.io.PushbackInputStream(inp, 32)
+                    inp = pb
+                    sendPayload(pb, out, raw)
                     payloadSent = true
+                    // TLS comes next: its bytes must not be touched, so the answers are read here, one by one
+                    if (useTls) Payload.untilGood(pb, ::goodStatus, Payload.requests(n.payload) > 1, refusedMs(), "Proxy payload", { raw.soTimeout = left(it) }, ::logStatus)
                 } else {
                     val target = SshTransport.hostPort(n.addr, n.port)
                     val req = "CONNECT $target HTTP/1.1\r\nHost: $target\r\nProxy-Connection: Keep-Alive\r\n\r\n"
@@ -864,7 +861,20 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                        payloadSent: Boolean = false): Socket {
         // many small reads (packet and frame headers) are served from memory
         var inp: InputStream = java.io.BufferedInputStream(inp0, 65536); var out = out0
-        if (useWs && payloadSent) {
+        if (n.payload.isNotEmpty() && !(payloadSent && tls != null)) {
+            // The payload (inside TLS when there is any; a proxy may have it already), then everything up to the SSH
+            // server's first line: several requests get several answers, and only the last one opens the way.
+            val pb = java.io.PushbackInputStream(inp, 32)
+            if (!payloadSent) sendPayload(pb, out, tls ?: raw)
+            val a = Payload.untilSsh(pb, ::goodStatus, refusedMs(), if (payloadSent) "Proxy payload" else if (useWs) "WebSocket payload" else "Payload",
+                { try { (tls ?: raw).soTimeout = left(it) } catch (e: java.net.SocketException) { } }, ::logStatus)
+            inp = a.inp
+            guessed = a.ws == null && !n.wsRaw && useWs
+            val ws = a.ws ?: if (n.wsRaw || !useWs) false else (forceWs ?: FRAMING[framingKey()] ?: false)
+            log("WebSocket: " + (if (a.ws == null) "server waits for us · using " else "server " + (if (ws) "sends " else "speaks ")) + (if (ws) "WebSocket frames" else "plain SSH"))
+            if (useWs) usedWs = ws
+            if (ws) { val wsOut = WsOutputStream(out); inp = WsInputStream(inp) { p -> wsOut.pong(p) }; out = wsOut }
+        } else if (useWs && payloadSent) {
             // The payload already went to the proxy: no second request, just see how the server talks.
             val (i2, ws) = detectFraming(inp, tls ?: raw, assumeRaw = true)
             inp = i2
@@ -875,34 +885,25 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 if (n.port == 80 || n.port == 443) (if (n.addr.contains(':') && !n.addr.startsWith("[")) "[${n.addr}]" else n.addr)
                 else SshTransport.hostPort(n.addr, n.port)
             }
-            if (n.payload.isNotEmpty()) {
-                sendPayload(inp, out, setOf(101, 200), "WebSocket payload")
-            } else {
-                val key = java.util.Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
-                val req = "GET $path HTTP/1.1\r\nHost: $hostHeader\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-                    "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\nUser-Agent: ReXVPN\r\n\r\n"
-                log("Sending WebSocket upgrade request: GET " + (if (n.locked) "•••" else path) + " HTTP/1.1" +
-                    if (n.locked) "" else " · Host: " + hostHeader)
-                out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
-                val status = readHeaders(inp)
-                log("WebSocket response: " + SshLog.sanitize(status, secrets, 120))
-                if (!SshTransport.statusMatches(status, n.respStatus)) throw IOException("WebSocket upgrade failed: " + status.take(80))
-            }
+            val key = java.util.Base64.getEncoder().encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) })
+            val req = "GET $path HTTP/1.1\r\nHost: $hostHeader\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\nUser-Agent: ReXVPN\r\n\r\n"
+            log("Sending WebSocket upgrade request: GET " + (if (n.locked) "•••" else path) + " HTTP/1.1" +
+                if (n.locked) "" else " · Host: " + hostHeader)
+            out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
+            val status = readHeaders(inp)
+            log("WebSocket response: " + SshLog.sanitize(status, secrets, 120))
+            if (!SshTransport.statusMatches(status, n.respStatus)) throw IOException("WebSocket upgrade failed: " + status.take(80))
             // Most SSH WS servers speak plain SSH after the 101 / 200 answer; real WebSocket
             // servers send WebSocket frames. Look at the server's first byte and follow it
             // (raw=1 on an old link still forces plain SSH).
-            val (i2, ws) = detectFraming(inp, tls ?: raw, assumeRaw = n.payload.isNotEmpty())
+            val (i2, ws) = detectFraming(inp, tls ?: raw, assumeRaw = false)
             inp = i2
             if (ws) {
                 val wsOut = WsOutputStream(out)
                 inp = WsInputStream(inp) { p -> wsOut.pong(p) }
                 out = wsOut
             }
-        }
-        if (!useWs && n.payload.isNotEmpty() && n.sshMode != "proxy") {
-            // Plain SSH / SSH TLS / SSH Proxy TLS with a payload: send it (inside TLS if
-            // there is any) and read the response before the SSH banner starts.
-            sendPayload(inp, out, setOf(101, 200), "Payload")
         }
         raw.soTimeout = 0
         tls?.soTimeout = 0   // disarm the handshake timeout on the TLS layer too
@@ -965,36 +966,27 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         } finally { try { timeoutSock.soTimeout = old } catch (e: Exception) { } }
     }
 
+    private fun goodStatus(status: String) = SshTransport.statusMatches(status, n.respStatus, setOf(101, 200)) || SshTransport.statusMatches(status, "", setOf(101))
+    private fun logStatus(status: String) = log("Response: " + SshLog.sanitize(status, secrets, 120))
+    /** After a "no" to the payload's only request nothing more will come; with more requests the good answer may still be on its way. */
+    private fun refusedMs() = if (Payload.requests(n.payload) > 1) 6000 else 2500
+
     /**
-     * Send the custom payload and check the response status.
-     * post_request: whole payload, then read the response.
-     * pre_request: with [split], read the response between the two payload parts, then send the rest.
+     * Send the payload, each part on its own ([split], [instant_split], [delay_split]).
+     * Response position pre_request with [split]: the server's answer comes first, then the rest goes out.
      */
-    private fun sendPayload(inp: InputStream, out: OutputStream, defaults: Set<Int>, what: String) {
-        fun expand(t: String) = SshTransport.expandPayload(t, n.addr, n.port, n.proxyHost, n.proxyPort)
-        fun check() {
-            val status = readHeaders(inp)
-            if (!SshTransport.statusMatches(status, n.respStatus, defaults))
-                throw IOException(what + " failed: " + status.take(80) +
-                    if (n.respStatus.isNotEmpty()) " (expected " + n.respStatus + ")" else "")
-            log(what + " response: " + SshLog.sanitize(status, secrets, 120))
-        }
-        if (n.respPos == "pre_request" && n.payload.contains("[split]")) {
-            val parts = n.payload.split("[split]")
-            val first = expand(parts[0])
-            SshLog.payloadLines(first, n.locked, secrets).forEach { log(it) }
-            out.write(first.toByteArray(Charsets.UTF_8)); out.flush()
-            log(SshLog.responsePreRequest(n.respStatus))
-            check()
-            val rest = expand(parts.drop(1).joinToString(""))
-            SshLog.payloadLines(rest, n.locked, secrets, rest = true).forEach { log(it) }
-            out.write(rest.toByteArray(Charsets.UTF_8)); out.flush()
-        } else {
-            val whole = expand(n.payload)
-            SshLog.payloadLines(whole, n.locked, secrets).forEach { log(it) }
-            out.write(whole.toByteArray(Charsets.UTF_8)); out.flush()
-            if (n.respPos == "pre_request") log(SshLog.responsePreRequest(n.respStatus))
-            check()
+    private fun sendPayload(inp: java.io.PushbackInputStream, out: OutputStream, timeoutSock: Socket) {
+        val parts = Payload.parts(n.payload)
+        val waitForAnswer = n.respPos == "pre_request" && n.payload.contains("[split]")
+        if (n.respPos == "pre_request") log(SshLog.responsePreRequest(n.respStatus))
+        parts.forEachIndexed { i, p ->
+            if (i > 0 && waitForAnswer) {
+                try { timeoutSock.soTimeout = left(3000); val b = inp.read(); if (b >= 0) inp.unread(b) }
+                catch (e: java.net.SocketTimeoutException) { }   // it waits for the rest
+            } else if (p.wait > 0) Thread.sleep(p.wait)
+            val text = SshTransport.expandPayload(p.text, n.addr, n.port, n.proxyHost, n.proxyPort)
+            SshLog.payloadLines(text, n.locked, secrets, rest = i > 0).forEach { log(it) }
+            out.write(text.toByteArray(Charsets.UTF_8)); out.flush()
         }
     }
 
@@ -1188,17 +1180,24 @@ class PasswordUserInfo(
 /** One SSH session over the layered socket, exposed to Xray as a local SOCKS5 port. */
 class SshHelper(private val c: Context, private val n: Node, private val quiet: Boolean = false) : Helper {
     private var session: Session? = null
+    /** The fast engine, when this connection runs on it ([session] is then not used). */
+    @Volatile private var engine: SshEngine? = null
     private var socks: SshSocks? = null
     @Volatile private var running = false
     @Volatile private var dead = false
     override var port = 0
         private set
-    override val alive: Boolean get() = running && session?.isConnected == true
+    override val alive: Boolean get() = running && (engine?.alive ?: (session?.isConnected == true))
 
     /** UDP via badvpn-udpgw on the server (127.0.0.1:<Settings UDPGW port>, default 7300). */
     private val relay: UdpRelay by lazy {
         lateinit var r: UdpRelay
         r = UdpRelay {
+            engine?.let { e ->
+                val conn = viaEngine(e, "127.0.0.1", Core.udpgwPort(c))
+                return@UdpRelay UdpGwClient(conn.inp, conn.out, { conid, src, srcPort, payload -> r.onGwPacket(conid, src, srcPort, payload) },
+                    { conn.close() }).also { it.start() }
+            }
             val ses = session ?: return@UdpRelay null
             val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
             val ci = com.jcraft.jsch.FlowInput.attach(ch, SSH_WINDOW); val co = ch.outputStream
@@ -1210,6 +1209,9 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         }
         r
     }
+
+    private fun viaEngine(e: SshEngine, host: String, port: Int): TcpConn =
+        SocksHelper.dial("127.0.0.1", e.port, LocalLogin.user, LocalLogin.pass, host, port)
 
     override fun probeUdp(): String? {
         val port = Core.udpgwPort(c)
@@ -1230,19 +1232,28 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
             (if (n.sshMode in Node.SSH_PROXY_MODES) " via proxy " + (if (n.locked) "•••" else n.proxyHost + ":" + n.proxyPort) else "") +
             (if (n.sshMode in Node.SSH_WS_MODES && !n.locked) " · " + n.path.ifEmpty { "/" } else ""))
         val deadline = System.nanoTime() / 1_000_000 + LOGIN_MS   // all tries together, not each one
-        val (ses, factory) = try { login(user, pw, label, null, deadline) } catch (e: Exception) {
+        val factory = try { connect(user, pw, label, null, deadline) } catch (e: Exception) {
             // The WebSocket framing was only a guess and the login failed: try the other way once.
             val f0 = lastFactory
             if (dead || f0 == null || !f0.guessed || f0.usedWs == null || AuthFail.isAuth(e.message) || deadline - System.nanoTime() / 1_000_000 < 3000) throw e
             if (!quiet) Core.log("Login failed with " + (if (f0.usedWs == true) "WebSocket frames" else "plain SSH") + ", trying the other way")
-            login(user, pw, label, f0.usedWs != true, deadline)
+            connect(user, pw, label, f0.usedWs != true, deadline)
         }
         factory.usedWs?.let { if (factory.guessed || lastForced) LayeredSocketFactory.FRAMING[factory.framingKey()] = it }
-        if (dead) { ses.disconnect(); throw Exception("stopped") }
-        if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
+        if (dead) { stop(); throw Exception("stopped") }
+        val eng = engine
+        if (eng != null) {
+            Core.log("SSH login OK ($label)")
+            Core.log("SSH engine: fast · the window follows the line")
+            port = eng.port
+            Core.log("SSH Dynamic SOCKS forwarding listening on 127.0.0.1:" + port)
+            running = true
+            return
+        }
+        if (!quiet && !factory.bannerLogged) session?.serverVersion?.takeIf { it.isNotBlank() }
             ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
         if (!quiet) Core.log("SSH login OK ($label)")
-        if (!quiet) Core.log("SSH window: grows up to " + (SSH_WINDOW shr 20) + " MB")
+        if (!quiet) Core.log("SSH engine: classic · window up to " + (SSH_WINDOW shr 20) + " MB")
         val ss = SshSocks({ session }, relay = relay)
         ss.start()
         socks = ss
@@ -1255,6 +1266,52 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
     @Volatile private var lastForced = false
     /** The longest one SSH connect may take, all its ways of trying together. */
     private val LOGIN_MS = 35_000L
+
+    /** Log in with the fast engine; with the classic one when that is chosen in Settings, for a ping, or when the fast one can not. */
+    private fun connect(user: String, pw: String, label: String, forceWs: Boolean?, deadline: Long): LayeredSocketFactory {
+        val where = n.addr + ":" + n.port
+        if (!quiet && Store.str(c, "sshengine", "Fast") != "Classic" && where !in SshEngine.CLASSIC) try { return engineLogin(user, pw, label, forceWs, deadline) }
+        catch (e: SshEngine.Unusable) {
+            dropEngine()
+            if (dead) throw Exception("stopped")
+            SshEngine.CLASSIC.add(where)
+            Core.log("SSH engine: the fast one can not be used here (" + SshEngine.clean(e.message ?: "").take(160) + "), using the classic one")
+        } catch (e: Exception) { dropEngine(); throw e }
+        return login(user, pw, label, forceWs, deadline).second
+    }
+
+    private fun dropEngine() {
+        val e = engine; engine = null
+        try { e?.stop() } catch (x: Exception) { }
+        try { socks?.stop() } catch (x: Exception) { }
+        socks = null
+        lastFactory?.cut()
+    }
+
+    private fun engineLogin(user: String, pw: String, label: String, forceWs: Boolean?, deadline: Long): LayeredSocketFactory {
+        val e = SshEngine(c)
+        engine = e   // before anything waits, so stop() can end it
+        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "Auto"), forceWs, deadline)
+        lastFactory = factory; lastForced = forceWs != null
+        val keys = PinningHostKeyRepository(c, n.addr + ":" + n.port + ":" + user, n.hostKey, quiet)
+        val seen = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        try {
+            e.launch()
+            // UDP (games, calls) still goes through our own relay: the engine sends such requests to this port
+            val ss = SshSocks({ null }, openTcp = { h, p -> viaEngine(e, h, p) }, relay = relay)
+            ss.start(); socks = ss
+            val way = factory.createSocket(n.addr, n.port)
+            factory.tcp?.let { SshEngine.shortQueue(it) }
+            val plain = n.sshMode == "ssh" && n.payload.isEmpty()
+            e.login(user, pw, way, if (plain) factory.tcp else null, ss.port, (deadline - System.nanoTime() / 1_000_000).coerceIn(1000, 30000).toInt(),
+                { key -> keys.check(n.addr, key) == HostKeyRepository.OK }) { what, text ->
+                if (what == "VERSION") Core.log("Server version: " + SshLog.sanitize(text, listOf(pw), 120))
+                else for (line in SshLog.serverMessageLines(text, listOf(pw, user))) if (seen.add(line)) Core.log(line)
+            }
+        } catch (x: SshEngine.Unusable) { throw x
+        } catch (x: Exception) { throw Exception(AuthFail.clearOrNull(label, x.message) ?: (label + " login: " + (x.message ?: "failed"))) }
+        return factory
+    }
 
     private fun login(user: String, pw: String, label: String, forceWs: Boolean?, deadline: Long): Pair<Session, LayeredSocketFactory> {
         val jsch = JSch()
@@ -1291,6 +1348,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         // does not answer: a write stuck on a dead connection held a switch or reconnect for minutes.
         val s = session; session = null
         if (s != null) atMost(1500) { s.disconnect() }
+        try { engine?.stop() } catch (e: Exception) { }
         lastFactory?.cut()
     }
 }

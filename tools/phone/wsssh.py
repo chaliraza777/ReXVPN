@@ -1,51 +1,112 @@
-# SSH behind a web server: TLS or not, WebSocket frames or plain SSH after the answer
-import socket,ssl,threading,struct,hashlib,base64,sys
-def rd(s,n):
-    b=b''
-    while len(b)<n:
-        d=s.recv(n-len(b))
+"""SSH behind everything people put in front of it, for the phone check: TLS, WebSocket (with frames, or plain SSH after
+the answer), payloads, HTTP proxies, in every order. One server looks at what comes and goes along with it.
+20443/20080/20444: TLS + WebSocket frames, WebSocket with plain SSH, TLS. 20450: anything. 20445: a strict HTTP proxy (only CONNECT). 20451: a web front."""
+import base64, hashlib, re, socket, ssl, struct, threading
+SSH, DROPBEAR = 20022, 20023
+CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); CTX.load_cert_chain('/tmp/srv/web.crt', '/tmp/srv/web.key')
+def rd(s, n):
+    b = b''
+    while len(b) < n:
+        d = s.recv(n - len(b))
         if not d: raise EOFError
-        b+=d
+        b += d
     return b
-def one(c,frames,ctx):
+def end(*x):
+    for s in x:
+        try: s.shutdown(2)
+        except OSError: pass
+def copy(a, b):
     try:
-        if ctx: c=ctx.wrap_socket(c,server_side=True)
-        h=b''
-        while b'\r\n\r\n' not in h: h+=rd(c,1)
-        k=[l.split(b':',1)[1].strip() for l in h.split(b'\r\n') if l.lower().startswith(b'sec-websocket-key')]
-        a=base64.b64encode(hashlib.sha1((k[0] if k else b'')+b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest())
-        c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+a+b'\r\n\r\n')
-        s=socket.create_connection(('127.0.0.1',20022)); s.setsockopt(6,1,1); print('login frames=%s tls=%s'%(frames,bool(ctx)),flush=True)
-        def down():
-            try:
-                while 1:
-                    d=s.recv(30000)
-                    if not d: break
-                    if frames: c.sendall((struct.pack('!BB',130,len(d)) if len(d)<126 else struct.pack('!BBH',130,126,len(d)))+d)
-                    else: c.sendall(d)
-            except Exception: pass
-            for x in (c,s):
-                try: x.shutdown(2)
-                except Exception: pass
-        threading.Thread(target=down,daemon=True).start()
         while 1:
-            if not frames:
-                d=c.recv(65536)
+            d = a.recv(65536)
+            if not d: break
+            b.sendall(d)
+    except (OSError, ValueError): pass
+    end(a, b)
+def dial(port):
+    s = socket.create_connection(('127.0.0.1', port)); s.setsockopt(6, 1, 1); return s
+def plain(c, first, port):
+    s = dial(port); s.sendall(first); threading.Thread(target=copy, args=(s, c), daemon=True).start(); copy(c, s)
+def frames(c, port):
+    s = dial(port)
+    def down():
+        try:
+            while 1:
+                d = s.recv(30000)
                 if not d: break
-            else:
-                a,b=rd(c,2); n=b&127
-                if n==126: n=struct.unpack('!H',rd(c,2))[0]
-                elif n==127: n=struct.unpack('!Q',rd(c,8))[0]
-                m=rd(c,4) if b&128 else b'\0\0\0\0'; d=rd(c,n)
-                if n: d=(int.from_bytes(d,'big')^int.from_bytes((m*(n//4+1))[:n],'big')).to_bytes(n,'big')
-                if a&15==8: break
-                if a&15 not in(0,1,2): continue
-            s.sendall(d)
-        s.shutdown(2)
-    except Exception as e: print('end',repr(e)[:80],flush=True)
-def serve(p,frames,ctx):
-    l=socket.create_server(('0.0.0.0',p),backlog=50)
+                c.sendall((struct.pack('!BB', 130, len(d)) if len(d) < 126 else struct.pack('!BBH', 130, 126, len(d))) + d)
+        except (OSError, ValueError): pass
+        end(c, s)
+    threading.Thread(target=down, daemon=True).start()
+    try:
+        while 1:
+            a, b = rd(c, 2); n = b & 127
+            if n == 126: n = struct.unpack('!H', rd(c, 2))[0]
+            elif n == 127: n = struct.unpack('!Q', rd(c, 8))[0]
+            m = rd(c, 4) if b & 128 else b'\0\0\0\0'; d = rd(c, n)
+            if n: d = (int.from_bytes(d, 'big') ^ int.from_bytes((m * (n // 4 + 1))[:n], 'big')).to_bytes(n, 'big')
+            if a & 15 == 8: break
+            if a & 15 in (0, 1, 2): s.sendall(d)
+    finally: end(c, s)
+def anything(c, only=''):
+    port = SSH
+    if only == 'tls': c = CTX.wrap_socket(c, server_side=True)
     while 1:
-        c,_=l.accept(); c.setsockopt(6,1,1); threading.Thread(target=one,args=(c,frames,ctx),daemon=True).start()
-x=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain('/tmp/srv/web.crt','/tmp/srv/web.key')
-threading.Thread(target=serve,args=(20443,True,x),daemon=True).start(); serve(20080,False,None)
+        # the first byte says what comes: TLS, a request, or SSH (a client that says nothing waits for the SSH server)
+        c.settimeout(4); tls = isinstance(c, ssl.SSLSocket)
+        try: b = c.recv(1) if tls else c.recv(1, socket.MSG_PEEK)
+        except (TimeoutError, ssl.SSLWantReadError): b = None
+        c.settimeout(None)
+        if b == b'': return
+        if b == b'\x16' and only != 'proxy': c = CTX.wrap_socket(c, server_side=True); continue
+        if only != 'proxy' and (b is None or not re.match(rb'[A-RT-Z]', b)): return plain(c, b if tls and b else b'', port)
+        h = b if tls and b else b''
+        while b'\r\n\r\n' not in h: h += rd(c, 1)
+        what, where = h.split(b' ')[:2]
+        if what == b'CONNECT':
+            c.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n')
+            if only == 'proxy': return plain(c, b'', int(where.rsplit(b':', 1)[1]))
+            continue
+        if only == 'proxy': c.sendall(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); return
+        if b'db' in where: port = DROPBEAR
+        k = [l.split(b':', 1)[1].strip() for l in h.split(b'\r\n') if l.lower().startswith(b'sec-websocket-key')]
+        a = base64.b64encode(hashlib.sha1((k[0] if k else b'') + b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest())
+        if b'next' in where or b'ok' in where: c.sendall(b'HTTP/1.1 200 OK\r\n\r\n')
+        else: c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + a + b'\r\n\r\n')
+        if b'next' in where or b'tls' in where: continue
+        return frames(c, port) if b'ws' in where or only == 'frames' or (only == 'tlsframes') else plain(c, b'', port)
+def front(c):
+    """Like a web front that keeps the connection: answers every request, also the ones it refuses (with a page), and
+    only the last one opens the way."""
+    def line():
+        b = b''
+        while not b.endswith(b'\n'): b += rd(c, 1)
+        return b.strip()
+    while 1:
+        first = line()
+        if not first: continue
+        head = []
+        while 1:
+            l = line()
+            if not l: break
+            head.append(l.lower())
+        page = b'<html>\n<p>no</p>\n</html>'
+        def no(s): c.sendall(b'HTTP/1.1 ' + s + b'\r\nContent-Length: %d\r\n\r\n' % len(page) + page)
+        if first.count(b' ') != 2 or not first.endswith(b'HTTP/1.1'): no(b'400 Bad Request')
+        elif b'host: bug.example.com' in head: no(b'403 Forbidden')
+        elif b'upgrade: websocket' in head:
+            c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n')
+            return frames(c, SSH) if b'ws' in first else plain(c, b'', SSH)
+        else: no(b'404 Not Found')
+def serve(p, only):
+    l = socket.create_server(('0.0.0.0', p), backlog=50)
+    def one(c):
+        try: front(c) if only == 'front' else anything(c, only)
+        except Exception as e: print(p, 'end', repr(e)[:100], flush=True)
+        end(c)
+        try: c.close()
+        except OSError: pass
+    while 1:
+        c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=one, args=(c,), daemon=True).start()
+for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front'), (20452, '')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
+if __name__ == '__main__': serve(20450, '')
