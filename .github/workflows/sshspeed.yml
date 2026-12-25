@@ -3,38 +3,10 @@ on: { push: { branches: [test/ssh] } }
 jobs:
   speed:
     runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
-      - run: |
-          set +e
-          sudo apt-get -qq update >/dev/null 2>&1; sudo apt-get -qq install -y openssh-server iproute2 linux-modules-extra-$(uname -r) >/dev/null 2>&1; uname -r; sudo modprobe sch_netem || echo 'RESULT no netem'
-          curl -sSfLo jsch.jar https://repo1.maven.org/maven2/com/github/mwiede/jsch/0.2.20/jsch-0.2.20.jar
-          mkdir out; javac -cp jsch.jar -d out app/src/main/java/com/jcraft/jsch/FlowInput.java bench/Bench.java
-          sudo useradd -m -s /bin/bash rexbench; echo rexbench:rexbench | sudo chpasswd
-          sudo mkdir -p /run/sshd; printf 'Port 2222\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\nUsePAM no\nAllowTcpForwarding yes\nHostKey /etc/ssh/ssh_host_ed25519_key\n' | sudo tee /tmp/sshd.conf >/dev/null
-          sudo ssh-keygen -A; sudo /usr/sbin/sshd -f /tmp/sshd.conf
-          cat > src.py <<'P'
-          import socket,threading
-          s=socket.socket(); s.setsockopt(1,2,1); s.bind(('127.0.0.1',9009)); s.listen(99); d=b'x'*262144
-          def f(c):
-              try:
-                  while 1: c.sendall(d)
-              except OSError: pass
-          while 1: threading.Thread(target=f,args=(s.accept()[0],),daemon=True).start()
-          P
-          nohup python3 src.py >/dev/null 2>&1 &
-          sudo ip netns add ph; sudo ip link add v0 type veth peer name v1 netns ph; sudo ip addr add 10.9.0.1/24 dev v0; sudo ip link set v0 up
-          sudo ip netns exec ph sh -c 'ip addr add 10.9.0.2/24 dev v1; ip link set v1 up; ip link set lo up'
-          J=$(which java); sysctl net.ipv4.tcp_wmem net.ipv4.tcp_congestion_control
-          run() { for k in 1 2; do sudo ip netns exec ph $J -cp out:jsch.jar Bench "$@" 2>&1 | grep -E "RESULT|xception" | head -2; done; }
-          G=aes128-gcm@openssh.com
-          echo "RESULT == no delay (how fast the code itself is)"; run 4 1 1 5 $G
-          net() { sudo tc qdisc replace dev v0 root netem delay 60ms limit 200000 rate 220mbit $1; sudo tc qdisc replace dev v1 root netem delay 60ms limit 200000 2>/dev/null; sudo ip netns exec ph tc qdisc replace dev v1 root netem delay 60ms limit 200000; }
-          rm_() { sudo ip netns exec ph sysctl -qw net.ipv4.tcp_rmem="$1"; }
-          W="524288 2097152 4194304"; N="2097152 6291456 16777216"
-          sudo ip netns exec ph true; net; rm_ "$W"; echo "RESULT == new code, 120 ms, 220 Mbps"; for w in 4 8; do run $w 1 1 10 $G; done; run 8 6 1 10 $G; run 8 40 1 10 $G
-          echo "RESULT == small memory (128 MB), 60 connections"; J="$J -Xmx128m"; run 4 60 1 10 $G; J=$(which java)
-          sudo sysctl -qw net.ipv4.tcp_wmem="4096 65536 16777216"; echo "RESULT == new code, server send buffer 16 MB"; for w in 4 8; do run $w 1 1 10 $G; done
-          sudo tc qdisc replace dev v0 root netem delay 60ms limit 200000 rate 600mbit; rm_ "2097152 6291456 16777216"; echo "RESULT == 600 Mbps line, 5G buffers"; for w in 4 8; do run $w 1 1 10 $G; done
+      - run: bash bench/run.sh

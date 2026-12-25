@@ -1,25 +1,8 @@
-# ReX VPN v1.0.32
+# ReX VPN v1.0.34
 
-- **New look**: a new purple icon, clearer icons and colours on every screen, smaller text and tighter spacing. Everything is still where it was; Settings are sorted into groups
-- **A logo for each state** in the status bar: connecting, connected, reconnecting, no internet and game mode each have their own
-- **Notification**: name, state, flag and three boxes for Proxy, Direct and Total, with Switch, Reconnect and Stop
-- **New toggles**: the quick panel tile and the home screen toggle show the state, and there is a wide home screen toggle with the config name. The small one has the size of an app icon
-- **Hold the app icon** for Connect, Switch and Game mode
-- **Faster first page** with HTTP proxy, VLESS and Trojan configs on port 80
-- **Your configs stay safe** when the phone's secure storage is busy: the list comes back by itself
-- **Never gives up**: a VPN that worked stays on by itself. Without internet it waits, and it goes on within seconds when the internet is back, however long that took
-- **Lock and unlock**: right after unlock the app checks the connection and repairs it at once. If the phone itself stopped the app, the log says so
-- **Switching between Wi-Fi and mobile data** starts clean on the new network, so apps do not hang on old connections
-- **Connect and Ping** never wait for a subscription update, and Update all is faster
-- **VayDNS**: query length 200 by default (a value in the link or your own choice stays)
-- **Closed notification** shows name, Proxy, Direct and total data too, and "No internet" when there is none
-- **SSH and DNS tunnels**: a paused video or a slow download no longer stops every other website and app
-- **HTTP proxy**: websites load every time, also when the answers arrive together on mobile data
-- **Hysteria2** links with a self-signed certificate and no pin connect too
-- **SSH and OpenVPN** try again when the server still counts the old session, instead of stopping with "wrong password"
-- **Battery**: asks once to be allowed to run while the phone is locked
-- **Switch list**: slide left or right for the next group, like on the main screen
-- **Lighter**: with a long config list the app needs far less CPU and memory while connected, most of all with the screen off
-- **Safer**: other apps on the phone can not use the VPN through its inner ports, and the hotspot ports answer only devices on your hotspot or Wi-Fi
-- The main screen opens on the group you chose in Switch, and the connection time is always shown whole
-- Usage on the cards counts every byte once; Ping all keeps its results when the list refreshes
+- **Sorry for the trouble with the last versions.** Too many updates, and each one fixed only a part. This version is made to stay: every build must now pass 37 steps on a real Android 14 and 16 first, with 17 kinds of configs
+- **Updates work with every config**, also OpenVPN. The check and the download go through the VPN first, and over your normal internet when that is not possible. No wrong "you're on the latest version" any more
+- **Much smaller app**: about 31 MB instead of 69. It is for 64-bit phones now (almost every phone of the last years); old 32-bit phones stay on v1.0.33. The ad list is downloaded by itself for Block ads (about 2 MB)
+- **V2Ray + DNS is many times faster**, and new configs use the fast engine. For a config you already have: Edit, then turn on Fast engine
+- **OpenVPN: websites open at once after connecting.** On some phones the VPN was connected, but no page opened for a while
+- **Update window**: when the app is swiped away during an update, that download ends, and the next "Update now" starts from the beginning

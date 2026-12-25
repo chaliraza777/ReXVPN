@@ -20,7 +20,9 @@ import java.net.URL
  *  The app is kept out of its own VPN (its engines must go out directly), so while ReX VPN
  *  is connected these requests go THROUGH the tunnel (the app's private loopback test proxy),
  *  never around it. With another VPN app on, Android already sends them through that VPN.
- *  Only OpenVPN configs have no loopback proxy: then the request goes the normal way. */
+ *  Only OpenVPN configs have no loopback proxy.
+ *  App updates and the ad list must work with every config: they try the VPN first and, when that does not work,
+ *  the phone's normal internet ([anyWay]). GitHub then sees the phone's own address, nothing else is sent. */
 object Net {
     /** Hosts the app's own requests may reach through the tunnel (updates and the country lookup). */
     internal fun allowed(host: String?): Boolean {
@@ -30,10 +32,23 @@ object Net {
             h == "codeload.github.com" || h == "ipwho.is" || h == "cloudflare-dns.com"
     }
 
-    fun <T> fetch(url: String, ua: String, follow: Boolean = true, tries: Int = 2, block: (HttpURLConnection) -> T): T {
-        val tunnel = Core.state == Core.ON && Core.testProxyPort > 0
+    /** Can the app's own requests go through the VPN now? */
+    fun tunnel() = Core.state == Core.ON && Core.testProxyPort > 0
+
+    /** The ways for something that must always work, in order: true = the normal internet, false = the VPN (pure, unit-tested). */
+    internal fun ways(tunnel: Boolean): List<Boolean> = if (tunnel) listOf(false, true) else listOf(true)
+
+    /** Through the VPN, and when that fails the normal way. */
+    fun <T> anyWay(url: String, ua: String, follow: Boolean = true, block: (HttpURLConnection) -> T): T {
+        var last: Throwable? = null
+        for (d in ways(tunnel())) try { return fetch(url, ua, follow, 1, d, block) } catch (e: Throwable) { last = e }
+        throw last ?: Exception("no internet")
+    }
+
+    fun <T> fetch(url: String, ua: String, follow: Boolean = true, tries: Int = 2, direct: Boolean = false, block: (HttpURLConnection) -> T): T {
+        val tunnel = !direct && tunnel()
         // ReX VPN on (or connecting) but no way through it (OpenVPN, still connecting): wait, never go around it.
-        if (!tunnel && Core.state != Core.OFF)
+        if (!direct && !tunnel && Core.state != Core.OFF)
             throw Exception(if (Core.state == Core.ON) "not possible through this VPN config right now (OpenVPN)" else "the VPN is still connecting")
         var last: Throwable? = null
         // Connected: through the tunnel only ([tries] times), no silent fallback around the VPN.
@@ -97,8 +112,14 @@ object Installer {
         else -> null
     }
 
-    /** One update download at a time (Settings and the main screen could start two). */
-    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** One update download at a time: the newest start counts, an older one ends by itself. */
+    private val turn = java.util.concurrent.atomic.AtomicInteger()
+    /** The unfinished file belongs to one update window: a new window starts from the beginning. Pure, tested. */
+    internal fun partName(name: String, window: Int) = "$name.$window.part"
+    internal fun isPart(n: String) = n.startsWith("update-") || (n.contains(".apk.") && n.endsWith(".part"))
+    /** A number for a new update window. */
+    fun window(): Int = windows.incrementAndGet()
+    private val windows = java.util.concurrent.atomic.AtomicInteger((System.currentTimeMillis() / 1000).toInt())
     /** A lost connection or a damaged file: this many tries before the user is asked to tap again. */
     private const val TRIES = 6
 
@@ -138,8 +159,8 @@ object Installer {
     }
 
     /** One try: goes on after the bytes [f] already has. */
-    private fun download(apk: String, f: File, cancel: () -> Boolean, progress: (Int, Long) -> Unit) {
-        Net.fetch(apk, "ReXVPN-Updater", tries = 1) { h ->
+    private fun download(apk: String, f: File, direct: Boolean, cancel: () -> Boolean, progress: (Int, Long) -> Unit) {
+        Net.fetch(apk, "ReXVPN-Updater", tries = 1, direct = direct) { h ->
             var got = if (f.exists()) f.length() else 0L
             if (got > 0) h.setRequestProperty("Range", "bytes=$got-")
             h.setRequestProperty("Accept-Encoding", "identity")
@@ -221,16 +242,20 @@ object Installer {
 
     /** Downloads [apk] (progress 0..100, -1 = unknown size), saves it in Download and hands it to the
      *  installer. [note] = short news for the window ("connection lost, going on…"). */
-    fun run(a: Activity, apk: String, sha: String, cancel: () -> Boolean, note: (String) -> Unit, progress: (Int, Long) -> Unit, done: (String?) -> Unit) {
-        if (!busy.compareAndSet(false, true)) { done("An update is already downloading"); return }
+    fun run(a: Activity, window: Int, apk: String, sha: String, closed: () -> Boolean, note: (String) -> Unit, progress: (Int, Long) -> Unit, done: (String?) -> Unit) {
+        val me = turn.incrementAndGet()
+        // Swiped away from the recent apps: the VPN keeps the app alive, but nobody sees this download any more. It ends,
+        // and the next "Update now" starts from the beginning.
+        val gone = { closed() || a.isDestroyed }
+        val cancel = { gone() || turn.get() != me }
         Thread {
             val name = fileName(apk)
-            // the unfinished file stays here between tries and app starts, so nothing is downloaded twice
-            val f = File(a.cacheDir, "$name.part")
+            // the unfinished file stays here between the tries of this window, so a lost connection costs nothing
+            val f = File(a.cacheDir, partName(name, window))
             fun say(t: String) = Core.main.post { note(t) }
             var err: String? = null
             try {
-                a.cacheDir.listFiles()?.forEach { if (it.name != f.name && (it.name.startsWith("update-") || it.name.endsWith(".apk.part"))) it.delete() }
+                a.cacheDir.listFiles()?.forEach { if (it.name != f.name && isPart(it.name)) it.delete() }
                 // Downloaded before and still good: use it, no new download.
                 var ready = false
                 findSaved(a, name)?.let { u ->
@@ -243,7 +268,9 @@ object Installer {
                 val fromSaved = ready
                 var t = 0
                 while (!ready) {
-                    try { download(apk, f, cancel, progress); say("Checking the file…"); check(a, f, sha); ready = true }
+                    // through the VPN; every second try (or when the VPN can not be used) the normal internet
+                    val w = Net.ways(Net.tunnel())
+                    try { download(apk, f, w[t % w.size], cancel, progress); say("Checking the file…"); check(a, f, sha); ready = true }
                     catch (e: Throwable) {
                         if (e.message == "cancelled" || cancel()) throw Exception("cancelled")
                         val bad = e is Bad
@@ -253,6 +280,7 @@ object Installer {
                         for (i in 1..minOf(30, 3 * t)) { if (cancel()) throw Exception("cancelled"); Thread.sleep(1000) }
                     }
                 }
+                if (cancel()) throw Exception("cancelled")
                 val saved = fromSaved || keep(a, f, name)
                 say(if (saved) "Saved in Download · installing…" else "Installing…")
                 lastName = name
@@ -268,8 +296,9 @@ object Installer {
                 }
                 f.delete()   // the copy in Download stays, only the working copy goes
             } catch (e: Throwable) {
-                err = if (e.message == "cancelled") "" else "Update failed: " + (e.message ?: "download error") + ". Tap Update now to go on."
-            } finally { busy.set(false) }
+                if (cancel()) f.delete()
+                err = if (gone()) "" else if (e.message == "cancelled") "The update was started again in another window" else "Update failed: " + (e.message ?: "download error") + ". Tap Update now to go on."
+            }
             Core.main.post { done(err) }
         }.start()
     }

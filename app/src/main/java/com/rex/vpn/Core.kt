@@ -316,6 +316,19 @@ object Core {
     internal fun ipv6BlockRule(): JSONObject =
         JSONObject().put("type", "field").put("ip", JSONArray(listOf("::/0"))).put("outboundTag", "block")
 
+    /** The DNS server the phone sees with SSH and the DNS tunnels. It exists only inside the VPN: this app answers
+     *  there, with the servers from Settings. With a real address (8.8.8.8) Android asked it AROUND the VPN in the
+     *  first moment, kept that connection, and when the VPN was ready waited about 30 s for it: "connected", but
+     *  no website opened. */
+    const val TUN_DNS = "10.10.14.2"
+    /** The DNS servers for the VPN interface (pure, unit-tested). */
+    internal fun tunDns(type: String, servers: List<String>): List<String> = if (tcpOnly(type, 1) || type == "v2dns") listOf(TUN_DNS) else servers
+    /** Long answers are asked again over TCP; everything else to that address (encrypted DNS) is refused at once,
+     *  so Android asks the normal way without waiting (pure, unit-tested). */
+    internal fun tunDnsRules(): List<JSONObject> = listOf(
+        JSONObject().put("type", "field").put("network", "tcp").put("ip", JSONArray(listOf(TUN_DNS))).put("port", "53").put("outboundTag", "dns-out"),
+        JSONObject().put("type", "field").put("ip", JSONArray(listOf(TUN_DNS))).put("outboundTag", "block"))
+
     /** This config can carry TCP only, so DNS must go over TCP (pure, unit-tested). */
     internal fun tcpOnly(type: String, localPort: Int): Boolean =
         type == "http" || (localPort > 0 && type in setOf("dnstt", "vay", "slip", "ssh", "socks"))
@@ -382,7 +395,7 @@ object Core {
         if (plain) outs.put(JSONObject().put("tag", "fwd-out").put("protocol", "freedom")
             .put("settings", JSONObject().put("redirect", (if (n.addr.contains(':')) "[" + n.addr + "]" else n.addr) + ":" + n.port)))   // the name is looked up on the normal network: Xray's own DNS goes through this same tunnel and waited for itself (about 10 s)
         if (tcpOnly || tun) outs.put(JSONObject().put("tag", "dns-out").put("protocol", "dns")
-            .put("settings", JSONObject().put("nonIPQuery", if (tcpOnly) "reject" else "skip"))
+            .put("settings", JSONObject().put("nonIPQuery", if (tcpOnly || n.type == "v2dns") "reject" else "skip"))
             .also { d -> if (!tcpOnly) d.put("streamSettings", JSONObject().put("sockopt", JSONObject().put("dialerProxy", "proxy"))) })   // other lookups also go through the tunnel
         outs.put(JSONObject().put("tag", "direct").put("protocol", "freedom").put("settings", JSONObject().put("domainStrategy", "UseIP")))
         outs.put(JSONObject().put("tag", "block").put("protocol", "blackhole"))
@@ -397,8 +410,10 @@ object Core {
         if (tun && Store.flag(c, "share", false) && !tetherSkip) rules.put(JSONObject().put("type", "field")
             .put("inboundTag", JSONArray().put("socks").put("http")).put("source", JSONArray(OUTSIDE)).put("outboundTag", "block"))
         if (tcpOnly || tun) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "53").put("outboundTag", "dns-out"))
+        if (tun) tunDnsRules().forEach { rules.put(it) }
         userRules(c, rules)
-        if (Store.flag(c, "quic", false) && !game(c)) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
+        // V2Ray + DNS: a DNS tunnel is far too slow for QUIC, browsers go on with TCP at once
+        if (Store.flag(c, "quic", false) && !game(c) || n.type == "v2dns") rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
         if (Store.flag(c, "lan", true)) rules.put(JSONObject().put("type", "field").put("outboundTag", "direct")
             .put("ip", JSONArray(listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10"))))
         // IPv6 off: refuse IPv6 destinations fast instead of handing them to a
@@ -578,18 +593,18 @@ object Core {
     /** Download the domain lists for Block Ads (v2fly domain-list-community, ~2 MB). Returns an error or null. */
     fun downloadGeo(c: Context): String? = try {
         val tmp = java.io.File(c.filesDir, "$geoFile.part")
-        val h = URL("https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat").openConnection() as HttpURLConnection
-        h.connectTimeout = 15000; h.readTimeout = 30000; h.instanceFollowRedirects = true
-        h.setRequestProperty("User-Agent", "ReXVPN")
-        if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
-        h.inputStream.use { i ->
-            tmp.outputStream().use { o ->
-                val buf = ByteArray(65536); var total = 0L
-                while (true) {
-                    val k = i.read(buf); if (k < 0) break
-                    total += k
-                    if (total > 32_000_000) throw Exception("download too large")   // ~2 MB expected; never fill the phone
-                    o.write(buf, 0, k)
+        // like the app's own updates: through the VPN when it is on, else the normal way
+        Net.anyWay("https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat", "ReXVPN") { h ->
+            if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
+            h.inputStream.use { i ->
+                tmp.outputStream().use { o ->
+                    val buf = ByteArray(65536); var total = 0L
+                    while (true) {
+                        val k = i.read(buf); if (k < 0) break
+                        total += k
+                        if (total > 32_000_000) throw Exception("download too large")   // ~2 MB expected; never fill the phone
+                        o.write(buf, 0, k)
+                    }
                 }
             }
         }

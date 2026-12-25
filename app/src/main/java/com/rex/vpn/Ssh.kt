@@ -186,7 +186,8 @@ object SshLog {
 
     /** Honest UDP verdict per config type (SSH/DNS tunnels carry TCP only; see Core.config tcpOnly). */
     fun udpInfo(type: String, net: String = ""): String = when (type) {
-        "ssh", "dnstt", "vay", "slip", "v2dns" ->
+        "v2dns" -> "INFO: UDP goes through V2Ray, but a DNS tunnel is too slow for games and calls"
+        "ssh", "dnstt", "vay", "slip" ->
             "INFO: UDP is not supported over this SSH tunnel (TCP only); DNS is forwarded over TCP, other UDP will not pass"
         "hy2" -> "INFO: server support UDP (Hysteria2 is UDP-based)"
         "wg" -> "INFO: server support UDP (WireGuard is UDP-based)"
@@ -861,7 +862,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
 
     private fun finish(raw: Socket, inp0: InputStream, out0: OutputStream, useWs: Boolean, tls: Socket? = null,
                        payloadSent: Boolean = false): Socket {
-        var inp = inp0; var out = out0
+        // many small reads (packet and frame headers) are served from memory
+        var inp: InputStream = java.io.BufferedInputStream(inp0, 65536); var out = out0
         if (useWs && payloadSent) {
             // The payload already went to the proxy: no second request, just see how the server talks.
             val (i2, ws) = detectFraming(inp, tls ?: raw, assumeRaw = true)
@@ -1010,8 +1012,16 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
 }
 
 /** One opened TCP stream to a destination (SSH channel or SOCKS5 CONNECT). */
-/** The most one connection may have on its way or waiting: 4 MB for full speed on far servers, less on phones with little memory. */
-internal val SSH_WINDOW: Int = (Runtime.getRuntime().maxMemory() / 64).coerceIn(1L shl 20, 4L shl 20).toInt()
+/** The most one connection may have on its way or waiting (it starts with 2 MB and grows): 8 MB for full speed on far servers. */
+internal val SSH_WINDOW: Int = sshWindow(Runtime.getRuntime().maxMemory())
+/** 4 MB on phones that give an app little memory. */
+internal fun sshWindow(heap: Long): Int = if (heap < (200L shl 20)) 4 shl 20 else 8 shl 20
+
+/** Do [work], but go on after [ms] at the latest (it then ends by itself in the background). */
+internal fun atMost(ms: Long, work: () -> Unit) {
+    val t = Thread { try { work() } catch (e: Throwable) { } }.apply { isDaemon = true; start() }
+    try { t.join(ms) } catch (e: InterruptedException) { }
+}
 
 class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit)
 
@@ -1232,6 +1242,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
             ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
         if (!quiet) Core.log("SSH login OK ($label)")
+        if (!quiet) Core.log("SSH window: grows up to " + (SSH_WINDOW shr 20) + " MB")
         val ss = SshSocks({ session }, relay = relay)
         ss.start()
         socks = ss
@@ -1279,8 +1290,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         // Say goodbye (the server then forgets this session at once), but never wait for a server that
         // does not answer: a write stuck on a dead connection held a switch or reconnect for minutes.
         val s = session; session = null
-        val t = Thread { try { s?.disconnect() } catch (e: Exception) {} }.apply { isDaemon = true; start() }
-        try { t.join(1500) } catch (e: InterruptedException) { }
+        if (s != null) atMost(1500) { s.disconnect() }
         lastFactory?.cut()
     }
 }

@@ -399,6 +399,7 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
     val row = LinearLayout(this); row.gravity = Gravity.CENTER
     // Update inside the app: download (through the VPN when it is on), install; the APK stays in the Download folder
     var cancelled = false
+    val window = Installer.window()
     val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
     bar.max = 100; bar.progressTintList = android.content.res.ColorStateList.valueOf(C.accent); bar.visibility = View.GONE
     val status = label("", 12f, C.muted).also { it.gravity = Gravity.CENTER; it.visibility = View.GONE; it.setPadding(0, dp(6), 0, 0) }
@@ -408,7 +409,7 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
         upd.visibility = View.GONE; row.visibility = View.GONE
         bar.visibility = View.VISIBLE; status.visibility = View.VISIBLE; status.setTextColor(C.muted); status.text = "Downloading…"
         d.setCancelable(false)
-        Installer.run(this, info.apk, info.sha, { cancelled },
+        Installer.run(this, window, info.apk, info.sha, { cancelled },
             note = { t -> status.setTextColor(C.muted); status.text = t },
             progress = { pct, got ->
                 bar.isIndeterminate = pct < 0; if (pct >= 0) bar.progress = pct

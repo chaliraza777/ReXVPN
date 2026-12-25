@@ -1,0 +1,37 @@
+set +e
+sudo apt-get -qq update >/dev/null 2>&1; sudo apt-get -qq install -y openssh-server iproute2 linux-modules-extra-$(uname -r) >/dev/null 2>&1; sudo modprobe sch_netem || echo 'RESULT no netem'; sudo modprobe tcp_bbr sch_fq
+curl -sSfLo jsch.jar https://repo1.maven.org/maven2/com/github/mwiede/jsch/0.2.20/jsch-0.2.20.jar
+mkdir -p out; javac -cp jsch.jar -d out app/src/main/java/com/jcraft/jsch/FlowInput.java bench/Chain.java || exit 0
+( cd bench/go && go mod init b >/dev/null 2>&1; go get golang.org/x/crypto/ssh@latest >/dev/null 2>&1; go mod tidy >/dev/null 2>&1; go build -o ../../bt . ) || { echo RESULT go build failed; exit 0; }
+curl -fsSL -o x.zip https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip; unzip -qo x.zip xray
+sudo useradd -m -s /bin/bash rexbench; echo rexbench:rexbench | sudo chpasswd; sudo mkdir -p /run/sshd; sudo ssh-keygen -A
+printf 'Port 2222\nPasswordAuthentication yes\nKbdInteractiveAuthentication no\nUsePAM no\nAllowTcpForwarding yes\nHostKey /etc/ssh/ssh_host_ed25519_key\nMaxSessions 100\n' | sudo tee /tmp/sshd.conf >/dev/null; ssh -V
+# server (srv) -- router with the delay (rt) -- phone (ph)
+for n in srv rt ph; do sudo ip netns add $n; sudo ip netns exec $n ip link set lo up; done
+sudo ip link add s0 netns srv type veth peer name r0 netns rt; sudo ip link add p0 netns ph type veth peer name r1 netns rt
+S="sudo ip netns exec srv"; R="sudo ip netns exec rt"; P="sudo ip netns exec ph"
+$S ip addr add 10.1.0.1/24 dev s0; $S ip link set s0 up; $R ip addr add 10.1.0.2/24 dev r0; $R ip addr add 10.2.0.2/24 dev r1; $R ip link set r0 up; $R ip link set r1 up; $P ip addr add 10.2.0.1/24 dev p0; $P ip link set p0 up
+$S ip route add default via 10.1.0.2; $P ip route add default via 10.2.0.2; $R sysctl -qw net.ipv4.ip_forward=1
+$S tc qdisc replace dev s0 root fq; $S sysctl -qw net.ipv4.tcp_congestion_control=bbr net.ipv4.tcp_wmem="4096 65536 30000000" net.ipv4.tcp_notsent_lowat=${LOWAT:-4294967295}; $P sysctl -qw net.ipv4.tcp_rmem="2097152 6291456 16777216"
+$R tc qdisc replace dev r1 root netem delay 50ms rate 300mbit limit 6000; $R tc qdisc replace dev r0 root netem delay 50ms rate 60mbit limit 3000
+$S sysctl net.ipv4.tcp_congestion_control
+$S /usr/sbin/sshd -f /tmp/sshd.conf; $S nohup ./bt servers >/dev/null 2>&1 &
+sleep 1; J=$(which java); H=10.1.0.1
+m() { timeout 60 $P ./bt measure "$@"; }
+m - "line itself (no VPN)" $H 6
+$P nohup ./bt go-ssh $H:2222 127.0.0.1:1081 >/dev/null 2>&1 &
+$P nohup $J -cp out:jsch.jar Chain $H 2222 1082 8 > ch.log 2>&1 &
+$P nohup $J -cp out:jsch.jar Chain $H 2222 1083 2 > ch2.log 2>&1 &
+cat > c.json <<C
+{"log":{"loglevel":"warning"},"inbounds":[{"listen":"127.0.0.1","port":1084,"protocol":"socks","settings":{"udp":true}}],"outbounds":[{"protocol":"socks","settings":{"address":"127.0.0.1","port":1082,"user":"u","pass":"p"}}]}
+C
+$P nohup ./xray run -c c.json > xr.log 2>&1 &
+sleep 4
+for k in 1 2; do
+m 127.0.0.1:1081 "Go SSH (native, like NetMod)" $H 6
+m 127.0.0.1:1082 "our Java SSH, window to 8 MB" $H 6
+m 127.0.0.1:1083 "our Java SSH, window 2 MB" $H 6
+m 127.0.0.1:1084 "our Java SSH 8 MB behind Xray" $H 6
+done
+m 127.0.0.1:1081 "Go SSH, 1 download" $H 1; m 127.0.0.1:1082 "our Java SSH, 1 download" $H 1
+cat ch.log xr.log | tail -5

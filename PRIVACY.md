@@ -18,12 +18,14 @@ ads, no analytics, no account, and no tracking of any kind.
 - **Subscription URLs** you add, to fetch your configs and usage info.
 - **GitHub**, to look for a new version of the app (when you open the app, at
   most every 6 hours, or when you tap *Check for updates*) and to download it
-  when you choose to update.
+  when you choose to update. While the VPN is on this goes through the VPN; when
+  that is not possible (for example with OpenVPN configs) it goes over your normal
+  internet, and GitHub then sees your normal IP address.
 - **Country lookup** (`ipwho.is`): the server's IP address is sent there to show
   its flag, and the answer is remembered on the phone. Locked configs are never looked up. The *IP + DNS leak test* asks
   the same service for your visible IP when you run it.
 - **Geo domain lists** for the routing rules, downloaded from their public
-  GitHub releases when you enable/update them.
+  GitHub releases when you enable/update them, the same way as app updates.
 - **Time and server lookups** (`cloudflare-dns.com`): while connected, a server
   name is looked up here through your VPN for its flag. For a locked config with
   an end date, the app reads the current time from this HTTPS answer.
