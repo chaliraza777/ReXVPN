@@ -130,7 +130,7 @@ def job(what,wait=200,**kw):
         x=[l for l in LAST[n:] if 'TEST '+what in l]
         if x: r=x[-1].split('TEST ',1)[1]; break
         time.sleep(0.3)
-    stop.set(); w.join(); time.sleep(1); return r,{a:len(b) for a,b in seen.items()}
+    stop.set(); w.join(); time.sleep(1); return r,{a:len(b) for a,b in seen.items() if a in('sshd','sshd-session','xray','openvpn','netsimd') or 'qemu' in a}
 def block(on):
     subprocess.run("sudo sed -i '/api.github.com/d' /etc/hosts"+(" ; echo '127.0.0.1 api.github.com' | sudo tee -a /etc/hosts" if on else ""),shell=True,stdout=subprocess.DEVNULL)
 for tag in ('old','new'):

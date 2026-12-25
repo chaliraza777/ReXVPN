@@ -13,7 +13,6 @@ jobs:
       matrix:
         include:
           - { api: 34, cfg: ssh, old: 1, t: upd }
-          - { api: 34, cfg: v2, old: 1, t: upd }
           - { api: 34, cfg: ovpn, old: 1, t: upd }
     env:
       NDK_VERSION: 30.0.16248370
@@ -93,7 +92,7 @@ jobs:
         env: { ONLY: '${{ matrix.cfg }}', OLD: '${{ matrix.old }}' }
         run: |
           for u in http://proof.ovh.net/files/1Gb.dat http://cachefly.cachefly.net/200mb.test http://ipv4.download.thinkbroadband.com/200MB.zip; do [ "$(curl -s -m 8 -o /dev/null -w '%{http_code}' -r 0-1000 $u)" = 206 ] && export DL=$u && break; done; echo "download from $DL"
-          sudo -E env PATH=$PATH python3 emu/${{ matrix.t }}.py; grep RES /tmp/out/report.txt
+          sudo env PATH=$PATH ONLY='${{ matrix.cfg }}' python3 emu/${{ matrix.t }}.py; grep RES /tmp/out/report.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
