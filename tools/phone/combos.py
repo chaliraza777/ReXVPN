@@ -2,6 +2,9 @@
 import sys, urllib.parse
 H = "10.0.2.2"; P = f"{H}:20450"; X = f"{H}:20445"
 get = lambda path: f"GET /{path} [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]"
+# several requests in one payload, sent in two parts; the first ones are refused, the last one opens the way
+def many(path): return ("GET / HTTP/1.1[crlf]Host: bug.example.com[crlf][crlf]\n[crlf][crlf][instant_split][crlf][crlf]\nX / HTTP/1.2[crlf]Host: bug.example.com[crlf][lf][crlf]"
+    f"GET /{path} HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: >Upgrade[crlf][crlf]")
 C = [  # name, mode, server, options
  ("SSH + payload (200 OK)", "ssh", P, {"payload": get("ok")}),
  ("WS, frames", "ws", P, {"path": "/ws"}),
@@ -27,6 +30,11 @@ C = [  # name, mode, server, options
  ("WS TLS Proxy, plain SSH after 101", "wsproxytls", P, {"proxy": X, "path": "/raw"}),
  ("WS TLS Proxy + payload (proxy wants CONNECT)", "wsproxytls", P, {"proxy": X, "payload": get("raw")}),
  ("WS TLS Proxy + payload (proxy takes the payload)", "wsproxytls", P, {"proxy": P, "payload": get("tls")}),
+ ("WS Proxy + payload with 3 requests, 2 parts", "wsproxy", f"{H}:443", {"proxy": f"{H}:20451", "payload": many("")}),
+ ("WS Proxy + the same, pre_request and 200", "wsproxy", f"{H}:443", {"proxy": f"{H}:20451", "payload": many(""), "rpos": "pre_request", "resp": "200 Connection established"}),
+ ("WS Proxy + the same, frames", "wsproxy", f"{H}:443", {"proxy": f"{H}:20451", "payload": many("ws")}),
+ ("WS + the same, no proxy", "ws", f"{H}:20451", {"payload": many("")}),
+ ("WS TLS Proxy + the same", "wsproxytls", P, {"proxy": f"{H}:20445", "payload": get("next") + "[delay_split]" + get("raw")}),
  ("Dropbear server, SSH", "ssh", f"{H}:20023", {}),
  ("Dropbear server, WS TLS + payload", "wstls", P, {"payload": get("rawdb")}),
 ]

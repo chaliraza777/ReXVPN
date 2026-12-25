@@ -1,6 +1,6 @@
 """SSH behind everything people put in front of it, for the phone check: TLS, WebSocket (with frames, or plain SSH after
 the answer), payloads, HTTP proxies, in every order. One server looks at what comes and goes along with it.
-20443/20080/20444: TLS + WebSocket frames, WebSocket with plain SSH, TLS. 20450: anything. 20445: a strict HTTP proxy (only CONNECT)."""
+20443/20080/20444: TLS + WebSocket frames, WebSocket with plain SSH, TLS. 20450: anything. 20445: a strict HTTP proxy (only CONNECT). 20451: a web front."""
 import base64, hashlib, re, socket, ssl, struct, threading
 SSH, DROPBEAR = 20022, 20023
 CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); CTX.load_cert_chain('/tmp/srv/web.crt', '/tmp/srv/web.key')
@@ -75,15 +75,38 @@ def anything(c, only=''):
         else: c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + a + b'\r\n\r\n')
         if b'next' in where or b'tls' in where: continue
         return frames(c, port) if b'ws' in where or only == 'frames' or (only == 'tlsframes') else plain(c, b'', port)
+def front(c):
+    """Like a web front that keeps the connection: answers every request, also the ones it refuses (with a page), and
+    only the last one opens the way."""
+    def line():
+        b = b''
+        while not b.endswith(b'\n'): b += rd(c, 1)
+        return b.strip()
+    while 1:
+        first = line()
+        if not first: continue
+        head = []
+        while 1:
+            l = line()
+            if not l: break
+            head.append(l.lower())
+        page = b'<html>\n<p>no</p>\n</html>'
+        def no(s): c.sendall(b'HTTP/1.1 ' + s + b'\r\nContent-Length: %d\r\n\r\n' % len(page) + page)
+        if first.count(b' ') != 2 or not first.endswith(b'HTTP/1.1'): no(b'400 Bad Request')
+        elif b'host: bug.example.com' in head: no(b'403 Forbidden')
+        elif b'upgrade: websocket' in head:
+            c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n')
+            return frames(c, SSH) if b'ws' in first else plain(c, b'', SSH)
+        else: no(b'404 Not Found')
 def serve(p, only):
     l = socket.create_server(('0.0.0.0', p), backlog=50)
     def one(c):
-        try: anything(c, only)
+        try: front(c) if only == 'front' else anything(c, only)
         except Exception as e: print(p, 'end', repr(e)[:100], flush=True)
         end(c)
         try: c.close()
         except OSError: pass
     while 1:
         c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=one, args=(c,), daemon=True).start()
-for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
+for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
 if __name__ == '__main__': serve(20450, '')
