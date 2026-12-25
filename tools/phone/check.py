@@ -98,8 +98,9 @@ sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("c
 step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")
 n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step("the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
 
+connect("dnstt")   # slow on purpose: the download must still run when the app is swiped away
 a = update_window(); gone = swipe_away(); t = tunnel(); b = update_window(); swipe_away()
-step("update window: app swiped away while it downloads, then Update now again: it downloads", gone and t and "ownloading" in b and "already" not in b, f"first: {a} | then: {b}")
+step("update window: app swiped away while it downloads, then Update now again: it downloads", gone and t and "ownloading" in a and "ownloading" in b and "already" not in b, f"first: {a} | then: {b}")
 
 say("--- 4. off means off")
 r = do("check", 40); off(); time.sleep(2)
