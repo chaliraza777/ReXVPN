@@ -12,6 +12,7 @@ govern.
 | OpenSSL 3.0 | TLS/crypto for OpenVPN | Apache-2.0 | https://github.com/openssl/openssl |
 | Hysteria (v1 client, UDP Custom) | UDP Custom engine | MIT | https://github.com/apernet/hysteria |
 | dnstt | SlowDNS tunnel | BSD-style (see upstream) | https://www.bamsoftware.com/software/dnstt/ |
+| golang.org/x/crypto and golang.org/x/sys | SSH engine (with our own flow control, see engine/ssh) | BSD-3-Clause | https://github.com/golang/crypto |
 | VayDNS | DNS tunnel | See upstream | https://github.com/net2share/vaydns |
 | Slipstream (slipstream-rust) | DNS tunnel | See upstream | https://github.com/Mygod/slipstream-rust |
 | JSch (mwiede fork) | SSH client | BSD-3-Clause | https://github.com/mwiede/jsch |

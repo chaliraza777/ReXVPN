@@ -387,6 +387,7 @@ class SettingsActivity : Base() {
             show = { u -> u.substringAfter("://").substringBefore('/').removePrefix("www.") })
 
         sec("SSH and UDP", "key", C.accent)
+        pick("sshengine", "Fast", "SSH engine", listOf("Fast", "Classic"), "Fast: more speed, lower ping. Classic: the one from before, if a server does not work")
         pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"), "Auto, 1.3 or 1.2")
         row("UDPGW port", "Games, voice and video over SSH and SOCKS (badvpn-udpgw on the server)", null, Core.udpgwPort(this).toString()) {
             val e = input("UDPGW port", Core.udpgwPort(this).toString(), InputType.TYPE_CLASS_NUMBER)

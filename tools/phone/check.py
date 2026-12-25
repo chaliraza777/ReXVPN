@@ -5,7 +5,7 @@ import base64, os, re, subprocess, sys, threading, time
 
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
-KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS"), ("ovpn", "OpenVPN"),
+KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("sshtls", "SSH TLS"), ("sshproxy", "SSH HTTP proxy"), ("v2", "VLESS"), ("ovpn", "OpenVPN"),
          ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
          ("dnstt", "SlowDNS"), ("vay", "VayDNS"), ("v2dns", "V2Ray + DNS"), ("socks", "SOCKS5"), ("http", "HTTP proxy")]
 
@@ -92,6 +92,7 @@ say("--- 2. every protocol: connect, a page opens, the update check answers")
 for k, name in KINDS:
     ok, why = connect(k)
     if not ok: off(); ok, why = connect(k); why += ", second try"
+    if k.startswith("ssh"): ok = ok and logged("SSH engine: fast", 0, 1) and not any("using the classic one" in l for l in LOG)
     step(name + ": connects and a page opens", ok, why)
     if k in ("ssh", "sshwst", "v2", "ovpn", "wg", "dnstt"): r = do("check", 60); step(name + ": update check", r.startswith("ok"), r)
     if k in ("ssh", "ovpn"): r = do("download", 180, u=APK); step(name + ": update download", r.startswith("ok"), r)
@@ -100,6 +101,7 @@ for k, name in KINDS:
 say("--- 3. staying connected")
 connect("ssh"); ok, why = connect("v2"); step("switch to another config while connected", ok, why)
 ok, why = connect("ssh"); step("and back", ok, why)
+do("set", k="sshengine", v="Classic"); off(); n = len(LOG); ok, why = connect("sshtls"); step("SSH with the classic engine", ok and logged("SSH engine: classic", n, 1), why); off(); do("set", k="sshengine", v="Fast"); connect("ssh")
 sh("input keyevent SLEEP"); time.sleep(25); s = page(10); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); step("phone locked for 25 s: still connected", s is not None)
 sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("cmd connectivity airplane-mode disable"); s = page(60)
 step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")

@@ -64,9 +64,14 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
     /** Engine lines that say nothing useful. The certificate one: SSH runs inside this tunnel with its
      *  own encryption and a pinned host key, so the outer certificate does not have to be checked. */
-    private fun noise(s: String) = s.contains("debug", true) || s.contains("certificate pinning is disabled", true) || s.contains("initial_max_streams", true)
+    private fun noise(s: String) = STREAM.containsMatchIn(s) || s.contains("debug", true) || s.contains("certificate pinning is disabled", true) || s.contains("initial_max_streams", true)
 
     private fun say(t: String) { if (!quiet) Core.log(t) }
+
+    companion object {
+        /** One line for every website connection that opens, ends or is cut by its app: normal, and it fills the log. */
+        internal val STREAM = Regex("""\b(begin|end) stream [0-9a-f]+:\d+|\bstream [0-9a-f]+:\d+ (copy|handle)""")
+    }
 
 
 

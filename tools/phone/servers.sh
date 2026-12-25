@@ -58,6 +58,8 @@ printf 'Port 20022\nPasswordAuthentication yes\nUsePAM yes\nAllowTcpForwarding y
 echo "rexssh://ssh/rexu:rexpass1@10.0.2.2:20022?insecure=1#SSH" > ssh.link
 nohup python3 "$GITHUB_WORKSPACE/tools/phone/wsssh.py" > /tmp/out/wsssh.log 2>&1 &
 echo "rexssh://wstls/rexu:rexpass1@10.0.2.2:20443?path=/&insecure=1#SSHWST" > sshwst.link
+echo "rexssh://tls/rexu:rexpass1@10.0.2.2:20444?insecure=1&sni=web#SSHTLS" > sshtls.link
+echo "rexssh://proxy/rexu:rexpass1@10.0.2.2:20022?proxy=10.0.2.2:20445&insecure=1#SSHPROXY" > sshproxy.link
 echo "rexssh://ws/rexu:rexpass1@10.0.2.2:20080?path=/&insecure=1#SSHWS" > sshws.link
 # OpenVPN TCP
 openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 30 -subj /CN=ca 2>/dev/null

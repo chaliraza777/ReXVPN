@@ -157,4 +157,20 @@ class Dec24Test {
         assertEquals("block", r[1].getString("outboundTag")); assertFalse(r[1].has("port"))
         for (x in r) assertEquals(Core.TUN_DNS, x.getJSONArray("ip").getString(0))
     }
+
+    @Test fun linesOfTheSshEngine() {
+        val (w, b) = SshEngine.split("READY NDMyMQ=="); assertEquals("READY", w); assertEquals("4321", String(b))
+        assertEquals("END", SshEngine.split("END").first); assertEquals(0, SshEngine.split("SAYS ???").second.size)
+        assertEquals("the server closed the connection", SshEngine.clean("ssh: handshake failed: EOF"))
+        assertEquals("connection reset by peer", SshEngine.clean("ssh: handshake failed: read tcp 10.0.0.2:4000->1.2.3.4:22: connection reset by peer"))
+        assertEquals("SSH speed: 170 Mbps · line 101 ms · window 4.0 MB", SshEngine.topLine("170 4096 101")); assertNull(SshEngine.topLine("x"))
+        assertTrue(AuthFail.isAuth("Auth fail"))   // what the engine says for a wrong login
+    }
+
+    @Test fun streamLinesAreNotForTheLog() {
+        for (l in listOf("2026/12/25 19:04:30 begin stream be559648:115", "2026/12/25 19:04:47 end stream be559648:91",
+            "2026/12/25 19:04:47 stream be559648:125 copy stream\u2190local: writeto tcp 127.0.0.1:34585->127.0.0.1:55640: read: connection reset"))
+            assertTrue(l, DnsSsh.STREAM.containsMatchIn(l))
+        for (l in listOf("begin session 1922f2da", "effective MTU 129", "handling stream error")) assertFalse(l, DnsSsh.STREAM.containsMatchIn(l))
+    }
 }

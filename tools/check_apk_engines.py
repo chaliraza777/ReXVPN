@@ -7,10 +7,11 @@ for that CPU. One engine per protocol family:
   libvaydns.so     SSH over DNS (VayDNS, fast engine)
   libslipstream.so SSH over DNS (Slipstream)
   libovpn.so       OpenVPN
-SSH (all modes) and SOCKS run inside the app itself (Kotlin), so they need no file here."""
+  librexssh.so     SSH (all modes; the classic engine inside the app stays for old servers)
+SOCKS and HTTP proxies run inside the app itself (Kotlin), so they need no file here."""
 import sys, zipfile
 
-ENGINES = ["libgojni.so", "libhy1.so", "libdnstt.so", "libvaydns.so", "libslipstream.so", "libovpn.so"]
+ENGINES = ["libgojni.so", "libhy1.so", "libdnstt.so", "libvaydns.so", "libslipstream.so", "libovpn.so", "librexssh.so"]
 ABIS = {"arm64-v8a": (2, 183)}   # ELF class (1=32 bit, 2=64 bit), e_machine
 MIN_SIZE = 500_000
 

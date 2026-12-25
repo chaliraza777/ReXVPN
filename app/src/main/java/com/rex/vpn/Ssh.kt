@@ -505,7 +505,7 @@ class BannerDeadline(
 
     override fun read(b: ByteArray, off: Int, len: Int): Int = guarded {
         val r = inp.read(b, off, len)
-        for (i in 0 until r) feed(b[off + i])
+        if (!done) for (i in 0 until r) feed(b[off + i])
         r
     }
 
@@ -744,6 +744,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     @Volatile var usedWs: Boolean? = null
         private set
     @Volatile private var rawSock: Socket? = null
+    /** The TCP connection under everything. */
+    internal val tcp: Socket? get() = rawSock
     /** Cut the connection at once, whatever it is waiting for. */
     fun cut() { try { rawSock?.close() } catch (e: Exception) { } }
     fun framingKey() = n.addr + ":" + n.port + "|" + n.payload.hashCode() + "|" + n.sshMode
@@ -1188,17 +1190,24 @@ class PasswordUserInfo(
 /** One SSH session over the layered socket, exposed to Xray as a local SOCKS5 port. */
 class SshHelper(private val c: Context, private val n: Node, private val quiet: Boolean = false) : Helper {
     private var session: Session? = null
+    /** The fast engine, when this connection runs on it ([session] is then not used). */
+    @Volatile private var engine: SshEngine? = null
     private var socks: SshSocks? = null
     @Volatile private var running = false
     @Volatile private var dead = false
     override var port = 0
         private set
-    override val alive: Boolean get() = running && session?.isConnected == true
+    override val alive: Boolean get() = running && (engine?.alive ?: (session?.isConnected == true))
 
     /** UDP via badvpn-udpgw on the server (127.0.0.1:<Settings UDPGW port>, default 7300). */
     private val relay: UdpRelay by lazy {
         lateinit var r: UdpRelay
         r = UdpRelay {
+            engine?.let { e ->
+                val conn = viaEngine(e, "127.0.0.1", Core.udpgwPort(c))
+                return@UdpRelay UdpGwClient(conn.inp, conn.out, { conid, src, srcPort, payload -> r.onGwPacket(conid, src, srcPort, payload) },
+                    { conn.close() }).also { it.start() }
+            }
             val ses = session ?: return@UdpRelay null
             val ch = ses.openChannel("direct-tcpip") as ChannelDirectTCPIP
             val ci = com.jcraft.jsch.FlowInput.attach(ch, SSH_WINDOW); val co = ch.outputStream
@@ -1210,6 +1219,9 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         }
         r
     }
+
+    private fun viaEngine(e: SshEngine, host: String, port: Int): TcpConn =
+        SocksHelper.dial("127.0.0.1", e.port, LocalLogin.user, LocalLogin.pass, host, port)
 
     override fun probeUdp(): String? {
         val port = Core.udpgwPort(c)
@@ -1230,19 +1242,28 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
             (if (n.sshMode in Node.SSH_PROXY_MODES) " via proxy " + (if (n.locked) "•••" else n.proxyHost + ":" + n.proxyPort) else "") +
             (if (n.sshMode in Node.SSH_WS_MODES && !n.locked) " · " + n.path.ifEmpty { "/" } else ""))
         val deadline = System.nanoTime() / 1_000_000 + LOGIN_MS   // all tries together, not each one
-        val (ses, factory) = try { login(user, pw, label, null, deadline) } catch (e: Exception) {
+        val factory = try { connect(user, pw, label, null, deadline) } catch (e: Exception) {
             // The WebSocket framing was only a guess and the login failed: try the other way once.
             val f0 = lastFactory
             if (dead || f0 == null || !f0.guessed || f0.usedWs == null || AuthFail.isAuth(e.message) || deadline - System.nanoTime() / 1_000_000 < 3000) throw e
             if (!quiet) Core.log("Login failed with " + (if (f0.usedWs == true) "WebSocket frames" else "plain SSH") + ", trying the other way")
-            login(user, pw, label, f0.usedWs != true, deadline)
+            connect(user, pw, label, f0.usedWs != true, deadline)
         }
         factory.usedWs?.let { if (factory.guessed || lastForced) LayeredSocketFactory.FRAMING[factory.framingKey()] = it }
-        if (dead) { ses.disconnect(); throw Exception("stopped") }
-        if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
+        if (dead) { stop(); throw Exception("stopped") }
+        val eng = engine
+        if (eng != null) {
+            Core.log("SSH login OK ($label)")
+            Core.log("SSH engine: fast · the window follows the line")
+            port = eng.port
+            Core.log("SSH Dynamic SOCKS forwarding listening on 127.0.0.1:" + port)
+            running = true
+            return
+        }
+        if (!quiet && !factory.bannerLogged) session?.serverVersion?.takeIf { it.isNotBlank() }
             ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
         if (!quiet) Core.log("SSH login OK ($label)")
-        if (!quiet) Core.log("SSH window: grows up to " + (SSH_WINDOW shr 20) + " MB")
+        if (!quiet) Core.log("SSH engine: classic · window up to " + (SSH_WINDOW shr 20) + " MB")
         val ss = SshSocks({ session }, relay = relay)
         ss.start()
         socks = ss
@@ -1255,6 +1276,52 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
     @Volatile private var lastForced = false
     /** The longest one SSH connect may take, all its ways of trying together. */
     private val LOGIN_MS = 35_000L
+
+    /** Log in with the fast engine; with the classic one when that is chosen in Settings, for a ping, or when the fast one can not. */
+    private fun connect(user: String, pw: String, label: String, forceWs: Boolean?, deadline: Long): LayeredSocketFactory {
+        val where = n.addr + ":" + n.port
+        if (!quiet && Store.str(c, "sshengine", "Fast") != "Classic" && where !in SshEngine.CLASSIC) try { return engineLogin(user, pw, label, forceWs, deadline) }
+        catch (e: SshEngine.Unusable) {
+            dropEngine()
+            if (dead) throw Exception("stopped")
+            SshEngine.CLASSIC.add(where)
+            Core.log("SSH engine: the fast one can not be used here (" + SshEngine.clean(e.message ?: "").take(160) + "), using the classic one")
+        } catch (e: Exception) { dropEngine(); throw e }
+        return login(user, pw, label, forceWs, deadline).second
+    }
+
+    private fun dropEngine() {
+        val e = engine; engine = null
+        try { e?.stop() } catch (x: Exception) { }
+        try { socks?.stop() } catch (x: Exception) { }
+        socks = null
+        lastFactory?.cut()
+    }
+
+    private fun engineLogin(user: String, pw: String, label: String, forceWs: Boolean?, deadline: Long): LayeredSocketFactory {
+        val e = SshEngine(c)
+        engine = e   // before anything waits, so stop() can end it
+        val factory = LayeredSocketFactory(n, quiet, Store.str(c, "tlstype", "Auto"), forceWs, deadline)
+        lastFactory = factory; lastForced = forceWs != null
+        val keys = PinningHostKeyRepository(c, n.addr + ":" + n.port + ":" + user, n.hostKey, quiet)
+        val seen = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        try {
+            e.launch()
+            // UDP (games, calls) still goes through our own relay: the engine sends such requests to this port
+            val ss = SshSocks({ null }, openTcp = { h, p -> viaEngine(e, h, p) }, relay = relay)
+            ss.start(); socks = ss
+            val way = factory.createSocket(n.addr, n.port)
+            factory.tcp?.let { SshEngine.shortQueue(it) }
+            val plain = n.sshMode == "ssh" && n.payload.isEmpty()
+            e.login(user, pw, way, if (plain) factory.tcp else null, ss.port, (deadline - System.nanoTime() / 1_000_000).coerceIn(1000, 30000).toInt(),
+                { key -> keys.check(n.addr, key) == HostKeyRepository.OK }) { what, text ->
+                if (what == "VERSION") Core.log("Server version: " + SshLog.sanitize(text, listOf(pw), 120))
+                else for (line in SshLog.serverMessageLines(text, listOf(pw, user))) if (seen.add(line)) Core.log(line)
+            }
+        } catch (x: SshEngine.Unusable) { throw x
+        } catch (x: Exception) { throw Exception(AuthFail.clearOrNull(label, x.message) ?: (label + " login: " + (x.message ?: "failed"))) }
+        return factory
+    }
 
     private fun login(user: String, pw: String, label: String, forceWs: Boolean?, deadline: Long): Pair<Session, LayeredSocketFactory> {
         val jsch = JSch()
@@ -1291,6 +1358,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         // does not answer: a write stuck on a dead connection held a switch or reconnect for minutes.
         val s = session; session = null
         if (s != null) atMost(1500) { s.disconnect() }
+        try { engine?.stop() } catch (e: Exception) { }
         lastFactory?.cut()
     }
 }

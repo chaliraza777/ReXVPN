@@ -47,5 +47,32 @@ def serve(p,frames,ctx):
     l=socket.create_server(('0.0.0.0',p),backlog=50)
     while 1:
         c,_=l.accept(); c.setsockopt(6,1,1); threading.Thread(target=one,args=(c,frames,ctx),daemon=True).start()
+def splice(c,ctx,proxy):
+    """SSH straight inside TLS ("SSH SSL"), or behind an HTTP proxy that is asked with CONNECT."""
+    try:
+        if ctx: c=ctx.wrap_socket(c,server_side=True)
+        if proxy:
+            h=b''
+            while b'\r\n\r\n' not in h: h+=rd(c,1)
+            if not h.startswith(b'CONNECT '): return
+            c.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n')
+        s=socket.create_connection(('127.0.0.1',20022)); s.setsockopt(6,1,1)
+        def go(a,b):
+            try:
+                while 1:
+                    d=a.recv(65536)
+                    if not d: break
+                    b.sendall(d)
+            except Exception: pass
+            for x in (a,b):
+                try: x.shutdown(2)
+                except Exception: pass
+        threading.Thread(target=go,args=(s,c),daemon=True).start(); go(c,s)
+    except Exception as e: print('end',repr(e)[:80],flush=True)
+def serve2(p,ctx,proxy):
+    l=socket.create_server(('0.0.0.0',p),backlog=50)
+    while 1:
+        c,_=l.accept(); c.setsockopt(6,1,1); threading.Thread(target=splice,args=(c,ctx,proxy),daemon=True).start()
 x=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); x.load_cert_chain('/tmp/srv/web.crt','/tmp/srv/web.key')
+threading.Thread(target=serve2,args=(20444,x,False),daemon=True).start(); threading.Thread(target=serve2,args=(20445,None,True),daemon=True).start()
 threading.Thread(target=serve,args=(20443,True,x),daemon=True).start(); serve(20080,False,None)
