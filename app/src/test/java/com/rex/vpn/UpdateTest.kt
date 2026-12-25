@@ -253,4 +253,19 @@ class UpdateTest {
     @Test fun theVpnFirstThenTheNormalInternet() {
         assertEquals(listOf(false, true), Net.ways(true)); assertEquals(listOf(true), Net.ways(false))
     }
+
+    @Test fun eachPhoneGetsItsOwnFile() {
+        val dl = "https://github.com/chaliraza777/ReXVPN/releases/download/v1.0.34/"
+        fun f(n: String, d: String) = """{"name":"$n","browser_download_url":"$dl$n","digest":"sha256:${d.repeat(64)}"}"""
+        fun rel(vararg a: String) = org.json.JSONObject("""{"tag_name":"v1.0.34","assets":[${a.joinToString(",")}]}""")
+        val big = f("ReXVPN-1.0.34.apk", "a"); val small = f("ReXVPN-1.0.34.arm64.apk", "b"); val was = Update.arm64
+        try {
+            for (o in listOf(rel(big, small), rel(small, big))) {
+                Update.arm64 = true; assertEquals(dl + "ReXVPN-1.0.34.arm64.apk", Update.apkOf(o)); assertEquals("b".repeat(64), Update.shaOf(o))
+                Update.arm64 = false; assertEquals(dl + "ReXVPN-1.0.34.apk", Update.apkOf(o)); assertEquals("a".repeat(64), Update.shaOf(o))
+            }
+            Update.arm64 = true; assertEquals(dl + "ReXVPN-1.0.34.apk", Update.apkOf(rel(big)))       // an older release
+            Update.arm64 = false; assertEquals("", Update.apkOf(rel(small)))                          // never a file the phone can not run
+        } finally { Update.arm64 = was }
+    }
 }

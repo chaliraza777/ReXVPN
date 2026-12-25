@@ -40,7 +40,7 @@ jobs:
           mkdir -p app/libs app/src/main/jniLibs/x86_64
           curl -fsSL --retry 3 -o app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.11/libv2ray.aar
           echo "228e169a49c44a7f49474c8eff900201c035f2e1abe16088dfeeaee491544d20  app/libs/libv2ray.aar" | sha256sum -c -
-          unzip -l app/libs/libv2ray.aar | grep so
+          zip -qd app/libs/libv2ray.aar 'assets/geo*'   # like the real build
       - run: 'for i in $(seq 200); do test -f /tmp/sdk.done && break; sleep 3; done; tail -c 200 /tmp/sdk.log'
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4 (pinned)
         id: ov

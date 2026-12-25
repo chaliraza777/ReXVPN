@@ -18,7 +18,12 @@ def check(path):
     bad = []
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
+        only64 = path.endswith(".arm64.apk")   # the small file for 64-bit phones
+        if only64 and any(n.startswith("lib/armeabi") for n in names): bad.append("32-bit engines in the 64-bit file")
+        for n in names:
+            if n.startswith("assets/geo"): bad.append(n + " is not used, it only makes the app bigger")
         for abi, (cls, mach) in ABIS.items():
+            if only64 and abi != "arm64-v8a": continue
             for e in ENGINES:
                 n = "lib/%s/%s" % (abi, e)
                 if n not in names:
