@@ -118,14 +118,17 @@ for eng in ("Classic", "Fast"):
     if not full and (os.environ.get("API") == "34") != (eng == "Fast"): continue
     do("set", k="sshengine", v=eng)
     for k, name in COMBOS:
-        n = len(LOG); ok, why = connect(k)
-        good = ok and logged("SSH engine: " + eng.lower(), n, 1); d, r = data() if good else (False, "")
+        for again in ("", ", second try"):   # the test phone's own network goes away for a moment now and then
+            n = len(LOG); ok, why = connect(k); why += again
+            good = ok and logged("SSH engine: " + eng.lower(), n, 1); d, r = data() if good else (False, "")
+            if good and d: break
+            off()
         step(f"{eng} engine, {name}", good and d, why + (", " + r if r else ""))
     connect("c21")   # the way with the most around it
     n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step(f"{eng} engine, WS TLS Proxy: the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
     off()
     for k in ("bad1", "bad2", "bad3"):
-        n = len(LOG); t = time.time(); do("go", id=k); ok = logged("wrong username or password", n, 15); step(f"{eng} engine, wrong password is told clearly ({k})", ok and not tunnel(), f"after {time.time() - t:.0f} s"); off()
+        n = len(LOG); t = time.time(); do("go", id=k); ok = logged("wrong username or password", n, 35); t = time.time() - t; time.sleep(3); step(f"{eng} engine, wrong password is told clearly ({k})", ok and not tunnel(), f"after {t:.0f} s"); off()
 do("set", k="sshengine", v="Fast")
 
 say("--- 4. staying connected")

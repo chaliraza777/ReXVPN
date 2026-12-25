@@ -36,7 +36,7 @@ C = [  # name, mode, server, options
  ("WS + the same, no proxy", "ws", f"{H}:20451", {"payload": many("")}),
  ("WS TLS Proxy + the same", "wsproxytls", P, {"proxy": f"{H}:20445", "payload": get("next") + "[delay_split]" + get("raw")}),
  ("Dropbear server, SSH", "ssh", f"{H}:20023", {}),
- ("Dropbear server, WS TLS + payload", "wstls", P, {"payload": get("rawdb")}),
+ ("Dropbear server, WS TLS + payload", "wstls", f"{H}:20452", {"payload": get("rawdb")}),
 ]
 BAD = [("ssh", f"{H}:20022", {}), ("wstls", P, {"path": "/ws"}), ("wsproxytls", P, {"proxy": X, "path": "/raw"})]
 def link(mode, server, o, pw="rexpass1"):

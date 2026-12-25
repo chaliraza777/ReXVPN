@@ -108,5 +108,5 @@ def serve(p, only):
         except OSError: pass
     while 1:
         c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=one, args=(c,), daemon=True).start()
-for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
+for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front'), (20452, '')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
 if __name__ == '__main__': serve(20450, '')

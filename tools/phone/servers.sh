@@ -53,7 +53,7 @@ echo "rexdns://vay/rexu:rexpass1@y.test.lan?ns=y.test.lan&res=$H%3A5301&pubkey=$
 echo "rexdns://v2dns/$U@v.test.lan?ns=v.test.lan&res=$H%3A5302&pubkey=$(cat d1.pub)&fe=1#V2DNS" > v2dns.link
 useradd -m -s /bin/bash rexu || true; echo 'rexu:rexpass1' | chpasswd
 mkdir -p /run/sshd; ssh-keygen -A
-printf 'Port 20022\nPasswordAuthentication yes\nUsePAM yes\nAllowTcpForwarding yes\nPidFile /tmp/srv/sshd.pid\n' > sshd.conf
+printf 'Port 20022\nPasswordAuthentication yes\nUsePAM yes\nPerSourcePenalties no\nAllowTcpForwarding yes\nPidFile /tmp/srv/sshd.pid\n' > sshd.conf
 /usr/sbin/sshd -f /tmp/srv/sshd.conf -E /tmp/out/sshd.log
 dropbearkey -t ed25519 -f db1 > /dev/null; dropbearkey -t ecdsa -f db2 > /dev/null; dropbear -r db1 -r db2 -p 20023 -E 2> /tmp/out/dropbear.log
 python3 "$GITHUB_WORKSPACE/tools/phone/combos.py" /tmp/srv
