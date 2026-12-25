@@ -133,7 +133,7 @@ do("set", k="sshengine", v="Fast")
 
 say("--- 4. staying connected")
 connect("ssh"); ok, why = connect("v2"); step("switch to another config while connected", ok, why)
-ok, why = connect("ssh"); step("and back", ok, why)
+ok, why = connect("ssh"); step("and back", ok, why); say("      ping inside the VPN: " + ping())
 do("set", k="sshengine", v="Classic"); off(); n = len(LOG); ok, why = connect("sshtls"); step("SSH with the classic engine", ok and logged("SSH engine: classic", n, 1), why); say("      ping inside the VPN: " + ping()); off(); do("set", k="sshengine", v="Fast"); connect("ssh")
 sh("input keyevent SLEEP"); time.sleep(25); s = page(10); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); step("phone locked for 25 s: still connected", s is not None)
 sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("cmd connectivity airplane-mode disable"); s = page(60)
