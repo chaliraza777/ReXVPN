@@ -12,6 +12,10 @@ object Update {
     // out in parse(), so users only ever see public releases.
     private const val API = "https://api.github.com/repos/chaliraza777/ReXVPN/releases?per_page=30"
     private const val PAGE = "https://github.com/chaliraza777/ReXVPN/releases/latest"
+    /** A small file in every release with its build number and checksum. GitHub's API answers only 60 questions an
+     *  hour per IP, and all users of one VPN server share its IP; a file has no such limit. */
+    private const val FILE = "update.json"
+    private const val FEED = "https://github.com/chaliraza777/ReXVPN/releases.atom"
 
     data class Info(val latest: String, val current: String, val newer: Boolean, val url: String, val notes: String, val published: Long = 0, val apk: String = "",
                     val vc: Long = 0, val pre: Boolean = false, val sha: String = "")
@@ -163,6 +167,37 @@ object Update {
     } catch (e: Throwable) { null }
     }
 
+    private fun text(url: String): String = Net.fetch(url, "ReXVPN") { h ->
+        if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
+        h.inputStream.use { Net.readCapped(it, 1_048_576) }
+    }
+
+    /** The versions in the releases feed, newest first (pure, unit-tested). */
+    internal fun tagsOf(feed: String): List<String> = Regex("""/chaliraza777/ReXVPN/releases/tag/([A-Za-z0-9.+_-]+)""").findAll(feed)
+        .map { it.groupValues[1] }.filter { parseVer(it) != null }.distinct().toList()
+
+    /** Without the API: the release's own [FILE], with its build number. Test updates: the newest three of all. */
+    private fun fromFile(cur: String, curVc: Long, test: Boolean): Info? = try {
+        if (!test) parse(text("$PAGE/download/$FILE"), cur, false, curVc)
+        else tagsOf(text(FEED)).take(3).mapNotNull { t -> try { JSONObject(text("$DL$t/$FILE")) } catch (e: Throwable) { null } }
+            .let { l -> if (l.isEmpty()) null else parse(JSONArray(l).toString(), cur, true, curVc) }
+    } catch (e: Throwable) { null }
+
+    /** The page gives no build number. A test build next to the public release with the same number: nobody can say
+     *  which one is newer, so never claim "you have the latest" (pure, unit-tested). */
+    internal fun unsure(i: Info, cur: String): Boolean {
+        val c = parseVer(cur) ?: return true
+        return !i.newer && (c.first.firstOrNull() == 0L || (c.second.isNotEmpty() && i.latest == c.first.joinToString(".")))
+    }
+
+    /** What to tell the user when a check gave no answer (pure, unit-tested). */
+    internal fun whyNot(state: Int, tunnel: Boolean): String = when {
+        state == Core.OFF -> "Could not check (no internet?)"
+        state != Core.ON -> "The VPN is still connecting. Check again when it is connected"
+        !tunnel -> "Updates can not go through an OpenVPN config. Use another config, or turn the VPN off for the update"
+        else -> "Could not check through the VPN. Try again in a moment"
+    }
+
     /** Public release from github.com/…/releases/latest (no API limit): its tag and APK. */
     internal fun latestFromPage(cur: String): Info? = Net.fetch(PAGE, "ReXVPN", follow = false) { h ->
         val loc = h.getHeaderField("Location") ?: throw Exception("no redirect")
@@ -222,9 +257,9 @@ object Update {
                     parse(body, cur, test, curVc) ?: throw Exception("no release")
                 }
             } catch (e: Throwable) {
-                // GitHub's API allows few checks per IP (a shared VPN server runs out): ask the releases page instead
-                // (public releases only: in beta tester mode a missing answer is "could not check", not an old build)
-                if (test) null else try { latestFromPage(cur) } catch (e2: Throwable) { null }
+                // GitHub's API allows few checks per IP (a shared VPN server runs out): ask the release's own file, then the
+                // releases page (public releases only: in beta tester mode a missing answer is "could not check", not an old build)
+                fromFile(cur, curVc, test) ?: if (test) null else try { latestFromPage(cur)?.takeIf { !unsure(it, cur) } } catch (e2: Throwable) { null }
             }
             Core.main.post { post(info) }
         }.start()
