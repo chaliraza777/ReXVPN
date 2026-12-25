@@ -53,7 +53,7 @@ def anything(c, only=''):
     if only == 'tls': c = CTX.wrap_socket(c, server_side=True)
     while 1:
         # the first byte says what comes: TLS, a request, or SSH (a client that says nothing waits for the SSH server)
-        c.settimeout(0.5); tls = isinstance(c, ssl.SSLSocket)
+        c.settimeout(4); tls = isinstance(c, ssl.SSLSocket)
         try: b = c.recv(1) if tls else c.recv(1, socket.MSG_PEEK)
         except (TimeoutError, ssl.SSLWantReadError): b = None
         c.settimeout(None)
