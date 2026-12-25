@@ -41,10 +41,10 @@ def page(wait):
     return None
 def udp():
     """A packet to a "game server" that only the VPN server can reach, and its answer."""
-    return any("pong hi" in sh("(echo hi; sleep 2) | timeout 4 nc -4 -u -w 2 203.0.113.7 5555", 8) for _ in range(3))
+    return any("pong hi" in sh("(echo hi; sleep 2) | timeout 4 nc -4 -u -w 2 44.128.0.7 5555", 8) for _ in range(3))
 def ping():
     """Round trips inside the VPN (10th/50th/90th percent): sent often, then with pauses."""
-    host("adb push /tmp/engines/lat /data/local/tmp/lat"); return sh("chmod 755 /data/local/tmp/lat; /data/local/tmp/lat 203.0.113.7:5556", 40).strip()
+    host("adb push /tmp/engines/lat /data/local/tmp/lat"); return sh("chmod 755 /data/local/tmp/lat; /data/local/tmp/lat 44.128.0.7:5556", 40).strip()
 def tunnel(): return bool(sh("ip -o addr show | grep -E 'tun[0-9]'"))
 def step(name, ok, more=""):
     DONE.append(name); say(("PASS  " if ok else "FAIL  ") + name + (f"  ({more})" if more else ""))
