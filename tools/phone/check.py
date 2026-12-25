@@ -74,6 +74,9 @@ def update_window():
         new = {n: z for n, z in part().items() if z > 0 and n not in old}
         if new: return next(iter(new))
         time.sleep(0.5)
+def install(apk):
+    r = subprocess.run(["adb", "install", "-r", "-g", apk], capture_output=True, text=True); sh("appops set com.rex.vpn ACTIVATE_VPN allow"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
+    return "Success" in r.stdout
 
 threading.Thread(target=reader, daemon=True).start()
 sh("dumpsys deviceidle whitelist +com.rex.vpn"); sh("locksettings set-disabled true"); sh("settings put system screen_off_timeout 1800000")
