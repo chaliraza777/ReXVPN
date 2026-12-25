@@ -112,8 +112,14 @@ object Installer {
         else -> null
     }
 
-    /** One update download at a time (Settings and the main screen could start two). */
-    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** One update download at a time: the newest start counts, an older one ends by itself. */
+    private val turn = java.util.concurrent.atomic.AtomicInteger()
+    /** The unfinished file belongs to one update window: a new window starts from the beginning. Pure, tested. */
+    internal fun partName(name: String, window: Int) = "$name.$window.part"
+    internal fun isPart(n: String) = n.startsWith("update-") || (n.contains(".apk.") && n.endsWith(".part"))
+    /** A number for a new update window. */
+    fun window(): Int = windows.incrementAndGet()
+    private val windows = java.util.concurrent.atomic.AtomicInteger((System.currentTimeMillis() / 1000).toInt())
     /** A lost connection or a damaged file: this many tries before the user is asked to tap again. */
     private const val TRIES = 6
 
@@ -236,16 +242,20 @@ object Installer {
 
     /** Downloads [apk] (progress 0..100, -1 = unknown size), saves it in Download and hands it to the
      *  installer. [note] = short news for the window ("connection lost, going on…"). */
-    fun run(a: Activity, apk: String, sha: String, cancel: () -> Boolean, note: (String) -> Unit, progress: (Int, Long) -> Unit, done: (String?) -> Unit) {
-        if (!busy.compareAndSet(false, true)) { done("An update is already downloading"); return }
+    fun run(a: Activity, window: Int, apk: String, sha: String, closed: () -> Boolean, note: (String) -> Unit, progress: (Int, Long) -> Unit, done: (String?) -> Unit) {
+        val me = turn.incrementAndGet()
+        // Swiped away from the recent apps: the VPN keeps the app alive, but nobody sees this download any more. It ends,
+        // and the next "Update now" starts from the beginning.
+        val gone = { closed() || a.isDestroyed }
+        val cancel = { gone() || turn.get() != me }
         Thread {
             val name = fileName(apk)
-            // the unfinished file stays here between tries and app starts, so nothing is downloaded twice
-            val f = File(a.cacheDir, "$name.part")
+            // the unfinished file stays here between the tries of this window, so a lost connection costs nothing
+            val f = File(a.cacheDir, partName(name, window))
             fun say(t: String) = Core.main.post { note(t) }
             var err: String? = null
             try {
-                a.cacheDir.listFiles()?.forEach { if (it.name != f.name && (it.name.startsWith("update-") || it.name.endsWith(".apk.part"))) it.delete() }
+                a.cacheDir.listFiles()?.forEach { if (it.name != f.name && isPart(it.name)) it.delete() }
                 // Downloaded before and still good: use it, no new download.
                 var ready = false
                 findSaved(a, name)?.let { u ->
@@ -270,6 +280,7 @@ object Installer {
                         for (i in 1..minOf(30, 3 * t)) { if (cancel()) throw Exception("cancelled"); Thread.sleep(1000) }
                     }
                 }
+                if (cancel()) throw Exception("cancelled")
                 val saved = fromSaved || keep(a, f, name)
                 say(if (saved) "Saved in Download · installing…" else "Installing…")
                 lastName = name
@@ -285,8 +296,9 @@ object Installer {
                 }
                 f.delete()   // the copy in Download stays, only the working copy goes
             } catch (e: Throwable) {
-                err = if (e.message == "cancelled") "" else "Update failed: " + (e.message ?: "download error") + ". Tap Update now to go on."
-            } finally { busy.set(false) }
+                if (cancel()) f.delete()
+                err = if (gone()) "" else if (e.message == "cancelled") "The update was started again in another window" else "Update failed: " + (e.message ?: "download error") + ". Tap Update now to go on."
+            }
             Core.main.post { done(err) }
         }.start()
     }

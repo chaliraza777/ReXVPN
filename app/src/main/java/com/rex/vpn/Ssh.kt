@@ -186,7 +186,8 @@ object SshLog {
 
     /** Honest UDP verdict per config type (SSH/DNS tunnels carry TCP only; see Core.config tcpOnly). */
     fun udpInfo(type: String, net: String = ""): String = when (type) {
-        "ssh", "dnstt", "vay", "slip", "v2dns" ->
+        "v2dns" -> "INFO: UDP goes through V2Ray, but a DNS tunnel is too slow for games and calls"
+        "ssh", "dnstt", "vay", "slip" ->
             "INFO: UDP is not supported over this SSH tunnel (TCP only); DNS is forwarded over TCP, other UDP will not pass"
         "hy2" -> "INFO: server support UDP (Hysteria2 is UDP-based)"
         "wg" -> "INFO: server support UDP (WireGuard is UDP-based)"

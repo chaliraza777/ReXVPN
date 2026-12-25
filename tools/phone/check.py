@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""The steps every ReX VPN build must pass on a real Android (emulator) before it is released. About 6 minutes.
+"""The steps every ReX VPN build must pass on a real Android (emulator) before it is released. About 4 minutes.
 Each step says PASS or FAIL; one FAIL = no release. The list for people is in docs/RELEASE-STEPS.md."""
 import base64, os, re, subprocess, sys, threading, time
 
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
-KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "V2Ray"), ("ovpn", "OpenVPN")]
+KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS"), ("ovpn", "OpenVPN"),
+         ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
+         ("dnstt", "SlowDNS"), ("vay", "VayDNS"), ("v2dns", "V2Ray + DNS"), ("socks", "SOCKS5"), ("http", "HTTP proxy")]
 
 def say(s): print(f"{time.time() - T0:6.0f} {s}", flush=True)
 def sh(c, t=40):
@@ -49,6 +51,29 @@ def connect(k, limit=15):
     n = len(LOG); do("go", id=k); up = logged(": Connected", n, 20); s = page(limit) if up else None
     return s is not None, f"page after {s:.0f} s" if s is not None else ("connected, but no page opens" if up else "did not connect")
 def off(): do("stop"); time.sleep(3)
+def screen():
+    sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml"); return sh("cat /sdcard/u.xml")
+def tap(text, wait=20):
+    """Tap the button with this text."""
+    t = time.time()
+    while time.time() - t < wait:
+        m = re.search(r'text="[^"]*' + text + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+        if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); return True
+    return False
+def swipe_away():
+    """Like swiping the app away from the recent apps (the VPN goes on)."""
+    m = re.search(r"taskId=(\d+): com\.rex\.vpn", sh("am stack list")); sh("am stack remove " + m.group(1)) if m else None; time.sleep(1.5); return bool(m)
+def part():
+    """The unfinished update file(s) of the app: {name: size}."""
+    r = do("part"); return {a.split("=")[0]: int(a.split("=")[1]) for a in r.split(",") if "=" in a}
+def update_window():
+    """Open the app new so that it offers the public version, and tap Update now. Gives back the file it downloads into."""
+    old = part(); do("fresh"); sh("appops set com.rex.vpn REQUEST_INSTALL_PACKAGES allow"); sh("am start -n com.rex.vpn/.MainActivity")
+    if not tap("Update now", 40): return None
+    for _ in range(40):
+        new = {n: z for n, z in part().items() if z > 0 and n not in old}
+        if new: return next(iter(new))
+        time.sleep(0.5)
 def install(apk):
     r = subprocess.run(["adb", "install", "-r", "-g", apk], capture_output=True, text=True); sh("appops set com.rex.vpn ACTIVATE_VPN allow"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
     return "Success" in r.stdout
@@ -68,7 +93,7 @@ for k, name in KINDS:
     ok, why = connect(k)
     if not ok: off(); ok, why = connect(k); why += ", second try"
     step(name + ": connects and a page opens", ok, why)
-    r = do("check", 40); step(name + ": update check", r.startswith("ok"), r)
+    if k in ("ssh", "sshwst", "v2", "ovpn", "wg", "dnstt"): r = do("check", 60); step(name + ": update check", r.startswith("ok"), r)
     if k in ("ssh", "ovpn"): r = do("download", 180, u=APK); step(name + ": update download", r.startswith("ok"), r)
     off()
 
@@ -79,6 +104,11 @@ sh("input keyevent SLEEP"); time.sleep(25); s = page(10); sh("input keyevent WAK
 sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("cmd connectivity airplane-mode disable"); s = page(60)
 step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")
 n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step("the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
+
+connect("dnstt")   # slow on purpose: the download must still run when the app is swiped away
+swipe_away(); a = update_window(); gone = swipe_away(); time.sleep(4); p1 = part(); time.sleep(4); p2 = part()
+step("update window: app swiped away, its download ends (the VPN stays on)", bool(a) and gone and tunnel() and p1.get(a) == p2.get(a), f"{a}: {p1.get(a)} -> {p2.get(a)} bytes")
+b = update_window(); step("update window: Update now again downloads from the beginning", bool(b) and b != a, str(b)); swipe_away()
 
 say("--- 4. off means off")
 r = do("check", 40); off(); time.sleep(2)

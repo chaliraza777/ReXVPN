@@ -150,8 +150,8 @@ class Dec24Test {
     /** SSH and the DNS tunnels: the phone's DNS server is inside the VPN, all others keep the servers from Settings. */
     @Test fun dnsServerInsideTheVpn() {
         val g = listOf("8.8.8.8", "8.8.4.4")
-        for (t in listOf("ssh", "dnstt", "vay", "slip", "socks", "http")) assertEquals(listOf(Core.TUN_DNS), Core.tunDns(t, g))
-        for (t in listOf("vless", "vmess", "trojan", "ss", "hy2", "wg", "udp", "v2dns", "ovpn")) assertEquals(g, Core.tunDns(t, g))
+        for (t in listOf("ssh", "dnstt", "vay", "slip", "socks", "http", "v2dns")) assertEquals(listOf(Core.TUN_DNS), Core.tunDns(t, g))
+        for (t in listOf("vless", "vmess", "trojan", "ss", "hy2", "wg", "udp", "ovpn")) assertEquals(g, Core.tunDns(t, g))
         val r = Core.tunDnsRules()
         assertEquals("dns-out", r[0].getString("outboundTag")); assertEquals("tcp", r[0].getString("network")); assertEquals("53", r[0].getString("port"))
         assertEquals("block", r[1].getString("outboundTag")); assertFalse(r[1].has("port"))

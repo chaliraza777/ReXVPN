@@ -20,6 +20,8 @@ class TestRx : BroadcastReceiver() {
             "go" -> { android.net.VpnService.prepare(c.applicationContext); Store.select(c, x("id")); if (Core.state == Core.OFF) TunService.start(c) else TunService.switchTo(c); say("go") }
             "stop" -> { TunService.stop(c); say("stop") }
             "list" -> say("list " + Store.profiles(c).map { it.id + ":" + it.link.hashCode() }.sorted().joinToString(",") + " used=" + (Store.profiles(c).sumOf { it.used } > 0) + " selected=" + Store.selected(c)?.id)
+            "fresh" -> { for (k in listOf("upchk", "upsnooze")) Store.setStr(c, k, "0"); Store.setStr(c, "upskip", ""); say("fresh") }
+            "part" -> say("part " + (c.cacheDir.listFiles()?.filter { it.name.contains(".apk.") }?.joinToString(",") { it.name + "=" + it.length() } ?: ""))
             "check" -> Update.check(c) { u -> say("check " + (if (u == null) "NO ANSWER" else "ok " + u.latest)) }
             "download" -> Thread {
                 val f = java.io.File(c.cacheDir, "t.part"); f.delete(); var r = "FAILED"
