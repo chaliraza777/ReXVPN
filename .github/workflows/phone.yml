@@ -12,8 +12,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, cfg: ssh, old: 1, t: t3 }
-          - { api: 36, cfg: ssh, old: 1, t: t3 }
+          - { api: 34, cfg: sshwst, old: 1, t: t3 }
+          - { api: 34, cfg: sshws, old: 1, t: t3 }
     env:
       NDK_VERSION: 30.0.16248370
     steps:
@@ -75,7 +75,7 @@ jobs:
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
           gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk
       - name: Servers
-        run: sudo bash emu/servers.sh
+        run: sudo GITHUB_WORKSPACE=$PWD bash emu/servers.sh
       - name: Phone start
         timeout-minutes: 7
         run: |
@@ -92,7 +92,7 @@ jobs:
         env: { ONLY: '${{ matrix.cfg }}', OLD: '${{ matrix.old }}' }
         run: |
           for u in http://proof.ovh.net/files/1Gb.dat http://cachefly.cachefly.net/200mb.test http://ipv4.download.thinkbroadband.com/200MB.zip; do [ "$(curl -s -m 8 -o /dev/null -w '%{http_code}' -r 0-1000 $u)" = 206 ] && export DL=$u && break; done; echo "download from $DL"
-          python3 emu/${{ matrix.t }}.py
+          python3 emu/${{ matrix.t }}.py; r=$?; sort /tmp/out/wsssh.log | uniq -c | head; exit $r
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
