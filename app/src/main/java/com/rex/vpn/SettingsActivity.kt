@@ -452,7 +452,7 @@ class SettingsActivity : Base() {
         Update.check(this) { info ->
             if (isFinishing) return@check
             when {
-                info == null -> toast(Update.whyNot(Core.state, Core.testProxyPort > 0))
+                info == null -> toast("Could not check. Look at your internet and try again")
                 info.newer -> updatePopup(info,
                     onLater = { Store.setStr(this, "upsnooze", (System.currentTimeMillis() + Update.SNOOZE_MS).toString()) },
                     onSkip = { Store.setStr(this, "upskip", info.latest) })

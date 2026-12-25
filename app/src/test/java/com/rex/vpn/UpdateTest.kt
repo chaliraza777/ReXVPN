@@ -250,8 +250,7 @@ class UpdateTest {
         assertEquals(listOf("v1.0.34-beta.2", "v1.0.33"), Update.tagsOf(f))
     }
 
-    @Test fun aFailedCheckSaysWhy() {
-        assertTrue(Update.whyNot(Core.OFF, false).contains("no internet")); assertTrue(Update.whyNot(Core.ON, false).contains("OpenVPN"))
-        assertTrue(Update.whyNot(Core.CONNECTING, true).contains("connecting")); assertTrue(Update.whyNot(Core.ON, true).contains("through the VPN"))
+    @Test fun theVpnFirstThenTheNormalInternet() {
+        assertEquals(listOf(false, true), Net.ways(true)); assertEquals(listOf(true), Net.ways(false))
     }
 }

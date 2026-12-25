@@ -96,7 +96,7 @@ The SSH editor looks like the tools you already know: Remarks, Address, Port, Us
 - **Rules** — block ads / torrent, Saudi / Pakistan sites direct, plus your own direct / block / always-VPN site lists.
 - **Per-app proxy**, connect on start, **Rex Toggle** for the home screen (small or wide), **Quick Settings tile**, and Connect / Switch / Game mode when you hold the app icon.
 - **Proxy tethering** — share the tunnel over your hotspot/Wi-Fi, as SOCKS5 and HTTP, with ports you can change. There is no password: turn it on only on a hotspot you trust.
-- **Update inside the app** — the download goes on after a lost connection, is checked before installing, and the APK stays in your Download folder.
+- **Update inside the app** — works with every config: through the VPN first, over your normal internet when that is not possible. The download goes on after a lost connection, is checked before installing, and the APK stays in your Download folder.
 - Edit every field by hand; Host and SNI are free, NetMod / HTTP Custom style.
 
 ## 🔐 Locked configs (for providers)
