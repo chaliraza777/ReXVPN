@@ -261,7 +261,9 @@ class UdpRelay(private val openClient: () -> UdpGwClient?) {
         stopped = true
         sockets.toList().forEach { try { it.close() } catch (e: Exception) {} }
         sockets.clear()
-        client?.close(); client = null
+        val c = client; client = null
+        // closing writes to the server: on a dead connection that waits for minutes, and the reconnect with it
+        if (c != null) atMost(500) { c.close() }
     }
 
     companion object {

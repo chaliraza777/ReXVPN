@@ -36,16 +36,14 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
   <img src="docs/screenshots/settings.jpg" width="19%" alt="Settings">
 </p>
 
-## 🆕 What's new in v1.0.32
+## 🆕 What's new in v1.0.33
 
-- 🎨 **New look** — a new purple icon, clearer colours and icons, compact screens, Settings sorted into groups
-- 🚦 **A logo for each state** in the status bar: connecting, connected, reconnecting, no internet, game mode
-- 🔔 **New notification** — name, state, flag, and Proxy / Direct / Total side by side
-- 🔘 **New toggles** — quick panel, home screen, and a wide one with the config name; hold the app icon for Connect, Switch and Game mode
-- 🔗 **Never gives up** — a VPN that worked stays on: it waits without internet and goes on within seconds when the internet is back
-- 👆 **Switch list** slides left and right between your groups
-- 🔋 **Lighter** — far less CPU and memory with long config lists, most of all with the screen off
-- 🛡️ **Safer** — other apps can not use the VPN through its inner ports, and the hotspot ports answer only your own network
+- ⚡ **Faster SSH** — the SSH window grows by itself to 8 MB while you download, so a server far away is used at full speed (4 MB on phones with little memory)
+- 🧠 **One memory limit** for all SSH connections together, so many open connections can not fill the phone
+- 🌐 **Websites open at once** after connecting with SSH and the DNS tunnels, no more waiting for DNS
+- 🔁 **Reconnect never gets stuck** — SSH with games or calls, and the DNS tunnels, close at once also when the old connection is dead
+
+**Also new since v1.0.32:** the purple look with a logo for each state in the status bar, the Proxy / Direct / Total notification, home screen toggles, a Switch list that slides between groups, and a VPN that waits without internet and goes on by itself.
 
 Everything in this version: [release notes](https://github.com/chaliraza777/ReXVPN/releases/latest)
 
@@ -56,6 +54,7 @@ Everything in this version: [release notes](https://github.com/chaliraza777/ReXV
 - **Subscriptions** with data used / limit / days left, a screen for all of them, **Update all** and automatic updates
 - **Country flag** on every config row, and **detailed connection logs** (SSL/TLS, WebSocket payload, server banner, UDP and proxy-tethering info)
 - **Locked configs** for providers, bound to the original app signature and format version
+- **Fast SSH** — a window that grows to 8 MB, fast ciphers first, and one slow app never holds up the others
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
 - **Game mode**, per-app proxy, proxy tethering, rules, home screen toggles, Quick Settings tile, Switch popup
 - **IP + DNS leak test** built in

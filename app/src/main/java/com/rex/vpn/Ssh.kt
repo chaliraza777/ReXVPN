@@ -1016,6 +1016,12 @@ internal val SSH_WINDOW: Int = sshWindow(Runtime.getRuntime().maxMemory())
 /** 4 MB on phones that give an app little memory. */
 internal fun sshWindow(heap: Long): Int = if (heap < (200L shl 20)) 4 shl 20 else 8 shl 20
 
+/** Do [work], but go on after [ms] at the latest (it then ends by itself in the background). */
+internal fun atMost(ms: Long, work: () -> Unit) {
+    val t = Thread { try { work() } catch (e: Throwable) { } }.apply { isDaemon = true; start() }
+    try { t.join(ms) } catch (e: InterruptedException) { }
+}
+
 class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit)
 
 /**
@@ -1283,8 +1289,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         // Say goodbye (the server then forgets this session at once), but never wait for a server that
         // does not answer: a write stuck on a dead connection held a switch or reconnect for minutes.
         val s = session; session = null
-        val t = Thread { try { s?.disconnect() } catch (e: Exception) {} }.apply { isDaemon = true; start() }
-        try { t.join(1500) } catch (e: InterruptedException) { }
+        if (s != null) atMost(1500) { s.disconnect() }
         lastFactory?.cut()
     }
 }
