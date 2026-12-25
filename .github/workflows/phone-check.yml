@@ -42,7 +42,7 @@ jobs:
           echo "228e169a49c44a7f49474c8eff900201c035f2e1abe16088dfeeaee491544d20  app/libs/libv2ray.aar" | sha256sum -c -
           unzip -l app/libs/libv2ray.aar | grep so
       - run: 'for i in $(seq 200); do test -f /tmp/sdk.done && break; sleep 3; done; tail -c 200 /tmp/sdk.log'
-      - uses: actions/cache@{"message":"GitHub access to this repository is not enabled for this session. If this is the new name of a repository that this session has, use the old name. For any other repository: If this session has an add_repo tool (it may be a deferred tool that has to be loaded first), use it to request access to the repository you need, then retry. If add_repo answers that read access is already available and you need GitHub API or write access, call add_repo again with access:"push" to attach the repository with credentials. If this session has no add_repo tool, it cannot add a repository itself: use another way your instructions give to reach the repository if there is one, and otherwise say so in your answer and go on with whatever does not need it.","documentation_url":"https://docs.anthropic.com/en/docs/claude-code/github-actions"}   # v4 (pinned)
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4 (pinned)
         id: ov
         with: { path: /tmp/ovout, key: ovpn-x86_64-1 }
       - name: OpenVPN engine x86_64
