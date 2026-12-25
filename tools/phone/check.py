@@ -52,7 +52,7 @@ def connect(k, limit=15):
     return s is not None, f"page after {s:.0f} s" if s is not None else ("connected, but no page opens" if up else "did not connect")
 def off(): do("stop"); time.sleep(3)
 def screen():
-    sh("uiautomator dump /sdcard/u.xml"); return sh("cat /sdcard/u.xml")
+    sh("rm -f /sdcard/u.xml; uiautomator dump /sdcard/u.xml"); return sh("cat /sdcard/u.xml")
 def tap(text, wait=20):
     """Tap the button with this text."""
     t = time.time()
@@ -63,13 +63,17 @@ def tap(text, wait=20):
 def swipe_away():
     """Like swiping the app away from the recent apps (the VPN goes on)."""
     m = re.search(r"taskId=(\d+): com\.rex\.vpn", sh("am stack list")); sh("am stack remove " + m.group(1)) if m else None; time.sleep(1.5); return bool(m)
+def part():
+    """The unfinished update file(s) of the app: {name: size}."""
+    r = do("part"); return {a.split("=")[0]: int(a.split("=")[1]) for a in r.split(",") if "=" in a}
 def update_window():
-    """Open the app so that it offers the public version, tap Update now, give back what the window says."""
-    swipe_away(); do("fresh"); sh("appops set com.rex.vpn REQUEST_INSTALL_PACKAGES allow"); sh("am start -n com.rex.vpn/.MainActivity"); ok = tap("Update now"); time.sleep(0.5)
-    return " / ".join(t for t in re.findall(r'text="([^"]+)"', screen()) if re.search("ownload|update|install|damaged", t, re.I) and not t.startswith("•")) if ok else "no update window"
-def install(apk):
-    r = subprocess.run(["adb", "install", "-r", "-g", apk], capture_output=True, text=True); sh("appops set com.rex.vpn ACTIVATE_VPN allow"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
-    return "Success" in r.stdout
+    """Open the app new so that it offers the public version, and tap Update now. Gives back the file it downloads into."""
+    old = part(); do("fresh"); sh("appops set com.rex.vpn REQUEST_INSTALL_PACKAGES allow"); sh("am start -n com.rex.vpn/.MainActivity")
+    if not tap("Update now", 40): return None
+    for _ in range(40):
+        new = {n: z for n, z in part().items() if z > 0 and n not in old}
+        if new: return next(iter(new))
+        time.sleep(0.5)
 
 threading.Thread(target=reader, daemon=True).start()
 sh("dumpsys deviceidle whitelist +com.rex.vpn"); sh("locksettings set-disabled true"); sh("settings put system screen_off_timeout 1800000")
@@ -99,8 +103,9 @@ step("airplane mode: the VPN stays on and comes back by itself", t and s is not 
 n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step("the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
 
 connect("dnstt")   # slow on purpose: the download must still run when the app is swiped away
-a = update_window(); gone = swipe_away(); t = tunnel(); b = update_window(); swipe_away()
-step("update window: app swiped away while it downloads, then Update now again: it downloads", gone and t and "ownloading" in a and "ownloading" in b and "already" not in b, f"first: {a} | then: {b}")
+swipe_away(); a = update_window(); gone = swipe_away(); time.sleep(4); p1 = part(); time.sleep(4); p2 = part()
+step("update window: app swiped away, its download ends (the VPN stays on)", bool(a) and gone and tunnel() and p1.get(a) == p2.get(a), f"{a}: {p1.get(a)} -> {p2.get(a)} bytes")
+b = update_window(); step("update window: Update now again downloads from the beginning", bool(b) and b != a, str(b)); swipe_away()
 
 say("--- 4. off means off")
 r = do("check", 40); off(); time.sleep(2)
