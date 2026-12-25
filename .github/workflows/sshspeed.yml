@@ -34,8 +34,7 @@ jobs:
           net() { sudo tc qdisc replace dev v0 root netem delay 60ms limit 200000 rate 220mbit $1; sudo tc qdisc replace dev v1 root netem delay 60ms limit 200000 2>/dev/null; sudo ip netns exec ph tc qdisc replace dev v1 root netem delay 60ms limit 200000; }
           rm_() { sudo ip netns exec ph sysctl -qw net.ipv4.tcp_rmem="$1"; }
           W="524288 2097152 4194304"; N="2097152 6291456 16777216"
-          net; rm_ "$W"; sudo ip netns exec ph ping -c 3 10.9.0.1 | grep rtt | sed "s/^/RESULT ping /"; echo "RESULT == 120 ms, 220 Mbps line, clean, phone Wi-Fi buffers"; for w in 1 2 4 8; do run $w 1 1 10 $G; done; run 4 6 1 10 $G
-          rm_ "$N"; echo "RESULT == same, phone 5G buffers"; for w in 1 2 4 8; do run $w 1 1 10 $G; done
-          sudo sysctl -qw net.ipv4.tcp_wmem="4096 65536 16777216"; echo "RESULT == same, server send buffer 16 MB"; for w in 4 8; do run $w 1 1 10 $G; done
-          net "loss 0.02%"; echo "RESULT == loss 0.02%, cubic"; run 4 6 1 15 $G; run 8 6 1 15 $G; run 4 6 3 15 $G
-          sudo modprobe tcp_bbr; sudo sysctl -qw net.ipv4.tcp_congestion_control=bbr; echo "RESULT == loss 0.02%, BBR on the server"; run 4 6 1 15 $G; run 8 6 1 15 $G; run 4 6 3 15 $G
+          sudo ip netns exec ph true; net; rm_ "$W"; echo "RESULT == new code, 120 ms, 220 Mbps"; for w in 4 8; do run $w 1 1 10 $G; done; run 8 6 1 10 $G; run 8 40 1 10 $G
+          echo "RESULT == small memory (128 MB), 60 connections"; J="$J -Xmx128m"; run 4 60 1 10 $G; J=$(which java)
+          sudo sysctl -qw net.ipv4.tcp_wmem="4096 65536 16777216"; echo "RESULT == new code, server send buffer 16 MB"; for w in 4 8; do run $w 1 1 10 $G; done
+          sudo tc qdisc replace dev v0 root netem delay 60ms limit 200000 rate 600mbit; rm_ "2097152 6291456 16777216"; echo "RESULT == 600 Mbps line, 5G buffers"; for w in 4 8; do run $w 1 1 10 $G; done
