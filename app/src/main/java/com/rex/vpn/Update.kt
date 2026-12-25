@@ -167,7 +167,8 @@ object Update {
     } catch (e: Throwable) { null }
     }
 
-    private fun text(url: String): String = Net.fetch(url, "ReXVPN") { h ->
+    private fun text(url: String, direct: Boolean): String = Net.fetch(url, "ReXVPN", tries = 1, direct = direct) { h ->
+        h.connectTimeout = 8_000; h.readTimeout = 12_000
         if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
         h.inputStream.use { Net.readCapped(it, 1_048_576) }
     }
@@ -177,9 +178,9 @@ object Update {
         .map { it.groupValues[1] }.filter { parseVer(it) != null }.distinct().toList()
 
     /** Without the API: the release's own [FILE], with its build number. Test updates: the newest three of all. */
-    private fun fromFile(cur: String, curVc: Long, test: Boolean): Info? = try {
-        if (!test) parse(text("$PAGE/download/$FILE"), cur, false, curVc)
-        else tagsOf(text(FEED)).take(3).mapNotNull { t -> try { JSONObject(text("$DL$t/$FILE")) } catch (e: Throwable) { null } }
+    private fun fromFile(cur: String, curVc: Long, test: Boolean, direct: Boolean): Info? = try {
+        if (!test) parse(text("$PAGE/download/$FILE", direct), cur, false, curVc)
+        else tagsOf(text(FEED, direct)).take(3).mapNotNull { t -> try { JSONObject(text("$DL$t/$FILE", direct)) } catch (e: Throwable) { null } }
             .let { l -> if (l.isEmpty()) null else parse(JSONArray(l).toString(), cur, true, curVc) }
     } catch (e: Throwable) { null }
 
@@ -190,16 +191,8 @@ object Update {
         return !i.newer && (c.first.firstOrNull() == 0L || (c.second.isNotEmpty() && i.latest == c.first.joinToString(".")))
     }
 
-    /** What to tell the user when a check gave no answer (pure, unit-tested). */
-    internal fun whyNot(state: Int, tunnel: Boolean): String = when {
-        state == Core.OFF -> "Could not check (no internet?)"
-        state != Core.ON -> "The VPN is still connecting. Check again when it is connected"
-        !tunnel -> "Updates can not go through an OpenVPN config. Use another config, or turn the VPN off for the update"
-        else -> "Could not check through the VPN. Try again in a moment"
-    }
-
     /** Public release from github.com/…/releases/latest (no API limit): its tag and APK. */
-    internal fun latestFromPage(cur: String): Info? = Net.fetch(PAGE, "ReXVPN", follow = false) { h ->
+    internal fun latestFromPage(cur: String, direct: Boolean): Info? = Net.fetch(PAGE, "ReXVPN", follow = false, tries = 1, direct = direct) { h ->
         val loc = h.getHeaderField("Location") ?: throw Exception("no redirect")
         infoFromTagUrl(loc, cur)
     }
@@ -244,23 +237,23 @@ object Update {
             val cur = pi?.versionName ?: ""
             val curVc = try { if (android.os.Build.VERSION.SDK_INT >= 28) pi?.longVersionCode ?: 0L else @Suppress("DEPRECATION") (pi?.versionCode ?: 0).toLong() } catch (e: Exception) { 0L }
             val test = Store.flag(c, "testupd", false)
-            // through the tunnel when the VPN is on (the plain internet can be blocked then), else straight
-            val info = try {
-                Net.fetch(API, "ReXVPN") { h ->
+            // Through the VPN first, then the normal internet: a check must work with every config (OpenVPN too).
+            // GitHub's API allows few checks per IP (a shared VPN server runs out), so each way also asks the release's own file.
+            var reached = false   // this way got to GitHub at all
+            fun api(direct: Boolean): Info? = try {
+                reached = false
+                Net.fetch(API, "ReXVPN", tries = 1, direct = direct) { h ->
                     h.setRequestProperty("Accept", "application/vnd.github+json")
+                    h.connectTimeout = 8_000; h.readTimeout = 12_000
+                    h.responseCode; reached = true
                     if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
-                    val body = h.inputStream.use { inp ->
-                        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(16384)
-                        while (out.size() < 1_048_576) { val k = inp.read(buf, 0, minOf(buf.size, 1_048_576 - out.size())); if (k < 0) break; out.write(buf, 0, k) }
-                        String(out.toByteArray(), Charsets.UTF_8)
-                    }
-                    parse(body, cur, test, curVc) ?: throw Exception("no release")
+                    parse(h.inputStream.use { Net.readCapped(it, 1_048_576) }, cur, test, curVc)
                 }
-            } catch (e: Throwable) {
-                // GitHub's API allows few checks per IP (a shared VPN server runs out): ask the release's own file, then the
-                // releases page (public releases only: in beta tester mode a missing answer is "could not check", not an old build)
-                fromFile(cur, curVc, test) ?: if (test) null else try { latestFromPage(cur)?.takeIf { !unsure(it, cur) } } catch (e2: Throwable) { null }
-            }
+            } catch (e: Throwable) { null }
+            fun page(direct: Boolean): Info? = try { latestFromPage(cur, direct)?.takeIf { !unsure(it, cur) } } catch (e: Throwable) { null }
+            val ways = Net.ways(Net.tunnel())
+            // the page last, and only public releases: in beta tester mode a missing answer is "could not check", not an old build
+            val info = ways.firstNotNullOfOrNull { api(it) ?: if (reached || it) fromFile(cur, curVc, test, it) else null } ?: if (test) null else ways.firstNotNullOfOrNull { page(it) }
             Core.main.post { post(info) }
         }.start()
     }

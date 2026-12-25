@@ -845,7 +845,7 @@ class MainActivity : Base() {
 
     /** Block ads is ON by default: fetch the ad list (~2 MB) once in the background, then apply it. */
     private fun autoAdList() {
-        if (!Store.flag(this, "r_ads", true) || Core.hasGeo(this) || Core.state == Core.CONNECTING) return
+        if (!Store.flag(this, "r_ads", true) || Core.hasGeo(this)) return
         val now = System.currentTimeMillis()
         if (now - (Store.str(this, "geo_try", "0").toLongOrNull() ?: 0) < 6 * 3600_000L) return   // one try per 6 h
         Store.setStr(this, "geo_try", now.toString())

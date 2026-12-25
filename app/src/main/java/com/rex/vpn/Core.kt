@@ -592,8 +592,8 @@ object Core {
     /** Download the domain lists for Block Ads (v2fly domain-list-community, ~2 MB). Returns an error or null. */
     fun downloadGeo(c: Context): String? = try {
         val tmp = java.io.File(c.filesDir, "$geoFile.part")
-        // like the app's own updates: through the VPN when it is on, never around it
-        Net.fetch("https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat", "ReXVPN") { h ->
+        // like the app's own updates: through the VPN when it is on, else the normal way
+        Net.anyWay("https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat", "ReXVPN") { h ->
             if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
             h.inputStream.use { i ->
                 tmp.outputStream().use { o ->
