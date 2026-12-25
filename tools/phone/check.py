@@ -39,6 +39,9 @@ def page(wait):
         if " 204" in sh("printf 'GET /generate_204 HTTP/1.0\\r\\nHost: connectivitycheck.gstatic.com\\r\\n\\r\\n' | timeout 4 nc -4 -w 4 connectivitycheck.gstatic.com 80 2>&1 | head -1", 12): return time.time() - t
         time.sleep(0.5)
     return None
+def udp():
+    """A packet to a "game server" that only the VPN server can reach, and its answer."""
+    return any("pong hi" in sh("(echo hi; sleep 2) | timeout 4 nc -4 -u -w 2 203.0.113.7 5555", 8) for _ in range(3))
 def tunnel(): return bool(sh("ip -o addr show | grep -E 'tun[0-9]'"))
 def step(name, ok, more=""):
     DONE.append(name); say(("PASS  " if ok else "FAIL  ") + name + (f"  ({more})" if more else ""))
@@ -94,6 +97,7 @@ for k, name in KINDS:
     if not ok: off(); ok, why = connect(k); why += ", second try"
     if k.startswith("ssh"): ok = ok and logged("SSH engine: fast", 0, 1) and not any("using the classic one" in l for l in LOG)
     step(name + ": connects and a page opens", ok, why)
+    if k in ("ssh", "sshwst", "v2"): step(name + ": UDP (games, calls)", udp())
     if k in ("ssh", "sshwst", "v2", "ovpn", "wg", "dnstt"): r = do("check", 60); step(name + ": update check", r.startswith("ok"), r)
     if k in ("ssh", "ovpn"): r = do("download", 180, u=APK); step(name + ": update download", r.startswith("ok"), r)
     off()

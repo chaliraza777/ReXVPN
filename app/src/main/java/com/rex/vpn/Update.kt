@@ -246,6 +246,7 @@ object Update {
             // Through the VPN first, then the normal internet: a check must work with every config (OpenVPN too).
             // GitHub's API allows few checks per IP (a shared VPN server runs out), so each way also asks the release's own file.
             var reached = false   // this way got to GitHub at all
+            var why = ""
             fun api(direct: Boolean): Info? = try {
                 reached = false
                 Net.fetch(API, "ReXVPN", tries = 1, direct = direct) { h ->
@@ -255,11 +256,14 @@ object Update {
                     if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
                     parse(h.inputStream.use { Net.readCapped(it, 1_048_576) }, cur, test, curVc)
                 }
-            } catch (e: Throwable) { null }
-            fun page(direct: Boolean): Info? = try { latestFromPage(cur, direct)?.takeIf { !unsure(it, cur) } } catch (e: Throwable) { null }
-            val ways = Net.ways(Net.tunnel())
+            } catch (e: Throwable) { why = e.message ?: e.javaClass.simpleName; null }
+            fun page(direct: Boolean): Info? = try { latestFromPage(cur, direct)?.takeIf { !unsure(it, cur) } } catch (e: Throwable) { why = e.message ?: e.javaClass.simpleName; null }
             // the page last, and only public releases: in beta tester mode a missing answer is "could not check", not an old build
-            val info = ways.firstNotNullOfOrNull { api(it) ?: if (reached || it) fromFile(cur, curVc, test, it) else null } ?: if (test) null else ways.firstNotNullOfOrNull { page(it) }
+            fun ask(): Info? { val ways = Net.ways(Net.tunnel()); return ways.firstNotNullOfOrNull { api(it) ?: if (reached || it) fromFile(cur, curVc, test, it) else null } ?: if (test) null else ways.firstNotNullOfOrNull { page(it) } }
+            var info = ask()
+            // The network can be away for a moment (just after the VPN went on or off, Wi-Fi to mobile): once more
+            if (info == null) { try { Thread.sleep(2500) } catch (e: InterruptedException) { }; info = ask() }
+            if (info == null) Core.log("Update check: no answer (" + why.take(120) + ")")
             Core.main.post { post(info) }
         }.start()
     }
