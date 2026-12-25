@@ -356,7 +356,7 @@ class ProtocolQaTest {
         val o = ob(v2, local = 10808)
         assertEquals("vless", o.getString("protocol"))
         assertEquals("127.0.0.1", o.getJSONObject("settings").getString("address"))
-        assertTrue(o.getJSONObject("mux").getBoolean("enabled"))
+        assertFalse("the DNS tunnel has its own streams, no Mux on top", o.has("mux"))
         // SSH-over-DNS outbound: plain socks to the local helper
         assertEquals("socks", ob(dnstt, local = 10808).getString("protocol"))
         // nonsense values fall back instead of reaching the engine
