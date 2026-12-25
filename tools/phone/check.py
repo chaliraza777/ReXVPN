@@ -65,7 +65,7 @@ def swipe_away():
     m = re.search(r"taskId=(\d+): com\.rex\.vpn", sh("am stack list")); sh("am stack remove " + m.group(1)) if m else None; time.sleep(1.5); return bool(m)
 def update_window():
     """Open the app so that it offers the public version, tap Update now, give back what the window says."""
-    do("fresh"); sh("am start -n com.rex.vpn/.MainActivity"); ok = tap("Update now"); time.sleep(1)
+    swipe_away(); do("fresh"); sh("appops set com.rex.vpn REQUEST_INSTALL_PACKAGES allow"); sh("am start -n com.rex.vpn/.MainActivity"); ok = tap("Update now"); time.sleep(0.5)
     return " / ".join(t for t in re.findall(r'text="([^"]+)"', screen()) if re.search("ownload|update|install|damaged", t, re.I) and not t.startswith("•")) if ok else "no update window"
 def install(apk):
     r = subprocess.run(["adb", "install", "-r", "-g", apk], capture_output=True, text=True); sh("appops set com.rex.vpn ACTIVATE_VPN allow"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
