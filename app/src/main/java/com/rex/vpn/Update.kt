@@ -221,11 +221,17 @@ object Update {
 
     internal fun checkDue(lastCheck: Long, now: Long): Boolean = now - lastCheck >= CHECK_EVERY_MS
 
+    /** The first sentence; a long one ends after a whole word. */
+    internal fun short(t: String): String {
+        val s = t.substringBefore(". ").let { if (it.length < t.length) "$it." else it }
+        return if (s.length <= 110) s else s.take(110).substringBeforeLast(' ').trimEnd(',', ':', ';', '(', ' ') + "…"
+    }
+
     /** Short clean highlights from release notes markdown (first bullet lines, markup stripped). */
     internal fun highlights(notes: String): String {
         val lines = notes.lines().map { it.trim() }
             .filter { it.startsWith("- ") || it.startsWith("* ") }
-            .map { "• " + it.drop(2).replace("**", "").replace("`", "").take(110) }
+            .map { "• " + short(it.drop(2).replace("**", "").replace("`", "")) }
             .take(4)
         return lines.joinToString("\n")
     }

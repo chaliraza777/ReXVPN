@@ -253,4 +253,17 @@ class UpdateTest {
     @Test fun theVpnFirstThenTheNormalInternet() {
         assertEquals(listOf(false, true), Net.ways(true)); assertEquals(listOf(true), Net.ways(false))
     }
+
+    @Test fun aNewUpdateWindowStartsFromTheBeginning() {
+        val a = Installer.window(); val b = Installer.window(); assertTrue(a != b)
+        val f = Installer.partName("ReXVPN-1.0.34.apk", a); assertTrue(f != Installer.partName("ReXVPN-1.0.34.apk", b))
+        for (n in listOf(f, "ReXVPN-1.0.33.apk.part", "update-1.apk")) assertTrue(n, Installer.isPart(n))   // also what older versions left behind
+        assertFalse(Installer.isPart("geosite.dat.part")); assertFalse(Installer.isPart("ReXVPN-1.0.34.apk"))
+    }
+
+    @Test fun highlightsEndWithAWholeWord() {
+        assertEquals("Much smaller app: 31 MB instead of 69.", Update.short("Much smaller app: 31 MB instead of 69. It is for 64-bit phones now"))
+        val l = Update.short("word ".repeat(40).trim()); assertTrue(l.length <= 111 && l.endsWith("word…"))
+        assertEquals("three", Update.short("three"))
+    }
 }
