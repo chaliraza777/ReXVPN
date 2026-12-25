@@ -219,6 +219,7 @@ jobs:
           cp app/build/outputs/apk/release/*.apk "out/ReXVPN-${{ steps.ver.outputs.vn }}.apk"
           # Release notes + the hidden build number the in-app updater compares (never an older build).
           { cat WHATSNEW.md; printf '\n\n<!-- vc:%s -->\n' "$((100 + ${{ github.run_number }}))"; } > out/notes.md
+          python3 tools/update_json.py "${{ steps.ver.outputs.tag }}" "${{ steps.ver.outputs.pre }}" out/notes.md out/*.apk > out/update.json
           ls out
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4 (pinned)
@@ -227,6 +228,7 @@ jobs:
           path: |
             out/*.apk
             out/notes.md
+            out/update.json
 
   release:
     needs: build
@@ -248,4 +250,6 @@ jobs:
           name: ${{ needs.build.outputs.name }}
           prerelease: ${{ needs.build.outputs.pre }}
           body_path: out/notes.md
-          files: out/*.apk
+          files: |
+            out/*.apk
+            out/update.json
