@@ -1,7 +1,7 @@
 # Test servers for tools/phone/check.py on the build machine: every protocol the app has, but Slipstream. Test logins only.
 set -ex
 mkdir -p /tmp/srv /tmp/out; cd /tmp/srv
-apt-get install -y -q openvpn openssh-server > /dev/null
+apt-get install -y -q openvpn openssh-server dropbear-bin > /dev/null
 curl -fsSL -o x.zip https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip; unzip -q -o x.zip
 U=11111111-2222-3333-4444-555555555555
 openssl req -x509 -newkey rsa:2048 -nodes -keyout web.key -out web.crt -days 30 -subj /CN=web -addext subjectAltName=DNS:web 2>/dev/null
@@ -55,6 +55,8 @@ useradd -m -s /bin/bash rexu || true; echo 'rexu:rexpass1' | chpasswd
 mkdir -p /run/sshd; ssh-keygen -A
 printf 'Port 20022\nPasswordAuthentication yes\nUsePAM yes\nAllowTcpForwarding yes\nPidFile /tmp/srv/sshd.pid\n' > sshd.conf
 /usr/sbin/sshd -f /tmp/srv/sshd.conf -E /tmp/out/sshd.log
+dropbearkey -t ed25519 -f db1 > /dev/null; dropbearkey -t ecdsa -f db2 > /dev/null; dropbear -r db1 -r db2 -p 20023 -E 2> /tmp/out/dropbear.log
+python3 "$GITHUB_WORKSPACE/tools/phone/combos.py" /tmp/srv
 echo "rexssh://ssh/rexu:rexpass1@10.0.2.2:20022?insecure=1#SSH" > ssh.link
 nohup python3 "$GITHUB_WORKSPACE/tools/phone/wsssh.py" > /tmp/out/wsssh.log 2>&1 &
 sudo ip addr add 44.128.0.7/32 dev lo   # only reachable through a VPN server on this machine
