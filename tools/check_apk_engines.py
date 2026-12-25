@@ -11,7 +11,7 @@ SSH (all modes) and SOCKS run inside the app itself (Kotlin), so they need no fi
 import sys, zipfile
 
 ENGINES = ["libgojni.so", "libhy1.so", "libdnstt.so", "libvaydns.so", "libslipstream.so", "libovpn.so"]
-ABIS = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40)}   # ELF class (1=32 bit, 2=64 bit), e_machine
+ABIS = {"arm64-v8a": (2, 183)}   # ELF class (1=32 bit, 2=64 bit), e_machine
 MIN_SIZE = 500_000
 
 def check(path):
@@ -20,6 +20,7 @@ def check(path):
         names = set(z.namelist())
         for n in names:
             if n.startswith("assets/geo"): bad.append(n + " is not used, it only makes the app bigger")
+            if n.startswith("lib/") and n.split("/")[1] not in ABIS: bad.append(n + " is for another CPU")
         for abi, (cls, mach) in ABIS.items():
             for e in ENGINES:
                 n = "lib/%s/%s" % (abi, e)

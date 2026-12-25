@@ -24,7 +24,7 @@ android {
         buildConfigField("String", "LOCK_A", "\"" + hex(ByteArray(lockBytes.size) { i -> (lockBytes[i].toInt() xor mask[i].toInt()).toByte() }) + "\"")
         buildConfigField("String", "LOCK_B", "\"" + hex(mask) + "\"")
         buildConfigField("String", "SIG", "\"" + (System.getenv("RX_SIG") ?: "") + "\"")
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        ndk { abiFilters += listOf("arm64-v8a") }   // one APK, for 64-bit phones
     }
     signingConfigs {
         create("rx") {

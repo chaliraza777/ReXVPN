@@ -64,7 +64,7 @@ jobs:
           test "$(git -C /tmp/hysteria-1.3.5 rev-parse HEAD)" = 57c5164854d6cfe00bead730cce731da2babe406
           python3 tools/hy1_patch.py /tmp/hysteria-1.3.5/core/cs/client.go
           cd /tmp/hysteria-1.3.5/app
-          for a in arm64:arm64-v8a arm:armeabi-v7a; do
+          for a in arm64:arm64-v8a; do
             mkdir -p $GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}
             CGO_ENABLED=0 GOOS=linux GOARCH=${a%%:*} GOARM=7 go build -trimpath -ldflags "-s -w" -o $GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}/libhy1.so ./cmd
           done
@@ -79,7 +79,7 @@ jobs:
         run: |
           set -e
           export GOPATH=/tmp/gp GOFLAGS=-mod=mod
-          for a in arm64:arm64-v8a arm:armeabi-v7a; do
+          for a in arm64:arm64-v8a; do
             g=${a%%:*}; d=$GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}
             mkdir -p $d
             CGO_ENABLED=0 GOOS=linux GOARCH=$g GOARM=7 go install -trimpath -ldflags "-s -w" www.bamsoftware.com/git/dnstt.git/dnstt-client@v1.20240513.0
@@ -89,7 +89,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/tools/qpin.go" /tmp/vay/vaydns-client/   # reads a Hysteria2 server's certificate fingerprint
           cd /tmp/vay
           go build -o /tmp/qpin-host ./vaydns-client && { /tmp/qpin-host qpin 127.0.0.1:9 test h3 || true; } | grep -q '^ERR'   # the reader is really in it
-          for a in arm64:arm64-v8a arm:armeabi-v7a; do
+          for a in arm64:arm64-v8a; do
             CGO_ENABLED=0 GOOS=linux GOARCH=${a%%:*} GOARM=7 go build -trimpath -ldflags "-s -w" -o $GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}/libvaydns.so ./vaydns-client
           done
           ls -la $GITHUB_WORKSPACE/app/src/main/jniLibs/*
@@ -103,7 +103,7 @@ jobs:
           git clone -q --depth 1 -b v2.6.23 https://github.com/OpenVPN/openvpn /tmp/ovpn
           test "$(git -C /tmp/ovpn rev-parse HEAD)" = 49620843c487a7fee58e3030b7c88681c115e24e
           python3 tools/ovpn_patch.py /tmp/ovpn
-          for a in arm64-v8a:android-arm64 armeabi-v7a:android-arm; do
+          for a in arm64-v8a:android-arm64; do
             abi=${a%%:*}; ot=${a#*:}
             rm -rf /tmp/ossl && cp -r /tmp/ossl-src /tmp/ossl
             ( cd /tmp/ossl && export PATH=$TC/bin:$PATH ANDROID_NDK_ROOT=$NDK \
@@ -129,12 +129,12 @@ jobs:
           git init -q /tmp/ssr && git -C /tmp/ssr remote add origin https://github.com/Mygod/slipstream-rust
           git -C /tmp/ssr fetch -q --depth 1 origin 7de506b222c83ae97a19a618e33fe26899af1bd5 && git -C /tmp/ssr checkout -q FETCH_HEAD   # pinned commit
           git -C /tmp/ssr submodule update -q --init --recursive --depth 1
-          rustup target add aarch64-linux-android armv7-linux-androideabi
+          rustup target add aarch64-linux-android
           cargo install cargo-ndk --version 4.1.2 --locked
           export ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ANDROID_PLATFORM=26
           cd /tmp/ssr
           TC=$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin
-          for a in arm64-v8a:aarch64-linux-android:aarch64-linux-android26 armeabi-v7a:armv7-linux-androideabi:armv7a-linux-androideabi26; do
+          for a in arm64-v8a:aarch64-linux-android:aarch64-linux-android26; do
             abi=${a%%:*}; r=${a#*:}; t=${r%%:*}; cl=${r#*:}
             export CC=$TC/$cl-clang AR=$TC/llvm-ar RUST_ANDROID_GRADLE_CC=$TC/$cl-clang RUST_ANDROID_GRADLE_AR=$TC/llvm-ar   # slipstream-ffi builds its own C files with these
             # 1st pass builds the vendored OpenSSL; picoquic's CMake (NDK toolchain) can not find it by itself,
