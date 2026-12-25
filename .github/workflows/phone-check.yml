@@ -99,6 +99,7 @@ jobs:
           sed -i 's/abiFilters += listOf("arm64-v8a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts; grep -q x86_64 app/build.gradle.kts
           say() { sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt; grep -q 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt; }
           say; RX_VN=1.0.2 RX_VC=2 gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
+          case "$GITHUB_REF" in refs/heads/test/*) gradle testDebugUnitTest --no-daemon -q || echo "UNIT TESTS FAILED" ;; esac   # the release build runs them itself
           LAST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name); echo "last public version: $LAST"
           echo "APK_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$LAST/ReXVPN-${LAST#v}.apk" >> "$GITHUB_ENV"
           git fetch -q --depth 1 origin tag "$LAST"
