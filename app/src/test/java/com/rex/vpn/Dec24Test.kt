@@ -125,4 +125,8 @@ class Dec24Test {
         assertEquals(StatusLook.WAIT, StatusLook.of(false, true, true, "Connecting…"))
         assertEquals(5, StatusLook.values().map { it.icon }.toSet().size)
     }
+
+    @Test fun sshWindowFitsThePhone() {
+        assertEquals(4 shl 20, sshWindow(128L shl 20)); assertEquals(8 shl 20, sshWindow(256L shl 20)); assertEquals(8 shl 20, sshWindow(512L shl 20))
+    }
 }
