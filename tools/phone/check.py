@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""The steps every ReX VPN build must pass on a real Android (emulator) before it is released. About 6 minutes.
+Each step says PASS or FAIL; one FAIL = no release. The list for people is in docs/RELEASE-STEPS.md."""
+import base64, os, re, subprocess, sys, threading, time
+
+T0 = time.time(); LOG = []; BAD = []; DONE = []
+APK = os.environ["APK_URL"]
+KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "V2Ray"), ("ovpn", "OpenVPN")]
+
+def say(s): print(f"{time.time() - T0:6.0f} {s}", flush=True)
+def sh(c, t=40):
+    try: return subprocess.run(["adb", "shell", c], capture_output=True, text=True, timeout=t).stdout.strip()
+    except subprocess.TimeoutExpired: return ""
+def host(c): subprocess.run(c, shell=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
+def reader():
+    p = subprocess.Popen(["adb", "logcat", "-v", "time", "-s", "REX:I", "AndroidRuntime:E"], stdout=subprocess.PIPE, text=True)
+    for l in p.stdout: LOG.append(l.strip())
+def do(what, wait=30, **k):
+    """Tell the app to do something, give back its answer."""
+    n = len(LOG); sh("am broadcast --receiver-foreground -a rx.TEST -n com.rex.vpn/.TestRx " + " ".join(f"--es {a} '{b}'" for a, b in {"do": what, **k}.items()))
+    t = time.time()
+    while time.time() - t < wait:
+        for l in LOG[n:]:
+            if "TEST " + what in l: return l.split("TEST ", 1)[1][len(what):].strip()
+        time.sleep(0.2)
+    return "no answer"
+def logged(text, since, wait):
+    t = time.time()
+    while time.time() - t < wait:
+        if any(text in l for l in LOG[since:]): return True
+        time.sleep(0.2)
+    return False
+def page(wait):
+    """Seconds until a website opens by its name, None = it does not."""
+    t = time.time()
+    while time.time() - t < wait:
+        if " 204" in sh("printf 'GET /generate_204 HTTP/1.0\\r\\nHost: connectivitycheck.gstatic.com\\r\\n\\r\\n' | timeout 4 nc -4 -w 4 connectivitycheck.gstatic.com 80 2>&1 | head -1", 12): return time.time() - t
+        time.sleep(0.5)
+    return None
+def tunnel(): return bool(sh("ip -o addr show | grep -E 'tun[0-9]'"))
+def step(name, ok, more=""):
+    DONE.append(name); say(("PASS  " if ok else "FAIL  ") + name + (f"  ({more})" if more else ""))
+    if not ok:
+        BAD.append(name)
+        for l in LOG[-14:]: say("        " + l[6:220])
+    return ok
+def connect(k, limit=15):
+    """Connect and open a page. The tunnel must be up in 20 s and the page there [limit] s later."""
+    n = len(LOG); do("go", id=k); up = logged(": Connected", n, 20); s = page(limit) if up else None
+    return s is not None, f"page after {s:.0f} s" if s is not None else ("connected, but no page opens" if up else "did not connect")
+def off(): do("stop"); time.sleep(3)
+def install(apk):
+    r = subprocess.run(["adb", "install", "-r", "-g", apk], capture_output=True, text=True); sh("appops set com.rex.vpn ACTIVATE_VPN allow"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
+    return "Success" in r.stdout
+
+threading.Thread(target=reader, daemon=True).start()
+sh("dumpsys deviceidle whitelist +com.rex.vpn"); sh("locksettings set-disabled true"); sh("settings put system screen_off_timeout 1800000")
+
+say("--- 1. update from the last public version")
+install("/tmp/old.apk")
+for k, _ in KINDS: do("add", id=k, b64=base64.b64encode(open(f"/tmp/srv/{k}.link").read().strip().encode()).decode())
+connect("v2", 20); time.sleep(3); off(); before = do("list")
+step("the new version installs over the last public one", install("/tmp/new.apk"))
+after = do("list"); step("configs, data used and the chosen config are kept", before == after and all(k + ":" in after for k, _ in KINDS), "" if before == after else f"{before} -> {after}")
+
+say("--- 2. every protocol: connect, a page opens, the update check answers")
+for k, name in KINDS:
+    ok, why = connect(k)
+    if not ok: off(); ok, why = connect(k); why += ", second try"
+    step(name + ": connects and a page opens", ok, why)
+    r = do("check", 40); step(name + ": update check", r.startswith("ok"), r)
+    if k in ("ssh", "ovpn"): r = do("download", 180, u=APK); step(name + ": update download", r.startswith("ok"), r)
+    off()
+
+say("--- 3. staying connected")
+connect("ssh"); ok, why = connect("v2"); step("switch to another config while connected", ok, why)
+ok, why = connect("ssh"); step("and back", ok, why)
+sh("input keyevent SLEEP"); time.sleep(25); s = page(10); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); step("phone locked for 25 s: still connected", s is not None)
+sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("cmd connectivity airplane-mode disable"); s = page(60)
+step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")
+n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step("the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
+
+say("--- 4. off means off")
+r = do("check", 40); off(); time.sleep(2)
+step("stop: the VPN is gone", not tunnel()); r = do("check", 40); step("update check with the VPN off", r.startswith("ok"), r)
+step("no crash", not any("FATAL EXCEPTION" in l for l in LOG))
+say(f"===== {len(DONE) - len(BAD)} of {len(DONE)} steps passed" + (". FAILED: " + "; ".join(BAD) if BAD else ""))
+f = os.environ.get("GITHUB_STEP_SUMMARY")
+if f: open(f, "a").write("### Phone check, Android " + os.environ.get("API", "?") + "\n" + "\n".join(("- ❌ " if d in BAD else "- ✅ ") + d for d in DONE) + "\n")
+sys.stdout.flush(); os._exit(1 if BAD else 0)
