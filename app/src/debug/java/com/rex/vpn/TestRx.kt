@@ -85,6 +85,13 @@ class TestRx : BroadcastReceiver() {
                 })
             }
             "stop" -> TunService.stop(c)
+            "upd" -> { val t0 = System.currentTimeMillis(); Update.check(c) { i2 -> Log.i("REX", "TEST upd " + (if (i2 == null) "NO ANSWER" else "latest=" + i2.latest + " newer=" + i2.newer + " vc=" + i2.vc + " apk=" + i2.apk.substringAfterLast('/')) + " in " + (System.currentTimeMillis() - t0) + " ms") } }
+            "get" -> Thread {
+                val t0 = System.currentTimeMillis()
+                val r = try { Net.fetch(i.getStringExtra("u")!!, "ReXVPN-Updater", tries = 1) { h -> var n = 0L; val code = h.responseCode; h.inputStream.use { x -> val b = ByteArray(65536); while (true) { val k = x.read(b); if (k < 0) break; n += k } }; "HTTP " + code + " " + n + " bytes" } } catch (e: Throwable) { "ERROR " + e }
+                Log.i("REX", "TEST get " + r + " in " + (System.currentTimeMillis() - t0) + " ms")
+            }.start()
+            "geo" -> Thread { java.io.File(c.filesDir, Core.geoFile).delete(); Log.i("REX", "TEST geo " + (Core.downloadGeo(c) ?: "ok")) }.start()
             "set" -> { Store.setStr(c, i.getStringExtra("k")!!, i.getStringExtra("v")!!) }
         }
     }

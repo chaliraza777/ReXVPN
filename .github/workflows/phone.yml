@@ -12,8 +12,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, cfg: sshwst, old: 1, t: t3 }
-          - { api: 34, cfg: ssh, old: 0, t: names }
+          - { api: 34, cfg: ssh, old: 1, t: upd }
+          - { api: 34, cfg: v2, old: 1, t: upd }
+          - { api: 34, cfg: ovpn, old: 1, t: upd }
     env:
       NDK_VERSION: 30.0.16248370
     steps:
@@ -68,12 +69,12 @@ jobs:
           sed -i 's/abiFilters += listOf("arm64-v8a", "armeabi-v7a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
           grep -n 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt
-          RX_VN=1.0.32 gradle assembleDebug --no-daemon -q
+          RX_VN=1.0.33-beta.110 RX_VC=110 gradle assembleDebug --no-daemon -q
           cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
           if [ '${{ matrix.t }}' = shots ]; then ls -la /tmp/*.apk; exit 0; fi
-          git fetch -q --depth 1 origin main; rm -rf app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml; git checkout -q FETCH_HEAD -- app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml
+          git fetch -q --depth 1 origin a5c8bb5119caea7ec80044dd14a70370356f0cc1; rm -rf app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml; git checkout -q FETCH_HEAD -- app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
-          gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk
+          RX_VN=1.0.33-beta.110 RX_VC=110 gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk
       - name: Servers
         run: sudo GITHUB_WORKSPACE=$PWD bash emu/servers.sh
       - name: Phone start
@@ -92,8 +93,7 @@ jobs:
         env: { ONLY: '${{ matrix.cfg }}', OLD: '${{ matrix.old }}' }
         run: |
           for u in http://proof.ovh.net/files/1Gb.dat http://cachefly.cachefly.net/200mb.test http://ipv4.download.thinkbroadband.com/200MB.zip; do [ "$(curl -s -m 8 -o /dev/null -w '%{http_code}' -r 0-1000 $u)" = 206 ] && export DL=$u && break; done; echo "download from $DL"
-          sudo tcpdump -i any -n -l 'port 53 or port 853' > /tmp/out/dns.txt 2>/dev/null &
-          python3 emu/${{ matrix.t }}.py; r=$?; echo "dns packets"; echo "UDP names that went around the VPN:"; grep eth0 /tmp/out/dns.txt | grep Out | grep -E '8\.8\.[84]\.[84]\.53: [0-9]' | cut -c1-120 | sort | uniq | head -20; echo "853:"; grep eth0 /tmp/out/dns.txt | grep Out | grep -c '8\.8\.[84]\.[84]\.853: Flags .S.'; sort /tmp/out/wsssh.log | uniq -c | head; exit $r
+          sudo -E env PATH=$PATH python3 emu/${{ matrix.t }}.py; grep RES /tmp/out/report.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
