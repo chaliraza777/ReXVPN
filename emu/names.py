@@ -134,6 +134,6 @@ def rnd(tag,n):
             say("   resolver: "+' ; '.join(x.strip() for x in sh("dumpsys dnsresolver | grep -iE 'tun|8.8.8.8|8.8.4.4|validat|score|timeout' | head -30").splitlines())[:1500])
             for x in LAST[-6:]: say("   last "+x[:200])
         rx(do='stop'); time.sleep(5)
-rnd("auto",5)
+rnd("auto",26)
 sh("settings put global private_dns_mode off"); time.sleep(3)
-rnd("off",3)
+rnd("off",4)
