@@ -71,7 +71,7 @@ jobs:
           grep -n 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt
           RX_VN=1.0.33-beta.110 RX_VC=110 gradle assembleDebug --no-daemon -q
           cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
-          if [ '${{ matrix.t }}' = shots ]; then ls -la /tmp/*.apk; exit 0; fi
+          if [ '${{ matrix.t }}' = shots ] || [ '${{ matrix.t }}' = upd ]; then ls -la /tmp/*.apk; exit 0; fi
           git fetch -q --depth 1 origin a5c8bb5119caea7ec80044dd14a70370356f0cc1; rm -rf app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml; git checkout -q FETCH_HEAD -- app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml
           sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt
           RX_VN=1.0.33-beta.110 RX_VC=110 gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk
