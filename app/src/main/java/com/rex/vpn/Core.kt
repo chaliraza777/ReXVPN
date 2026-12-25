@@ -316,6 +316,19 @@ object Core {
     internal fun ipv6BlockRule(): JSONObject =
         JSONObject().put("type", "field").put("ip", JSONArray(listOf("::/0"))).put("outboundTag", "block")
 
+    /** The DNS server the phone sees with SSH and the DNS tunnels. It exists only inside the VPN: this app answers
+     *  there, with the servers from Settings. With a real address (8.8.8.8) Android asked it AROUND the VPN in the
+     *  first moment, kept that connection, and when the VPN was ready waited about 30 s for it: "connected", but
+     *  no website opened. */
+    const val TUN_DNS = "10.10.14.2"
+    /** The DNS servers for the VPN interface (pure, unit-tested). */
+    internal fun tunDns(type: String, servers: List<String>): List<String> = if (tcpOnly(type, 1)) listOf(TUN_DNS) else servers
+    /** Long answers are asked again over TCP; everything else to that address (encrypted DNS) is refused at once,
+     *  so Android asks the normal way without waiting (pure, unit-tested). */
+    internal fun tunDnsRules(): List<JSONObject> = listOf(
+        JSONObject().put("type", "field").put("network", "tcp").put("ip", JSONArray(listOf(TUN_DNS))).put("port", "53").put("outboundTag", "dns-out"),
+        JSONObject().put("type", "field").put("ip", JSONArray(listOf(TUN_DNS))).put("outboundTag", "block"))
+
     /** This config can carry TCP only, so DNS must go over TCP (pure, unit-tested). */
     internal fun tcpOnly(type: String, localPort: Int): Boolean =
         type == "http" || (localPort > 0 && type in setOf("dnstt", "vay", "slip", "ssh", "socks"))
@@ -397,6 +410,7 @@ object Core {
         if (tun && Store.flag(c, "share", false) && !tetherSkip) rules.put(JSONObject().put("type", "field")
             .put("inboundTag", JSONArray().put("socks").put("http")).put("source", JSONArray(OUTSIDE)).put("outboundTag", "block"))
         if (tcpOnly || tun) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "53").put("outboundTag", "dns-out"))
+        if (tun) tunDnsRules().forEach { rules.put(it) }
         userRules(c, rules)
         if (Store.flag(c, "quic", false) && !game(c)) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
         if (Store.flag(c, "lan", true)) rules.put(JSONObject().put("type", "field").put("outboundTag", "direct")

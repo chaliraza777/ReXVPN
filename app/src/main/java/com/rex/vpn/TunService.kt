@@ -568,7 +568,7 @@ class TunService : VpnService() {
         // IPv6 always enters the TUN: with IPv6 on it is tunnelled, with it off Xray has no IPv6
         // outbound for it (UseIPv4), so it is blocked instead of leaking around the VPN.
         b.addAddress("fd66:6:6::1", 126); b.addRoute("::", 0)
-        for (d in Core.dns(this)) try { b.addDnsServer(d) } catch (e: Exception) { }
+        for (d in Core.tunDns(n.type, Core.dns(this))) try { b.addDnsServer(d) } catch (e: Exception) { }
         apps(b)
         return b.establish() ?: throw Exception("Android did not give a VPN interface")
     }

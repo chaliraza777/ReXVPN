@@ -40,6 +40,7 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
 
 - ⚡ **Faster SSH** — the SSH window grows by itself to 8 MB while you download, so a server far away is used at full speed (4 MB on phones with little memory)
 - 🧠 **One memory limit** for all SSH connections together, so many open connections can not fill the phone
+- 🌐 **Websites open at once** after connecting with SSH and the DNS tunnels, no more waiting for DNS
 - 🔁 **Reconnect never gets stuck** — SSH with games or calls, and the DNS tunnels, close at once also when the old connection is dead
 
 **Also new since v1.0.32:** the purple look with a logo for each state in the status bar, the Proxy / Direct / Total notification, home screen toggles, a Switch list that slides between groups, and a VPN that waits without internet and goes on by itself.
