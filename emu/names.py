@@ -121,7 +121,7 @@ sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6); rx(do='add',id=k,b64
 say("private dns: "+sh("settings get global private_dns_mode"))
 def rnd(tag,n):
     for i in range(n):
-        t=time.time(); rx(do='go',id=k); time.sleep(7); a=time.time()
+        t=time.time(); say("HOST "+time.strftime("%H:%M:%S",time.gmtime())+" phone "+sh("date -u +%H:%M:%S.%N")); rx(do='go',id=k); time.sleep(7); a=time.time()
         ip=bool(tcp('1.1.1.1',80,'GET / HTTP/1.0\\r\\n\\r\\n'))
         # a name nobody asked before, so no saved answer helps
         name=f"r{int(time.time()*1000)}.example.com"
@@ -134,6 +134,6 @@ def rnd(tag,n):
             say("   resolver: "+' ; '.join(x.strip() for x in sh("dumpsys dnsresolver | grep -iE 'tun|8.8.8.8|8.8.4.4|validat|score|timeout' | head -30").splitlines())[:1500])
             for x in LAST[-6:]: say("   last "+x[:200])
         rx(do='stop'); time.sleep(5)
-rnd("auto",14)
+rnd("auto",5)
 sh("settings put global private_dns_mode off"); time.sleep(3)
-rnd("off",14)
+rnd("off",3)

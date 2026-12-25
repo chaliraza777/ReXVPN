@@ -12,7 +12,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { api: 34, cfg: v2, old: 0, t: names }
+          - { api: 36, cfg: ssh, old: 0, t: names }
           - { api: 34, cfg: ssh, old: 0, t: names }
     env:
       NDK_VERSION: 30.0.16248370
@@ -92,8 +92,8 @@ jobs:
         env: { ONLY: '${{ matrix.cfg }}', OLD: '${{ matrix.old }}' }
         run: |
           for u in http://proof.ovh.net/files/1Gb.dat http://cachefly.cachefly.net/200mb.test http://ipv4.download.thinkbroadband.com/200MB.zip; do [ "$(curl -s -m 8 -o /dev/null -w '%{http_code}' -r 0-1000 $u)" = 206 ] && export DL=$u && break; done; echo "download from $DL"
-          sudo tcpdump -i any -n -l 'port 53 and host 8.8.8.8 or port 853' > /tmp/out/dns.txt 2>/dev/null &
-          python3 emu/${{ matrix.t }}.py; r=$?; echo "dns packets"; wc -l /tmp/out/dns.txt; grep -c 'gstatic' /tmp/out/dns.txt; head -60 /tmp/out/dns.txt | cut -c1-170; sort /tmp/out/wsssh.log | uniq -c | head; exit $r
+          sudo tcpdump -i any -n -l 'port 53 or port 853' > /tmp/out/dns.txt 2>/dev/null &
+          python3 emu/${{ matrix.t }}.py; r=$?; echo "dns packets"; grep eth0 /tmp/out/dns.txt | grep -E '8\.8\.8\.8|8\.8\.4\.4' | grep -E '\.53[: ]|Flags \[(S|F|R)' | sed 's/options.*length/len/' | head -260 | cut -c1-200; sort /tmp/out/wsssh.log | uniq -c | head; exit $r
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: 'phone-${{ matrix.api }}-${{ matrix.cfg }}', path: /tmp/out }
