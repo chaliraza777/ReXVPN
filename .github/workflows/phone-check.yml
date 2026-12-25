@@ -60,22 +60,48 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release -DOPENSSL_ROOT_DIR=$O -DOPENSSL_USE_STATIC_LIBS=TRUE -DOPENSSL_INCLUDE_DIR=$O/include -DOPENSSL_CRYPTO_LIBRARY=$O/lib/libcrypto.a -DOPENSSL_SSL_LIBRARY=$O/lib/libssl.a > /tmp/cm.log || { cat /tmp/cm.log; exit 1; }
           cmake --build /tmp/ovpn/b -j4 --target openvpn 2>&1 | tail -3
           mkdir -p /tmp/ovout; cp /tmp/ovpn/b/openvpn /tmp/ovout/libovpn.so
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4 (pinned)
+        id: go
+        with: { path: /tmp/engines, key: "go-engines-x86_64-1-${{ hashFiles('tools/hy1_patch.py', 'tools/qpin.go') }}" }
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5 (pinned)
+        if: steps.go.outputs.cache-hit != 'true'
+        with: { go-version: '1.20.14', cache: false }
+      - name: UDP Custom, app side and test server
+        if: steps.go.outputs.cache-hit != 'true'
+        run: |
+          set -e; mkdir -p /tmp/engines; export CGO_ENABLED=0
+          git clone -q --depth 1 -b v1.3.5 https://github.com/apernet/hysteria /tmp/hy1; cd /tmp/hy1/app
+          go build -trimpath -ldflags "-s -w" -o /tmp/engines/hy1-server ./cmd
+          python3 $GITHUB_WORKSPACE/tools/hy1_patch.py /tmp/hy1/core/cs/client.go
+          go build -trimpath -ldflags "-s -w" -o /tmp/engines/libhy1.so ./cmd
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5 (pinned)
+        if: steps.go.outputs.cache-hit != 'true'
+        with: { go-version: '1.27.5', cache: false }
+      - name: DNS tunnels, app side and test servers
+        if: steps.go.outputs.cache-hit != 'true'
+        run: |
+          set -e; export CGO_ENABLED=0 GOFLAGS=-mod=mod GOBIN=/tmp/engines
+          go install -trimpath -ldflags "-s -w" www.bamsoftware.com/git/dnstt.git/dnstt-client@v1.20240513.0 www.bamsoftware.com/git/dnstt.git/dnstt-server@v1.20240513.0
+          mv /tmp/engines/dnstt-client /tmp/engines/libdnstt.so
+          git init -q /tmp/vay && git -C /tmp/vay fetch -q --depth 1 https://github.com/net2share/vaydns a0ff70110d5e96686ab8f4c8e1c44cd09be07a75 && git -C /tmp/vay checkout -q FETCH_HEAD
+          cp tools/qpin.go /tmp/vay/vaydns-client/; cd /tmp/vay
+          go build -trimpath -ldflags "-s -w" -o /tmp/engines/libvaydns.so ./vaydns-client; go build -o /tmp/engines/vaydns-server ./vaydns-server; ls -la /tmp/engines
       - name: Test builds (x86_64), the new one and the last public one
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          cp /tmp/ovout/libovpn.so app/src/main/jniLibs/x86_64/
+          cp /tmp/ovout/libovpn.so /tmp/engines/lib*.so app/src/main/jniLibs/x86_64/
           mkdir -p app/src/debug/java/com/rex/vpn; cp tools/phone/AndroidManifest.xml app/src/debug/; cp tools/phone/TestRx.kt app/src/debug/java/com/rex/vpn/
           sed -i 's/abiFilters += listOf("arm64-v8a")/abiFilters += listOf("x86_64")/' app/build.gradle.kts; grep -q x86_64 app/build.gradle.kts
           say() { sed -i 's/^    fun log(s0: String) {/    fun log(s0: String) {\n        android.util.Log.i("REX", s0)/' app/src/main/java/com/rex/vpn/Core.kt; grep -q 'Log.i("REX"' app/src/main/java/com/rex/vpn/Core.kt; }
-          say; RX_VN=9.9.9 RX_VC=9999 gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
+          say; RX_VN=1.0.2 RX_VC=2 gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/new.apk
           LAST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name); echo "last public version: $LAST"
           echo "APK_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$LAST/ReXVPN-${LAST#v}.apk" >> "$GITHUB_ENV"
           git fetch -q --depth 1 origin tag "$LAST"
           rm -rf app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml; git checkout -q "$LAST" -- app/src/main/java app/src/main/res app/src/main/AndroidManifest.xml
           sed -i '/\/\/ new$/d' app/src/debug/java/com/rex/vpn/TestRx.kt
-          say; RX_VN=9.9.8 RX_VC=9998 gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk
+          say; RX_VN=1.0.1 RX_VC=1 gradle assembleDebug --no-daemon -q; cp app/build/outputs/apk/debug/*.apk /tmp/old.apk; ls -la /tmp/*.apk
       - name: Servers
         run: sudo GITHUB_WORKSPACE=$PWD bash tools/phone/servers.sh
       - name: Phone start
@@ -90,7 +116,7 @@ jobs:
           for i in $(seq 100); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; pgrep -f qemu > /dev/null || [ $i -lt 5 ] || { cat /tmp/out/emu.log; exit 1; }; sleep 3; done
           sleep 15
       - name: The steps
-        timeout-minutes: 15
+        timeout-minutes: 18
         env:
           API: ${{ matrix.api }}
         run: python3 tools/phone/check.py

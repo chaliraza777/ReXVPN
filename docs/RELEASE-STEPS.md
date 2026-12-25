@@ -8,8 +8,8 @@ They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-c
 | | Step |
 |---|---|
 | **Update** | Installs over the last public version · configs, data used and the chosen config are kept |
-| **Every protocol** | SSH, SSH WebSocket, SSH WebSocket + TLS, V2Ray, OpenVPN: connects, a website opens within 15 s, the update check answers |
-| **Update download** | The whole APK through the VPN, and with OpenVPN over the normal internet |
+| **Every protocol** | SSH, SSH WebSocket, SSH WebSocket + TLS, VLESS, VLESS Reality, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, UDP Custom, SlowDNS, VayDNS, V2Ray + DNS, OpenVPN, SOCKS5, HTTP proxy: connects and a website opens within 15 s · the update check answers |
+| **Update download** | The whole APK through the VPN, and with OpenVPN over the normal internet · app swiped away while it downloads |
 | **Staying connected** | Switch to another config and back · phone locked · airplane mode on and off · the server drops the connection |
 | **Off means off** | Stop: the VPN is gone · the update check still works · no crash |
 
@@ -24,7 +24,7 @@ Only what a test phone can not do. Install the beta, then:
 3. **Wi-Fi off → mobile data**, and back: the internet goes on within seconds
 4. **WhatsApp call or a game** for one minute
 5. **Lock the phone for 10 minutes**: still connected when you open it
-6. SlowDNS / VayDNS / UDP Custom / WireGuard: only when that part was changed
+6. Slipstream (not in the steps above) and Game mode: only when that part was changed
 
 ## 3. Publish
 

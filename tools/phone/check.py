@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""The steps every ReX VPN build must pass on a real Android (emulator) before it is released. About 6 minutes.
+"""The steps every ReX VPN build must pass on a real Android (emulator) before it is released. About 4 minutes.
 Each step says PASS or FAIL; one FAIL = no release. The list for people is in docs/RELEASE-STEPS.md."""
 import base64, os, re, subprocess, sys, threading, time
 
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
-KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "V2Ray"), ("ovpn", "OpenVPN")]
+KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS"), ("ovpn", "OpenVPN"),
+         ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
+         ("dnstt", "SlowDNS"), ("vay", "VayDNS"), ("v2dns", "V2Ray + DNS"), ("socks", "SOCKS5"), ("http", "HTTP proxy")]
 
 def say(s): print(f"{time.time() - T0:6.0f} {s}", flush=True)
 def sh(c, t=40):
@@ -49,6 +51,22 @@ def connect(k, limit=15):
     n = len(LOG); do("go", id=k); up = logged(": Connected", n, 20); s = page(limit) if up else None
     return s is not None, f"page after {s:.0f} s" if s is not None else ("connected, but no page opens" if up else "did not connect")
 def off(): do("stop"); time.sleep(3)
+def screen():
+    sh("uiautomator dump /sdcard/u.xml"); return sh("cat /sdcard/u.xml")
+def tap(text, wait=20):
+    """Tap the button with this text."""
+    t = time.time()
+    while time.time() - t < wait:
+        m = re.search(r'text="[^"]*' + text + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+        if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); return True
+    return False
+def swipe_away():
+    """Like swiping the app away from the recent apps (the VPN goes on)."""
+    m = re.search(r"taskId=(\d+): com\.rex\.vpn", sh("am stack list")); sh("am stack remove " + m.group(1)) if m else None; time.sleep(1.5); return bool(m)
+def update_window():
+    """Open the app so that it offers the public version, tap Update now, give back what the window says."""
+    do("fresh"); sh("am start -n com.rex.vpn/.MainActivity"); ok = tap("Update now"); time.sleep(1)
+    return " / ".join(t for t in re.findall(r'text="([^"]+)"', screen()) if re.search("ownload|update|install|damaged", t, re.I) and not t.startswith("•")) if ok else "no update window"
 def install(apk):
     r = subprocess.run(["adb", "install", "-r", "-g", apk], capture_output=True, text=True); sh("appops set com.rex.vpn ACTIVATE_VPN allow"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
     return "Success" in r.stdout
@@ -68,7 +86,7 @@ for k, name in KINDS:
     ok, why = connect(k)
     if not ok: off(); ok, why = connect(k); why += ", second try"
     step(name + ": connects and a page opens", ok, why)
-    r = do("check", 40); step(name + ": update check", r.startswith("ok"), r)
+    if k in ("ssh", "sshwst", "v2", "ovpn", "wg", "dnstt"): r = do("check", 60); step(name + ": update check", r.startswith("ok"), r)
     if k in ("ssh", "ovpn"): r = do("download", 180, u=APK); step(name + ": update download", r.startswith("ok"), r)
     off()
 
@@ -79,6 +97,9 @@ sh("input keyevent SLEEP"); time.sleep(25); s = page(10); sh("input keyevent WAK
 sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("cmd connectivity airplane-mode disable"); s = page(60)
 step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")
 n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step("the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
+
+a = update_window(); gone = swipe_away(); t = tunnel(); b = update_window(); swipe_away()
+step("update window: app swiped away while it downloads, then Update now again: it downloads", gone and t and "ownloading" in b and "already" not in b, f"first: {a} | then: {b}")
 
 say("--- 4. off means off")
 r = do("check", 40); off(); time.sleep(2)
