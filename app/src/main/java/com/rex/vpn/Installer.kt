@@ -20,7 +20,9 @@ import java.net.URL
  *  The app is kept out of its own VPN (its engines must go out directly), so while ReX VPN
  *  is connected these requests go THROUGH the tunnel (the app's private loopback test proxy),
  *  never around it. With another VPN app on, Android already sends them through that VPN.
- *  Only OpenVPN configs have no loopback proxy: then the request goes the normal way. */
+ *  Only OpenVPN configs have no loopback proxy.
+ *  App updates and the ad list must work with every config: they try the VPN first and, when that does not work,
+ *  the phone's normal internet ([anyWay]). GitHub then sees the phone's own address, nothing else is sent. */
 object Net {
     /** Hosts the app's own requests may reach through the tunnel (updates and the country lookup). */
     internal fun allowed(host: String?): Boolean {
@@ -30,10 +32,23 @@ object Net {
             h == "codeload.github.com" || h == "ipwho.is" || h == "cloudflare-dns.com"
     }
 
-    fun <T> fetch(url: String, ua: String, follow: Boolean = true, tries: Int = 2, block: (HttpURLConnection) -> T): T {
-        val tunnel = Core.state == Core.ON && Core.testProxyPort > 0
+    /** Can the app's own requests go through the VPN now? */
+    fun tunnel() = Core.state == Core.ON && Core.testProxyPort > 0
+
+    /** The ways for something that must always work, in order: true = the normal internet, false = the VPN (pure, unit-tested). */
+    internal fun ways(tunnel: Boolean): List<Boolean> = if (tunnel) listOf(false, true) else listOf(true)
+
+    /** Through the VPN, and when that fails the normal way. */
+    fun <T> anyWay(url: String, ua: String, follow: Boolean = true, block: (HttpURLConnection) -> T): T {
+        var last: Throwable? = null
+        for (d in ways(tunnel())) try { return fetch(url, ua, follow, 1, d, block) } catch (e: Throwable) { last = e }
+        throw last ?: Exception("no internet")
+    }
+
+    fun <T> fetch(url: String, ua: String, follow: Boolean = true, tries: Int = 2, direct: Boolean = false, block: (HttpURLConnection) -> T): T {
+        val tunnel = !direct && tunnel()
         // ReX VPN on (or connecting) but no way through it (OpenVPN, still connecting): wait, never go around it.
-        if (!tunnel && Core.state != Core.OFF)
+        if (!direct && !tunnel && Core.state != Core.OFF)
             throw Exception(if (Core.state == Core.ON) "not possible through this VPN config right now (OpenVPN)" else "the VPN is still connecting")
         var last: Throwable? = null
         // Connected: through the tunnel only ([tries] times), no silent fallback around the VPN.
@@ -138,8 +153,8 @@ object Installer {
     }
 
     /** One try: goes on after the bytes [f] already has. */
-    private fun download(apk: String, f: File, cancel: () -> Boolean, progress: (Int, Long) -> Unit) {
-        Net.fetch(apk, "ReXVPN-Updater", tries = 1) { h ->
+    private fun download(apk: String, f: File, direct: Boolean, cancel: () -> Boolean, progress: (Int, Long) -> Unit) {
+        Net.fetch(apk, "ReXVPN-Updater", tries = 1, direct = direct) { h ->
             var got = if (f.exists()) f.length() else 0L
             if (got > 0) h.setRequestProperty("Range", "bytes=$got-")
             h.setRequestProperty("Accept-Encoding", "identity")
@@ -243,7 +258,9 @@ object Installer {
                 val fromSaved = ready
                 var t = 0
                 while (!ready) {
-                    try { download(apk, f, cancel, progress); say("Checking the file…"); check(a, f, sha); ready = true }
+                    // through the VPN; every second try (or when the VPN can not be used) the normal internet
+                    val w = Net.ways(Net.tunnel())
+                    try { download(apk, f, w[t % w.size], cancel, progress); say("Checking the file…"); check(a, f, sha); ready = true }
                     catch (e: Throwable) {
                         if (e.message == "cancelled" || cancel()) throw Exception("cancelled")
                         val bad = e is Bad

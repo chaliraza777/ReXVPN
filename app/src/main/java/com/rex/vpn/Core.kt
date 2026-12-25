@@ -592,18 +592,18 @@ object Core {
     /** Download the domain lists for Block Ads (v2fly domain-list-community, ~2 MB). Returns an error or null. */
     fun downloadGeo(c: Context): String? = try {
         val tmp = java.io.File(c.filesDir, "$geoFile.part")
-        val h = URL("https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat").openConnection() as HttpURLConnection
-        h.connectTimeout = 15000; h.readTimeout = 30000; h.instanceFollowRedirects = true
-        h.setRequestProperty("User-Agent", "ReXVPN")
-        if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
-        h.inputStream.use { i ->
-            tmp.outputStream().use { o ->
-                val buf = ByteArray(65536); var total = 0L
-                while (true) {
-                    val k = i.read(buf); if (k < 0) break
-                    total += k
-                    if (total > 32_000_000) throw Exception("download too large")   // ~2 MB expected; never fill the phone
-                    o.write(buf, 0, k)
+        // like the app's own updates: through the VPN when it is on, else the normal way
+        Net.anyWay("https://github.com/v2fly/domain-list-community/releases/latest/download/dlc.dat", "ReXVPN") { h ->
+            if (h.responseCode != 200) throw Exception("HTTP " + h.responseCode)
+            h.inputStream.use { i ->
+                tmp.outputStream().use { o ->
+                    val buf = ByteArray(65536); var total = 0L
+                    while (true) {
+                        val k = i.read(buf); if (k < 0) break
+                        total += k
+                        if (total > 32_000_000) throw Exception("download too large")   // ~2 MB expected; never fill the phone
+                        o.write(buf, 0, k)
+                    }
                 }
             }
         }

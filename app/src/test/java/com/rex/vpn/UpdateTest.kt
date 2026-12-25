@@ -222,4 +222,35 @@ class UpdateTest {
         // beta mode off, build 195 test install: public 190 is older, not offered
         assertFalse(Update.parse(list, "1.0.31-beta.95", includePre = false, curVc = 195)!!.newer)
     }
+
+    // what tools/update_json.py writes
+    private val file = """{"tag_name": "v1.0.33", "prerelease": false, "draft": false, "html_url": "https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.33", "published_at": "2026-12-25T15:09:08Z", "body": "# ReX VPN\n\n- **New**: a \"thing\"\n\n<!-- vc:211 -->\n", "assets": [{"name": "ReXVPN-1.0.33.apk", "browser_download_url": "https://github.com/chaliraza777/ReXVPN/releases/download/v1.0.33/ReXVPN-1.0.33.apk", "digest": "sha256:2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881"}]}"""
+
+    @Test fun theReleasesOwnFileDecidesByBuildNumber() {
+        // the test build before the public release with the same number: offered
+        val a = Update.parse(file, "1.0.33-beta.110", false, 210)!!
+        assertTrue(a.newer); assertEquals("1.0.33", a.latest); assertEquals(211L, a.vc)
+        assertEquals("https://github.com/chaliraza777/ReXVPN/releases/download/v1.0.33/ReXVPN-1.0.33.apk", a.apk)
+        assertEquals(64, a.sha.length); assertEquals("• New: a \"thing\"", Update.highlights(a.notes))
+        assertFalse(Update.parse(file, "1.0.33", false, 211)!!.newer)          // the same build
+        assertFalse(Update.parse(file, "1.0.33-beta.120", false, 220)!!.newer) // a test build made later
+        assertTrue(Update.parse("[$file]", "1.0.32", true, 200)!!.newer)
+    }
+
+    @Test fun neverSaysLatestWhenItCanNotKnow() {
+        fun page(v: String, cur: String) = Update.unsure(Update.infoFromTagUrl("https://github.com/chaliraza777/ReXVPN/releases/tag/v$v", cur)!!, cur)
+        assertTrue(page("1.0.33", "1.0.33-beta.110")); assertTrue(page("1.0.33", "0.1.290"))
+        assertFalse(page("1.0.33", "1.0.33")); assertFalse(page("1.0.34", "1.0.33-beta.110")); assertFalse(page("1.0.33", "1.0.32")); assertFalse(page("1.0.32", "1.0.33-beta.110"))
+    }
+
+    @Test fun newestVersionsFromTheFeed() {
+        val f = """<entry><link href="https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.34-beta.2"/><title>x</title></entry>
+            <link href="https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.33"/><link href="https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.33"/>
+            <link href="https://github.com/other/ReXVPN/releases/tag/v9.9.9"/><link href="https://github.com/chaliraza777/ReXVPN/releases/tag/test"/>"""
+        assertEquals(listOf("v1.0.34-beta.2", "v1.0.33"), Update.tagsOf(f))
+    }
+
+    @Test fun theVpnFirstThenTheNormalInternet() {
+        assertEquals(listOf(false, true), Net.ways(true)); assertEquals(listOf(true), Net.ways(false))
+    }
 }
