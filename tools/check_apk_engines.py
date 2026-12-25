@@ -18,6 +18,8 @@ def check(path):
     bad = []
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
+        for n in names:
+            if n.startswith("assets/geo"): bad.append(n + " is not used, it only makes the app bigger")
         for abi, (cls, mach) in ABIS.items():
             for e in ENGINES:
                 n = "lib/%s/%s" % (abi, e)

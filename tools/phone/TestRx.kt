@@ -1,0 +1,32 @@
+package com.rex.vpn
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.util.Log
+
+/** Only for the phone check: copied into the test build there, never a part of a released APK.
+ *  Lines that end with "// new" are left out when the last public version is built to update from. */
+class TestRx : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        fun x(k: String) = i.getStringExtra(k) ?: ""
+        fun say(t: String) { Log.i("REX", "TEST $t") }
+        when (x("do")) {
+            "add" -> {
+                val link = String(java.util.Base64.getDecoder().decode(x("b64")))
+                Store.editProfiles(c) { l -> l.removeAll { it.id == x("id") }; l.add(Profile(x("id"), "default", link)) }
+                say("add " + (Node.parse(link)?.label ?: "NO"))
+            }
+            "go" -> { android.net.VpnService.prepare(c.applicationContext); Store.select(c, x("id")); if (Core.state == Core.OFF) TunService.start(c) else TunService.switchTo(c); say("go") }
+            "stop" -> { TunService.stop(c); say("stop") }
+            "list" -> say("list " + Store.profiles(c).map { it.id + ":" + it.link.hashCode() }.sorted().joinToString(",") + " used=" + (Store.profiles(c).sumOf { it.used } > 0) + " selected=" + Store.selected(c)?.id)
+            "check" -> Update.check(c) { u -> say("check " + (if (u == null) "NO ANSWER" else "ok " + u.latest)) }
+            "download" -> Thread {
+                val f = java.io.File(c.cacheDir, "t.part"); f.delete(); var r = "FAILED"
+                val m = Installer::class.java.declaredMethods.first { it.name == "download" }.apply { isAccessible = true }
+                for (d in Net.ways(Net.tunnel())) try { m.invoke(Installer, x("u"), f, d, { false }, { _: Int, _: Long -> }); r = "ok " + (if (d) "normal internet" else "vpn"); break } catch (e: java.lang.reflect.InvocationTargetException) { } // new
+                say("download " + r + " " + f.length()); f.delete()
+            }.start()
+        }
+    }
+}

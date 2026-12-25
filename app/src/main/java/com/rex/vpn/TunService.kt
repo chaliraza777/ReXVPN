@@ -634,11 +634,36 @@ class TunService : VpnService() {
     }
 
     /** OpenVPN asks for the VPN interface with its address, routes and DNS: make it, close the old one after. */
-    private fun openOvpnTun(g: Int, n: Node, s: Ovpn.Spec): ParcelFileDescriptor? = synchronized(lock) {
+    private fun openOvpnTun(g: Int, n: Node, s: Ovpn.Spec): ParcelFileDescriptor? {
+        if (synchronized(lock) { tun == null }) {
+            // In the first moment of a new VPN Android asks its DNS server AROUND the VPN, keeps that connection and
+            // then waits for it: "connected", but no website opens. So the VPN starts with a DNS address that exists
+            // nowhere, and gets the real servers when Android has the VPN fully in place.
+            ovpnTun(g, n, s, true) ?: return null
+            waitVpnThere(g)
+        }
+        return ovpnTun(g, n, s, false)
+    }
+
+    /** Until Android lists the new VPN (2 s at most). */
+    private fun waitVpnThere(g: Int) {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        while (alive(g) && android.os.SystemClock.elapsedRealtime() - t0 < 2000) {
+            @Suppress("DEPRECATION")
+            if (try { cm.allNetworks.any { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true } } catch (e: Exception) { true }) break
+            Thread.sleep(50)
+        }
+        if (alive(g)) Thread.sleep(400)   // its routes and rules come right after it
+    }
+
+    private fun ovpnTun(g: Int, n: Node, s: Ovpn.Spec, first: Boolean): ParcelFileDescriptor? = synchronized(lock) {
         if (!alive(g)) return null
         try {
-            Core.log("Preparing VPN routes")
-            Core.log(SshLog.customDns(s.dns.ifEmpty { Core.dns(this) }))
+            if (!first) {
+                Core.log("Preparing VPN routes")
+                Core.log(SshLog.customDns(s.dns.ifEmpty { Core.dns(this) }))
+            }
             val b = Builder()
             b.setSession(n.name.ifEmpty { "ReX VPN" })
             b.setMtu(s.mtu.coerceIn(1280, 1500))
@@ -648,14 +673,14 @@ class TunService : VpnService() {
             if (s.routes.isEmpty()) b.addRoute("0.0.0.0", 0)
             for ((a, p) in s.routes) try { b.addRoute(a, p) } catch (e: Exception) { Core.log("OpenVPN: route $a/$p skipped") }
             for ((a, p) in s.routes6) try { b.addRoute(a, p) } catch (e: Exception) { }
-            for (d in s.dns.ifEmpty { Core.dns(this) }) try { b.addDnsServer(d) } catch (e: Exception) { }
+            for (d in if (first) listOf(Core.TUN_DNS) else s.dns.ifEmpty { Core.dns(this) }) try { b.addDnsServer(d) } catch (e: Exception) { }
             if (s.domain.isNotEmpty()) try { b.addSearchDomain(s.domain) } catch (e: Exception) { }
             apps(b)
             val fd = b.establish() ?: return null
             val old = tun
             tun = fd
             try { old?.close() } catch (e: Exception) { }
-            Core.log("VPN address " + s.ip + "/" + s.prefix + " · DNS " + s.dns.ifEmpty { Core.dns(this) }.joinToString(", "))
+            if (!first) Core.log("VPN address " + s.ip + "/" + s.prefix + " · DNS " + s.dns.ifEmpty { Core.dns(this) }.joinToString(", "))
             fd
         } catch (e: Fatal) { Core.log(e.message ?: "VPN interface refused"); null
         } catch (e: Exception) { Core.log("OpenVPN: VPN interface: " + (e.message ?: "error")); null }

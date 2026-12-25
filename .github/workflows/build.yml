@@ -48,6 +48,8 @@ jobs:
           # pinned release + checksum: a changed file never gets into a signed APK
           curl -fsSL --retry 3 -o app/libs/libv2ray.aar https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.11/libv2ray.aar
           echo "228e169a49c44a7f49474c8eff900201c035f2e1abe16088dfeeaee491544d20  app/libs/libv2ray.aar" | sha256sum -c -
+          # its geoip / geosite lists (7.5 MB) are not used: the app downloads its own list, only when it is wanted
+          zip -qd app/libs/libv2ray.aar 'assets/geo*'
           ls -la app/libs
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5 (pinned)
@@ -230,8 +232,13 @@ jobs:
             out/notes.md
             out/update.json
 
+  # The steps every published build must pass on a real Android (docs/RELEASE-STEPS.md), next to the build.
+  phone:
+    if: contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[beta]')
+    uses: ./.github/workflows/phone-check.yml
+
   release:
-    needs: build
+    needs: [build, phone]
     if: contains(github.event.head_commit.message, '[release]') || contains(github.event.head_commit.message, '[beta]')
     runs-on: ubuntu-26.04
     permissions:
