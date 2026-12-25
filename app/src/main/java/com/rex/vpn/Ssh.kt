@@ -861,7 +861,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
 
     private fun finish(raw: Socket, inp0: InputStream, out0: OutputStream, useWs: Boolean, tls: Socket? = null,
                        payloadSent: Boolean = false): Socket {
-        var inp = inp0; var out = out0
+        // many small reads (packet and frame headers) are served from memory
+        var inp: InputStream = java.io.BufferedInputStream(inp0, 65536); var out = out0
         if (useWs && payloadSent) {
             // The payload already went to the proxy: no second request, just see how the server talks.
             val (i2, ws) = detectFraming(inp, tls ?: raw, assumeRaw = true)
@@ -1010,8 +1011,10 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
 }
 
 /** One opened TCP stream to a destination (SSH channel or SOCKS5 CONNECT). */
-/** The most one connection may have on its way or waiting: 4 MB for full speed on far servers, less on phones with little memory. */
-internal val SSH_WINDOW: Int = (Runtime.getRuntime().maxMemory() / 64).coerceIn(1L shl 20, 4L shl 20).toInt()
+/** The most one connection may have on its way or waiting (it starts with 2 MB and grows): 8 MB for full speed on far servers. */
+internal val SSH_WINDOW: Int = sshWindow(Runtime.getRuntime().maxMemory())
+/** 4 MB on phones that give an app little memory. */
+internal fun sshWindow(heap: Long): Int = if (heap < (200L shl 20)) 4 shl 20 else 8 shl 20
 
 class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit)
 
@@ -1232,6 +1235,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
         if (!quiet && !factory.bannerLogged) ses.serverVersion?.takeIf { it.isNotBlank() }
             ?.let { Core.log("Server version: " + SshLog.sanitize(it, listOf(pw), 120)) }
         if (!quiet) Core.log("SSH login OK ($label)")
+        if (!quiet) Core.log("SSH window: grows up to " + (SSH_WINDOW shr 20) + " MB")
         val ss = SshSocks({ session }, relay = relay)
         ss.start()
         socks = ss
