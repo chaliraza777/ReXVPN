@@ -17,21 +17,16 @@ $R tc qdisc replace dev r1 root netem delay 50ms rate 300mbit limit 6000; $R tc 
 $S sysctl net.ipv4.tcp_congestion_control
 $S /usr/sbin/sshd -f /tmp/sshd.conf; $S nohup ./bt servers >/dev/null 2>&1 &
 sleep 1; J=$(which java); H=10.1.0.1
-m() { timeout 60 $P ./bt measure "$@"; }
-m - "line itself (no VPN)" $H 6
+./engine/ssh/build.sh $PWD/rexssh amd64 | tail -1 || { echo RESULT engine build failed; exit 0; }
+m() { timeout 70 $P ./bt measure "$@"; }
 $P nohup ./bt go-ssh $H:2222 127.0.0.1:1081 >/dev/null 2>&1 &
 $P nohup $J -cp out:jsch.jar Chain $H 2222 1082 8 > ch.log 2>&1 &
-$P nohup $J -cp out:jsch.jar Chain $H 2222 1083 2 > ch2.log 2>&1 &
-cat > c.json <<C
-{"log":{"loglevel":"warning"},"inbounds":[{"listen":"127.0.0.1","port":1084,"protocol":"socks","settings":{"udp":true}}],"outbounds":[{"protocol":"socks","settings":{"address":"127.0.0.1","port":1082,"user":"u","pass":"p"}}]}
-C
-$P nohup ./xray run -c c.json > xr.log 2>&1 &
-sleep 4
-for k in 1 2; do
-m 127.0.0.1:1081 "Go SSH (native, like NetMod)" $H 6
-m 127.0.0.1:1082 "our Java SSH, window to 8 MB" $H 6
-m 127.0.0.1:1083 "our Java SSH, window 2 MB" $H 6
-m 127.0.0.1:1084 "our Java SSH 8 MB behind Xray" $H 6
-done
-m 127.0.0.1:1081 "Go SSH, 1 download" $H 1; m 127.0.0.1:1082 "our Java SSH, 1 download" $H 1
-cat ch.log xr.log | tail -5
+chmod 777 .; $P nohup ./bt rex $PWD/rexssh $H:2222 r1 direct 16777216 > r1.log 2>&1 &
+$P nohup ./bt rex $PWD/rexssh $H:2222 r2 bridge 16777216 > r2.log 2>&1 &
+sleep 4; echo "ports $(cat r1) $(cat r2)"
+all() { m 127.0.0.1:1081 "$1 Go SSH like NetMod" $H $2; m 127.0.0.1:1082 "$1 our Java SSH (now)" $H $2; m 127.0.0.1:$(cat r1) "$1 NEW engine" $H $2; }
+line() { $R tc qdisc replace dev r1 root netem delay $1 rate $2 limit $3; $R tc qdisc replace dev r0 root netem delay $1 rate $4 limit $5; }
+echo "RESULT == 100 ms, 300/60 Mbps"; all "6 conns" 6; m 127.0.0.1:$(cat r2) "6 conns NEW engine, TLS/WS way" $H 6; all "1 conn " 1; all "20 conns" 20
+line "50ms 8ms 25% distribution normal" 200mbit 6000 40mbit 3000; echo "RESULT == 100 ms, 200/40 Mbps, jumpy like 5G"; all "8 conns" 8; all "1 conn " 1
+line "50ms loss 0.05%" 200mbit 6000 40mbit 3000; echo "RESULT == 100 ms, 200 Mbps, some loss"; all "8 conns" 8
+echo "RESULT cpu seconds: $(ps -eo comm,time | grep -E ' ?(bt|java|rexssh)' | tr '\n' ' ')"; cat r1.log r2.log ch.log | tail -12 | sed 's/^/RESULT log /'

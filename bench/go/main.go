@@ -3,14 +3,19 @@ package main
 // Bench tool: "go-ssh" = a SOCKS5 proxy over one x/crypto/ssh connection (what native apps do),
 // "servers" = echo / endless source / sink, "measure" = ping and speed through a SOCKS5 port or straight.
 import (
+	"bufio"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"sort"
 	"strconv"
+	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -179,10 +184,59 @@ func measure(tag, host string, conns int) {
 	u, up := run(9011, true)
 	fmt.Printf("RESULT %-34s idle ping %-12s open+ping %-12s | down %4.0f Mbps ping %-14s | up %3.0f Mbps ping %s\n", tag, med(idle), med(open), d, dp, u, up)
 }
+// rex starts the app's engine like the app does, and writes its port to a file.
+func rex(bin, addr, out, how, win string) {
+	p := "/tmp/" + out + ".sock"
+	os.Remove(p)
+	cmd := exec.Command(bin, p)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	must(cmd.Start())
+	dial := func() *net.UnixConn {
+		for i := 0; i < 200; i++ {
+			if c, e := net.Dial("unix", p); e == nil {
+				return c.(*net.UnixConn)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		must(fmt.Errorf("engine did not start"))
+		return nil
+	}
+	ctl := dial()
+	way, e := net.Dial("tcp", addr)
+	must(e)
+	line := []byte(`{"user":"rexbench","pass":"rexbench","su":"u","sp":"p","maxwin":` + win + `,"limitms":15000,"say":true,"alive":30,"direct":` + strconv.FormatBool(how == "direct") + "}\n")
+	if how == "direct" {
+		f, _ := way.(*net.TCPConn).File()
+		ctl.WriteMsgUnix(line, syscall.UnixRights(int(f.Fd())), nil)
+		f.Close()
+	} else {
+		ctl.Write(line)
+		d := dial()
+		r, _ := way.(*net.TCPConn).SyscallConn()
+		r.Control(func(fd uintptr) { syscall.SetsockoptInt(int(fd), 6, 25, 256<<10) })
+		go io.Copy(d, way)
+		go io.Copy(way, d)
+	}
+	in := bufio.NewScanner(ctl)
+	for in.Scan() {
+		w, b, _ := strings.Cut(in.Text(), " ")
+		x, _ := base64.StdEncoding.DecodeString(b)
+		switch w {
+		case "HOSTKEY":
+			ctl.Write([]byte("OK\n"))
+		case "READY":
+			os.WriteFile(out, x, 0o644)
+		default:
+			fmt.Println(out, w, string(x))
+		}
+	}
+}
 func main() {
 	switch os.Args[1] {
 	case "servers":
 		servers()
+	case "rex":
+		rex(os.Args[2], os.Args[3], os.Args[4], os.Args[5], os.Args[6])
 	case "go-ssh":
 		gossh(os.Args[2], os.Args[3])
 	case "measure":
