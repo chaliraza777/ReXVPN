@@ -24,9 +24,8 @@ $P nohup $J -cp out:jsch.jar Chain $H 2222 1082 8 > ch.log 2>&1 &
 chmod 777 .; $P nohup ./bt rex $PWD/rexssh $H:2222 r1 direct 16777216 > r1.log 2>&1 &
 $P nohup ./bt rex $PWD/rexssh $H:2222 r2 bridge 16777216 > r2.log 2>&1 &
 sleep 4; echo "ports $(cat r1) $(cat r2)"
-all() { m 127.0.0.1:1081 "$1 Go SSH like NetMod" $H $2; m 127.0.0.1:1082 "$1 our Java SSH (now)" $H $2; m 127.0.0.1:$(cat r1) "$1 NEW engine" $H $2; }
+n() { sleep 6; m 127.0.0.1:$(cat r1) "$1 NEW engine" $H $2; }
 line() { $R tc qdisc replace dev r1 root netem delay $1 rate $2 limit $3; $R tc qdisc replace dev r0 root netem delay $1 rate $4 limit $5; }
-echo "RESULT == 100 ms, 300/60 Mbps"; all "6 conns" 6; m 127.0.0.1:$(cat r2) "6 conns NEW engine, TLS/WS way" $H 6; all "1 conn " 1; all "20 conns" 20
-line "50ms 8ms 25% distribution normal" 200mbit 6000 40mbit 3000; echo "RESULT == 100 ms, 200/40 Mbps, jumpy like 5G"; all "8 conns" 8; all "1 conn " 1
-line "50ms loss 0.05%" 200mbit 6000 40mbit 3000; echo "RESULT == 100 ms, 200 Mbps, some loss"; all "8 conns" 8
+echo "RESULT == 100 ms, 300/60 Mbps"; n "1 conn " 1; n "6 conns" 6
+line "50ms 8ms 25% distribution normal" 200mbit 6000 40mbit 3000; echo "RESULT == jumpy like 5G"; n "1 conn " 1; n "8 conns" 8; sleep 6; m 127.0.0.1:1081 "8 conns Go SSH like NetMod" $H 8
 echo "RESULT cpu seconds: $(ps -eo comm,time | grep -E ' ?(bt|java|rexssh)' | tr '\n' ' ')"; cat r1.log r2.log ch.log | tail -12 | sed 's/^/RESULT log /'
