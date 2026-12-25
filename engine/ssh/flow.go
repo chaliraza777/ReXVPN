@@ -21,7 +21,8 @@ type Flow struct {
 	got    int64         // bytes in it
 	rates  [16]float64   // bytes per second in the last slices
 	at     int
-	rate   float64 // the best of them
+	rate   float64   // the best of them
+	grew   time.Time // when that last went up a good bit: a download that just started is still finding its speed
 	active map[*channel]time.Time
 	max    int64 // for all channels together
 	Top    float64
@@ -93,11 +94,15 @@ func (f *Flow) data(c *channel, n int) {
 		f.at = (f.at + 1) % len(f.rates)
 		f.rates[f.at] = 0
 	}
-	f.rates[f.at] = r
-	f.rate = 0
+	best := 0.0
 	for _, x := range f.rates {
-		f.rate = max(f.rate, x)
+		best = max(best, x)
 	}
+	if r > best*1.15 {
+		f.grew = now
+	}
+	f.rates[f.at] = r
+	f.rate = max(best, r)
 	for k, t := range f.active {
 		if now.Sub(t) > max(3*f.min, 400*time.Millisecond) {
 			delete(f.active, k)
@@ -109,7 +114,11 @@ func (f *Flow) data(c *channel, n int) {
 }
 
 func (f *Flow) total() int64 {
-	return min(max(int64(2*f.rate*f.min.Seconds())+(512<<10), 1<<20), f.max)
+	gain := 2.0
+	if time.Since(f.grew) < 3*flowSlice {
+		gain = 4 // the speed is still going up: do not hold it back
+	}
+	return min(max(int64(gain*f.rate*f.min.Seconds())+(512<<10), 1<<20), f.max)
 }
 
 // want is the window that c should have now.

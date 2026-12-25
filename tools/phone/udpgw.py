@@ -31,6 +31,16 @@ def echo():
     """A "game server": answers every packet."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('0.0.0.0', 5555))
     while 1: d, a = s.recvfrom(65000); s.sendto(b'pong ' + d, a)
-threading.Thread(target=echo, daemon=True).start()
+def echo_tcp(c):
+    try:
+        while 1:
+            d = c.recv(4096)
+            if not d: break
+            c.sendall(d)
+    except OSError: pass
+def serve_tcp():
+    l = socket.create_server(('0.0.0.0', 5556), backlog=50)
+    while 1: c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=echo_tcp, args=(c,), daemon=True).start()
+threading.Thread(target=echo, daemon=True).start(); threading.Thread(target=serve_tcp, daemon=True).start()
 l = socket.create_server(('127.0.0.1', 7300), backlog=50)
 while 1: c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=client, args=(c,), daemon=True).start()

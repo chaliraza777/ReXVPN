@@ -42,6 +42,9 @@ def page(wait):
 def udp():
     """A packet to a "game server" that only the VPN server can reach, and its answer."""
     return any("pong hi" in sh("(echo hi; sleep 2) | timeout 4 nc -4 -u -w 2 203.0.113.7 5555", 8) for _ in range(3))
+def ping():
+    """Round trips inside the VPN (10th/50th/90th percent): sent often, then with pauses."""
+    host("adb push /tmp/engines/lat /data/local/tmp/lat"); return sh("chmod 755 /data/local/tmp/lat; /data/local/tmp/lat 203.0.113.7:5556", 40).strip()
 def tunnel(): return bool(sh("ip -o addr show | grep -E 'tun[0-9]'"))
 def step(name, ok, more=""):
     DONE.append(name); say(("PASS  " if ok else "FAIL  ") + name + (f"  ({more})" if more else ""))
@@ -98,6 +101,7 @@ for k, name in KINDS:
     if k.startswith("ssh"): ok = ok and logged("SSH engine: fast", 0, 1) and not any("using the classic one" in l for l in LOG)
     step(name + ": connects and a page opens", ok, why)
     if k in ("ssh", "sshwst", "v2"): step(name + ": UDP (games, calls)", udp())
+    if k in ("ssh", "sshwst", "v2"): say("      ping inside the VPN: " + ping())
     if k in ("ssh", "sshwst", "v2", "ovpn", "wg", "dnstt"): r = do("check", 60); step(name + ": update check", r.startswith("ok"), r)
     if k in ("ssh", "ovpn"): r = do("download", 180, u=APK); step(name + ": update download", r.startswith("ok"), r)
     off()
@@ -105,7 +109,7 @@ for k, name in KINDS:
 say("--- 3. staying connected")
 connect("ssh"); ok, why = connect("v2"); step("switch to another config while connected", ok, why)
 ok, why = connect("ssh"); step("and back", ok, why)
-do("set", k="sshengine", v="Classic"); off(); n = len(LOG); ok, why = connect("sshtls"); step("SSH with the classic engine", ok and logged("SSH engine: classic", n, 1), why); off(); do("set", k="sshengine", v="Fast"); connect("ssh")
+do("set", k="sshengine", v="Classic"); off(); n = len(LOG); ok, why = connect("sshtls"); step("SSH with the classic engine", ok and logged("SSH engine: classic", n, 1), why); say("      ping inside the VPN: " + ping()); off(); do("set", k="sshengine", v="Fast"); connect("ssh")
 sh("input keyevent SLEEP"); time.sleep(25); s = page(10); sh("input keyevent WAKEUP"); sh("wm dismiss-keyguard"); step("phone locked for 25 s: still connected", s is not None)
 sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("cmd connectivity airplane-mode disable"); s = page(60)
 step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")

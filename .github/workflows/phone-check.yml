@@ -64,7 +64,7 @@ jobs:
           mkdir -p /tmp/ovout; cp /tmp/ovpn/b/openvpn /tmp/ovout/libovpn.so
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4 (pinned)
         id: go
-        with: { path: /tmp/engines, key: "go-engines-x86_64-2-${{ hashFiles('tools/*_patch.py', 'tools/qpin.go', 'engine/ssh/**') }}" }
+        with: { path: /tmp/engines, key: "go-engines-x86_64-2-${{ hashFiles('tools/*_patch.py', 'tools/qpin.go', 'tools/phone/lat.go', 'engine/ssh/**') }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5 (pinned)
         if: steps.go.outputs.cache-hit != 'true'
         with: { go-version: '1.20.14', cache: false }
@@ -88,7 +88,7 @@ jobs:
           git init -q /tmp/vay && git -C /tmp/vay fetch -q --depth 1 https://github.com/net2share/vaydns a0ff70110d5e96686ab8f4c8e1c44cd09be07a75 && git -C /tmp/vay checkout -q FETCH_HEAD
           cp tools/qpin.go /tmp/vay/vaydns-client/; cd /tmp/vay
           go build -trimpath -ldflags "-s -w" -o /tmp/engines/libvaydns.so ./vaydns-client; go build -o /tmp/engines/vaydns-server ./vaydns-server
-          cd "$GITHUB_WORKSPACE"; env -u GOBIN -u GOFLAGS ./engine/ssh/build.sh /tmp/engines/librexssh.so amd64; ls -la /tmp/engines
+          cd "$GITHUB_WORKSPACE"; env -u GOBIN -u GOFLAGS ./engine/ssh/build.sh /tmp/engines/librexssh.so amd64; env -u GOBIN -u GOFLAGS go build -o /tmp/engines/lat tools/phone/lat.go; ls -la /tmp/engines
       - name: Test builds (x86_64), the new one and the last public one
         env:
           GH_TOKEN: ${{ github.token }}
