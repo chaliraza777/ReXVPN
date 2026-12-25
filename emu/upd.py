@@ -119,10 +119,10 @@ APK="https://github.com/chaliraza777/ReXVPN/releases/latest/download/ReXVPN-1.0.
 def who(stop,seen):
     """Which program on the server side talks to GitHub: sshd / xray / openvpn = through the VPN, qemu = around it."""
     while not stop.is_set():
-        for l in subprocess.run("ss -Htnp state established '( dport = :443 )'",shell=True,capture_output=True,text=True).stdout.splitlines():
+        for l in subprocess.run("sudo ss -Htnp state established '( dport = :443 )'",shell=True,capture_output=True,text=True).stdout.splitlines():
             m=re.search(r'users:\(\("([^"]+)"',l); f=l.split()
             if m: seen.setdefault(m.group(1),set()).add(f[3])
-        time.sleep(0.05)
+        time.sleep(0.1)
 import threading as th
 def job(what,wait=200,**kw):
     n=len(LAST); stop=th.Event(); seen={}; w=th.Thread(target=who,args=(stop,seen),daemon=True); w.start(); rx(do=what,**kw); s=time.time(); r='NOTHING'
@@ -130,14 +130,16 @@ def job(what,wait=200,**kw):
         x=[l for l in LAST[n:] if 'TEST '+what in l]
         if x: r=x[-1].split('TEST ',1)[1]; break
         time.sleep(0.3)
-    stop.set(); w.join(); time.sleep(1); return r,{a:len(b) for a,b in seen.items() if a in('sshd','sshd-session','xray','openvpn','netsimd') or 'qemu' in a}
+    stop.set(); w.join(); time.sleep(1); return r,{a:len(b) for a,b in seen.items() if a in('sshd','sshd-session','xray','openvpn','netsimd') }
 def block(on):
     subprocess.run("sudo sed -i '/api.github.com/d' /etc/hosts"+(" ; echo '127.0.0.1 api.github.com' | sudo tee -a /etc/hosts" if on else ""),shell=True,stdout=subprocess.DEVNULL)
-for tag in ('old','new'):
-    say("##### "+tag); block(False); subprocess.run(f"adb install -r -g /tmp/{tag}.apk",shell=True); setup()
-    sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6); rx(do='add',id=k,b64=link); time.sleep(3); rx(do='go',id=k); time.sleep(14); say("page "+str(net(8)))
-    say(f"RES {tag} check: "+str(job('upd',60)))
-    say(f"RES {tag} download: "+str(job('get',240,u=APK)))
-    say(f"RES {tag} ad list: "+str(job('geo',90)))
-    block(True); say(f"RES {tag} check, api limit used up: "+str(job('upd',60))); block(False)
-    rx(do='stop'); time.sleep(6); say(f"RES {tag} vpn off check: "+str(job('upd',60)))
+
+def on(): rx(do='go',id=k); time.sleep(14); say("page "+str(net(8)))
+subprocess.run("adb install -r -g /tmp/new.apk",shell=True); setup(); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6); rx(do='add',id=k,b64=link); time.sleep(3); on()
+def real(t): n=len(LAST); r=job('real',240,u=APK); say(f"RES {t} download: "+str(r)+' '+' '.join(x.split('REAL ')[1] for x in LAST[n:] if 'REAL ' in x))
+say("RES vpn on, check: "+str(job('upd',90))); real("vpn on,"); say("RES vpn on, ad list: "+str(job('geo',90)))
+rx(do='stop'); time.sleep(6); say("RES vpn off, check: "+str(job('upd',90)))
+rx(do='go',id=k); time.sleep(0.3); say("RES while connecting, check: "+str(job('upd',90))); time.sleep(12); say("page "+str(net(8)))
+# the server loses its internet: the VPN is "connected", but nothing goes through it
+subprocess.run("sudo pkill -STOP -x xray; sudo pkill -STOP -f sshd; sudo pkill -STOP -x openvpn; ps -eo user,stat,comm | grep -E 'xray|sshd|qemu|openvpn' | sort | uniq -c",shell=True)
+say("RES dead vpn, check: "+str(job('upd',120))); real("dead vpn,"); say("RES dead vpn, ad list: "+str(job('geo',120)))

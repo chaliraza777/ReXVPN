@@ -91,6 +91,14 @@ class TestRx : BroadcastReceiver() {
                 val r = try { Net.fetch(i.getStringExtra("u")!!, "ReXVPN-Updater", tries = 1) { h -> var n = 0L; val code = h.responseCode; h.inputStream.use { x -> val b = ByteArray(65536); while (true) { val k = x.read(b); if (k < 0) break; n += k } }; "HTTP " + code + " " + n + " bytes" } } catch (e: Throwable) { "ERROR " + e }
                 Log.i("REX", "TEST get " + r + " in " + (System.currentTimeMillis() - t0) + " ms")
             }.start()
+            "real" -> Thread {   // the updater's own download code, both ways
+                val f = java.io.File(c.cacheDir, "t.part"); f.delete()
+                val m = Installer::class.java.declaredMethods.first { it.name == "download" }.apply { isAccessible = true }
+                for (d in Net.ways(Net.tunnel())) { val t0 = System.currentTimeMillis()
+                    val r = try { m.invoke(Installer, i.getStringExtra("u")!!, f, d, { false }, { _: Int, _: Long -> }); "ok " + f.length() } catch (e: java.lang.reflect.InvocationTargetException) { "ERROR " + e.targetException }
+                    Log.i("REX", "REAL " + (if (d) "normal internet " else "vpn ") + r + " in " + (System.currentTimeMillis() - t0) + " ms"); if (r.startsWith("ok")) break }
+                Log.i("REX", "TEST real " + f.length()); f.delete()
+            }.start()
             "geo" -> Thread { java.io.File(c.filesDir, Core.geoFile).delete(); Log.i("REX", "TEST geo " + (Core.downloadGeo(c) ?: "ok")) }.start()
             "set" -> { Store.setStr(c, i.getStringExtra("k")!!, i.getStringExtra("v")!!) }
         }
