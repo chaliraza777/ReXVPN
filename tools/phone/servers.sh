@@ -50,7 +50,7 @@ nohup /tmp/engines/dnstt-server -udp :5302 -privkey-file d1.key v.test.lan 127.0
 nohup /tmp/engines/vaydns-server -udp :5301 -privkey-file d2.key -domain y.test.lan -upstream 127.0.0.1:20022 > /tmp/out/vay.log 2>&1 &
 echo "rexdns://dnstt/rexu:rexpass1@t.test.lan?ns=t.test.lan&res=$H%3A5300&pubkey=$(cat d1.pub)#SLOWDNS" > dnstt.link
 echo "rexdns://vay/rexu:rexpass1@y.test.lan?ns=y.test.lan&res=$H%3A5301&pubkey=$(cat d2.pub)#VAYDNS" > vay.link
-echo "rexdns://v2dns/$U@v.test.lan?ns=v.test.lan&res=$H%3A5302&pubkey=$(cat d1.pub)#V2DNS" > v2dns.link
+echo "rexdns://v2dns/$U@v.test.lan?ns=v.test.lan&res=$H%3A5302&pubkey=$(cat d1.pub)&fe=1#V2DNS" > v2dns.link
 useradd -m -s /bin/bash rexu || true; echo 'rexu:rexpass1' | chpasswd
 mkdir -p /run/sshd; ssh-keygen -A
 printf 'Port 20022\nPasswordAuthentication yes\nUsePAM yes\nAllowTcpForwarding yes\nPidFile /tmp/srv/sshd.pid\n' > sshd.conf
