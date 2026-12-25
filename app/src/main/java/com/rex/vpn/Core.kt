@@ -324,7 +324,7 @@ object Core {
     fun config(c: Context, n: Node, tun: Boolean, localPort: Int = 0, more: List<Int> = listOf()): String {
         val frag = Store.flag(c, "frag", false) && !game(c)
         val o = JSONObject()
-        o.put("log", JSONObject().put("loglevel", "info"))
+        o.put("log", JSONObject().put("loglevel", Store.str(c, "loglevel", "warning")))
         o.put("stats", JSONObject())
         o.put("policy", JSONObject()
             .put("levels", JSONObject().put("8", JSONObject().put("handshake", 4).put("connIdle", 300).put("uplinkOnly", 1).put("downlinkOnly", 1)))
