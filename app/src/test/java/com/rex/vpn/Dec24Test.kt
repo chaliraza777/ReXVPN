@@ -129,4 +129,21 @@ class Dec24Test {
     @Test fun sshWindowFitsThePhone() {
         assertEquals(4 shl 20, sshWindow(128L shl 20)); assertEquals(8 shl 20, sshWindow(256L shl 20)); assertEquals(8 shl 20, sshWindow(512L shl 20))
     }
+
+    /** A server that is gone: writing to it waits for minutes. Stop (and the reconnect after it) must not. */
+    @Test fun stopNeverWaitsForADeadServer() {
+        val stuck = java.util.concurrent.CountDownLatch(1); val asked = java.util.concurrent.CountDownLatch(1)
+        val out = object : java.io.OutputStream() {
+            override fun write(b: Int) {}
+            override fun close() { asked.countDown(); stuck.await() }
+        }
+        val silent = object : java.io.InputStream() { override fun read(): Int { stuck.await(); return -1 } }
+        val r = UdpRelay { UdpGwClient(silent, out, { _, _, _, _ -> }).also { it.start() } }
+        assertNotNull(r.associate())
+        val t0 = System.nanoTime(); r.stop(); val ms = (System.nanoTime() - t0) / 1_000_000
+        assertTrue("it was closed", asked.await(1, java.util.concurrent.TimeUnit.SECONDS)); assertTrue("stop took $ms ms", ms < 3000)
+        val t1 = System.nanoTime(); atMost(200) { stuck.await() }; assertTrue((System.nanoTime() - t1) / 1_000_000 < 3000)
+        var done = false; atMost(5000) { done = true }; assertTrue(done)
+        stuck.countDown()
+    }
 }
