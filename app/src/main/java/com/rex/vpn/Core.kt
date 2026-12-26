@@ -533,7 +533,7 @@ object Core {
     fun tcpPing(n: Node): Pair<Int, String> {
         if (n.net != "tcp") return icmpPing(n.addr).let { it to (if (it > 0) "" else "UDP: no ping reply") }
         return try {
-            val a = java.net.InetSocketAddress(java.net.InetAddress.getByName(n.addr), n.port)
+            val a = java.net.InetSocketAddress(java.net.InetAddress.getByName(n.frontAddr), n.frontPort)
             var best = -1
             repeat(2) {
                 val t0 = System.nanoTime()

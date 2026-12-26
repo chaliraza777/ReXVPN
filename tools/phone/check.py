@@ -7,6 +7,7 @@ T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
 KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("sshtls", "SSH TLS"), ("sshproxy", "SSH HTTP proxy"), ("v2", "VLESS"), ("ovpn", "OpenVPN"), ("ovtls", "OpenVPN SSL"), ("ovws", "OpenVPN WebSocket"), ("ovwsf", "OpenVPN WebSocket, frames"), ("ovwst", "OpenVPN WebSocket + SSL"),
          ("ovpx", "OpenVPN HTTP proxy"), ("ovpxt", "OpenVPN HTTP proxy + SSL"), ("ovpxw", "OpenVPN HTTP proxy + WebSocket"), ("ovpxwt", "OpenVPN HTTP proxy + WebSocket + SSL"),
+         ("ovpay", "OpenVPN WebSocket, payload"), ("ovpayx", "OpenVPN HTTP proxy + WebSocket + SSL, payload"),
          ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
          ("dnstt", "SlowDNS"), ("vay", "VayDNS"), ("v2dns", "V2Ray + DNS"), ("socks", "SOCKS5"), ("http", "HTTP proxy")]
 
@@ -163,6 +164,18 @@ do("go", id="ssh"); time.sleep(3); do("stop"); ok, why = connect("v2"); step("St
 say("--- 5. off means off")
 r = do("check", 40); off(); time.sleep(2)
 step("stop: the VPN is gone", not tunnel()); r = do("check", 40); step("update check with the VPN off", r.startswith("ok"), r)
+# The form of an OpenVPN config in WebSocket: a payload box made from the file, no path and host; saving changes nothing
+sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(3); was = do("link", id="ovpxwt"); do("edit", id="ovpxwt"); time.sleep(4); xml = ""
+for _ in range(3):
+    xml = screen()
+    if "Payload" in xml: break
+    time.sleep(2)
+m = re.search(r'content-desc="[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+step("OpenVPN form: the payload box is filled in, no path and host", "Payload" in xml and "GET /ws HTTP/1.1[crlf]Host: [host]" in xml and 'text="Path"' not in xml and "Proxy port" in xml, was)
+size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
+save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)   # the tick at the top right
+if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
+now = do("link", id="ovpxwt"); step("OpenVPN form: saving without a change changes nothing", bool(save) and "wsproxytls" in now and sorted(now.split("?")[1].split("&")) == sorted(was.split("?")[1].split("&")) and "Payload" not in screen(), now)
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""

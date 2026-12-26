@@ -505,6 +505,7 @@ class EditActivity : Base() {
                 if (n.name.isEmpty()) n.name = m.name
                 toast("UUID filled from the V2Ray link"); draw()
             }
+            m != null && m.type == "ovpn" && n.type == "ovpn" -> { keepOvpn(); loadOvpn(m); toast("Loaded " + n.label); draw() }
             m != null -> {
                 val keep = n.name
                 n = m
@@ -550,21 +551,36 @@ class EditActivity : Base() {
             keepOvpn()
             if (n.addr.isEmpty()) Node.ovpnConf(n.extra, "")?.let { x -> n.addr = x.addr }
             if (n.way.isEmpty() && it.isNotEmpty()) n.insecure = true   // like a new SSH config
-            if (it.isNotEmpty() && (n.way.isEmpty() || n.port in setOf(80, 443))) n.port = if (it in Node.SSH_TLS_MODES) 443 else if (it in Node.SSH_WS_MODES) 80 else n.port
+            if (it.isNotEmpty() && (n.way.isEmpty() || n.port in setOf(80, 443))) n.port = if (it in Node.SSH_TLS_MODES || it == "wsproxy") 443 else if (it == "ws") 80 else n.port
+            if (it in Node.SSH_WS_MODES && n.way !in Node.SSH_WS_MODES && n.payload.isEmpty() && n.path.isEmpty()) n.path = "/ovpn"   // a new one
             n.way = it
         }
         if (n.way.isNotEmpty()) {
             addrPortPair("owaddr", "Address", n.addr, "vpn.example.com",
                 "owport", "Port", n.port.toString(), highlight = true)
             if (n.way in Node.SSH_PROXY_MODES) addrPortPair("owpx", "HTTP proxy", n.proxyHost, "proxy.example.com", "owpxp", "Proxy port", n.proxyPort.takeIf { it > 0 }?.toString() ?: "")
-            if (n.way in Node.SSH_WS_MODES) { field("owpath", "Path", n.path, hint = "/"); field("owhost", "Host (any host, empty = address)", n.host) }
-            if (n.way in Node.SSH_TLS_MODES) {
-                field("owsni", "SNI (any host, empty = address)", n.sni)
-                toggle("Skip TLS verification", "Connect even when the server's certificate is not a public one.", n.insecure) { keepOvpn(); n.insecure = it }
+            if (n.way in Node.SSH_TLS_MODES) field("owsni", "SNI", n.sni, hint = "any host, empty = address")
+            if (n.way in Node.SSH_WS_MODES) {
+                field("owpay", "Payload", Node.ovpnPayload(n.payload, n.path, n.host), highlight = true, lines = 2)
+                f["owpay"]?.let {
+                    it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    it.isSingleLine = false; it.setHorizontallyScrolling(false); it.maxLines = 30; it.gravity = Gravity.TOP or Gravity.START
+                }
             }
         }
         field("ovcfg", "OpenVPN config (.ovpn)", Node.ovpnWithWay(Node.ovpnStripCreds(n.extra), "", "", 0, "", "", "", false).trimEnd(), hint = "Paste the .ovpn file here (button at the top)", lines = 10)
         f["ovcfg"]?.let { it.typeface = android.graphics.Typeface.MONOSPACE; it.textSize = 12f; it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; it.isSingleLine = false; it.gravity = Gravity.TOP or Gravity.START }
+        // A file with its connection inside (# cover: …), pasted into the box: everything above fills in by itself.
+        f["ovcfg"]?.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                val t = s?.toString() ?: return
+                if ("# cover: " !in t) return
+                val m = Node.ovpnConf(t, "")?.takeIf { it.way.isNotEmpty() } ?: return
+                keepOvpn(); loadOvpn(m); pane.post { draw() }
+            }
+        })
         pane.addView(label("The login is saved inside this config on the phone only. Lines that run programs or open files are left out when it connects.", 12.5f, C.muted).also { it.setPadding(dp(4), dp(10), dp(4), 0) })
         msg = label("", 13f, C.red)
         pane.addView(msg)
@@ -577,7 +593,18 @@ class EditActivity : Base() {
         t("ovcfg")?.let { n.extra = Node.ovpnWithCreds(it, t("ovuser") ?: "", f["ovpass"]?.text?.toString() ?: "") }
         t("owaddr")?.let { n.addr = it }; t("owport")?.let { n.port = it.toIntOrNull() ?: 0 }
         t("owpx")?.let { n.proxyHost = it }; t("owpxp")?.let { n.proxyPort = it.toIntOrNull() ?: 0 }
-        t("owpath")?.let { n.path = it }; t("owhost")?.let { n.host = it }; t("owsni")?.let { n.sni = it }
+        t("owsni")?.let { n.sni = it }
+        // untouched = path and host stay as they are (files of a panel, old configs)
+        t("owpay")?.let { if (it.isEmpty()) { n.payload = ""; n.host = ""; n.path = "/ovpn" }
+            else if (it != Node.ovpnPayload(n.payload, n.path, n.host)) { n.payload = it; n.path = ""; n.host = "" } }
+    }
+
+    /** Take over an OpenVPN file, but keep the name and the login that are already typed. */
+    private fun loadOvpn(m: Node) {
+        val cr = Node.ovpnCreds(n.extra); val name = n.name
+        if (cr != null && Node.ovpnCreds(m.extra) == null) m.extra = Node.ovpnWithCreds(m.extra, cr.first, cr.second)
+        n = m
+        if (name.isNotEmpty()) n.name = name
     }
 
     private fun saveOvpn() {
@@ -588,7 +615,7 @@ class EditActivity : Base() {
         keepOvpn()
         if (n.way.isNotEmpty() && (n.addr.isEmpty() || n.port !in 1..65535)) { err("Write the server's address and port"); return }
         if (n.way in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { err("Write the proxy's address and port"); return }
-        val covered = Node.ovpnWithWay(cfg, n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure, n.proxyHost, n.proxyPort)
+        val covered = Node.ovpnWithWay(cfg, n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure, n.proxyHost, n.proxyPort, n.payload)
         val m = Node.ovpnConf(covered, name) ?: run { err("This is not a working .ovpn file (it needs client, remote and ca)"); return }
         if (Node.ovpnNeedsAuth(cfg) && user.isEmpty()) { err("This file asks for a login: write the username and password"); return }
         m.extra = Node.ovpnWithCreds(m.extra, user, pass)

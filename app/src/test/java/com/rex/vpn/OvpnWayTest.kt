@@ -20,6 +20,18 @@ class OvpnWayTest {
         assertEquals(listOf("wsproxytls", "p.com", 8080, "tls", "a.com"), listOf(n.way, n.proxyHost, n.proxyPort, n.sec, n.addr)); assertEquals("(OpenVPN WS SSL Proxy)", n.label)
         assertFalse(Node.ovpnWithWay(file, "ws", "a.com", 80, "", "", "", false, "p.com", 8080).contains("p.com"))
     }
+    @Test fun payloadBox() {
+        assertEquals("GET /ovpn HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]", Node.ovpnPayload("", "/ovpn", ""))
+        assertEquals("GET / HTTP/1.1[crlf]Host: h[crlf]Upgrade: websocket[crlf][crlf]", Node.ovpnPayload("", "", "h")); assertEquals("X", Node.ovpnPayload("X", "/a", "b"))
+        val p = "GET /ovpn?a=1&b HTTP/1.1[crlf]Host: x.com[crlf][crlf]"
+        fun w(way: String) = Node.parse(Node.ovpnConf(Node.ovpnWithWay(file, way, "a.com", 80, "", "", "", false, payload = p), "")!!.toLink())!!
+        assertEquals(p, w("ws").payload); assertEquals("", w("tls").payload)
+        // a file as a panel gives it
+        val n = Node.ovpnConf(file + "# cover: wsproxytls?addr=127.0.0.1&port=443&proxy=vpn.example.com&pport=3128&path=%2Fovpn&insecure=1\n", "")!!
+        assertEquals(listOf("127.0.0.1", 443, "vpn.example.com", 3128, "/ovpn", "", true), listOf(n.addr, n.port, n.frontAddr, n.frontPort, n.path, n.payload, n.insecure))
+        assertEquals("a.com", w("ws").frontAddr)
+        assertEquals("vpn.example.com:3128", RowStyle.addrLine(n)); assertEquals("a.com:80", RowStyle.addrLine(w("ws")))
+    }
     @Test fun engineGoesToOurPort() {
         val e = Node.ovpnThrough(Ovpn.clean(Node.ovpnForEngine(Node.ovpnWithWay(file, "ws", "a.com", 80, "", "", "", false))), 4321)
         assertEquals(1, Regex("(?m)^remote ").findAll(e).count()); assertTrue(e.contains("\nremote 127.0.0.1 4321\n")); assertTrue(e.contains("proto tcp-client")); assertTrue(e.contains("<ca>\nABC\n</ca>"))
