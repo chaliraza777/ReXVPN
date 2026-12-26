@@ -413,7 +413,7 @@ class Node {
             if (hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }) return hex
             return try {
                 val b = java.util.Base64.getDecoder().decode(s.replace('-', '+').replace('_', '/'))
-                if (b.size == 32) b.joinToString("") { "%02x".format(it) } else ""
+                if (b.size == 32) b.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) } else ""
             } catch (e: Exception) { "" }
         }
         private fun pin(v: String) = pinNormalize(v)

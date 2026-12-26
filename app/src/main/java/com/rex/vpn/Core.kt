@@ -758,7 +758,7 @@ object Core {
             override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
             override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {
                 val cert = chain?.firstOrNull() ?: throw java.security.cert.CertificateException("no certificate")
-                val d = java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(it) }
+                val d = java.security.MessageDigest.getInstance("SHA-256").digest(cert.encoded).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
                 onSeen(d)
                 if (pin.isNotEmpty() && d != pin) throw java.security.cert.CertificateException("The panel certificate changed")
             }

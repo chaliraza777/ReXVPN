@@ -160,6 +160,18 @@ do("go", id="ssh"); time.sleep(3); do("stop"); ok, why = connect("v2"); step("St
 say("--- 5. off means off")
 r = do("check", 40); off(); time.sleep(2)
 step("stop: the VPN is gone", not tunnel()); r = do("check", 40); step("update check with the VPN off", r.startswith("ok"), r)
+# A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
+sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
+arabic = do("num"); xml = ""
+for _ in range(4):
+    xml = screen()
+    if "HOME" in xml and "LOGS" in xml: break
+    time.sleep(3)
+def left(t): m = re.search(r'text="' + t + r'"[^>]*bounds="\[(\d+),', xml); return int(m[1]) if m else -1
+step("Arabic phone: the bar at the bottom is not turned around, no Arabic digits", "1.5" not in arabic and 0 <= left("HOME") < left("LOGS") and not re.search("[\u0660-\u0669]", xml), f"{arabic}, HOME {left('HOME')}, LOGS {left('LOGS')}")
+for k, name in (("ssh", "SSH"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS"), ("wg", "WireGuard"), ("ovpn", "OpenVPN"), ("v2dns", "V2Ray + DNS")):
+    ok, why = connect(k); step(f"Arabic phone: {name}", ok, why)
+off(); sh("cmd locale set-app-locales com.rex.vpn --locales ''")
 step("no crash", not any("FATAL EXCEPTION" in l for l in LOG))
 say(f"===== {len(DONE) - len(BAD)} of {len(DONE)} steps passed" + (". FAILED: " + "; ".join(BAD) if BAD else ""))
 f = os.environ.get("GITHUB_STEP_SUMMARY")

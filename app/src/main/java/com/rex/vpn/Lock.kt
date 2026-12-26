@@ -81,7 +81,7 @@ object Lock {
     /** Short id of this phone (what a user sends to the config owner for "Lock to device"). */
     fun deviceId(c: Context): String {
         val a = Settings.Secure.getString(c.contentResolver, Settings.Secure.ANDROID_ID) ?: "x"
-        val h = MessageDigest.getInstance("SHA-256").digest(("rexdev|" + a).toByteArray()).joinToString("") { "%02X".format(it) }
+        val h = MessageDigest.getInstance("SHA-256").digest(("rexdev|" + a).toByteArray()).joinToString("") { "%02X".format(java.util.Locale.ROOT, it) }
         return h.take(4) + "-" + h.substring(4, 8) + "-" + h.substring(8, 12) + "-" + h.substring(12, 16)
     }
 
@@ -145,7 +145,7 @@ object Lock {
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(c.packageName, android.content.pm.PackageManager.GET_SIGNATURES).signatures ?: return false
             }
-            val pmOk = certs.any { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02X".format(b) } == want }
+            val pmOk = certs.any { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02X".format(java.util.Locale.ROOT, b) } == want }
             // PackageManager can be spoofed by signature-killer tools: the APK file's own
             // signing block must match too, and no hook may be present (see Integrity).
             pmOk && Integrity.apkSignedBy(c, want) && Integrity.tampered(c) == null
@@ -190,7 +190,7 @@ object Lock {
     /** null = not expired (by the trusted clock, not the phone's own clock alone). */
     fun expiryWhy(c: Context, o: JSONObject): String? {
         val exp = o.optLong("exp", 0)
-        return if (expired(exp, TrustedClock.now(c))) "This config expired on " + java.text.DateFormat.getDateInstance().format(java.util.Date(exp)) else null
+        return if (expired(exp, TrustedClock.now(c))) "This config expired on " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale.US).format(java.util.Date(exp)) else null
     }
 
     /** null = allowed, else why this locked config may not run here. */
@@ -210,7 +210,7 @@ object Lock {
         val l = mutableListOf("Server details hidden", "Original app only")
         if (o.optBoolean("vm")) l.add("No virtual / cloned apps")
         if (o.optString("hw").isNotEmpty()) l.add("Locked to device")
-        if (o.optLong("exp") > 0) l.add("Expires " + java.text.DateFormat.getDateInstance().format(java.util.Date(o.optLong("exp"))))
+        if (o.optLong("exp") > 0) l.add("Expires " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, java.util.Locale.US).format(java.util.Date(o.optLong("exp"))))
         if (o.optBoolean("root")) l.add("No rooted phones")
         if (o.optBoolean("snf")) l.add("No packet sniffers")
         if (o.optBoolean("log")) l.add("Logs hidden")

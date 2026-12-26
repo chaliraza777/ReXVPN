@@ -843,7 +843,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 val wantPin = if (n.insecure) "" else Node.pinNormalize(n.pcs)
                 if (wantPin.isNotEmpty()) {
                     val cert = tls.session.peerCertificates.firstOrNull() as? X509Certificate
-                    val sha = cert?.let { MessageDigest.getInstance("SHA-256").digest(it.encoded).joinToString("") { b -> "%02x".format(b) } } ?: ""
+                    val sha = cert?.let { MessageDigest.getInstance("SHA-256").digest(it.encoded).joinToString("") { b -> "%02x".format(java.util.Locale.ROOT, b) } } ?: ""
                     if (sha != wantPin) throw IOException("TLS certificate pin mismatch (server certificate changed; clear the pin or turn Skip TLS verification on)")
                 }
                 inp = tls.inputStream; out = tls.outputStream
@@ -1031,7 +1031,7 @@ class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit
  */
 internal object LocalLogin {
     val user: String = "rex"
-    val pass: String = ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    val pass: String = ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 
     /** The server side of the SOCKS5 greeting: true = this app, go on. */
     fun accept(i: InputStream, o: OutputStream): Boolean {

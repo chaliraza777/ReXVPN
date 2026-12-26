@@ -248,7 +248,7 @@ object Store {
     fun internalToken(c: Context): String {
         var t = secret(c, "itoken", "")
         if (t.isEmpty()) {
-            t = ByteArray(24).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+            t = ByteArray(24).also { java.security.SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
             putSecret(c, "itoken", t)
         }
         return t
@@ -586,7 +586,7 @@ object Store {
         if (b < 1024) return "$b B"
         val u = arrayOf("KB", "MB", "GB", "TB"); var v = b / 1024.0; var i = 0
         while (v >= 1024 && i < u.size - 1) { v /= 1024; i++ }
-        return (if (v >= 100) "%.0f" else if (v >= 10) "%.1f" else "%.2f").format(v) + " " + u[i]
+        return (if (v >= 100) "%.0f" else if (v >= 10) "%.1f" else "%.2f").format(java.util.Locale.US, v) + " " + u[i]
     }
 
     /** Per-app choice as stored: package names, this app never among them. */

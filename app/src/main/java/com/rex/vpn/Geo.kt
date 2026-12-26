@@ -176,7 +176,7 @@ object Geo {
     fun cacheKey(host: String): String =
         java.security.MessageDigest.getInstance("SHA-256")
             .digest(host.trim().lowercase(Locale.ROOT).toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 
     fun encodeCache(code: String?, now: Long): String = (normCode(code) ?: "-") + "@" + now
 
