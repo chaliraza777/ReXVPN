@@ -34,12 +34,7 @@ class EditActivity : Base() {
         super.onCreate(savedInstanceState)
         pid = intent.getStringExtra("id")
         val p = pid?.let { id -> Store.profiles(this).firstOrNull { it.id == id } }
-        n = p?.node ?: Node().also {
-            val t = intent.getStringExtra("type") ?: "vless"
-            if (t == "ssh" || t.startsWith("ssh:")) { it.type = "ssh"; it.sshMode = t.substringAfter(':', "ssh").ifEmpty { "ssh" }; it.port = Node.sshDefaultPort(it.sshMode); it.path = "/"; it.insecure = true }   // new SSH: all dropdowns none, empty payload, skip TLS verification ON by default
-            else it.type = t
-            if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
-        }
+        n = p?.node ?: fresh(intent.getStringExtra("type") ?: "vless")
         sshTouched = n.type == "ssh"
         // A locked profile whose blob does not open here parses to a sealed placeholder:
         // refuse by the saved link itself, never fall through to a fresh editable config.
@@ -67,6 +62,17 @@ class EditActivity : Base() {
         setContentView(root)
         draw()
     }
+
+    /** A new, empty config of this kind. */
+    private fun fresh(t: String) = Node().also {
+        if (t == "ssh" || t.startsWith("ssh:")) { it.type = "ssh"; it.sshMode = t.substringAfter(':', "ssh").ifEmpty { "ssh" }; it.port = Node.sshDefaultPort(it.sshMode); it.path = "/"; it.insecure = true }   // new SSH: all dropdowns none, empty payload, skip TLS verification ON by default
+        else it.type = t
+        if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
+    }
+
+    private val protocols = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL / WS)", "udp" to "UDP Custom",
+        "ssh" to "SSH (WS/TLS/PROXY)",
+        "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS")
 
     private fun top(icon: String, go: () -> Unit): android.view.View {
         val v = Ico(this, icon)
@@ -221,12 +227,11 @@ class EditActivity : Base() {
         f.clear()
         linkView = null
         if (n.type == "ovpn") { drawOvpn(); return }
-        choice("Protocol", listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "udp" to "UDP Custom",
-            "ssh" to "SSH (WS/TLS/PROXY)",
-            "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS"),
+        choice("Protocol", if (pid == null) protocols else protocols.filter { it.first != "ovpn" },
             if (n.type == "ssh") "ssh" else n.type, compact = n.type == "ssh") {
             val def = mapOf("wg" to 51820, "udp" to 36712, "socks" to 1080, "http" to 8080)
-            if (it == "ssh") {
+            if (it == "ovpn") { val name = n.name; n = fresh("ovpn"); n.name = name }
+            else if (it == "ssh") {
                 if (!sshTouched) { n.sshMode = "ssh"; n.port = Node.sshDefaultPort("ssh"); n.insecure = true; sshTouched = true }   // new SSH config: payload empty = no WS, TLS/proxy none, skip TLS verification ON
                 n.type = "ssh"
                 n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
@@ -494,7 +499,7 @@ class EditActivity : Base() {
         val m = Node.parseMany(t).firstOrNull()
         when {
             m != null && m.locked -> toast("Locked configs can't be opened here")
-            m != null && m.type == "ovpn" -> toast("OpenVPN configs are imported from the main screen, not edited here")
+            m != null && m.type == "ovpn" && pid != null && n.type != "ovpn" -> toast("This is an OpenVPN config: add it as a new one")
             m != null && n.type == "v2dns" && m.type in setOf("vless", "vmess") -> {
                 n.id = m.id
                 if (n.name.isEmpty()) n.name = m.name
@@ -536,12 +541,14 @@ class EditActivity : Base() {
 
     /** OpenVPN: name, login (for free .ovpn files from the internet) and the whole file, all editable. */
     private fun drawOvpn() {
+        if (pid == null) choice("Protocol", protocols, "ovpn") { if (it != "ovpn") { val name = n.name; n = fresh(it); n.name = name; sshTouched = it == "ssh" } }
         field("name", "Remarks", n.name, hint = "My OpenVPN")
         val cr = Node.ovpnCreds(n.extra)
         field("ovuser", "Username", cr?.first ?: "", hint = if (Node.ovpnNeedsAuth(n.extra)) "This file asks for a login" else "Only if the server asks for one")
         field("ovpass", "Password", cr?.second ?: "", hint = "Password")
         choice("Connection", listOf("" to "Normal (as in the file)") + Node.OVPN_WAYS.map { it.key to when (it.key) { "tls" -> "SSL"; "ws" -> "WebSocket"; else -> "WebSocket + SSL" } }, n.way) {
             keepOvpn()
+            if (n.addr.isEmpty()) Node.ovpnConf(n.extra, "")?.let { x -> n.addr = x.addr }
             if (n.way.isEmpty() && it.isNotEmpty()) n.insecure = true   // like a new SSH config
             if (it.isNotEmpty() && (n.way.isEmpty() || n.port in setOf(80, 443))) n.port = if (it == "ws") 80 else 443
             n.way = it
@@ -555,7 +562,7 @@ class EditActivity : Base() {
                 toggle("Skip TLS verification", "Connect even when the server's certificate is not a public one.", n.insecure) { keepOvpn(); n.insecure = it }
             }
         }
-        field("ovcfg", "OpenVPN config (.ovpn)", Node.ovpnWithWay(Node.ovpnStripCreds(n.extra), "", "", 0, "", "", "", false).trimEnd(), hint = "client\ndev tun\nremote …", lines = 10)
+        field("ovcfg", "OpenVPN config (.ovpn)", Node.ovpnWithWay(Node.ovpnStripCreds(n.extra), "", "", 0, "", "", "", false).trimEnd(), hint = "Paste the .ovpn file here (button at the top)", lines = 10)
         f["ovcfg"]?.let { it.typeface = android.graphics.Typeface.MONOSPACE; it.textSize = 12f; it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; it.isSingleLine = false; it.gravity = Gravity.TOP or Gravity.START }
         pane.addView(label("The login is saved inside this config on the phone only. Lines that run programs or open files are left out when it connects.", 12.5f, C.muted).also { it.setPadding(dp(4), dp(10), dp(4), 0) })
         msg = label("", 13f, C.red)
