@@ -1,5 +1,17 @@
 # Steps for every build
 
+## 0. Before every push, about 5 minutes
+
+1. **Newest code first**: `git fetch`, and read what others changed since the last time
+2. **Read the whole change once more**, line by line, own fixes too: only what was needed, and what else uses the changed code
+3. **Old users**: configs, the chosen config, logins and settings from the last public version still work. A changed way to save or read links needs a unit test
+4. **Stop always wins**: a change to connecting, switching or the notification must never leave the VPN on, or show "Connected", after Stop
+5. **No traffic beside the VPN**: DNS and IPv6 too, also while it reconnects
+6. **No secrets**: no key, password, server address or names of people in the code, the notes or the app's log. No names of our other projects in the app
+7. **A new fault gets a new step or unit test**, so it can not come back
+8. **On a test branch first** (`test/steps`): all steps and the unit tests pass there, then `main`
+9. **`[beta]` in the commit, never `[release]`**, unless the owner said "release"
+
 ## 1. Done by GitHub, every time
 
 Every `[beta]` and `[release]` build must pass these on Android 14 and Android 16. One ❌ and the build is **not** published.
@@ -13,7 +25,7 @@ They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-c
 | **Games and calls** | UDP through SSH, SSH WebSocket + TLS and VLESS |
 | **Update download** | The whole APK through the VPN, and with OpenVPN over the normal internet · app swiped away while it downloads |
 | **Staying connected** | Switch to another config and back · phone locked · airplane mode on and off · the server drops the connection |
-| **Off means off** | Stop: the VPN is gone · the update check still works · no crash |
+| **Off means off** | Stop at any moment, also while connecting or switching: it stays off · Stop, then Start at once · the VPN is gone · the update check still works · no crash |
 
 Unit tests, the signature and "every engine is in the APK" are checked by the build itself.
 
