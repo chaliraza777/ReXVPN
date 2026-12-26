@@ -24,7 +24,7 @@ class TestRx : BroadcastReceiver() {
             "set" -> { Store.setStr(c, x("k"), x("v")); say("set") }
             "num" -> say("num " + String.format("%.1f", 1.5))
             "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
-            "link" -> say("link " + Store.profiles(c).firstOrNull { it.id == x("id") }?.node?.let { listOf(it.way, it.addr, it.port, it.proxyHost, it.proxyPort, it.path, it.payload).joinToString("|") })
+            "link" -> say("link " + Store.profiles(c).firstOrNull { it.id == x("id") }?.node?.let { it.extra.lines().lastOrNull { l -> l.startsWith("# cover") } })
             "state" -> say("state " + (if (Core.state == Core.OFF) "off" else "on") + " was_on=" + Store.flag(c, "was_on", false))
             "part" -> say("part " + (c.cacheDir.listFiles()?.filter { it.name.contains(".apk.") }?.joinToString(",") { it.name + "=" + it.length() } ?: ""))
             "check" -> Update.check(c) { u -> say("check " + (if (u == null) "NO ANSWER" else "ok " + u.latest)) }

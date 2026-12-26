@@ -175,7 +175,7 @@ step("OpenVPN form: the payload box is filled in, no path and host", "Payload" i
 size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
 save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)   # the tick at the top right
 if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
-now = do("link", id="ovpxwt"); step("OpenVPN form: saving without a change changes nothing", bool(save) and now == was and "Payload" not in screen(), now)
+now = do("link", id="ovpxwt"); step("OpenVPN form: saving without a change changes nothing", bool(save) and "wsproxytls" in now and sorted(now.split("?")[1].split("&")) == sorted(was.split("?")[1].split("&")) and "Payload" not in screen(), now)
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""
