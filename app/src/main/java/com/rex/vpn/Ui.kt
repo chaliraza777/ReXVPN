@@ -608,7 +608,7 @@ object RowStyle {
         val host = n.frontAddr.trim().ifEmpty { n.ns.trim() }
         if (host.isEmpty()) return ""
         val h = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
-        return if (n.port in 1..65535) "$h:${n.port}" else h
+        return if (n.frontPort in 1..65535) "$h:${n.frontPort}" else h
     }
 
     /** One steady colour per protocol family (theme-aware via C). */

@@ -30,6 +30,7 @@ class OvpnWayTest {
         val n = Node.ovpnConf(file + "# cover: wsproxytls?addr=127.0.0.1&port=443&proxy=vpn.example.com&pport=3128&path=%2Fovpn&insecure=1\n", "")!!
         assertEquals(listOf("127.0.0.1", 443, "vpn.example.com", 3128, "/ovpn", "", true), listOf(n.addr, n.port, n.frontAddr, n.frontPort, n.path, n.payload, n.insecure))
         assertEquals("a.com", w("ws").frontAddr)
+        assertEquals("vpn.example.com:3128", RowStyle.addrLine(n)); assertEquals("a.com:80", RowStyle.addrLine(w("ws")))
     }
     @Test fun engineGoesToOurPort() {
         val e = Node.ovpnThrough(Ovpn.clean(Node.ovpnForEngine(Node.ovpnWithWay(file, "ws", "a.com", 80, "", "", "", false))), 4321)
