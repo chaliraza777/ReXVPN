@@ -475,13 +475,13 @@ object Core {
      * any certificate (other apps just skip the check), so a stale pin is refreshed instead
      * of failing forever after a certificate renewal.
      * SSH is excluded: its TLS runs in Ssh.kt (Skip ON = no check at all), and fetching the
-     * pin directly would bypass the proxy and pin the wrong certificate. Hysteria2 is QUIC:
+     * pin directly would bypass the proxy and pin the wrong certificate; OpenVPN inside SSL uses the same code. Hysteria2 is QUIC:
      * a TCP fetch can pin a different service on the same port, so [QuicPin] reads that one.
      */
     fun pinned(c: Context, p: Profile): Node? {
         val n = p.node ?: return null
         env(c)
-        if (n.type == "ssh") return n
+        if (n.type == "ssh" || n.type == "ovpn") return n
         if (n.sec != "tls" || !n.insecure) return n
         val hy = n.type == "hy2"
         // Hysteria2: a pin that came with the link is used as it is; only one read here is read again
