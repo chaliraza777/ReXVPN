@@ -102,9 +102,11 @@ after = do("list"); step("configs, data used and the chosen config are kept", be
 
 say("--- 2. every protocol: connect, a page opens, the update check answers")
 for k, name in KINDS:
-    ok, why = connect(k)
+    n0 = len(LOG); ok, why = connect(k)
     if not ok: off(); ok, why = connect(k); why += ", second try"
     if k.startswith("ssh"): ok = ok and logged("SSH engine: fast", 0, 1) and not any("using the classic one" in l for l in LOG)
+    # OpenVPN inside SSL never reads the server's certificate around its proxy (behind one the address is often 127.0.0.1)
+    if k.startswith("ov") and any("server certificate" in l for l in LOG[n0:]): ok = False; why += ", it read the server certificate by itself"
     step(name + ": connects and a page opens", ok, why)
     if k in ("ssh", "sshwst", "v2"): step(name + ": UDP (games, calls)", udp())
     if k in ("ssh", "sshwst", "v2"): say("      ping inside the VPN: " + ping())
