@@ -32,6 +32,13 @@ class OvpnWayTest {
         assertEquals("a.com", w("ws").frontAddr)
         assertEquals("vpn.example.com:3128", RowStyle.addrLine(n)); assertEquals("a.com:80", RowStyle.addrLine(w("ws")))
     }
+    @Test fun noLineIsTooLongForOpenVpn() {
+        for (p in Node.OVPN_PAYLOADS.values + "GET /ovpn HTTP/1.1[crlf]X: ${"a".repeat(900)}[crlf][crlf]") {
+            val t = Node.ovpnWithWay(file, "wstls", "a-long-name.example.com", 443, "sni.example.com", "", "", true, payload = p)
+            assertEquals(p, Node.ovpnConf(t, "")!!.payload)
+            val e = Node.ovpnThrough(Ovpn.clean(Node.ovpnForEngine(t)), 4321); assertTrue(e.lines().all { it.length < 250 }); assertTrue(e.contains("<ca>\nABC\n</ca>"))
+        }
+    }
     @Test fun loginFromTwoBoxes() {
         assertEquals("ali:p:w ", Node.login(" ali ", "p:w ")); assertEquals("ali:pw", Node.login("ali:pw", "")); assertEquals("ali", Node.login("ali", "")); assertEquals("", Node.login("", ""))
     }
