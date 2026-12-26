@@ -6,6 +6,7 @@ import base64, os, re, subprocess, sys, threading, time
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
 KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("sshtls", "SSH TLS"), ("sshproxy", "SSH HTTP proxy"), ("v2", "VLESS"), ("ovpn", "OpenVPN"), ("ovtls", "OpenVPN SSL"), ("ovws", "OpenVPN WebSocket"), ("ovwsf", "OpenVPN WebSocket, frames"), ("ovwst", "OpenVPN WebSocket + SSL"),
+         ("ovpx", "OpenVPN HTTP proxy"), ("ovpxt", "OpenVPN HTTP proxy + SSL"), ("ovpxw", "OpenVPN HTTP proxy + WebSocket"), ("ovpxwt", "OpenVPN HTTP proxy + WebSocket + SSL"),
          ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
          ("dnstt", "SlowDNS"), ("vay", "VayDNS"), ("v2dns", "V2Ray + DNS"), ("socks", "SOCKS5"), ("http", "HTTP proxy")]
 

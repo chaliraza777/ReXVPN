@@ -89,8 +89,8 @@ sysctl -qw net.ipv4.ip_forward=1; iptables -P FORWARD ACCEPT; iptables -t nat -A
 nohup openvpn --config s.conf > /tmp/out/ovpn-server.log 2>&1 &
 { printf 'client\ndev tun\nproto tcp\nremote 10.0.2.2 20194\nnobind\npersist-key\npersist-tun\nremote-cert-tls server\n<ca>\n'; cat ca.crt; printf '</ca>\n<cert>\n'; cat client.crt; printf '</cert>\n<key>\n'; cat client.key; printf '</key>\n'; } > c.ovpn
 echo "ovpn://$(base64 -w0 c.ovpn | tr '+/' '-_' | tr -d '=')#OVPN" > ovpn.link
-for w in "ovtls tls?" "ovws ws?path=%2Fraw&" "ovwsf ws?path=%2Fws&" "ovwst wstls?path=%2Fraw&"; do
-  { cat c.ovpn; echo "# cover: ${w#* }addr=10.0.2.2&port=20453&insecure=1&sni=web"; } > w.ovpn
+for w in "ovtls tls?" "ovws ws?path=%2Fraw&" "ovwsf ws?path=%2Fws&" "ovwst wstls?path=%2Fraw&" "ovpx proxy?proxy=10.0.2.2&pport=20445&" "ovpxt proxytls?proxy=10.0.2.2&pport=20445&" "ovpxw wsproxy?path=%2Fraw&proxy=10.0.2.2&pport=20445&" "ovpxwt wsproxytls?path=%2Fws&proxy=10.0.2.2&pport=20445&"; do
+  { cat c.ovpn; echo "# cover: ${w#* }addr=10.0.2.2&port=$([ "$w" = "${w#ovpx }" ] && echo 20453 || echo 20194)&insecure=1&sni=web"; } > w.ovpn
   echo "ovpn://$(base64 -w0 w.ovpn | tr '+/' '-_' | tr -d '=')#${w%% *}" > "${w%% *}.link"
 done
 sleep 3; ss -lntp | grep -E '20001|20022|20194'; ss -lnup | grep -E '5300|5301|5302|20008|20009|20011'; chmod -R a+rwX /tmp/srv /tmp/out

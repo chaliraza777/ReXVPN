@@ -907,24 +907,28 @@ class Node {
         }
 
         /** SSL / WebSocket around OpenVPN. Kept as one comment line in the file, so it stays with it in every link, export and backup. */
-        val OVPN_WAYS = linkedMapOf("tls" to "SSL", "ws" to "WS", "wstls" to "WS SSL")
+        val OVPN_WAYS = linkedMapOf("tls" to "SSL", "ws" to "WS", "wstls" to "WS SSL",
+            "proxy" to "Proxy", "proxytls" to "Proxy SSL", "wsproxy" to "WS Proxy", "wsproxytls" to "WS SSL Proxy")
         private const val WAY = "# cover: "
 
         private fun ovpnReadWay(text: String, n: Node) {
             val l = text.lines().lastOrNull { it.trim().startsWith(WAY) }?.trim()?.removePrefix(WAY) ?: return
             val m = l.substringBefore('?').trim(); if (m !in OVPN_WAYS) return
             val q = query(l.substringAfter('?', ""))
-            n.way = m; n.sshMode = m; n.net = "tcp"; n.sec = if (m == "ws") "none" else "tls"
+            n.way = m; n.sshMode = m; n.net = "tcp"; n.sec = if (m in SSH_TLS_MODES) "tls" else "none"
+            n.proxyHost = q["proxy"] ?: ""; q["pport"]?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { n.proxyPort = it }
             q["addr"]?.takeIf { it.isNotEmpty() }?.let { n.addr = it }
             q["port"]?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { n.port = it }
             n.sni = q["sni"] ?: ""; n.host = q["host"] ?: ""; n.path = q["path"] ?: ""; n.insecure = truthy(q["insecure"])
         }
 
         /** The file with this cover ([way] "" = none). Pure, unit-tested. */
-        fun ovpnWithWay(text: String, way: String, addr: String, port: Int, sni: String, host: String, path: String, insecure: Boolean): String {
+        fun ovpnWithWay(text: String, way: String, addr: String, port: Int, sni: String, host: String, path: String, insecure: Boolean,
+                        proxy: String = "", proxyPort: Int = 0): String {
             val t = text.replace("\r", "").lines().filterNot { it.trim().startsWith(WAY) }.joinToString("\n").trimEnd() + "\n"
             if (way !in OVPN_WAYS) return t
-            val q = linkedMapOf("addr" to addr, "port" to port.toString(), "sni" to sni, "host" to host, "path" to path, "insecure" to if (insecure) "1" else "")
+            val q = linkedMapOf("addr" to addr, "port" to port.toString(), "sni" to sni, "host" to host, "path" to path, "insecure" to (if (insecure) "1" else ""),
+                "proxy" to (if (way in SSH_PROXY_MODES) proxy else ""), "pport" to (if (way in SSH_PROXY_MODES) proxyPort.toString() else ""))
             return t + WAY + way + "?" + q.filter { it.value.isNotEmpty() }.entries.joinToString("&") { it.key + "=" + enc(it.value) } + "\n"
         }
 

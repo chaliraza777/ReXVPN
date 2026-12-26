@@ -70,7 +70,7 @@ class EditActivity : Base() {
         if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
     }
 
-    private val protocols = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL / WS)", "udp" to "UDP Custom",
+    private val protocols = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS/PROXY)", "udp" to "UDP Custom",
         "ssh" to "SSH (WS/TLS/PROXY)",
         "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS")
 
@@ -546,18 +546,19 @@ class EditActivity : Base() {
         val cr = Node.ovpnCreds(n.extra)
         field("ovuser", "Username", cr?.first ?: "", hint = if (Node.ovpnNeedsAuth(n.extra)) "This file asks for a login" else "Only if the server asks for one")
         field("ovpass", "Password", cr?.second ?: "", hint = "Password")
-        choice("Connection", listOf("" to "Normal (as in the file)") + Node.OVPN_WAYS.map { it.key to when (it.key) { "tls" -> "SSL"; "ws" -> "WebSocket"; else -> "WebSocket + SSL" } }, n.way) {
+        choice("Connection", listOf("" to "Normal (as in the file)") + Node.OVPN_WAYS.keys.map { val (w, t, p) = Node.sshParts(it); it to listOfNotNull("WebSocket".takeIf { w }, "SSL".takeIf { t }, "HTTP proxy".takeIf { p }).joinToString(" + ") }, n.way) {
             keepOvpn()
             if (n.addr.isEmpty()) Node.ovpnConf(n.extra, "")?.let { x -> n.addr = x.addr }
             if (n.way.isEmpty() && it.isNotEmpty()) n.insecure = true   // like a new SSH config
-            if (it.isNotEmpty() && (n.way.isEmpty() || n.port in setOf(80, 443))) n.port = if (it == "ws") 80 else 443
+            if (it.isNotEmpty() && (n.way.isEmpty() || n.port in setOf(80, 443))) n.port = if (it in Node.SSH_TLS_MODES) 443 else if (it in Node.SSH_WS_MODES) 80 else n.port
             n.way = it
         }
         if (n.way.isNotEmpty()) {
             addrPortPair("owaddr", "Address", n.addr, "vpn.example.com",
                 "owport", "Port", n.port.toString(), highlight = true)
-            if (n.way != "tls") { field("owpath", "Path", n.path, hint = "/"); field("owhost", "Host (any host, empty = address)", n.host) }
-            if (n.way != "ws") {
+            if (n.way in Node.SSH_PROXY_MODES) addrPortPair("owpx", "HTTP proxy", n.proxyHost, "proxy.example.com", "owpxp", "Proxy port", n.proxyPort.takeIf { it > 0 }?.toString() ?: "")
+            if (n.way in Node.SSH_WS_MODES) { field("owpath", "Path", n.path, hint = "/"); field("owhost", "Host (any host, empty = address)", n.host) }
+            if (n.way in Node.SSH_TLS_MODES) {
                 field("owsni", "SNI (any host, empty = address)", n.sni)
                 toggle("Skip TLS verification", "Connect even when the server's certificate is not a public one.", n.insecure) { keepOvpn(); n.insecure = it }
             }
@@ -575,6 +576,7 @@ class EditActivity : Base() {
         t("name")?.let { n.name = it }
         t("ovcfg")?.let { n.extra = Node.ovpnWithCreds(it, t("ovuser") ?: "", f["ovpass"]?.text?.toString() ?: "") }
         t("owaddr")?.let { n.addr = it }; t("owport")?.let { n.port = it.toIntOrNull() ?: 0 }
+        t("owpx")?.let { n.proxyHost = it }; t("owpxp")?.let { n.proxyPort = it.toIntOrNull() ?: 0 }
         t("owpath")?.let { n.path = it }; t("owhost")?.let { n.host = it }; t("owsni")?.let { n.sni = it }
     }
 
@@ -585,7 +587,8 @@ class EditActivity : Base() {
         val cfg = f["ovcfg"]?.text?.toString() ?: ""
         keepOvpn()
         if (n.way.isNotEmpty() && (n.addr.isEmpty() || n.port !in 1..65535)) { err("Write the server's address and port"); return }
-        val covered = Node.ovpnWithWay(cfg, n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure)
+        if (n.way in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { err("Write the proxy's address and port"); return }
+        val covered = Node.ovpnWithWay(cfg, n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure, n.proxyHost, n.proxyPort)
         val m = Node.ovpnConf(covered, name) ?: run { err("This is not a working .ovpn file (it needs client, remote and ca)"); return }
         if (Node.ovpnNeedsAuth(cfg) && user.isEmpty()) { err("This file asks for a login: write the username and password"); return }
         m.extra = Node.ovpnWithCreds(m.extra, user, pass)

@@ -15,6 +15,11 @@ class OvpnWayTest {
         val c = Node.ovpnConf(Node.ovpnWithCreds(n.extra, "u", "p"), "")!!; assertEquals("wstls", c.way); assertEquals("u" to "p", Node.ovpnCreds(c.extra))
         val back = Node.ovpnConf(Node.ovpnWithWay(c.extra, "", "", 0, "", "", "", false), "")!!; assertEquals("", back.way); assertEquals("old.example", back.addr); assertEquals("udp", back.net)
     }
+    @Test fun proxyIsKept() {
+        val n = Node.ovpnConf(Node.ovpnWithWay(file, "wsproxytls", "a.com", 443, "", "", "/", false, "p.com", 8080), "")!!
+        assertEquals(listOf("wsproxytls", "p.com", 8080, "tls", "a.com"), listOf(n.way, n.proxyHost, n.proxyPort, n.sec, n.addr)); assertEquals("(OpenVPN WS SSL Proxy)", n.label)
+        assertFalse(Node.ovpnWithWay(file, "ws", "a.com", 80, "", "", "", false, "p.com", 8080).contains("p.com"))
+    }
     @Test fun engineGoesToOurPort() {
         val e = Node.ovpnThrough(Ovpn.clean(Node.ovpnForEngine(Node.ovpnWithWay(file, "ws", "a.com", 80, "", "", "", false))), 4321)
         assertEquals(1, Regex("(?m)^remote ").findAll(e).count()); assertTrue(e.contains("\nremote 127.0.0.1 4321\n")); assertTrue(e.contains("proto tcp-client")); assertTrue(e.contains("<ca>\nABC\n</ca>"))
