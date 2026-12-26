@@ -928,6 +928,15 @@ class Node {
             if (m in SSH_WS_MODES) n.payload = q["payload"] ?: ""
         }
 
+        /** The payload types of OpenVPN in WebSocket, the first is there from the start. "/ovpn" tells the server that it is not SSH. */
+        val OVPN_PAYLOADS: Map<String, String> = run {
+            val h = "[crlf]Host: [host][crlf]Upgrade: websocket[crlf]"; val g = "GET /ovpn HTTP/1.1$h"
+            linkedMapOf("Simple" to "$g[crlf]", "Connection upgrade" to g + "Connection: Upgrade[crlf][crlf]",
+                "Browser" to g + "Connection: Upgrade[crlf]User-Agent: [ua][crlf][crlf]",
+                "Full WebSocket" to g + "Connection: Upgrade[crlf]Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf][crlf]",
+                "Full address" to "GET ws://[host]/ovpn HTTP/1.1" + h + "Connection: Upgrade[crlf][crlf]")
+        }
+
         /** What the Payload box of an OpenVPN config shows: its own payload, or the request made from path and host. Pure, unit-tested. */
         fun ovpnPayload(payload: String, path: String, host: String): String = payload.ifEmpty {
             "GET " + path.ifEmpty { "/" } + " HTTP/1.1[crlf]Host: " + host.ifEmpty { "[host]" } + "[crlf]Upgrade: websocket[crlf][crlf]" }

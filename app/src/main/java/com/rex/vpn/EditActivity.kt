@@ -70,7 +70,7 @@ class EditActivity : Base() {
         if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
     }
 
-    private val protocols = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS/PROXY)", "udp" to "UDP Custom",
+    private val protocols = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS)", "udp" to "UDP Custom",
         "ssh" to "SSH (WS/TLS/PROXY)",
         "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS")
 
@@ -540,19 +540,23 @@ class EditActivity : Base() {
         })
     }
 
+    /** This OpenVPN config goes through an HTTP proxy (made with an older version): only then the list offers it. */
+    private var ovpnProxy = false
+
     /** OpenVPN: name, login (for free .ovpn files from the internet) and the whole file, all editable. */
     private fun drawOvpn() {
+        if (n.way in Node.SSH_PROXY_MODES) ovpnProxy = true
         if (pid == null) choice("Protocol", protocols, "ovpn") { if (it != "ovpn") { val name = n.name; n = fresh(it); n.name = name; sshTouched = it == "ssh" } }
         field("name", "Remarks", n.name, hint = "My OpenVPN")
         val cr = Node.ovpnCreds(n.extra)
         field("ovuser", "Username", cr?.first ?: "", hint = if (Node.ovpnNeedsAuth(n.extra)) "This file asks for a login" else "Only if the server asks for one")
         field("ovpass", "Password", cr?.second ?: "", hint = "Password")
-        choice("Connection", listOf("" to "Normal (as in the file)") + Node.OVPN_WAYS.keys.map { val (w, t, p) = Node.sshParts(it); it to listOfNotNull("WebSocket".takeIf { w }, "SSL".takeIf { t }, "HTTP proxy".takeIf { p }).joinToString(" + ") }, n.way) {
+        choice("Connection", listOf("" to "Normal (as in the file)") + Node.OVPN_WAYS.keys.filter { ovpnProxy || it !in Node.SSH_PROXY_MODES }.map { val (w, t, p) = Node.sshParts(it); it to listOfNotNull("WebSocket".takeIf { w }, "SSL".takeIf { t }, "HTTP proxy".takeIf { p }).joinToString(" + ") }, n.way) {
             keepOvpn()
             if (n.addr.isEmpty()) Node.ovpnConf(n.extra, "")?.let { x -> n.addr = x.addr }
             if (n.way.isEmpty() && it.isNotEmpty()) n.insecure = true   // like a new SSH config
             if (it.isNotEmpty() && (n.way.isEmpty() || n.port in setOf(80, 443))) n.port = if (it in Node.SSH_TLS_MODES || it == "wsproxy") 443 else if (it == "ws") 80 else n.port
-            if (it in Node.SSH_WS_MODES && n.way !in Node.SSH_WS_MODES && n.payload.isEmpty() && n.path.isEmpty()) n.path = "/ovpn"   // a new one
+            if (it in Node.SSH_WS_MODES && n.way !in Node.SSH_WS_MODES && n.payload.isEmpty() && n.path.isEmpty()) n.payload = Node.OVPN_PAYLOADS.values.first()   // a new one
             n.way = it
         }
         if (n.way.isNotEmpty()) {
@@ -561,7 +565,21 @@ class EditActivity : Base() {
             if (n.way in Node.SSH_PROXY_MODES) addrPortPair("owpx", "HTTP proxy", n.proxyHost, "proxy.example.com", "owpxp", "Proxy port", n.proxyPort.takeIf { it > 0 }?.toString() ?: "")
             if (n.way in Node.SSH_TLS_MODES) field("owsni", "SNI", n.sni, hint = "any host, empty = address")
             if (n.way in Node.SSH_WS_MODES) {
-                field("owpay", "Payload", Node.ovpnPayload(n.payload, n.path, n.host), highlight = true, lines = 2)
+                val now = Node.ovpnPayload(n.payload, n.path, n.host)
+                val types = Node.OVPN_PAYLOADS.map { it.value to it.key }
+                choice("Payload type", if (types.any { it.first == now }) types else types + (now to "Own"), now) {
+                    keepOvpn()
+                    if (it != Node.ovpnPayload(n.payload, n.path, n.host)) { n.payload = it; n.path = ""; n.host = "" }
+                }
+                field("owpay", "Payload", now, highlight = true, lines = 2)
+                val hint = label("There is no /ovpn in this payload. Many servers need it to know OpenVPN from SSH.", 11.5f, C.gold).also { it.setPadding(dp(4), dp(4), dp(4), 0) }
+                fun look(t: String) { hint.visibility = if ("/ovpn" in t) android.view.View.GONE else android.view.View.VISIBLE }
+                look(now); pane.addView(hint)
+                f["owpay"]?.addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(s: Editable?) = look(s?.toString() ?: "")
+                })
                 f["owpay"]?.let {
                     it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                     it.isSingleLine = false; it.setHorizontallyScrolling(false); it.maxLines = 30; it.gravity = Gravity.TOP or Gravity.START
@@ -595,7 +613,7 @@ class EditActivity : Base() {
         t("owpx")?.let { n.proxyHost = it }; t("owpxp")?.let { n.proxyPort = it.toIntOrNull() ?: 0 }
         t("owsni")?.let { n.sni = it }
         // untouched = path and host stay as they are (files of a panel, old configs)
-        t("owpay")?.let { if (it.isEmpty()) { n.payload = ""; n.host = ""; n.path = "/ovpn" }
+        t("owpay")?.let { if (it.isEmpty()) { n.payload = Node.OVPN_PAYLOADS.values.first(); n.host = ""; n.path = "" }
             else if (it != Node.ovpnPayload(n.payload, n.path, n.host)) { n.payload = it; n.path = ""; n.host = "" } }
     }
 

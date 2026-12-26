@@ -32,6 +32,12 @@ class OvpnWayTest {
         assertEquals("a.com", w("ws").frontAddr)
         assertEquals("vpn.example.com:3128", RowStyle.addrLine(n)); assertEquals("a.com:80", RowStyle.addrLine(w("ws")))
     }
+    @Test fun payloadTypes() {
+        val p = Node.OVPN_PAYLOADS; assertEquals(5, p.size); assertEquals("GET /ovpn HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]", p["Simple"])
+        for (v in p.values) { assertTrue(v, v.contains("/ovpn") && v.endsWith("[crlf][crlf]")); val t = Payload.expand(v, "a.com", 443, "", 0)
+            assertTrue(t, t.endsWith("\r\n\r\n") && t.contains("\r\nHost: a.com\r\n") && !t.contains("[")); assertEquals(1, Payload.requests(v)) }
+        assertEquals("GET ws://[host]/ovpn HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]", p["Full address"])
+    }
     @Test fun engineGoesToOurPort() {
         val e = Node.ovpnThrough(Ovpn.clean(Node.ovpnForEngine(Node.ovpnWithWay(file, "ws", "a.com", 80, "", "", "", false))), 4321)
         assertEquals(1, Regex("(?m)^remote ").findAll(e).count()); assertTrue(e.contains("\nremote 127.0.0.1 4321\n")); assertTrue(e.contains("proto tcp-client")); assertTrue(e.contains("<ca>\nABC\n</ca>"))
