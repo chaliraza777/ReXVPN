@@ -99,7 +99,8 @@ class EditActivity : Base() {
         // UUIDs and keys (vless/vmess/v2dns/wg) are trimmed, pasted spaces and all.
         // SSH uses the same single user:password field; split on the FIRST colon only,
         // so a password may itself contain colons. Username is trimmed, password exact.
-        if (n.type == "ssh") raw("id")?.let { v ->
+        if (f.containsKey("user")) n.id = Node.login(raw("user") ?: "", raw("pw") ?: "")
+        else if (n.type == "ssh") raw("id")?.let { v ->
             n.id = if (v.contains(':')) v.substringBefore(':').trim() + ":" + v.substringAfter(':') else v.trim()
         }
         else if (n.type in setOf("trojan", "ss", "hy2", "socks", "http", "dnstt", "vay", "slip")) raw("id")?.let { n.id = it } else g("id")?.let { n.id = it }
@@ -305,18 +306,24 @@ class EditActivity : Base() {
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
     }
 
+    /** Username and password, each in its own box. */
+    private fun login(user: String, pw: String, compact: Boolean) {
+        field("user", user, n.id.substringBefore(':'), hint = "username", compact = compact, highlight = true)
+        field("pw", pw, n.id.substringAfter(':', ""), hint = "password", compact = compact, highlight = true)
+    }
+
     /** user:pass directly under Remarks (Ali), same field/key as before for
      *  every protocol that has one; UDP Custom keeps its one paste line. */
     private fun credField() {
         when (n.type) {
-            "ssh" -> field("id", "Username:password", n.id, hint = "user:password", compact = true, highlight = true)
-            "socks", "http" -> field("id", "Username:password (empty = no login)", n.id, hint = "user:password", highlight = true)
+            "ssh" -> login("Username", "Password", true)
+            "socks", "http" -> login("Username (empty = no login)", "Password", false)
             "hy2" -> field("id", "Password (user:password)", n.id, highlight = true)
             "udp" -> {
                 val line = if (n.addr.isNotEmpty()) n.addr + ":" + n.port + "@" + n.id else ""
                 field("udpline", "UDP Custom line", line, hint = "host:1-65535@user:pass", highlight = true)
             }
-            else -> field("id", "SSH username:password", n.id, hint = "user:password", highlight = true)   // DNS tunnels
+            else -> login("SSH username", "SSH password", false)   // DNS tunnels
         }
     }
 
@@ -664,7 +671,7 @@ class EditActivity : Base() {
         if (n.type == "wg" && n.mtu !in 576..9000) { err("MTU must be 576 to 9000"); return }
         if (n.id.isEmpty() && n.type !in setOf("socks", "http")) { err(when (n.type) { "vless", "vmess", "v2dns" -> "Write the UUID"; "wg" -> "Write the private key"; else -> "Write the password" }); return }
         if (n.type == "wg" && (n.pbk.isEmpty() || n.wgIp.isEmpty())) { err("Write the address and the peer public key"); return }
-        if ((n.type == "udp" || n.type == "ssh" || n.type in Node.DNS) && !n.id.contains(':')) { err("Write username:password"); return }
+        if ((n.type == "udp" || n.type == "ssh" || n.type in Node.DNS) && !n.id.contains(':')) { err("Write the username and password"); return }
         if (n.type == "ssh" && (n.id.substringBefore(':').isEmpty() || n.id.substringAfter(':', "").isEmpty())) { err("Write the SSH username and password"); return }
         if (n.type == "ssh") {   // payload alone decides WS: written = WS on, empty = no WS
             n.sshMode = Node.sshModeWithPayload(n.sshMode, n.payload)

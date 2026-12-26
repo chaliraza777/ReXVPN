@@ -186,6 +186,19 @@ size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; top = [(int(a), int(b), in
 save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)   # the tick at the top right
 if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
 now = do("link", id="ovpxwt"); step("OpenVPN form: saving without a change changes nothing", bool(save) and "wsproxytls" in now and sorted(now.split("?")[1].split("&")) == sorted(was.split("?")[1].split("&")) and "Payload" not in screen(), now)
+# Username and password in two boxes: filled in from the config, and saving without a change keeps the login
+for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
+    do("edit", id=k); time.sleep(3); xml = ""
+    for _ in range(3):
+        xml = screen()
+        if "assword" in xml: break
+        time.sleep(2)
+    two = "sername" in xml and "assword" in xml and "sername:password" not in xml
+    top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
+    save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)
+    who = lambda: re.sub(r"[?#].*", "", do("full", id=k)); was = who()
+    if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
+    now = who(); ok, why = connect(k); step(f"{name} form: username and password in two boxes, saved right", two and now == was and ok, f"{was} -> {now}, {why}"); off()
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""

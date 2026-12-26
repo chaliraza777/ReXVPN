@@ -928,6 +928,9 @@ class Node {
             if (m in SSH_WS_MODES) n.payload = q["payload"] ?: ""
         }
 
+        /** Two boxes → "user:password", how it is saved. "user:password" typed or pasted into the first box works too. Pure, unit-tested. */
+        fun login(user: String, pw: String): String { val u = user.trim(); return if (pw.isEmpty()) u else "$u:$pw" }
+
         /** The payload types of OpenVPN in WebSocket, the first is there from the start. "/ovpn" tells the server that it is not SSH. */
         val OVPN_PAYLOADS: Map<String, String> = run {
             val h = "[crlf]Host: [host][crlf]Upgrade: websocket[crlf]"; val g = "GET /ovpn HTTP/1.1$h"

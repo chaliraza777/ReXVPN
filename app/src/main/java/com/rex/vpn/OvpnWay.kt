@@ -14,7 +14,10 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
     private val srv = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
     val port: Int get() = srv.localPort
     @Volatile private var dead = false
-    @Volatile private var cut: (() -> Unit)? = null
+    /** What runs now. A new connection never ends another one: any app on the phone can knock on a local port. OpenVPN closes its old one itself. */
+    private val live: MutableSet<() -> Unit> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    /** The way that has worked (WebSocket frames or not): one answer lost on a weak network does not change it. */
+    @Volatile private var worked: Boolean? = null
     /** Connections in a row that brought no answer, and why the last one did not. */
     @Volatile var fails = 0; private set
     @Volatile var why = ""; private set
@@ -22,7 +25,6 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
     fun start() = Thread {
         while (!dead) {
             val s = try { srv.accept() } catch (e: Exception) { break }
-            cut?.let { try { it() } catch (e: Exception) { } }   // OpenVPN has one connection; an older one is over
             Thread { carry(s) }.apply { isDaemon = true }.start()
         }
     }.apply { isDaemon = true }.start()
@@ -30,7 +32,7 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
     fun stop() {
         dead = true
         try { srv.close() } catch (e: Exception) { }
-        cut?.let { try { it() } catch (e: Exception) { } }
+        live.toList().forEach { try { it() } catch (e: Exception) { } }
     }
 
     private fun carry(s: Socket) {
@@ -38,8 +40,8 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
         val got = java.util.concurrent.atomic.AtomicBoolean()
         fun end() { try { s.close() } catch (e: Exception) { }; f.cut() }
         val mine = { end() }
-        cut = mine
-        if (dead) { end(); return }
+        live.add(mine)
+        if (dead) { end(); live.remove(mine); return }
         try {
             s.tcpNoDelay = true
             val w = f.createSocket(n.addr, n.port)
@@ -51,17 +53,17 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
             val k = try { i.read(b) } catch (e: Exception) { -1 }
             if (k <= 0 || !answers(b[0].toInt() and 0xFF)) {
                 // Most servers carry OpenVPN as it is after the WebSocket answer, others in WebSocket frames: the next try uses the other way.
-                if (ws != null) LayeredSocketFactory.FRAMING[f.framingKey()] = !ws
+                if (ws != null && (worked != ws || fails >= 2)) LayeredSocketFactory.FRAMING[f.framingKey()] = !ws
                 throw java.io.IOException("the server does not answer as OpenVPN")
             }
-            got.set(true); fails = 0
+            got.set(true); fails = 0; worked = ws
             if (ws != null) LayeredSocketFactory.FRAMING[f.framingKey()] = ws
             o.write(b, 0, k); o.flush()
             pump(i, o)
         } catch (e: Exception) {
-            if (!dead && cut === mine) { fails++; why = e.message ?: "failed"; Core.log("OpenVPN " + Node.OVPN_WAYS[n.way] + ": " + why.take(160)) }
+            if (!dead) { fails++; why = e.message ?: "failed"; Core.log("OpenVPN " + Node.OVPN_WAYS[n.way] + ": " + why.take(160)) }
         }
-        end()
+        end(); live.remove(mine)
     }
 
     private fun pump(i: java.io.InputStream, o: java.io.OutputStream) {
