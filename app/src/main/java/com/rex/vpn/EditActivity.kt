@@ -547,7 +547,8 @@ class EditActivity : Base() {
             n.way = it
         }
         if (n.way.isNotEmpty()) {
-            addrPortPair("owaddr", "Address", n.addr, "vpn.example.com", "owport", "Port", n.port.toString(), if (n.way == "ws") "80" else "443", highlight = true)
+            addrPortPair("owaddr", "Address", n.addr, "vpn.example.com",
+                "owport", "Port", n.port.toString(), highlight = true)
             if (n.way != "tls") { field("owpath", "Path", n.path, hint = "/"); field("owhost", "Host (any host, empty = address)", n.host) }
             if (n.way != "ws") {
                 field("owsni", "SNI (any host, empty = address)", n.sni)
