@@ -356,7 +356,7 @@ object Store {
         val hid = groups(c).firstOrNull { it.id == group }?.hidden ?: emptySet<String>()
         val links = keepPins(all.filter { it.group == group }.map { it.link },
             nodes.map { it.toLink() }.filter { l -> l !in hid && subKey(l) !in hid })
-        val l = mergeGroup(all, group, links, { subKey(it) }, LOOSE) { UUID.randomUUID().toString() }
+        val l = mergeGroup(all, group, links, { subKey(it) }, { UUID.randomUUID().toString() }, LOOSE)
         saveProfiles(c, l)
         if (l.none { it.id == sel }) {
             (l.firstOrNull { it.group == group } ?: l.firstOrNull())?.let { select(c, it.id) }
@@ -418,7 +418,7 @@ object Store {
      * in the user's own order (moved / sorted by hand); new ones come after them.
      */
     internal fun mergeGroup(all: List<Profile>, group: String, links: List<String>,
-                            key: (String) -> String, loose: List<(String) -> String?> = emptyList(), newId: () -> String): MutableList<Profile> {
+                            key: (String) -> String, newId: () -> String, loose: List<(String) -> String?> = emptyList()): MutableList<Profile> {
         val old = all.filter { it.group == group }
         val byLink = HashMap<String, ArrayDeque<Profile>>()
         val byKey = HashMap<String, ArrayDeque<Profile>>()

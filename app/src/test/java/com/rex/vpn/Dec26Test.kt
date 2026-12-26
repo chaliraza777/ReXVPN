@@ -24,7 +24,7 @@ class Dec26Test {
     @Test fun movedOrRenamedServerKeepsItsConfig() {
         var i = 0
         val loose = listOf<(String) -> String?>({ it.substringAfter('#') }, { it.substringBefore('#') })
-        fun m(old: List<String>, new: List<String>) = Store.mergeGroup(old.mapIndexed { x, l -> Profile("o$x", "s", l) }, "s", new, { it }, loose) { "n" + i++ }.associate { it.link to it.id }
+        fun m(old: List<String>, new: List<String>) = Store.mergeGroup(old.mapIndexed { x, l -> Profile("o$x", "s", l) }, "s", new, { it }, { "n" + i++ }, loose).associate { it.link to it.id }
         assertEquals(mapOf("ip2#DE" to "o0", "ip3#US" to "o1"), m(listOf("ip1#DE", "ip3#US"), listOf("ip2#DE", "ip3#US")))
         assertEquals("o0", m(listOf("ip1#DE"), listOf("ip1#Germany"))["ip1#Germany"])
         assertTrue(m(listOf("a#X", "b#X"), listOf("c#X", "d#X")).values.all { it.startsWith("n") })   // two could fit: no guess

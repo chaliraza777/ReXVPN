@@ -3,6 +3,9 @@
 - **Sorry for the trouble with the last versions.** Too many updates, and each one fixed only a part. This version is made to stay: every build must now pass more than 70 steps on a real Android 14 and 16 first, with every kind of config
 - **SSH has a new, faster engine.** More speed on far servers, and games, calls and pages stay quick while something downloads or uploads. It works with SSL, WS, WS TLS, HTTP proxy and payload. Settings → SSH engine → Classic brings the old one back
 - **SSH payloads work like in other tunnel apps**: `[instant_split]`, `[delay_split]`, `[random=…]`, `[rotate=…]` and more words, and payloads with several requests, where the first answers are 403 or 400
+- **Stop always means stop**, also in the middle of connecting or switching: the VPN can not show "Connected" or come back by itself
+- **Subscriptions are safer**: your chosen server stays chosen when its address or name changes, a broken answer from a panel no longer deletes your configs, and a renewed panel certificate can be confirmed with one tap
+- Shadowsocks Reality and VMess XHTTP links with extra settings work, IPv6 stays inside the VPN with every OpenVPN server that carries all traffic, and locked configs never show the server address in the log
 - **Updates work with every config**, also OpenVPN. The check and the download go through the VPN first, and over your normal internet when that is not possible. No wrong "you're on the latest version" any more
 - **Much smaller app**: about 31 MB instead of 69. It is for 64-bit phones now (almost every phone of the last years); old 32-bit phones stay on v1.0.33. The ad list is downloaded by itself for Block ads (about 2 MB)
 - **V2Ray + DNS is many times faster**, and new configs use the fast engine. For a config you already have: Edit, then turn on Fast engine
