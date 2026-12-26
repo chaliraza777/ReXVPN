@@ -70,12 +70,22 @@ object Core {
         val tls = n.sec == "tls" || n.sec == "reality" || (n.type == "ssh" && n.sshMode in Node.SSH_TLS_MODES)
         val sni = n.sni.ifEmpty { if (tls) n.host else "" }
         if (sni.isNotEmpty() && !sni.equals(n.addr, true)) l.add(sni)
+        for (x in listOf(n.psk, n.obfs, n.seed)) if (x.isNotEmpty()) l.add(x)
         return l.filter { it.length >= 2 }.distinct().sortedByDescending { it.length }
     }
 
     /** Locked config running: these words are hidden in the log; quiet = only short status lines. */
     @Volatile var mask: List<String> = listOf()
     @Volatile var quiet = false
+    /** Locked config: engines write the server's looked-up address too, so no public address goes into the log. */
+    @Volatile var hideIps = false
+    @Volatile var shownIps: Set<String> = emptySet()
+    private val IP4 = Regex("""(?<![\d.])\d{1,3}(?:\.\d{1,3}){3}(?!\d)""")
+    private val IP6 = Regex("""(?<![0-9A-Fa-f:])[23][0-9A-Fa-f]{3}:[0-9A-Fa-f:]{2,}""")
+    private val HOME4 = Regex("""^(0|10|127|169\.254|192\.168|172\.(1[6-9]|2\d|3[01]))\..*""")
+    /** Public addresses out of a log line; home addresses and [keep] (the DNS servers) stay. Pure, tested. */
+    internal fun maskIps(s: String, keep: Set<String>): String =
+        IP6.replace(IP4.replace(s) { if (it.value in keep || HOME4.matches(it.value)) it.value else "•••" }) { if (it.value in keep) it.value else "•••" }
     private val QUIET_OK = listOf("Connected", "Connecting", "Disconnected", "Reconnect", "Connection lost", "Ping", "Locked", "Note", "VPN permission", "No config", "Starting", "[ping]", "Proxy tethering")
 
     private val ANSI = Regex("\u001B?\\[[0-9;]{1,8}m")
@@ -97,6 +107,7 @@ object Core {
         if (quiet && QUIET_OK.none { s0.startsWith(it) }) return
         var s = plain(s0)
         s = maskText(s, mask)
+        if (hideIps) s = maskIps(s, shownIps)
         synchronized(logs) {
             logs.add("[" + fmt.format(Date()) + "] " + s)
             while (logs.size > 400) logs.removeAt(0)
@@ -291,6 +302,12 @@ object Core {
         "192.169.0.0/16", "192.170.0.0/15", "192.172.0.0/14", "192.176.0.0/12", "192.192.0.0/10", "193.0.0.0/8", "194.0.0.0/7", "196.0.0.0/6",
         "200.0.0.0/5", "208.0.0.0/4", "224.0.0.0/3")
 
+    /** Hotspot ports: nobody from outside, and nobody into the phone itself (127.0.0.1: the ports of other apps). Pure, tested. */
+    internal fun tetherRules(): List<JSONObject> {
+        fun r() = JSONObject().put("type", "field").put("inboundTag", JSONArray().put("socks").put("http")).put("outboundTag", "block")
+        return listOf(r().put("source", JSONArray(OUTSIDE)), r().put("ip", JSONArray(listOf("127.0.0.0/8", "0.0.0.0/8", "::1/128", "::/128"))))
+    }
+
     internal fun tetherSocksSettings(): JSONObject = JSONObject().put("auth", "noauth").put("udp", true).put("userLevel", 8)
 
     /** Proxy-tethering HTTP settings (pure, unit-tested): no login. */
@@ -407,8 +424,7 @@ object Core {
         o.put("dns", JSONObject().put("servers", JSONArray(ds)).put("queryStrategy", if (Store.flag(c, "ipv6", false)) "UseIP" else "UseIPv4"))
         if (tun && testProxyPort > 0) rules.put(JSONObject().put("type", "field")
             .put("inboundTag", JSONArray().put("rex-test")).put("outboundTag", "proxy"))
-        if (tun && Store.flag(c, "share", false) && !tetherSkip) rules.put(JSONObject().put("type", "field")
-            .put("inboundTag", JSONArray().put("socks").put("http")).put("source", JSONArray(OUTSIDE)).put("outboundTag", "block"))
+        if (tun && Store.flag(c, "share", false) && !tetherSkip) tetherRules().forEach { rules.put(it) }
         if (tcpOnly || tun) rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "53").put("outboundTag", "dns-out"))
         if (tun) tunDnsRules().forEach { rules.put(it) }
         userRules(c, rules)
@@ -500,7 +516,7 @@ object Core {
             ms to (if (ms > 0) "" else "timeout")
         } catch (e: Throwable) {
             val m = e.message ?: e.javaClass.simpleName
-            log("Ping " + n.name + ": " + m.take(160))
+            log("Ping " + n.name + ": " + if (n.locked) "failed" else maskText(m.take(160), logSecrets(n)))
             -1 to when {
                 m.contains("without TLS", true) -> "no TLS: blocked by Xray"
                 m.contains("timeout", true) || m.contains("deadline", true) -> "timeout"
@@ -770,7 +786,13 @@ object Core {
             }
         }
         var seen = ""
-        return Node.parseMany(get(pinningTm { seen = it })) to seen
+        try { return Node.parseMany(get(pinningTm { seen = it })) to seen }
+        catch (e: javax.net.ssl.SSLException) {
+            if (seen.isEmpty() || seen == pin) throw e
+            // Another certificate than the pinned one. The link was not sent. A real certificate (Let's Encrypt…) that
+            // Android itself trusts is fine; else the user decides again, with the new fingerprint.
+            return try { Node.parseMany(get(null)) to "" } catch (x: javax.net.ssl.SSLException) { throw CertConfirm(seen) }
+        }
     }
 }
 

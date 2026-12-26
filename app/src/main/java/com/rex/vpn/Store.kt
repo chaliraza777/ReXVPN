@@ -356,7 +356,7 @@ object Store {
         val hid = groups(c).firstOrNull { it.id == group }?.hidden ?: emptySet<String>()
         val links = keepPins(all.filter { it.group == group }.map { it.link },
             nodes.map { it.toLink() }.filter { l -> l !in hid && subKey(l) !in hid })
-        val l = mergeGroup(all, group, links, { subKey(it) }) { UUID.randomUUID().toString() }
+        val l = mergeGroup(all, group, links, { subKey(it) }, LOOSE) { UUID.randomUUID().toString() }
         saveProfiles(c, l)
         if (l.none { it.id == sel }) {
             (l.firstOrNull { it.group == group } ?: l.firstOrNull())?.let { select(c, it.id) }
@@ -406,6 +406,11 @@ object Store {
     internal fun subKey(link: String): String =
         try { Node.parse(link)?.let { n -> n.type + "|" + n.name + "|" + n.addr + ":" + n.port } } catch (e: Exception) { null } ?: link
 
+    /** The server moved (same name) or was renamed (same address). Used only when exactly one old and one new config fit. */
+    private val LOOSE: List<(String) -> String?> = listOf(
+        { l -> Node.parse(l)?.let { n -> if (n.name.isEmpty()) null else n.type + "|" + n.name } },
+        { l -> Node.parse(l)?.let { n -> n.type + "|" + n.addr + ":" + n.port + "|" + n.id } })
+
     /**
      * Pure merge behind [replaceGroup] (unit-tested). Two passes: every unchanged link keeps its
      * own config first, only then do changed links find theirs by key — so configs of the same
@@ -413,7 +418,7 @@ object Store {
      * in the user's own order (moved / sorted by hand); new ones come after them.
      */
     internal fun mergeGroup(all: List<Profile>, group: String, links: List<String>,
-                            key: (String) -> String, newId: () -> String): MutableList<Profile> {
+                            key: (String) -> String, loose: List<(String) -> String?> = emptyList(), newId: () -> String): MutableList<Profile> {
         val old = all.filter { it.group == group }
         val byLink = HashMap<String, ArrayDeque<Profile>>()
         val byKey = HashMap<String, ArrayDeque<Profile>>()
@@ -437,6 +442,11 @@ object Store {
             val q = byKey[key(link)] ?: continue
             val best = q.filter { it.id !in taken }.maxByOrNull { alike(it.link, link) } ?: continue
             taken.add(best.id); q.remove(best); match[i] = best
+        }
+        for (k in loose) {
+            val was = old.filter { it.id !in taken }.groupBy { k(it.link) }
+            val now = links.indices.filter { match[it] == null }.groupBy { k(links[it]) }
+            for ((x, l) in now) { val o = was[x]; if (x != null && l.size == 1 && o?.size == 1) { match[l[0]] = o[0]; taken.add(o[0].id) } }
         }
         val made = links.mapIndexed { i, link ->
             val p = match[i]
@@ -502,7 +512,7 @@ object Store {
         if (!validSubUrl(u)) return null
         val host = { s: String -> try { java.net.URI(s).host?.lowercase() } catch (e: Exception) { null } }
         if (host(u) != host(g.url)) g.pin = ""
-        if (u != g.url) g.hidden.clear()   // a new link is a new list: deleted configs may come back from it
+        if (u != g.url) { g.hidden.clear(); g.updated = 0 }   // a new link is a new list: deleted configs may come back from it
         g.name = name.trim().ifEmpty { g.name }
         g.url = u
         return g

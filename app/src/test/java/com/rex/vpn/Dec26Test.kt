@@ -1,0 +1,42 @@
+package com.rex.vpn
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class Dec26Test {
+    @Test fun lockedLogsHaveNoPublicAddress() {
+        val k = setOf("8.8.8.8", "8.8.4.4")
+        assertEquals("OpenVPN: TCP connection established with [AF_INET]•••:1194", Core.maskIps("OpenVPN: TCP connection established with [AF_INET]45.12.3.4:1194", k))
+        assertEquals("dial tcp [•••]:443: timeout", Core.maskIps("dial tcp [2a01:4f8:1:2::5]:443: timeout", k))
+        for (s in listOf("DNS 8.8.8.8, 8.8.4.4", "listening on 127.0.0.1:3000", "HTTP, Address: 192.168.43.1:10809", "VPN routes: 0.0.0.0/0, ::/0", "Xray core 26.11.5", "Fingerprint: SHA256:ab12")) assertEquals(s, Core.maskIps(s, k))
+        val n = Node().apply { type = "hy2"; id = "secretpass"; obfs = "obfspass" }; assertTrue("obfspass" in Core.logSecrets(n))
+    }
+    @Test fun ssRealityAndVmessExtraSurvive() {
+        val ss = "ss://YWVzLTI1Ni1nY206cGFzcw@1.2.3.4:443/?type=tcp&security=reality&sni=a.com&fp=chrome&pbk=KEY123&sid=ab&spx=%2F#x"
+        val a = Node.parse(Node.parse(ss)!!.toLink())!!; assertEquals("KEY123", a.pbk); assertEquals("ab", a.sid); assertEquals("/", a.spx)
+        for (e in listOf("{\"xPaddingBytes\":\"100-200\"}", "\"{\\\"xPaddingBytes\\\":\\\"100-200\\\"}\"")) {
+            val j = "{\"v\":\"2\",\"ps\":\"x\",\"add\":\"a.com\",\"port\":\"443\",\"id\":\"u\",\"net\":\"xhttp\",\"extra\":$e}"
+            val b = Node.parse(Node.parse("vmess://" + java.util.Base64.getEncoder().encodeToString(j.toByteArray()))!!.toLink())!!
+            assertEquals("100-200", org.json.JSONObject(b.extra).getString("xPaddingBytes"))
+        }
+        assertFalse(Node.parse(Node.parse(ss)!!.toLink())!!.toLink().contains("extra"))
+    }
+    @Test fun movedOrRenamedServerKeepsItsConfig() {
+        var i = 0
+        val loose = listOf<(String) -> String?>({ it.substringAfter('#') }, { it.substringBefore('#') })
+        fun m(old: List<String>, new: List<String>) = Store.mergeGroup(old.mapIndexed { x, l -> Profile("o$x", "s", l) }, "s", new, { it }, loose) { "n" + i++ }.associate { it.link to it.id }
+        assertEquals(mapOf("ip2#DE" to "o0", "ip3#US" to "o1"), m(listOf("ip1#DE", "ip3#US"), listOf("ip2#DE", "ip3#US")))
+        assertEquals("o0", m(listOf("ip1#DE"), listOf("ip1#Germany"))["ip1#Germany"])
+        assertTrue(m(listOf("a#X", "b#X"), listOf("c#X", "d#X")).values.all { it.startsWith("n") })   // two could fit: no guess
+    }
+    @Test fun cutList() {
+        assertTrue(SubSync.looksCut(50, 1)); assertFalse(SubSync.looksCut(50, 30)); assertFalse(SubSync.looksCut(5, 1)); assertFalse(SubSync.looksCut(0, 3))
+    }
+    @Test fun openVpnAllOrSome() {
+        val s = Ovpn.Spec(); assertTrue(Ovpn.allTraffic(s)); s.routes.add("10.8.0.0" to 24); assertFalse(Ovpn.allTraffic(s))
+        s.routes.add("0.0.0.0" to 1); assertFalse(Ovpn.allTraffic(s)); s.routes.add("128.0.0.0" to 1); assertTrue(Ovpn.allTraffic(s))
+    }
+    @Test fun hotspotCanNotReachThePhoneItself() {
+        val r = Core.tetherRules(); assertEquals(2, r.size); assertTrue(r.all { it.getString("outboundTag") == "block" }); assertTrue(r[1].getJSONArray("ip").toString().contains("127.0.0.0"))
+    }
+}

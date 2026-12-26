@@ -50,7 +50,7 @@ object SubSync {
             val r = try { Core.fetchSub(g.url, g.pin).also { info = Core.subInfo } }
                 catch (e: Core.CertConfirm) { certPin = e.pin; null to "certificate" }
                 catch (e: Throwable) { null to (e.message ?: "error") }
-            val saved: String? = r.first?.let { nodes -> save(c, g, nodes, r.second, info) }
+            val saved: String? = r.first?.let { nodes -> save(c, g, nodes, r.second, info, auto) }
             val selAfter = Store.selected(c)
             val sb = selBefore
             if (saved != null && Core.state != Core.OFF && sb != null && sb.group == g.id &&
@@ -70,7 +70,8 @@ object SubSync {
      * usage and ping survive, see Store.replaceGroup); an empty download keeps the old configs;
      * a subscription deleted meanwhile is not brought back. Returns the line for log/toast.
      */
-    private fun save(c: Context, g: Group, nodes: List<Node>, pin: String, info: LongArray?): String {
+    private fun save(c: Context, g: Group, nodes: List<Node>, pin: String, info: LongArray?, auto: Boolean): String {
+        val short = nodes.isNotEmpty() && tooShort(c, g, nodes, auto)
         val problem = Store.editGroups(c) { gs ->
             val x = gs.firstOrNull { it.id == g.id }
             val why = saveProblem(g.url, x?.url)
@@ -78,15 +79,33 @@ object SubSync {
                 if (g.pin.isEmpty() && pin.isNotEmpty() && x.pin.isEmpty()) { x.pin = pin; Core.log("Saved the panel certificate of " + g.name) }
                 info?.let { u -> x.up = u[0]; x.down = u[1]; x.total = u[2]; x.expire = u[3] }
                 // an empty answer is not an update: the date stays, so the next automatic try comes soon
-                if (nodes.isNotEmpty()) x.updated = System.currentTimeMillis()
+                if (nodes.isNotEmpty() && !short) x.updated = System.currentTimeMillis()
             }
             why
         }
         if (problem != null) return g.name + ": " + problem
         if (nodes.isEmpty()) return g.name + ": the panel sent no configs, kept the old ones"
+        if (short) return g.name + ": the panel sent only " + nodes.size + " config(s), kept the old ones. If that is right, tap Update again"
         val changed = Store.replaceGroup(c, g.id, nodes)
         return g.name + ": " + nodes.size + " config(s)" + if (changed) " · your chosen config is no longer in it, picked the first one" else ""
     }
+
+    /** Short lists that were not taken: subscription → (the list, when). In memory only. */
+    private val shortSeen = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
+
+    /** A panel with a problem can send 1 config of 50: most configs would be gone for good. Such a list is taken only
+     *  when it comes again: at once by the update button, by itself after 6 hours. */
+    private fun tooShort(c: Context, g: Group, nodes: List<Node>, auto: Boolean): Boolean {
+        val had = Store.profiles(c).count { it.group == g.id }
+        val now = System.currentTimeMillis()
+        val list = nodes.map { it.name + "|" + it.addr + ":" + it.port }.sorted().hashCode()
+        val before = shortSeen[g.id]?.takeIf { it.first == list }
+        if (g.updated == 0L || !looksCut(had, nodes.size) || (before != null && (!auto || now - before.second > 6 * 3600_000L))) { shortSeen.remove(g.id); return false }
+        if (before == null) shortSeen[g.id] = list to now
+        return true
+    }
+    /** Pure, unit-tested. */
+    internal fun looksCut(had: Int, got: Int) = had >= 6 && got * 3 < had
 
     /** Why a finished download must not be saved, or null. [nowUrl] = the subscription's link now
      *  (null = deleted meanwhile). Pure, unit-tested. */

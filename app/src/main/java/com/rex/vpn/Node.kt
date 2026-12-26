@@ -131,6 +131,7 @@ class Node {
             if (pbk.isNotEmpty()) o.put("pbk", pbk)
             if (sid.isNotEmpty()) o.put("sid", sid)
             if (spx.isNotEmpty()) o.put("spx", spx)
+            if (extra.isNotEmpty()) o.put("extra", extra)
             if (insecure) o.put("allowInsecure", "1")
             return "vmess://" + Base64.getEncoder().encodeToString(o.toString().toByteArray())
         }
@@ -195,6 +196,10 @@ class Node {
             if (sni.isNotEmpty()) q["sni"] = sni
             if (fp.isNotEmpty()) q["fp"] = fp
             if (alpn.isNotEmpty()) q["alpn"] = alpn
+            if (pbk.isNotEmpty()) q["pbk"] = pbk
+            if (sid.isNotEmpty()) q["sid"] = sid
+            if (spx.isNotEmpty()) q["spx"] = spx
+            if (extra.isNotEmpty()) q["extra"] = extra
             if (pcs.isNotEmpty()) q["pcs"] = pcs
             if (insecure) q["allowInsecure"] = "1"
             if (host.isNotEmpty()) q["host"] = host
@@ -477,6 +482,7 @@ class Node {
             n.insecure = truthy(j.optString("allowInsecure")) || truthy(j.optString("insecure"))
             n.seed = j.optString("seed")
             n.pbk = j.optString("pbk"); n.sid = j.optString("sid"); n.spx = j.optString("spx")
+            n.extra = j.opt("extra")?.takeIf { it != JSONObject.NULL }?.toString() ?: ""   // text or an object
             if (n.addr.isEmpty() || n.id.isEmpty() || n.port !in 1..65535) return null
             return n
         }
@@ -867,6 +873,7 @@ class Node {
             n.sec = (q["security"] ?: "").lowercase().let { if (it in setOf("tls", "reality")) it else "none" }
             n.sni = q["sni"] ?: q["peer"] ?: ""
             n.fp = q["fp"] ?: ""; n.alpn = q["alpn"] ?: ""
+            n.pbk = q["pbk"] ?: q["publicKey"] ?: ""; n.sid = q["sid"] ?: ""; n.spx = q["spx"] ?: ""; n.extra = q["extra"] ?: ""
             n.pcs = pin(q["pcs"] ?: q["pinSHA256"] ?: "")
             n.insecure = truthy(q["allowInsecure"]) || truthy(q["insecure"])
             n.host = q["host"] ?: ""

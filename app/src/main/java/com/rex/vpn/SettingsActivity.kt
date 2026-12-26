@@ -125,7 +125,7 @@ class SettingsActivity : Base() {
     /** Settings the running connection is built from: changing one reconnects at once,
      *  so the screen never shows a setting that is not in use yet. */
     private val LIVE = setOf("ipv6", "lan", "quic", "dstrat", "sniff", "mux", "frag", "frag_p", "frag_l", "frag_i", "loglevel",
-        "mtu", "dns1", "dns2", "udp_up", "udp_down", "udp_pmtu", "tlstype", "wakelock", "testurl")
+        "mtu", "dns1", "dns2", "udp_up", "udp_down", "udp_pmtu", "tlstype", "sshengine", "wakelock", "testurl")
     private fun applyNow(k: String) {
         if (k in LIVE) changedConn()
     }

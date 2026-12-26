@@ -145,6 +145,18 @@ swipe_away(); a = update_window(); gone = swipe_away(); time.sleep(4); p1 = part
 step("update window: app swiped away, its download ends (the VPN stays on)", bool(a) and gone and tunnel() and p1.get(a) == p2.get(a), f"{a}: {p1.get(a)} -> {p2.get(a)} bytes")
 b = update_window(); step("update window: Update now again downloads from the beginning", bool(b) and b != a, str(b)); swipe_away()
 
+# Stop at any moment (while it connects, and in the middle of a switch): nothing may stay on, show "Connected" or come back
+left = []
+for i, w in enumerate((0, .1, .2, .3, .4, .5, .6, .8, 1, 1.3, 1.7, 2.2)):
+    if i % 2:
+        connect("v2"); do("go", id="ssh")
+    else: do("go", id="v2" if i % 4 else "ssh")
+    time.sleep(w); do("stop"); time.sleep(4); r = do("state")
+    card = "com.rex.vpn" in "".join(l for l in sh("dumpsys notification --noredact").splitlines() if "NotificationRecord(" in l and " id=1 " in l)
+    if tunnel() or "off was_on=false" not in r or card: left.append(f"{w}s: {r} tunnel={tunnel()} notification={card}")
+step("Stop at any moment (connecting, switching): it stays off", not left, "; ".join(left))
+do("go", id="ssh"); time.sleep(3); do("stop"); ok, why = connect("v2"); step("Stop, then Start at once: connects", ok, why)
+
 say("--- 5. off means off")
 r = do("check", 40); off(); time.sleep(2)
 step("stop: the VPN is gone", not tunnel()); r = do("check", 40); step("update check with the VPN off", r.startswith("ok"), r)
