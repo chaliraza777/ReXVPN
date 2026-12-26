@@ -197,7 +197,7 @@ for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
     top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
     save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)
     def who():
-        l = re.sub(r"[?#].*", "", do("full", id=k)); m = re.match(r"(\w+://)([\w+/=-]+)@(.*)", l)   # some links have the login in base64
+        l = re.sub(r"[?#].*", "", do("full", id=k)).replace("socks5://", "socks://").rstrip("/"); m = re.match(r"(\w+://)([\w+/=-]+)@(.*)", l)   # some links have the login in base64
         try: return m[1] + base64.b64decode(m[2] + "===").decode() + "@" + m[3] if m else l
         except ValueError: return l
     was = who()
