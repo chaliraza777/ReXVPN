@@ -49,7 +49,7 @@ def frames(c, port):
             if a & 15 in (0, 1, 2): s.sendall(d)
     finally: end(c, s)
 def anything(c, only=''):
-    port = SSH
+    port = 20194 if only == 'ovpn' else SSH
     if only == 'tls': c = CTX.wrap_socket(c, server_side=True)
     while 1:
         # the first byte says what comes: TLS, a request, or SSH (a client that says nothing waits for the SSH server)
@@ -110,5 +110,5 @@ def serve(p, only):
         except OSError: pass
     while 1:
         c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=one, args=(c,), daemon=True).start()
-for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front'), (20452, '')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
+for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front'), (20452, ''), (20453, 'ovpn')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
 if __name__ == '__main__': serve(20450, '')

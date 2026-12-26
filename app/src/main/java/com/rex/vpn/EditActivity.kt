@@ -540,11 +540,34 @@ class EditActivity : Base() {
         val cr = Node.ovpnCreds(n.extra)
         field("ovuser", "Username", cr?.first ?: "", hint = if (Node.ovpnNeedsAuth(n.extra)) "This file asks for a login" else "Only if the server asks for one")
         field("ovpass", "Password", cr?.second ?: "", hint = "Password")
-        field("ovcfg", "OpenVPN config (.ovpn)", Node.ovpnStripCreds(n.extra).trimEnd(), hint = "client\ndev tun\nremote …", lines = 10)
+        choice("Connection", listOf("" to "Normal (as in the file)") + Node.OVPN_WAYS.map { it.key to when (it.key) { "tls" -> "SSL"; "ws" -> "WebSocket"; else -> "WebSocket + SSL" } }, n.way) {
+            keepOvpn()
+            if (n.way.isEmpty() && it.isNotEmpty()) n.insecure = true   // like a new SSH config
+            if (it.isNotEmpty() && (n.way.isEmpty() || n.port in setOf(80, 443))) n.port = if (it == "ws") 80 else 443
+            n.way = it
+        }
+        if (n.way.isNotEmpty()) {
+            addrPortPair("owaddr", "Address", n.addr, "vpn.example.com", "owport", "Port", n.port.toString(), if (n.way == "ws") "80" else "443", highlight = true)
+            if (n.way != "tls") { field("owpath", "Path", n.path, hint = "/"); field("owhost", "Host (any host, empty = address)", n.host) }
+            if (n.way != "ws") {
+                field("owsni", "SNI (any host, empty = address)", n.sni)
+                toggle("Skip TLS verification", "Connect even when the server's certificate is not a public one.", n.insecure) { keepOvpn(); n.insecure = it }
+            }
+        }
+        field("ovcfg", "OpenVPN config (.ovpn)", Node.ovpnWithWay(Node.ovpnStripCreds(n.extra), "", "", 0, "", "", "", false).trimEnd(), hint = "client\ndev tun\nremote …", lines = 10)
         f["ovcfg"]?.let { it.typeface = android.graphics.Typeface.MONOSPACE; it.textSize = 12f; it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; it.isSingleLine = false; it.gravity = Gravity.TOP or Gravity.START }
         pane.addView(label("The login is saved inside this config on the phone only. Lines that run programs or open files are left out when it connects.", 12.5f, C.muted).also { it.setPadding(dp(4), dp(10), dp(4), 0) })
         msg = label("", 13f, C.red)
         pane.addView(msg)
+    }
+
+    /** What is typed so far, so that it stays when the form is drawn again. */
+    private fun keepOvpn() {
+        fun t(k: String) = f[k]?.text?.toString()?.trim()
+        t("name")?.let { n.name = it }
+        t("ovcfg")?.let { n.extra = Node.ovpnWithCreds(it, t("ovuser") ?: "", f["ovpass"]?.text?.toString() ?: "") }
+        t("owaddr")?.let { n.addr = it }; t("owport")?.let { n.port = it.toIntOrNull() ?: 0 }
+        t("owpath")?.let { n.path = it }; t("owhost")?.let { n.host = it }; t("owsni")?.let { n.sni = it }
     }
 
     private fun saveOvpn() {
@@ -552,7 +575,10 @@ class EditActivity : Base() {
         val user = f["ovuser"]?.text?.toString()?.trim() ?: ""
         val pass = f["ovpass"]?.text?.toString() ?: ""
         val cfg = f["ovcfg"]?.text?.toString() ?: ""
-        val m = Node.ovpnConf(cfg, name) ?: run { err("This is not a working .ovpn file (it needs client, remote and ca)"); return }
+        keepOvpn()
+        if (n.way.isNotEmpty() && (n.addr.isEmpty() || n.port !in 1..65535)) { err("Write the server's address and port"); return }
+        val covered = Node.ovpnWithWay(cfg, n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure)
+        val m = Node.ovpnConf(covered, name) ?: run { err("This is not a working .ovpn file (it needs client, remote and ca)"); return }
         if (Node.ovpnNeedsAuth(cfg) && user.isEmpty()) { err("This file asks for a login: write the username and password"); return }
         m.extra = Node.ovpnWithCreds(m.extra, user, pass)
         if (name.isNotEmpty()) m.name = name

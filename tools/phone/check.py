@@ -5,7 +5,7 @@ import base64, os, re, subprocess, sys, threading, time
 
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
-KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("sshtls", "SSH TLS"), ("sshproxy", "SSH HTTP proxy"), ("v2", "VLESS"), ("ovpn", "OpenVPN"),
+KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("sshtls", "SSH TLS"), ("sshproxy", "SSH HTTP proxy"), ("v2", "VLESS"), ("ovpn", "OpenVPN"), ("ovtls", "OpenVPN SSL"), ("ovws", "OpenVPN WebSocket"), ("ovwsf", "OpenVPN WebSocket, frames"), ("ovwst", "OpenVPN WebSocket + SSL"),
          ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
          ("dnstt", "SlowDNS"), ("vay", "VayDNS"), ("v2dns", "V2Ray + DNS"), ("socks", "SOCKS5"), ("http", "HTTP proxy")]
 
@@ -145,6 +145,8 @@ swipe_away(); a = update_window(); gone = swipe_away(); time.sleep(4); p1 = part
 step("update window: app swiped away, its download ends (the VPN stays on)", bool(a) and gone and tunnel() and p1.get(a) == p2.get(a), f"{a}: {p1.get(a)} -> {p2.get(a)} bytes")
 b = update_window(); step("update window: Update now again downloads from the beginning", bool(b) and b != a, str(b)); swipe_away()
 
+ok, why = connect("ovwst"); d, r = data(); host("sudo ss -K '( sport = :20453 )' > /dev/null"); time.sleep(1); s = page(45)
+step("OpenVPN WebSocket + SSL: 6 MB there and back, then the server drops the connection: goes on by itself", ok and d and s is not None, f"{r}, page after {s} s"); off()
 # Stop at any moment (while it connects, and in the middle of a switch): nothing may stay on, show "Connected" or come back
 left = []
 for i, w in enumerate((0, .1, .2, .3, .4, .5, .6, .8, 1, 1.3, 1.7, 2.2)):
