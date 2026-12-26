@@ -142,6 +142,16 @@ Smart connect (fastest server), failover to a backup server, Urdu/Arabic languag
 
 Found a bug or have an idea? Open an [**issue**](https://github.com/chaliraza777/ReXVPN/issues) — include your Android version, the protocol you used, and the app log if you can (**remove passwords and server details before posting**). Pull requests are welcome.
 
+## 🧩 ReX family
+
+<p align="center">
+<a href="https://github.com/chaliraza777/ReXUI"><img src="https://img.shields.io/badge/ReXUI%20Panel-server%20panel-16a34a?style=for-the-badge&logo=linux&logoColor=white" alt="ReXUI Panel"></a>
+<a href="https://github.com/chaliraza777/ReXUI-App"><img src="https://img.shields.io/badge/ReXUI%20App-manage%20panels-6d3df0?style=for-the-badge&logo=android&logoColor=white" alt="ReXUI App"></a>
+<a href="https://github.com/chaliraza777/ReXVPN"><img src="https://img.shields.io/badge/ReX%20VPN-Android%20VPN%20app-0284c7?style=for-the-badge&logo=android&logoColor=white" alt="ReX VPN"></a>
+</p>
+
+<p align="center"><b>ReXUI Panel</b>: one-file panel for your own VPS.<br><b>ReXUI App</b>: all your ReXUI servers in one Android app.<br><b>ReX VPN</b>: this app, it connects to your server.</p>
+
 ## 📄 License
 
 Copyright (C) 2026 Ali (chaliraza777) — free and open-source software under the [**GNU GPL v3.0**](LICENSE). Credit terms are in [NOTICE](NOTICE).
