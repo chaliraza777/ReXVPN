@@ -35,6 +35,8 @@ C = [  # name, mode, server, options
  ("WS Proxy + the same, frames", "wsproxy", f"{H}:443", {"proxy": f"{H}:20451", "payload": many("ws")}),
  ("WS + the same, no proxy", "ws", f"{H}:20451", {"payload": many("")}),
  ("WS TLS Proxy + the same", "wsproxytls", P, {"proxy": f"{H}:20445", "payload": get("next") + "[delay_split]" + get("raw")}),
+ ("WS + payload, the server waits for us", "ws", P, {"payload": get("late")}),
+ ("WS TLS + payload, frames that come late", "wstls", P, {"payload": get("slowws")}),
  ("Dropbear server, SSH", "ssh", f"{H}:20023", {}),
  ("Dropbear server, WS TLS + payload", "wstls", f"{H}:20452", {"payload": get("rawdb")}),
 ]

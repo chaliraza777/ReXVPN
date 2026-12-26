@@ -851,6 +851,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             }
             return finish(raw, inp, out, useWs, payloadSent = payloadSent)
         } catch (e: Exception) {
+            refused.toList().forEach { log(it) }; refused.clear()
             try { raw.close() } catch (x: Exception) {}
             if (e is java.net.SocketTimeoutException) throw IOException("No answer from " + (if (viaProxy) "the proxy" else "the server") + " within 15 s")
             throw if (e is IOException) e else IOException(e.message ?: "connect failed")
@@ -873,6 +874,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             val ws = a.ws ?: if (n.wsRaw || !useWs) false else (forceWs ?: FRAMING[framingKey()] ?: false)
             log("WebSocket: " + (if (a.ws == null) "server waits for us · using " else "server " + (if (ws) "sends " else "speaks ")) + (if (ws) "WebSocket frames" else "plain SSH"))
             if (useWs) usedWs = ws
+            if (guessed && !ws) inp = Payload.PlainOnly(inp)
             if (ws) { val wsOut = WsOutputStream(out); inp = WsInputStream(inp) { p -> wsOut.pong(p) }; out = wsOut }
         } else if (useWs && payloadSent) {
             // The payload already went to the proxy: no second request, just see how the server talks.
@@ -967,7 +969,12 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     }
 
     private fun goodStatus(status: String) = SshTransport.statusMatches(status, n.respStatus, setOf(101, 200)) || SshTransport.statusMatches(status, "", setOf(101))
-    private fun logStatus(status: String) = log("Response: " + SshLog.sanitize(status, secrets, 120))
+    /** Answers that did not open the way ("404", "301" to the first requests of a payload): normal, so they are shown only when connecting fails. */
+    private val refused = java.util.Collections.synchronizedList(mutableListOf<String>())
+    private fun logStatus(status: String) {
+        val s = "Response: " + SshLog.sanitize(status, secrets, 120)
+        if (goodStatus(status)) log(s) else if (refused.size < 6) refused.add(s)
+    }
     /** After a "no" to the payload's only request nothing more will come; with more requests the good answer may still be on its way. */
     private fun refusedMs() = if (Payload.requests(n.payload) > 1) 6000 else 2500
 

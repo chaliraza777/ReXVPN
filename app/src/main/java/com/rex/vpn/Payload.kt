@@ -64,6 +64,19 @@ object Payload {
     class Answer(val inp: InputStream, val ws: Boolean?)
 
     private val STATUS = Regex("""HTTP/\d(?:\.\d)? \d{3}[^\r\n]*""")
+    /** After a "101" an SSH server speaks at once. One that is silent this long (ms) waits for the client to speak first. */
+    const val SPEAK = 800
+
+    /** We spoke first, in plain SSH: when the server's first byte is a WebSocket frame, that was wrong. Say so at once. */
+    class PlainOnly(private val i: InputStream) : InputStream() {
+        private var first = true
+        private fun look(b: Int) { first = false; if (b == 0x81 || b == 0x82) throw IOException("the server sends WebSocket frames") }
+        override fun read(): Int { val b = i.read(); if (first) look(b); return b }
+        override fun read(b: ByteArray, off: Int, len: Int): Int { val n = i.read(b, off, len); if (first && n > 0) look(b[off].toInt() and 0xFF); return n }
+        override fun available() = i.available()
+        override fun close() = i.close()
+    }
+
     private const val MAX = 4 shl 20
 
     /**
@@ -78,14 +91,16 @@ object Payload {
                  limit: (Int) -> Unit, onStatus: (String) -> Unit): Answer {
         val last = ByteArray(12); var n = 0          // the last bytes, newest at the end
         val line = StringBuilder(); var status = ""; var ok = false; var head = false; var upgraded = false
+        var open = false   // a "101" and nothing after it yet
         while (true) {
-            limit(if (status.isEmpty()) 15000 else if (ok) 5000 else refused)
+            limit(if (status.isEmpty()) 15000 else if (ok && open) SPEAK else if (ok) 5000 else refused)
             val b = try { inp.read() } catch (e: SocketTimeoutException) {
                 if (status.isEmpty()) throw e
                 if (ok) return Answer(inp, null)
                 throw IOException("$what failed: " + status.take(80))
             }
             if (b < 0) throw IOException(if (status.isEmpty()) "Connection closed during handshake" else "$what failed: " + status.take(80) + " (then the connection was closed)")
+            open = false
             if (upgraded) {   // the first byte after a "101": frames, or anything else
                 upgraded = false
                 if ((b and 0x80 != 0 || b == 1 || b == 2) && SshTransport.framingOf(b) == SshTransport.Framing.WS) { inp.unread(b); return Answer(inp, true) }
@@ -105,7 +120,7 @@ object Payload {
             val l = line.toString().trimEnd('\r'); line.setLength(0)
             val st = STATUS.find(l)?.value
             if (st != null) { status = st; ok = good(st); head = true; onStatus(st) }
-            else if (head && l.isEmpty()) { head = false; upgraded = status.contains(" 101") }
+            else if (head && l.isEmpty()) { head = false; upgraded = status.contains(" 101"); open = upgraded }
         }
     }
 

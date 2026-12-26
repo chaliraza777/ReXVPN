@@ -57,4 +57,11 @@ class PayloadTest {
         assertEquals("TLS", left("HTTP/1.1 200 OK\r\n\r\nTLS", false)); assertEquals("TLS", left("HTTP/1.1 403 No\r\n\r\nHTTP/1.1 101 Ok\r\nA: b\r\n\r\nTLS", true))
         assertEquals("", left("HTTP/1.1 200 OK\r\n\r\n", true))
     }
+
+    @Test fun speaksFirstWhenTheServerIsSilent() {
+        fun last(t: String): Int { var l = 0; try { Payload.untilSsh(PushbackInputStream(Says(t.toByteArray(), false), 32), { it.contains(" 101") || it.contains(" 200") }, 10, "Payload", { l = it }, { }) } catch (e: Exception) { }; return l }
+        assertEquals(Payload.SPEAK, last("HTTP/1.1 404 No\r\n\r\nHTTP/1.1 101 Ok\r\nA: b\r\n\r\n")); assertEquals(5000, last("HTTP/1.1 200 OK\r\n\r\n")); assertEquals(10, last("HTTP/1.1 101 Ok\r\n\r\nHTTP/1.1 400 No\r\n\r\n"))
+        assertEquals("SSH", String(Payload.PlainOnly("SSH".byteInputStream()).readBytes()))
+        try { Payload.PlainOnly(ByteArrayInputStream(byteArrayOf(0x82.toByte(), 21, 83))).read(ByteArray(9)); fail() } catch (e: java.io.IOException) { }
+    }
 }

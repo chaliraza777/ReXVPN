@@ -2,6 +2,7 @@
 
 - **Sorry for the trouble with the last versions.** Too many updates, and each one fixed only a part. This version is made to stay: every build must now pass more than 70 steps on a real Android 14 and 16 first, with every kind of config
 - **SSH has a new, faster engine.** More speed on far servers, and games, calls and pages stay quick while something downloads or uploads. It works with SSL, WS, WS TLS, HTTP proxy and payload. Settings → SSH engine → Classic brings the old one back
+- **SSH WS connects faster** on servers that wait for the app to speak first, and the log shows refused answers only when connecting fails
 - **SSH payloads work like in other tunnel apps**: `[instant_split]`, `[delay_split]`, `[random=…]`, `[rotate=…]` and more words, and payloads with several requests, where the first answers are 403 or 400
 - **Stop always means stop**, also in the middle of connecting or switching: the VPN can not show "Connected" or come back by itself
 - **Subscriptions are safer**: your chosen server stays chosen when its address or name changes, a broken answer from a panel no longer deletes your configs, and a renewed panel certificate can be confirmed with one tap

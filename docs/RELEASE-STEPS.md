@@ -21,7 +21,7 @@ They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-c
 |---|---|
 | **Update** | Installs over the last public version · configs, data used and the chosen config are kept |
 | **Every protocol** | SSH, SSH WebSocket, SSH WebSocket + TLS, SSH TLS, SSH through an HTTP proxy (with the fast and the classic engine), VLESS, VLESS Reality, VMess, Trojan, Shadowsocks, Hysteria2, WireGuard, UDP Custom, SlowDNS, VayDNS, V2Ray + DNS, OpenVPN, SOCKS5, HTTP proxy: connects and a website opens within 15 s · the update check answers |
-| **SSH, packed in every way** | 30 combinations of SSL, WS, WS TLS, HTTP proxy and payload (WebSocket frames or plain SSH, split payload, proxy that wants CONNECT or takes the payload), OpenSSH and Dropbear: connects, a website opens, 6 MB go there and back with every byte right · wrong password is told clearly · server drops the connection. The fast engine on Android 14, the classic one on 16 |
+| **SSH, packed in every way** | 32 combinations of SSL, WS, WS TLS, HTTP proxy and payload (WebSocket frames or plain SSH, split payload, proxy that wants CONNECT or takes the payload), OpenSSH and Dropbear: connects, a website opens, 6 MB go there and back with every byte right · wrong password is told clearly · server drops the connection. The fast engine on Android 14, the classic one on 16 |
 | **Games and calls** | UDP through SSH, SSH WebSocket + TLS and VLESS |
 | **Update download** | The whole APK through the VPN, and with OpenVPN over the normal internet · app swiped away while it downloads |
 | **Staying connected** | Switch to another config and back · phone locked · airplane mode on and off · the server drops the connection |
