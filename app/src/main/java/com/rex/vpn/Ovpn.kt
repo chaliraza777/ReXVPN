@@ -219,6 +219,10 @@ class Ovpn(
     }
 
     companion object {
+        /** Does this server take all IPv4 traffic (no split tunnel)? Pure, tested. */
+        internal fun allTraffic(s: Spec): Boolean = s.routes.isEmpty() || s.routes.any { it.second == 0 } ||
+            (s.routes.contains("0.0.0.0" to 1) && s.routes.contains("128.0.0.0" to 1))
+
         /** A connection step from OpenVPN's state news as one clear log line, null = nothing to say. Pure, tested. */
         internal fun step(state: String, detail: String, ip: String): String? = when (state) {
             "RESOLVE" -> "OpenVPN: looking up the server address"

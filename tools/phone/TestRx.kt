@@ -22,6 +22,7 @@ class TestRx : BroadcastReceiver() {
             "list" -> say("list " + Store.profiles(c).map { it.id + ":" + it.link.hashCode() }.sorted().joinToString(",") + " used=" + (Store.profiles(c).sumOf { it.used } > 0) + " selected=" + Store.selected(c)?.id)
             "fresh" -> { for (k in listOf("upchk", "upsnooze")) Store.setStr(c, k, "0"); Store.setStr(c, "upskip", ""); say("fresh") }
             "set" -> { Store.setStr(c, x("k"), x("v")); say("set") }
+            "state" -> say("state " + (if (Core.state == Core.OFF) "off" else "on") + " was_on=" + Store.flag(c, "was_on", false))
             "part" -> say("part " + (c.cacheDir.listFiles()?.filter { it.name.contains(".apk.") }?.joinToString(",") { it.name + "=" + it.length() } ?: ""))
             "check" -> Update.check(c) { u -> say("check " + (if (u == null) "NO ANSWER" else "ok " + u.latest)) }
             "download" -> Thread {

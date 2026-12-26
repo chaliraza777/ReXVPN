@@ -132,8 +132,7 @@ class MainActivity : Base() {
 
     /** A config file (txt, conf, rext…) from the file picker, "Open with" or a share. */
     private fun readUri(u: android.net.Uri) {
-        val t = try { contentResolver.openInputStream(u)?.use { String(readCapped(it, 2_000_000), Charsets.UTF_8) } } catch (e: Exception) { null }
-        if (t.isNullOrBlank()) { toast("Could not read the file"); return }
+        val t = readFile(u) ?: return
         importText(t)
     }
 
@@ -859,7 +858,7 @@ class MainActivity : Base() {
     /** Data used / limit / days left from the panel, refreshed quietly (configs are not touched). */
     private fun autoUsage() {
         val now = System.currentTimeMillis()
-        val due = Store.groups(this).filter { it.id != "default" && it.url.isNotEmpty() && now - (Store.str(this, "usage_at_" + it.id, "0").toLongOrNull() ?: 0) > 30 * 60_000L }
+        val due = Store.groups(this).filter { it.id != "default" && it.url.isNotEmpty() && it.auto && SubSync.autoOn(this) && now - (Store.str(this, "usage_at_" + it.id, "0").toLongOrNull() ?: 0) > 30 * 60_000L }
         if (due.isEmpty()) return
         due.forEach { Store.setStr(this, "usage_at_" + it.id, now.toString()) }
         bg {
@@ -931,6 +930,15 @@ class MainActivity : Base() {
             .setPositiveButton("Add") { _, _ -> importText(s) }.setNegativeButton("Cancel", null).show()
     }
 
+    /** The text of a config file, or null after saying why. A file that is too big is refused, never cut. */
+    private fun readFile(u: android.net.Uri): String? {
+        val b = try { contentResolver.openInputStream(u)?.use { readCapped(it, 8_000_001) } } catch (e: Exception) { null }
+        if (b != null && b.size > 8_000_000) { toast("The file is too big (more than 8 MB)"); return null }
+        val t = b?.let { String(it, Charsets.UTF_8) }
+        if (t.isNullOrBlank()) { toast("Could not read the file"); return null }
+        return t
+    }
+
     /** Read at most [max] bytes (a huge shared file must not OOM the app). */
     private fun readCapped(i: java.io.InputStream, max: Int): ByteArray {
         val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
@@ -939,8 +947,7 @@ class MainActivity : Base() {
     }
 
     private fun confirmFile(u: android.net.Uri) {
-        val t = try { contentResolver.openInputStream(u)?.use { String(readCapped(it, 2_000_000), Charsets.UTF_8) } } catch (e: Exception) { null }
-        if (t.isNullOrBlank()) { toast("Could not read the file"); return }
+        val t = readFile(u) ?: return
         confirmImport(t)
     }
 
@@ -1475,8 +1482,8 @@ class MainActivity : Base() {
                 if (res == null) { toast(g.name + " is already updating"); return@runOnUiThread }
                 val pin = res.certPin
                 if (pin != null) {
-                    AlertDialog.Builder(this).setTitle("Trust this panel certificate?")
-                        .setMessage(g.name + " uses a self-signed certificate.\n\nSHA-256 fingerprint:\n" + pin.chunked(8).joinToString(" ") +
+                    AlertDialog.Builder(this).setTitle(if (g.pin.isEmpty()) "Trust this panel certificate?" else "The panel certificate has changed")
+                        .setMessage((if (g.pin.isEmpty()) "" else "It is not the one you trusted before. This is normal after you renewed it on your panel. If you did not, tap Cancel.\n\n") + g.name + " uses a self-signed certificate.\n\nSHA-256 fingerprint:\n" + pin.chunked(8).joinToString(" ") +
                             "\n\nOnly trust it if this is your own panel and the fingerprint matches the one on your server. " +
                             "If you trust it, it is pinned: a different certificate later will be refused.")
                         .setPositiveButton("Trust and update") { _, _ ->
