@@ -1,7 +1,7 @@
 """SSH behind everything people put in front of it, for the phone check: TLS, WebSocket (with frames, or plain SSH after
 the answer), payloads, HTTP proxies, in every order. One server looks at what comes and goes along with it.
 20443/20080/20444: TLS + WebSocket frames, WebSocket with plain SSH, TLS. 20450: anything. 20445: a strict HTTP proxy (only CONNECT). 20451: a web front."""
-import base64, hashlib, re, socket, ssl, struct, threading
+import base64, hashlib, re, socket, ssl, struct, threading, time
 SSH, DROPBEAR = 20022, 20023
 CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); CTX.load_cert_chain('/tmp/srv/web.crt', '/tmp/srv/web.key')
 def rd(s, n):
@@ -74,6 +74,8 @@ def anything(c, only=''):
         if b'next' in where or b'ok' in where: c.sendall(b'HTTP/1.1 200 OK\r\n\r\n')
         else: c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + a + b'\r\n\r\n')
         if b'next' in where or b'tls' in where: continue
+        if b'late' in where: return plain(c, c.recv(4096), port)   # like a server that looks at what the client says first
+        if b'slow' in where: time.sleep(2)
         return frames(c, port) if b'ws' in where or only == 'frames' or (only == 'tlsframes') else plain(c, b'', port)
 def front(c):
     """Like a web front that keeps the connection: answers every request, also the ones it refuses (with a page), and
