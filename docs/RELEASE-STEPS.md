@@ -25,7 +25,8 @@ They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-c
 | **Games and calls** | UDP through SSH, SSH WebSocket + TLS and VLESS |
 | **Update download** | The whole APK through the VPN, and with OpenVPN over the normal internet · app swiped away while it downloads |
 | **Staying connected** | Switch to another config and back · phone locked · airplane mode on and off · the server drops the connection |
-| **OpenVPN form** | The payload box fills in from the file, saving without a change keeps the config |
+| **OpenVPN form** | All 5 payload types connect · the payload box fills in from the file, saving without a change keeps the config |
+| **Login boxes** | SSH, SOCKS5 and SlowDNS: username and password in two boxes, saving keeps the login and it connects |
 | **Phone in Arabic** | The screen is not turned around, numbers stay readable, SSH, VLESS, WireGuard, OpenVPN and V2Ray + DNS connect |
 | **Off means off** | Stop at any moment, also while connecting or switching: it stays off · Stop, then Start at once · the VPN is gone · the update check still works · no crash |
 

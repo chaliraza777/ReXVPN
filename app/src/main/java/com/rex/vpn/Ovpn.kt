@@ -286,6 +286,8 @@ class Ovpn(
             var block: String? = null   // inline block tag being copied, "" = block being dropped, "connection" = filtered inside
             var connDrop = false        // a nested block inside <connection> being dropped
             fun directive(raw: String, l: String) {
+                // OpenVPN stops at a line of more than 255 characters, a comment too (the payload is kept in one)
+                if ((l.startsWith("#") || l.startsWith(";")) && raw.length > 200) return
                 if (l.isEmpty() || l.startsWith("#") || l.startsWith(";")) { out.append(raw).append('\n'); return }
                 val parts = l.split(Regex("\\s+"))
                 val k = parts.firstOrNull()?.trimStart('-')?.lowercase() ?: ""

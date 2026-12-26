@@ -166,6 +166,14 @@ do("go", id="ssh"); time.sleep(3); do("stop"); ok, why = connect("v2"); step("St
 say("--- 5. off means off")
 r = do("check", 40); off(); time.sleep(2)
 step("stop: the VPN is gone", not tunnel()); r = do("check", 40); step("update check with the VPN off", r.startswith("ok"), r)
+# Every payload type of OpenVPN, as the app has them, in WebSocket + SSL
+import urllib.parse
+H_ = "[crlf]Host: [host][crlf]Upgrade: websocket[crlf]"; G_ = "GET /ovpn HTTP/1.1" + H_; U_ = "Connection: Upgrade[crlf]"
+for name, p in (("Simple", G_ + "[crlf]"), ("Connection upgrade", G_ + U_ + "[crlf]"), ("Browser", G_ + U_ + "User-Agent: [ua][crlf][crlf]"),
+                ("Full WebSocket", G_ + U_ + "Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf][crlf]"), ("Full address", "GET ws://[host]/ovpn HTTP/1.1" + H_ + U_ + "[crlf]")):
+    conf = open("/tmp/srv/c.ovpn").read() + "# cover: wstls?addr=10.0.2.2&port=20453&insecure=1&sni=web&payload=" + urllib.parse.quote(p, safe="") + "\n"
+    link = "ovpn://" + base64.urlsafe_b64encode(conf.encode()).decode().rstrip("=") + "#ovtype"
+    do("add", id="ovtype" + name[:4].strip() + name[-3:], b64=base64.b64encode(link.encode()).decode()); ok, why = connect("ovtype" + name[:4].strip() + name[-3:]); step(f"OpenVPN payload type {name}", ok, why); off()
 # The form of an OpenVPN config in WebSocket: a payload box made from the file, no path and host; saving changes nothing
 sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(3); was = do("link", id="ovpxwt"); do("edit", id="ovpxwt"); time.sleep(4); xml = ""
 for _ in range(3):
@@ -173,11 +181,28 @@ for _ in range(3):
     if "Payload" in xml: break
     time.sleep(2)
 m = re.search(r'content-desc="[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
-step("OpenVPN form: the payload box is filled in, no path and host", "Payload" in xml and "GET /ws HTTP/1.1[crlf]Host: [host]" in xml and 'text="Path"' not in xml and "Proxy port" in xml, was)
+step("OpenVPN form: the payload box is filled in, no path and host", "Payload" in xml and "GET /ws HTTP/1.1[crlf]Host: [host]" in xml and 'text="Path"' not in xml and "Proxy port" in xml and "Payload type" in xml and "There is no /ovpn" in xml, was)
 size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
 save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)   # the tick at the top right
 if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
 now = do("link", id="ovpxwt"); step("OpenVPN form: saving without a change changes nothing", bool(save) and "wsproxytls" in now and sorted(now.split("?")[1].split("&")) == sorted(was.split("?")[1].split("&")) and "Payload" not in screen(), now)
+# Username and password in two boxes: filled in from the config, and saving without a change keeps the login
+for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
+    do("edit", id=k); time.sleep(3); xml = ""
+    for _ in range(3):
+        xml = screen()
+        if "assword" in xml: break
+        time.sleep(2)
+    two = "sername" in xml and "assword" in xml and "sername:password" not in xml
+    top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
+    save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)
+    def who():
+        l = re.sub(r"[?#].*", "", do("full", id=k)).replace("socks5://", "socks://").rstrip("/"); m = re.match(r"(\w+://)([\w+/=-]+)@(.*)", l)   # some links have the login in base64
+        try: return m[1] + base64.b64decode(m[2] + "===").decode() + "@" + m[3] if m else l
+        except ValueError: return l
+    was = who()
+    if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
+    now = who(); ok, why = connect(k); step(f"{name} form: username and password in two boxes, saved right", two and now == was and ok, f"{was} -> {now}, {why}"); off()
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""
