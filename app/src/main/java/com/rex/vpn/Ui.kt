@@ -605,7 +605,7 @@ object RowStyle {
      *  reveal nothing. DNS tunnels fall back to the tunnel domain. */
     fun addrLine(n: Node?): String {
         if (n == null || n.locked || n.type == "locked") return ""
-        val host = n.addr.trim().ifEmpty { n.ns.trim() }
+        val host = n.frontAddr.trim().ifEmpty { n.ns.trim() }
         if (host.isEmpty()) return ""
         val h = if (host.contains(':') && !host.startsWith("[")) "[$host]" else host
         return if (n.port in 1..65535) "$h:${n.port}" else h

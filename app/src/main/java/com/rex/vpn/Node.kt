@@ -81,6 +81,11 @@ class Node {
         return label.trim('(', ')').ifEmpty { "Config" }
     }
 
+    /** Where the phone itself connects to: an OpenVPN config behind an HTTP proxy often has 127.0.0.1 as its address (the server behind the proxy). */
+    private val behindProxy get() = type == "ovpn" && way in SSH_PROXY_MODES && proxyHost.isNotEmpty()
+    val frontAddr: String get() = if (behindProxy) proxyHost else addr
+    val frontPort: Int get() = if (behindProxy) proxyPort else port
+
     val label: String get() {
         if (type == "hy2") return "(Hysteria2" + (if (hop.isNotEmpty()) " + hop" else "") + ")"
         if (type == "wg") return "(WireGuard)"
@@ -920,15 +925,21 @@ class Node {
             q["addr"]?.takeIf { it.isNotEmpty() }?.let { n.addr = it }
             q["port"]?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { n.port = it }
             n.sni = q["sni"] ?: ""; n.host = q["host"] ?: ""; n.path = q["path"] ?: ""; n.insecure = truthy(q["insecure"])
+            if (m in SSH_WS_MODES) n.payload = q["payload"] ?: ""
         }
+
+        /** What the Payload box of an OpenVPN config shows: its own payload, or the request made from path and host. Pure, unit-tested. */
+        fun ovpnPayload(payload: String, path: String, host: String): String = payload.ifEmpty {
+            "GET " + path.ifEmpty { "/" } + " HTTP/1.1[crlf]Host: " + host.ifEmpty { "[host]" } + "[crlf]Upgrade: websocket[crlf][crlf]" }
 
         /** The file with this cover ([way] "" = none). Pure, unit-tested. */
         fun ovpnWithWay(text: String, way: String, addr: String, port: Int, sni: String, host: String, path: String, insecure: Boolean,
-                        proxy: String = "", proxyPort: Int = 0): String {
+                        proxy: String = "", proxyPort: Int = 0, payload: String = ""): String {
             val t = text.replace("\r", "").lines().filterNot { it.trim().startsWith(WAY) }.joinToString("\n").trimEnd() + "\n"
             if (way !in OVPN_WAYS) return t
             val q = linkedMapOf("addr" to addr, "port" to port.toString(), "sni" to sni, "host" to host, "path" to path, "insecure" to (if (insecure) "1" else ""),
-                "proxy" to (if (way in SSH_PROXY_MODES) proxy else ""), "pport" to (if (way in SSH_PROXY_MODES) proxyPort.toString() else ""))
+                "proxy" to (if (way in SSH_PROXY_MODES) proxy else ""), "pport" to (if (way in SSH_PROXY_MODES) proxyPort.toString() else ""),
+                "payload" to (if (way in SSH_WS_MODES) payload else ""))
             return t + WAY + way + "?" + q.filter { it.value.isNotEmpty() }.entries.joinToString("&") { it.key + "=" + enc(it.value) } + "\n"
         }
 

@@ -756,7 +756,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         val useWs0 = n.sshMode in Node.SSH_WS_MODES
         if (!(viaProxy0 && useWs0 && n.payload.isNotEmpty())) return build(payloadFirst = false)
         val key = orderKey()
-        val first = ORDER[key] ?: true
+        val first = ORDER[key] ?: !plain   // a proxy in front of OpenVPN is a real one: CONNECT first
         return try {
             build(payloadFirst = first).also { ORDER[key] = first }
         } catch (e: IOException) {
@@ -864,6 +864,21 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                        payloadSent: Boolean = false): Socket {
         // many small reads (packet and frame headers) are served from memory
         var inp: InputStream = java.io.BufferedInputStream(inp0, 65536); var out = out0
+        if (plain && useWs && n.payload.isNotEmpty()) {
+            // OpenVPN: the server never speaks first, so go on right after the answer that opens the way.
+            if (!(payloadSent && tls != null)) {
+                val pb = java.io.PushbackInputStream(inp, 32)
+                if (!payloadSent) sendPayload(pb, out, tls ?: raw)
+                Payload.untilGood(pb, ::goodStatus, Payload.requests(n.payload) > 1, refusedMs(), "WebSocket payload",
+                    { try { (tls ?: raw).soTimeout = left(it) } catch (e: java.net.SocketException) { } }, ::logStatus)
+                inp = pb
+            }
+            val ws = FRAMING[framingKey()] ?: false
+            usedWs = ws
+            if (ws) { val wsOut = WsOutputStream(out); inp = WsInputStream(inp) { p -> wsOut.pong(p) }; out = wsOut }
+            raw.soTimeout = 0; tls?.soTimeout = 0
+            return LayeredSocket(raw, inp, out, tls ?: raw)
+        }
         if (n.payload.isNotEmpty() && !(payloadSent && tls != null)) {
             // The payload (inside TLS when there is any; a proxy may have it already), then everything up to the SSH
             // server's first line: several requests get several answers, and only the last one opens the way.

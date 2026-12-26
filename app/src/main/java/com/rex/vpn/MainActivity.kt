@@ -1939,7 +1939,7 @@ class MainActivity : Base() {
     private fun flagCode(p: Profile, n: Node?): String? {
         Geo.codeFromName(n?.name)?.let { return it }
         if (n == null || n.locked || Lock.isLockedLink(p.link)) return null
-        val host = n.addr.trim()
+        val host = n.frontAddr.trim()
         if (host.isEmpty()) return null
         synchronized(geoCodes) { if (geoCodes.containsKey(host)) return geoCodes[host] }
         val cached = Store.geoCache(this, host)
@@ -1956,7 +1956,7 @@ class MainActivity : Base() {
     /** Country lookup for one config's flag, after a ping (through the tunnel when connected). */
     private fun lookupFlag(p: Profile, n: Node) {
         if (n.locked || Lock.isLockedLink(p.link) || Geo.codeFromName(n.name) != null) return
-        val host = n.addr.trim(); if (host.isEmpty()) return
+        val host = n.frontAddr.trim(); if (host.isEmpty()) return
         val cached = Store.geoCache(this, host)
         if (cached != null && cached.fresh) return
         if (!synchronized(geoCodes) { geoBusy.add(host) }) return
