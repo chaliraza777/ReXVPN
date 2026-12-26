@@ -1,0 +1,29 @@
+package com.rex.vpn
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class OvpnWayTest {
+    private val file = "client\ndev tun\nproto udp\nremote old.example 1194\n<connection>\nremote b 1\n</connection>\nexplicit-exit-notify 1\n<ca>\nABC\n</ca>\n"
+
+    @Test fun coverStaysWithTheFile() {
+        assertEquals("", Node.ovpnConf(file, "")!!.way)
+        val t = Node.ovpnWithWay(file, "wstls", "a.com", 443, "s n.com", "h.com", "/x?y=1&z", true)
+        val n = Node.parse(Node.ovpnConf(t, "A")!!.toLink())!!
+        assertEquals(listOf("wstls", "a.com", 443, "s n.com", "h.com", "/x?y=1&z", true, "tcp", "A"), listOf(n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure, n.net, n.name))
+        assertEquals("(OpenVPN WS SSL)", n.label); assertEquals("OpenVPN a.com", Node.ovpnConf(t, "")!!.name.replace("old.example", "a.com"))
+        val c = Node.ovpnConf(Node.ovpnWithCreds(n.extra, "u", "p"), "")!!; assertEquals("wstls", c.way); assertEquals("u" to "p", Node.ovpnCreds(c.extra))
+        val back = Node.ovpnConf(Node.ovpnWithWay(c.extra, "", "", 0, "", "", "", false), "")!!; assertEquals("", back.way); assertEquals("old.example", back.addr); assertEquals("udp", back.net)
+    }
+    @Test fun proxyIsKept() {
+        val n = Node.ovpnConf(Node.ovpnWithWay(file, "wsproxytls", "a.com", 443, "", "", "/", false, "p.com", 8080), "")!!
+        assertEquals(listOf("wsproxytls", "p.com", 8080, "tls", "a.com"), listOf(n.way, n.proxyHost, n.proxyPort, n.sec, n.addr)); assertEquals("(OpenVPN WS SSL Proxy)", n.label)
+        assertFalse(Node.ovpnWithWay(file, "ws", "a.com", 80, "", "", "", false, "p.com", 8080).contains("p.com"))
+    }
+    @Test fun engineGoesToOurPort() {
+        val e = Node.ovpnThrough(Ovpn.clean(Node.ovpnForEngine(Node.ovpnWithWay(file, "ws", "a.com", 80, "", "", "", false))), 4321)
+        assertEquals(1, Regex("(?m)^remote ").findAll(e).count()); assertTrue(e.contains("\nremote 127.0.0.1 4321\n")); assertTrue(e.contains("proto tcp-client")); assertTrue(e.contains("<ca>\nABC\n</ca>"))
+        for (x in listOf("old.example", "connection", "proto udp", "exit-notify")) assertFalse(x, e.contains(x))
+        assertTrue(OvpnWay.answers(0)); assertFalse(OvpnWay.answers(0x82)); assertFalse(OvpnWay.answers('H'.code))
+    }
+}

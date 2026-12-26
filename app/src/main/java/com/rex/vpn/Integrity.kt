@@ -184,7 +184,7 @@ object ApkSig {
             if (!certs.hasRemaining()) return emptyList()
             val cert = lp(certs)
             val der = ByteArray(cert.remaining()); cert.get(der)
-            out += MessageDigest.getInstance("SHA-256").digest(der).joinToString("") { "%02X".format(it) }
+            out += MessageDigest.getInstance("SHA-256").digest(der).joinToString("") { "%02X".format(java.util.Locale.ROOT, it) }
         }
         return out
     }

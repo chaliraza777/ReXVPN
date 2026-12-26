@@ -556,7 +556,7 @@ object RowStyle {
             }
             "hy2" -> "HYSTERIA2" + if (n.hop.isNotEmpty()) " HOP" else ""
             "wg" -> "WIREGUARD"
-            "ovpn" -> "OPENVPN " + n.net.uppercase().ifEmpty { "UDP" }
+            "ovpn" -> "OPENVPN " + (Node.OVPN_WAYS[n.way] ?: n.net.uppercase().ifEmpty { "UDP" })
             "udp" -> "UDP CUSTOM"
             "v2dns" -> "V2RAY DNS"
             "ssh" -> (Node.SSH_MODES[n.sshMode] ?: "SSH").uppercase()

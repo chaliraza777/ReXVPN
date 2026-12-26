@@ -34,6 +34,8 @@ class Ovpn(
     @Volatile var failed: String? = null; private set
     @Volatile private var dead = false
     private var proc: Process? = null
+    /** SSL / WebSocket around the connection, when the config has it. */
+    @Volatile private var way: OvpnWay? = null
     private var sock: LocalSocket? = null
     private var cur = Spec()
     private var lastSig = ""
@@ -65,7 +67,13 @@ class Ovpn(
         creds = Node.ovpnCreds(n.extra)
         // The login is answered over management (never a file directive): every auth-user-pass
         // line is replaced by one bare "auth-user-pass" when the file wants a login.
-        cfg.writeText(clean(Node.ovpnForEngine(n.extra)))
+        val conf = clean(Node.ovpnForEngine(n.extra))
+        if (n.way.isNotEmpty()) {
+            Core.log("OpenVPN " + Node.OVPN_WAYS[n.way] + " · " + (if (n.locked) "•••" else n.addr + ":" + n.port))
+            val w = OvpnWay(c, n); way = w; w.start()
+            if (dead) { w.stop(); throw Exception("stopped") }
+            cfg.writeText(Node.ovpnThrough(conf, w.port))
+        } else cfg.writeText(conf)
         val ms = File(c.filesDir, "ovpn.sock"); ms.delete()
         val p = Procs.add(ProcessBuilder(bin.absolutePath, "--config", cfg.absolutePath, "--management", ms.absolutePath, "unix",
             "--management-hold", "--management-query-passwords", "--ifconfig-nowarn", "--verb", "3")
@@ -87,6 +95,7 @@ class Ovpn(
         while (!connected) {
             failed?.let { stop(); throw Exception(it) }
             if (!p.isAlive || dead) { stop(); throw Exception(failed ?: "OpenVPN stopped (see the log)") }
+            way?.let { if (it.fails >= 4) { stop(); throw Exception("OpenVPN " + Node.OVPN_WAYS[n.way] + ": " + it.why.take(160)) } }
             if (System.currentTimeMillis() - t0 > waitMs) { stop(); throw Exception("OpenVPN did not connect (server not reachable?)") }
             Thread.sleep(150)
         }
@@ -100,6 +109,7 @@ class Ovpn(
         dead = true
         connected = false
         try { send("signal SIGTERM\n") } catch (e: Exception) { }
+        way?.stop()
         val p = proc; proc = null
         Procs.stop(p, 2000)
         try { sock?.close() } catch (e: Exception) { }
@@ -152,7 +162,7 @@ class Ovpn(
                     cur.prefix = if (f.getOrNull(3) == "subnet") prefix(f[1]) else 32
                 }
                 "IFCONFIG6" -> { cur.ip6 = v.substringBefore('/'); cur.prefix6 = v.substringAfter('/', "128").substringBefore(' ').toIntOrNull() ?: 128 }
-                "ROUTE" -> { val p = prefix(f[1]); cur.routes.add(network(f[0], p) to p) }
+                "ROUTE" -> if (!f[0].startsWith("127.")) { val p = prefix(f[1]); cur.routes.add(network(f[0], p) to p) }
                 "ROUTE6" -> { val a = f[0]; cur.routes6.add(a.substringBefore('/') to (a.substringAfter('/', "128").toIntOrNull() ?: 128)) }
                 "DNSSERVER", "DNS6SERVER" -> cur.dns.add(f[0])
                 "DNSDOMAIN" -> cur.domain = f[0]

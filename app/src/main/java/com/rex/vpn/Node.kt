@@ -59,6 +59,7 @@ class Node {
     var dialIp = ""
     var extra = ""              // XHTTP extra (JSON, from the link)
     var par = 1                 // DNS tunnels: parallel tunnels (more resolvers / sessions, Xray spreads connections)
+    var way = ""                // ovpn: what goes around it: "" (nothing) | tls | ws | wstls
     var sshMode = "ws"          // ssh: ssh (plain) | ws | wstls | tls | proxy | proxytls | wsproxy | wsproxytls
     var proxyHost = ""          // ssh proxy modes: HTTP proxy host
     var proxyPort = 8080        // ssh proxy modes: HTTP proxy port
@@ -83,7 +84,7 @@ class Node {
     val label: String get() {
         if (type == "hy2") return "(Hysteria2" + (if (hop.isNotEmpty()) " + hop" else "") + ")"
         if (type == "wg") return "(WireGuard)"
-        if (type == "ovpn") return "(OpenVPN " + net.uppercase() + ")"
+        if (type == "ovpn") return "(" + (OVPN_WAYS[way]?.let { "OpenVPN $it" } ?: ("OpenVPN " + net.uppercase())) + ")"
         if (type == "udp") return "(UDP Custom)"
         if (type in DNS) return "(SSH · " + DNS[type] + ")"
         if (type == "v2dns") return "(V2Ray + DNS)"
@@ -413,7 +414,7 @@ class Node {
             if (hex.length == 64 && hex.all { it in '0'..'9' || it in 'a'..'f' }) return hex
             return try {
                 val b = java.util.Base64.getDecoder().decode(s.replace('-', '+').replace('_', '/'))
-                if (b.size == 32) b.joinToString("") { "%02x".format(it) } else ""
+                if (b.size == 32) b.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) } else ""
             } catch (e: Exception) { "" }
         }
         private fun pin(v: String) = pinNormalize(v)
@@ -900,8 +901,50 @@ class Node {
             n.port = (px?.getOrNull(2) ?: rem.getOrNull(2))?.toIntOrNull()?.takeIf { it in 1..65535 } ?: 1194
             val proto = (rem.getOrNull(3) ?: ls.firstOrNull { dir(it) == "proto" }?.substringAfter("proto ")?.trim() ?: "udp").lowercase()
             n.net = if (proto.startsWith("tcp") || px != null) "tcp" else "udp"
-            n.name = name.ifEmpty { ls.firstOrNull { it.startsWith("#") && it.length > 2 }?.trimStart('#', ' ')?.take(60) ?: ("OpenVPN " + n.addr) }
+            n.name = name.ifEmpty { ls.firstOrNull { it.startsWith("#") && it.length > 2 && !it.startsWith(WAY) }?.trimStart('#', ' ')?.take(60) ?: ("OpenVPN " + n.addr) }
+            ovpnReadWay(t, n)
             return if (n.addr.isEmpty()) null else n
+        }
+
+        /** SSL / WebSocket around OpenVPN. Kept as one comment line in the file, so it stays with it in every link, export and backup. */
+        val OVPN_WAYS = linkedMapOf("tls" to "SSL", "ws" to "WS", "wstls" to "WS SSL",
+            "proxy" to "Proxy", "proxytls" to "Proxy SSL", "wsproxy" to "WS Proxy", "wsproxytls" to "WS SSL Proxy")
+        private const val WAY = "# cover: "
+
+        private fun ovpnReadWay(text: String, n: Node) {
+            val l = text.lines().lastOrNull { it.trim().startsWith(WAY) }?.trim()?.removePrefix(WAY) ?: return
+            val m = l.substringBefore('?').trim(); if (m !in OVPN_WAYS) return
+            val q = query(l.substringAfter('?', ""))
+            n.way = m; n.sshMode = m; n.net = "tcp"; n.sec = if (m in SSH_TLS_MODES) "tls" else "none"
+            n.proxyHost = q["proxy"] ?: ""; q["pport"]?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { n.proxyPort = it }
+            q["addr"]?.takeIf { it.isNotEmpty() }?.let { n.addr = it }
+            q["port"]?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { n.port = it }
+            n.sni = q["sni"] ?: ""; n.host = q["host"] ?: ""; n.path = q["path"] ?: ""; n.insecure = truthy(q["insecure"])
+        }
+
+        /** The file with this cover ([way] "" = none). Pure, unit-tested. */
+        fun ovpnWithWay(text: String, way: String, addr: String, port: Int, sni: String, host: String, path: String, insecure: Boolean,
+                        proxy: String = "", proxyPort: Int = 0): String {
+            val t = text.replace("\r", "").lines().filterNot { it.trim().startsWith(WAY) }.joinToString("\n").trimEnd() + "\n"
+            if (way !in OVPN_WAYS) return t
+            val q = linkedMapOf("addr" to addr, "port" to port.toString(), "sni" to sni, "host" to host, "path" to path, "insecure" to (if (insecure) "1" else ""),
+                "proxy" to (if (way in SSH_PROXY_MODES) proxy else ""), "pport" to (if (way in SSH_PROXY_MODES) proxyPort.toString() else ""))
+            return t + WAY + way + "?" + q.filter { it.value.isNotEmpty() }.entries.joinToString("&") { it.key + "=" + enc(it.value) } + "\n"
+        }
+
+        /** The engine's file when a cover is around it: TCP to our own [port] in the phone, everything about the server's address left out. */
+        fun ovpnThrough(text: String, port: Int): String {
+            val drop = setOf("remote", "remote-random", "proto", "http-proxy", "http-proxy-option", "http-proxy-retry", "http-proxy-timeout", "socks-proxy",
+                "explicit-exit-notify", "fragment", "local", "multihome", "connect-retry")
+            val out = StringBuilder(); var block: String? = null
+            for (l in text.replace("\r", "").lines()) {
+                val x = l.trim().lowercase()
+                if (block == null && x.startsWith("<") && !x.startsWith("</")) block = x.substring(1).substringBefore('>')
+                val keep = if (block != null) block != "connection" else ovDir(l) !in drop
+                if (keep) out.append(l).append('\n')
+                if (block != null && x.startsWith("</$block")) block = null
+            }
+            return out.toString().trimEnd() + "\nproto tcp-client\nremote 127.0.0.1 $port\nconnect-retry 1 5\n"
         }
 
         private fun ovDir(l: String) = l.trim().trimStart('-').substringBefore(' ').substringBefore('\t').lowercase()

@@ -720,7 +720,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                            /** null = decide from the server's first byte; true/false = WebSocket frames / plain SSH. */
                            private val forceWs: Boolean? = null,
                            /** The whole login must be done by then (elapsed ms), whatever way it tries. */
-                           private val deadline: Long = Long.MAX_VALUE) : SocketFactory {
+                           private val deadline: Long = Long.MAX_VALUE,
+                           /** Something else than SSH goes inside (OpenVPN): nothing waits for an SSH server's first line. */
+                           private val plain: Boolean = false) : SocketFactory {
     /** [max] ms, or what is left of the whole login's time when that is less. */
     private fun left(max: Int): Int {
         if (deadline == Long.MAX_VALUE) return max
@@ -812,7 +814,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             if (useTls) {
                 val sni = n.sni.ifEmpty { n.host.ifEmpty { n.addr } }
                 val ctx = if (n.insecure) {
-                    log("SSH TLS: certificate verification OFF (insecure=1)" + if (n.locked) "" else " for " + n.addr)
+                    log((if (plain) "TLS" else "SSH TLS") + ": certificate verification OFF (insecure=1)" + if (n.locked) "" else " for " + n.addr)
                     SSLContext.getInstance("TLS").apply {
                         init(null, arrayOf<TrustManager>(object : X509TrustManager {
                             override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
@@ -843,7 +845,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 val wantPin = if (n.insecure) "" else Node.pinNormalize(n.pcs)
                 if (wantPin.isNotEmpty()) {
                     val cert = tls.session.peerCertificates.firstOrNull() as? X509Certificate
-                    val sha = cert?.let { MessageDigest.getInstance("SHA-256").digest(it.encoded).joinToString("") { b -> "%02x".format(b) } } ?: ""
+                    val sha = cert?.let { MessageDigest.getInstance("SHA-256").digest(it.encoded).joinToString("") { b -> "%02x".format(java.util.Locale.ROOT, b) } } ?: ""
                     if (sha != wantPin) throw IOException("TLS certificate pin mismatch (server certificate changed; clear the pin or turn Skip TLS verification on)")
                 }
                 inp = tls.inputStream; out = tls.outputStream
@@ -896,6 +898,14 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             val status = readHeaders(inp)
             log("WebSocket response: " + SshLog.sanitize(status, secrets, 120))
             if (!SshTransport.statusMatches(status, n.respStatus)) throw IOException("WebSocket upgrade failed: " + status.take(80))
+            if (plain) {
+                // The server waits for us, so it can not show which way it talks: the way that worked before, else no frames.
+                val ws = FRAMING[framingKey()] ?: false
+                usedWs = ws
+                if (ws) { val wsOut = WsOutputStream(out); inp = WsInputStream(inp) { p -> wsOut.pong(p) }; out = wsOut }
+                raw.soTimeout = 0; tls?.soTimeout = 0
+                return LayeredSocket(raw, inp, out, tls ?: raw)
+            }
             // Most SSH WS servers speak plain SSH after the 101 / 200 answer; real WebSocket
             // servers send WebSocket frames. Look at the server's first byte and follow it
             // (raw=1 on an old link still forces plain SSH).
@@ -909,6 +919,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         }
         raw.soTimeout = 0
         tls?.soTimeout = 0   // disarm the handshake timeout on the TLS layer too
+        if (plain) return LayeredSocket(raw, inp, out, tls ?: raw)
         // A guessed framing gets a short deadline for the server's "SSH-" line, so a wrong
         // guess fails fast and the login retries the other way.
         // Every SSH mode: the server's "SSH-" line must come quickly (a guessed framing: sooner,
@@ -1031,7 +1042,7 @@ class TcpConn(val inp: InputStream, val out: OutputStream, val close: () -> Unit
  */
 internal object LocalLogin {
     val user: String = "rex"
-    val pass: String = ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    val pass: String = ByteArray(18).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 
     /** The server side of the SOCKS5 greeting: true = this app, go on. */
     fun accept(i: InputStream, o: OutputStream): Boolean {
