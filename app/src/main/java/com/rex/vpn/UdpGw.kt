@@ -118,9 +118,12 @@ class UdpGwClient(
     private val out: OutputStream,
     private val onPacket: (Int, ByteArray, Int, ByteArray) -> Unit,
     private val onDead: () -> Unit = {},
+    private val beatMs: Long = 10_000,
 ) {
     @Volatile var alive = true
         private set
+    /** Nobody uses UDP now: then no "I am here" goes out (it woke the phone's radio every 10 s, all night), this ends quietly. */
+    @Volatile var idle: () -> Boolean = { false }
     private val writeLock = Any()
 
     fun start() {
@@ -140,8 +143,9 @@ class UdpGwClient(
         }.apply { isDaemon = true }.start()
         Thread {
             while (alive) {
-                try { Thread.sleep(10000) } catch (e: Exception) { break }
+                try { Thread.sleep(beatMs) } catch (e: Exception) { break }
                 if (!alive) break
+                if (idle()) { close(); try { onDead() } catch (e: Exception) {}; break }   // the next packet opens a new one
                 try { synchronized(writeLock) { out.write(UdpGw.keepalive()); out.flush() } }
                 catch (e: Exception) { alive = false; break }
             }
@@ -167,7 +171,8 @@ class UdpGwClient(
  * destinations are dropped (Xray's TUN gives IPs; resolving a name outside the
  * tunnel would leak it) — IP destinations, which is what games use, work.
  */
-class UdpRelay(private val openClient: () -> UdpGwClient?) {
+class UdpRelay(private val idleMs: Long = 30_000, private val openClient: () -> UdpGwClient?) {
+    @Volatile private var usedAt = 0L
     private val nextConid = AtomicInteger(1)
     private val conids = ConcurrentHashMap<String, Int>()          // client|dest -> conid
     private val clients = ConcurrentHashMap<Int, Pair<DatagramSocket, java.net.InetSocketAddress>>()
@@ -177,9 +182,11 @@ class UdpRelay(private val openClient: () -> UdpGwClient?) {
 
     @Synchronized
     private fun gw(): UdpGwClient? {
+        usedAt = System.nanoTime()
         client?.let { if (it.alive) return it }
         client = null
         val c = try { openClient() } catch (e: Exception) { null } ?: return null
+        c.idle = { sockets.isEmpty() && System.nanoTime() - usedAt > idleMs * 1_000_000 }
         client = c
         return c
     }
@@ -247,7 +254,7 @@ class UdpRelay(private val openClient: () -> UdpGwClient?) {
                 try { (client?.takeIf { it.alive } ?: gw())?.send(conid, dest, destPort, payload, rebind = isNew) }
                 catch (e: Exception) { client = null }
             }
-            sockets.remove(sock)
+            usedAt = System.nanoTime(); sockets.remove(sock)
             // Forget this flow's numbers. They were kept forever: memory grew, and after 65,000
             // flows an old number was used again and packets went to the wrong app.
             val gone = clients.filterValues { it.first === sock }.keys

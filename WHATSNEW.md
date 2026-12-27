@@ -8,6 +8,7 @@
 - **Username and password have their own boxes** in every form
 - **Phones in Arabic and Urdu**: the screen no longer turns around with buttons on top of each other
 - **Videos do not stop any more with SSH**: they use the fast way, and a line that died without a word is noticed after 20 seconds and connected again
+- **Less battery with the screen off**: far fewer signals to the server while the phone sleeps, and the connection stays just as safe
 - **Stop always means stop**, also in the middle of connecting or switching: the VPN can not show "Connected" or come back by itself
 - **Subscriptions are safer**: your chosen server stays chosen when its address or name changes, a broken answer from a panel no longer deletes your configs, and a renewed panel certificate can be confirmed with one tap
 - Shadowsocks Reality and VMess XHTTP links with extra settings work, IPv6 stays inside the VPN with every OpenVPN server that carries all traffic, and locked configs never show the server address in the log

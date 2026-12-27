@@ -160,7 +160,8 @@ step("OpenVPN WebSocket + SSL: 6 MB there and back, then the server drops the co
 ok, why = connect("ovtls"); n = len(LOG); k = knock(); d, r = data()
 step("OpenVPN SSL: another app knocks on all local ports, the VPN goes on", ok and k > 0 and d and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"{k} ports, {r}"); off()
 # a video over QUIC (UDP 443) must fall back to TCP with SSH: such a packet gets no answer; UDP for games does
-ok, why = connect("ssh"); q = sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8); step("SSH: QUIC is off, UDP for games works", ok and "pong" not in q and udp()); off()
+ok, why = connect("ssh"); q = sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8); step("SSH: QUIC is off, UDP for games works", ok and "pong" not in q and udp())
+time.sleep(50); d, r = data(); step("SSH: UDP was not used for 50 s (its line is closed to save battery), then a game starts", ok and udp() and d, r); off()
 # Stop at any moment (while it connects, and in the middle of a switch): nothing may stay on, show "Connected" or come back
 left = []
 for i, w in enumerate((0, .1, .2, .3, .4, .5, .6, .8, 1, 1.3, 1.7, 2.2)):
