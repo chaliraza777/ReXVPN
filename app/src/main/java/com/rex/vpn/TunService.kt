@@ -64,6 +64,10 @@ internal enum class StatusLook(val icon: Int, val color: Int) {
     }
 }
 
+/** The green line of the card: "SSH · Connected". [label] is the config's "(…)" label, "" for a locked one. Pure, tested. */
+internal fun saySo(label: String, game: Boolean): String =
+    listOf(label.trim('(', ')').removeSuffix(" · no TLS"), if (game) "Connected, game mode" else "Connected").filter { it.isNotEmpty() }.joinToString(" · ")
+
 internal object Battery {
     fun meterSecs(screenOn: Boolean): Int = if (screenOn) 1 else 10
     /** supervise() wakes every 3 s (screen on) or 10 s (off): 5 polls = 15 s, 12 polls = 2 minutes. Each check wakes the
@@ -1332,11 +1336,11 @@ class TunService : VpnService() {
         val sp = maxOf(dn, up); if (sp > peak) peak = sp
         val speed = Store.flag(this, "nspeed", true)
         val net = hasNet
-        val px = if (!net) "No internet · VPN stays on" else if (!speed) "Connected" else notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
+        val px = if (!net) "No internet · VPN stays on" else if (!speed) saySo(shown().n?.takeIf { !it.locked }?.label ?: "", false) else notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
         val dc = if (!net) "Goes on by itself when it is back" else if (!speed) "" else notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
         // the ping of this connection, the same number as in the app
         val sub = Core.tunnelPingNews?.takeIf { net && it.first == Core.runningId && it.second > 0 }?.let { "" + it.second + " ms" } ?: ""
-        val say = if (!net) "No internet. The VPN stays on" else if (Core.game(this)) "Connected, game mode" else "Connected"
+        val say = if (!net) "No internet. The VPN stays on" else saySo(shown().n?.takeIf { !it.locked }?.label ?: "", Core.game(this))
         val t = title()
         // …and none for unchanged content.
         val key = t + "|" + px + "|" + dc + "|" + sub + "|" + say + "|" + (if (speed) Core.sessRx + Core.sessTx else 0L)

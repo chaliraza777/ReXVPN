@@ -160,6 +160,7 @@ step("OpenVPN WebSocket + SSL: 6 MB there and back, then the server drops the co
 ok, why = connect("ovtls"); n = len(LOG); k = knock(); d, r = data()
 step("OpenVPN SSL: another app knocks on all local ports, the VPN goes on", ok and k > 0 and d and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"{k} ports, {r}"); off()
 # a video over QUIC (UDP 443) must fall back to TCP with SSH: such a packet gets no answer; UDP for games does
+do("flag", k="quic", v="0")   # somebody who once used the switch in Settings: it must be the same
 ok, why = connect("ssh"); q = sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8); step("SSH: QUIC is off, UDP for games works", ok and "pong" not in q and udp())
 time.sleep(50); d, r = data(); step("SSH: UDP was not used for 50 s (its line is closed to save battery), then a game starts", ok and udp() and d, r); off()
 # Stop at any moment (while it connects, and in the middle of a switch): nothing may stay on, show "Connected" or come back
@@ -214,6 +215,15 @@ for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
     was = who()
     if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
     now = who(); ok, why = connect(k); step(f"{name} form: username and password in two boxes, saved right", two and now == was and ok, f"{was} -> {now}, {why}"); off()
+# A new config: another protocol and back, what was typed is still there (also the other way round)
+def pick(now, to): return tap(now) and (time.sleep(1) or tap(to)) and (time.sleep(1) or True)
+do("edit"); time.sleep(3); ok = tap("vpn.example.com"); sh("input text typed.example.net"); time.sleep(1)
+ok = pick("VLESS", "OpenVPN") and tap("Only if the server") and ok; sh("input text ovname7"); time.sleep(1)
+ok = pick("OpenVPN .SSL", "VLESS") and ok; a = screen(); ok = pick("VLESS", "OpenVPN") and ok; b = screen()
+step("New config: changing the protocol and back loses nothing", ok and "typed.example.net" in a and "ovname7" in b, f"{ok} {'typed.example.net' in a} {'ovname7' in b}")
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
+for k, want in (("ovtls", "OpenVPN SSL · Connected"), ("ssh", "SSH · Connected")):   # the text of the real card, drawn like Android draws it
+    ok, why = connect(k); time.sleep(3); got = do("card"); step(f"The card in the notification bar says: {want}", ok and want in got, got); off()
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""

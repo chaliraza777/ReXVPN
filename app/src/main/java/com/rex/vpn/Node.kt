@@ -914,6 +914,9 @@ class Node {
         /** The server in an .ovpn file ("remote"), null = no file yet. Pure, unit-tested. */
         fun ovpnRemote(text: String): String? = text.lines().firstOrNull { ovDir(it) == "remote" }?.trim()?.split(Regex("\\s+"))?.getOrNull(1)?.trim('[', ']')?.lowercase()?.ifEmpty { null }
 
+        /** [m] = what was pasted into the open form [now]: the same server's plain file, while SSL / WebSocket is chosen in the form? Pure, unit-tested. */
+        fun ovpnSameServer(now: Node, m: Node) = m.way.isEmpty() && now.way.isNotEmpty() && ovpnRemote(m.extra) == ovpnRemote(now.extra)
+
         /** SSL / WebSocket around OpenVPN. Kept as one comment line in the file, so it stays with it in every link, export and backup. */
         val OVPN_WAYS = linkedMapOf("tls" to "SSL", "ws" to "WS", "wstls" to "WS SSL",
             "proxy" to "Proxy", "proxytls" to "Proxy SSL", "wsproxy" to "WS Proxy", "wsproxytls" to "WS SSL Proxy")

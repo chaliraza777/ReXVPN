@@ -22,8 +22,14 @@ class TestRx : BroadcastReceiver() {
             "list" -> say("list " + Store.profiles(c).map { it.id + ":" + it.link.hashCode() }.sorted().joinToString(",") + " used=" + (Store.profiles(c).sumOf { it.used } > 0) + " selected=" + Store.selected(c)?.id)
             "fresh" -> { for (k in listOf("upchk", "upsnooze")) Store.setStr(c, k, "0"); Store.setStr(c, "upskip", ""); say("fresh") }
             "set" -> { Store.setStr(c, x("k"), x("v")); say("set") }
+            "card" -> android.os.Handler(android.os.Looper.getMainLooper()).post {
+                say("card " + (c.getSystemService(android.app.NotificationManager::class.java)).activeNotifications.joinToString(" | ") { s ->
+                    @Suppress("DEPRECATION") val v = try { s.notification.bigContentView?.apply(c, android.widget.FrameLayout(c)) } catch (e: Throwable) { null }
+                    v?.findViewById<android.widget.TextView>(c.resources.getIdentifier("n_text", "id", c.packageName))?.text?.toString() ?: "?" })
+            }
+            "flag" -> { Store.setFlag(c, x("k"), x("v") == "1"); say("flag") }
             "num" -> say("num " + String.format("%.1f", 1.5))
-            "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
+            "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id").ifEmpty { null }).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
             "link" -> say("link " + Store.profiles(c).firstOrNull { it.id == x("id") }?.node?.let { it.extra.lines().lastOrNull { l -> l.startsWith("# cover") } })
             "full" -> say("full " + Store.profiles(c).firstOrNull { it.id == x("id") }?.link)
             "state" -> say("state " + (if (Core.state == Core.OFF) "off" else "on") + " was_on=" + Store.flag(c, "was_on", false))

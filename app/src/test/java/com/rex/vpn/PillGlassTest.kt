@@ -42,6 +42,10 @@ class PillGlassTest {
         assertEquals("🌐  My Server", flagTitle(Geo.codeFromName("My Server"), "My Server"))
     }
 
+    @Test fun cardSaysTheProtocol() {
+        assertEquals("OpenVPN SSL · Connected", saySo("(OpenVPN SSL)", false)); assertEquals("VLESS WS · Connected", saySo("(VLESS WS · no TLS)", false))
+        assertEquals("SSH · Connected, game mode", saySo("(SSH)", true)); assertEquals("Connected", saySo("", false))
+    }
     @Test fun notifSpeedLineNekoBoxStyle() {
         assertEquals("Proxy:  12 KB/s↑  1.5 MB/s↓", notifSpeedLine("Proxy", "12 KB/s", "1.5 MB/s"))
         assertEquals("Direct:  0 B/s↑  0 B/s↓", notifSpeedLine("Direct", "0 B/s", "0 B/s"))

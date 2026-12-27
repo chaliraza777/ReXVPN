@@ -223,6 +223,36 @@ class EditActivity : Base() {
         pane.addView(hs)
     }
 
+    /** The form of the other kind (an OpenVPN file / everything else) while this one is open: changing the protocol and back loses nothing. */
+    private var ovSide: Node? = null
+    private var otherSide: Node? = null
+
+    /** Another protocol was chosen; what is typed stays. */
+    private fun pick(it: String) {
+        val name = n.name
+        if (it == "ovpn") { if (n.type != "ovpn") { otherSide = n; n = ovSide ?: fresh("ovpn"); n.name = name }; return }
+        if (n.type == "ovpn") {
+            ovSide = n; val o = otherSide
+            if (o == null) { n = fresh(it); n.name = name; sshTouched = it == "ssh"; return }
+            n = o; n.name = name
+        }
+        val def = mapOf("wg" to 51820, "udp" to 36712, "socks" to 1080, "http" to 8080)
+        if (it == "ssh") {
+            if (!sshTouched) { n.sshMode = "ssh"; n.port = Node.sshDefaultPort("ssh"); n.insecure = true; sshTouched = true }   // new SSH config: payload empty = no WS, TLS/proxy none, skip TLS verification ON
+            n.type = "ssh"
+            n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
+            if (n.path.isEmpty()) n.path = "/"
+        } else {
+            val prev = n.type
+            if (n.port == (def[prev] ?: 443) || (prev == "ssh" && n.port == Node.sshDefaultPort(n.sshMode))) n.port = def[it] ?: 443
+            n.type = it
+            if (it == "ss" && n.method in setOf("", "auto", "none")) n.method = "2022-blake3-aes-128-gcm"
+            if (it == "vmess" && n.method !in setOf("auto", "aes-128-gcm", "chacha20-poly1305", "none")) n.method = "auto"
+            if (it == "trojan" && prev != "trojan" && n.sec == "none") n.sec = "tls"
+            if (it == "v2dns" && prev != "v2dns") n.fast = true   // about 3 times faster downloads, with the same server
+        }
+    }
+
     private fun draw() {
         pane.removeAllViews()
         f.clear()
@@ -230,22 +260,7 @@ class EditActivity : Base() {
         if (n.type == "ovpn") { drawOvpn(); return }
         choice("Protocol", if (pid == null) protocols else protocols.filter { it.first != "ovpn" },
             if (n.type == "ssh") "ssh" else n.type, compact = n.type == "ssh") {
-            val def = mapOf("wg" to 51820, "udp" to 36712, "socks" to 1080, "http" to 8080)
-            if (it == "ovpn") { val name = n.name; n = fresh("ovpn"); n.name = name }
-            else if (it == "ssh") {
-                if (!sshTouched) { n.sshMode = "ssh"; n.port = Node.sshDefaultPort("ssh"); n.insecure = true; sshTouched = true }   // new SSH config: payload empty = no WS, TLS/proxy none, skip TLS verification ON
-                n.type = "ssh"
-                n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
-                if (n.path.isEmpty()) n.path = "/"
-            } else {
-                val prev = n.type
-                if (n.port == (def[prev] ?: 443) || (prev == "ssh" && n.port == Node.sshDefaultPort(n.sshMode))) n.port = def[it] ?: 443
-                n.type = it
-                if (it == "ss" && n.method in setOf("", "auto", "none")) n.method = "2022-blake3-aes-128-gcm"
-                if (it == "vmess" && n.method !in setOf("auto", "aes-128-gcm", "chacha20-poly1305", "none")) n.method = "auto"
-                if (it == "trojan" && prev != "trojan" && n.sec == "none") n.sec = "tls"
-                if (it == "v2dns" && prev != "v2dns") n.fast = true   // about 3 times faster downloads, with the same server
-            }
+            pick(it)
         }
         field("name", "Remarks", n.name, hint = "My server", compact = n.type == "ssh")
         // Ali: manual config banate waqt user:pass Remarks ke bilkul neeche.
@@ -274,8 +289,8 @@ class EditActivity : Base() {
                 field("headertype", "Header type (empty/none, http, wechat-video…)", n.headerType)
                 if (n.net == "kcp" || n.seed.isNotEmpty()) field("seed", "KCP seed", n.seed)
             }
-            // VMess links carry only tls on/off: offering Reality would silently drop it (and pbk/sid) at save.
-            choice("Security", if (n.type == "vmess") listOf("none" to "None", "tls" to "TLS")
+            // VMess with Reality is rare: offered only when this config has it (then it can be chosen again).
+            choice("Security", if (n.type == "vmess" && n.sec != "reality" && n.pbk.isEmpty()) listOf("none" to "None", "tls" to "TLS")
                 else listOf("none" to "None", "tls" to "TLS", "reality" to "Reality"), n.sec) { n.sec = it }
             if (n.sec != "none") {
                 field("sni", "SNI (any host, empty = address)", n.sni)
@@ -553,7 +568,7 @@ class EditActivity : Base() {
     /** OpenVPN: name, login (for free .ovpn files from the internet) and the whole file, all editable. */
     private fun drawOvpn() {
         if (n.way in Node.SSH_PROXY_MODES) ovpnProxy = true
-        if (pid == null) choice("Protocol", protocols, "ovpn") { if (it != "ovpn") { val name = n.name; n = fresh(it); n.name = name; sshTouched = it == "ssh" } }
+        if (pid == null) choice("Protocol", protocols, "ovpn") { keepOvpn(); pick(it) }
         field("name", "Remarks", n.name, hint = "My OpenVPN")
         val cr = Node.ovpnCreds(n.extra)
         field("ovuser", "Username", cr?.first ?: "", hint = if (Node.ovpnNeedsAuth(n.extra)) "This file asks for a login" else "Only if the server asks for one")
@@ -604,6 +619,8 @@ class EditActivity : Base() {
                 val t = s?.toString() ?: return
                 if ("# cover: " !in t && !pasted) return
                 val m = Node.ovpnConf(t, "") ?: return
+                // a part of the same server's file was changed (a certificate): the chosen SSL / WebSocket stays
+                if (Node.ovpnSameServer(n, m)) return
                 val was = f["ovcfg"]; f.remove("ovcfg"); keepOvpn(); if (was != null) f["ovcfg"] = was   // the old file is still in n
                 loadOvpn(m); pane.post { draw() }
             }
