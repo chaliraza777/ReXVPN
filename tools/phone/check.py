@@ -214,6 +214,13 @@ for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
     was = who()
     if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
     now = who(); ok, why = connect(k); step(f"{name} form: username and password in two boxes, saved right", two and now == was and ok, f"{was} -> {now}, {why}"); off()
+# A new config: another protocol and back, what was typed is still there (also the other way round)
+def pick(now, to): return tap(now) and (time.sleep(1) or tap(to)) and (time.sleep(1) or True)
+do("edit"); time.sleep(3); ok = tap("vpn.example.com"); sh("input text typed.example.net"); time.sleep(1)
+ok = pick("VLESS", "OpenVPN") and tap("Only if the server") and ok; sh("input text ovname7"); time.sleep(1)
+ok = pick("OpenVPN .SSL", "VLESS") and ok; a = screen(); ok = pick("VLESS", "OpenVPN") and ok; b = screen()
+step("New config: changing the protocol and back loses nothing", ok and "typed.example.net" in a and "ovname7" in b, f"{ok} {'typed.example.net' in a} {'ovname7' in b}")
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""

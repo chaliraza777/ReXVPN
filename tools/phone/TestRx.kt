@@ -23,7 +23,7 @@ class TestRx : BroadcastReceiver() {
             "fresh" -> { for (k in listOf("upchk", "upsnooze")) Store.setStr(c, k, "0"); Store.setStr(c, "upskip", ""); say("fresh") }
             "set" -> { Store.setStr(c, x("k"), x("v")); say("set") }
             "num" -> say("num " + String.format("%.1f", 1.5))
-            "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
+            "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id").ifEmpty { null }).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
             "link" -> say("link " + Store.profiles(c).firstOrNull { it.id == x("id") }?.node?.let { it.extra.lines().lastOrNull { l -> l.startsWith("# cover") } })
             "full" -> say("full " + Store.profiles(c).firstOrNull { it.id == x("id") }?.link)
             "state" -> say("state " + (if (Core.state == Core.OFF) "off" else "on") + " was_on=" + Store.flag(c, "was_on", false))
