@@ -23,7 +23,7 @@ once a newer release exists.
   update only takes files from there and checks their signature.
 - Locked configs are obfuscation/access control, not strong secrecy — the key
   ships in the APK. See the README for the honest details.
-- SSH host keys are pinned on first use; self-signed subscription certificates
+- A new SSH host key (a reinstalled server) is accepted and written to the log; a link with `hk=` accepts only that key; self-signed subscription certificates
   require your explicit fingerprint confirmation before pinning.
 - Proxy tethering has no password: while it is on, anyone on your hotspot/Wi-Fi
   can use the proxy. Turn it on only on a network you trust.

@@ -21,7 +21,8 @@ Light &amp; dark theme · No ads · No analytics · No account needed<br>
 
 Get the latest signed APK from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
-- Android 8.0 (SDK 26) or newer · `arm64-v8a` and `armeabi-v7a`
+- Android 8.0 (SDK 26) or newer · 64-bit phones (`arm64-v8a`), about 31 MB
+- Old 32-bit phones: stay on [v1.0.33](https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.33), the last version for them
 - Package `com.rex.vpn`
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
@@ -36,14 +37,15 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
   <img src="docs/screenshots/settings.jpg" width="19%" alt="Settings">
 </p>
 
-## 🆕 What's new in v1.0.33
+## 🆕 What's new in v1.0.34
 
-- ⚡ **Faster SSH** — the SSH window grows by itself to 8 MB while you download, so a server far away is used at full speed (4 MB on phones with little memory)
-- 🧠 **One memory limit** for all SSH connections together, so many open connections can not fill the phone
-- 🌐 **Websites open at once** after connecting with SSH and the DNS tunnels, no more waiting for DNS
-- 🔁 **Reconnect never gets stuck** — SSH with games or calls, and the DNS tunnels, close at once also when the old connection is dead
-
-**Also new since v1.0.32:** the purple look with a logo for each state in the status bar, the Proxy / Direct / Total notification, home screen toggles, a Switch list that slides between groups, and a VPN that waits without internet and goes on by itself.
+- ⚡ **New SSH engine** — more speed on far servers, and games, calls and pages stay quick while something downloads. The old engine is still there: Settings → SSH engine → Classic
+- 🔒 **OpenVPN over SSL, WebSocket and WebSocket + SSL**, with 5 ready payload types
+- 🧩 **SSH payloads like in other tunnel apps** — `[instant_split]`, `[delay_split]`, `[random=…]`, `[rotate=…]` and payloads with several requests
+- 🔁 **A reinstalled server works at once** with the config you already have, and a dead line is noticed after 20 seconds
+- 🔋 **Less battery with the screen off**
+- 📦 **Much smaller** — about 31 MB instead of 69, for 64-bit phones
+- ✅ **Tested before every release** — more than 100 steps on Android 14 and Android 16, with every kind of config
 
 Everything in this version: [release notes](https://github.com/chaliraza777/ReXVPN/releases/latest)
 
@@ -54,7 +56,7 @@ Everything in this version: [release notes](https://github.com/chaliraza777/ReXV
 - **Subscriptions** with data used / limit / days left, a screen for all of them, **Update all** and automatic updates
 - **Country flag** on every config row, and **detailed connection logs** (SSL/TLS, WebSocket payload, server banner, UDP and proxy-tethering info)
 - **Locked configs** for providers, bound to the original app signature and format version
-- **Fast SSH** — a window that grows to 8 MB, fast ciphers first, and one slow app never holds up the others
+- **Fast SSH** — its own engine that follows the speed of your line, fast ciphers first, and one slow app never holds up the others
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
 - **Game mode**, per-app proxy, proxy tethering, rules, home screen toggles, Quick Settings tile, Switch popup
 - **IP + DNS leak test** built in
@@ -70,18 +72,18 @@ Everything runs straight to **your own server**.
 | **SSH** | **SSH (WS/TLS/PROXY)** — one entry, injector-style editor. Plain SSH, WS, WS TLS, TLS, Proxy, Proxy TLS, WS Proxy, WS Proxy TLS |
 | **UDP** | Hysteria2 (port hopping + salamander), WireGuard, UDP Custom |
 | **DNS tunnels** | SlowDNS (DNSTT), VayDNS, Slipstream, V2Ray + DNS |
-| **OpenVPN** | Import any `.ovpn` file, login can be edited and saved — real OpenVPN 2.6 engine, safe directives only |
+| **OpenVPN** | Import any `.ovpn` file, plain or inside SSL, WebSocket or both, login can be edited and saved — real OpenVPN 2.6 engine, safe directives only |
 | **Proxy** | SOCKS5, HTTP proxy |
 
 ### SSH, the injector way
 
-The SSH editor looks like the tools you already know: Remarks, Address, Port, Username, Password, **Payload (HTTP Request Header)**, Response status, Response position, Proxy type (`none`/`http`), TLS type (`none`/`tls`), and Skip TLS verification at the end.
+The SSH editor looks like the tools you already know: Remarks, Address, Port, Username, Password, **Payload (HTTP Request Header)**, Response status, Response position, Proxy type (`none`/`http`) and TLS type (`none`/`tls`) with SNI.
 
 - **The payload alone decides WebSocket** — write a payload and WS is on by itself; leave it empty and there is no WS. No WS button, no WS path/Host fields to fight with.
 - Payload, SNI and Host are **fully free-form** — any hostname, any domain.
-- Payload placeholders: `[protocol]` `[method]` `[crlf]` `[cr]` `[lf]` `[host]` `[port]` `[host_port]` `[proxy_host]` `[proxy_port]` `[proxy_host_port]` `[split]`
+- Payload placeholders: `[protocol]` `[method]` `[crlf]` `[cr]` `[lf]` `[host]` `[port]` `[host_port]` `[proxy_host]` `[proxy_port]` `[proxy_host_port]` `[split]` `[instant_split]` `[delay_split]` `[random=…]` `[rotate=…]`
 - Response status / position are honoured for real, not faked.
-- SSH host keys are pinned on first use; a changed key is refused.
+- A server with a new SSH key (installed again) is accepted, and the log says so. To accept only one key, put it in the link: `hk=SHA256:…`
 - **UDP over SSH / SOCKS (UDPGW)** — game, voice and video UDP is relayed through badvpn-udpgw on your server (`127.0.0.1:7300` by default; change it in **Settings → UDPGW port**, applies to protocol SOCKS and SSH). The log probes it for real on connect: *"INFO: server support UDP…"* only appears when a UDP datagram round-trips.
 - Panel server banners in the log render **in colour** (the HTML panels send is parsed safely — no WebView, no scripts).
 - Share configs as `rexssh://` links.
@@ -132,7 +134,7 @@ GitHub Actions builds the APK ([`.github/workflows/build.yml`](.github/workflows
 
 `rexssh://<mode>/<user>:<pass>@<host>:<port>?proxy=<phost>:<pport>&path=/&host=<host-header>&sni=<sni>&payload=<url-encoded>&resp=<status>&rpos=pre_request&raw=1&insecure=1&hk=<SHA256:fingerprint>#<name>`
 
-Modes: `ssh` (plain), `ws`, `wstls`, `tls`, `proxy`, `proxytls`, `wsproxy`, `wsproxytls`. `resp=` is the expected response status (e.g. `200 Connection established`); `rpos=pre_request` reads the response between `[split]` parts (default `post_request`). `raw=1` means plain SSH after the WebSocket upgrade headers (no WS framing), for servers that work that way. New SSH configs default to skip-TLS-verification ON (`insecure=1`); turn it off in the editor to verify the certificate against the SNI name.
+Modes: `ssh` (plain), `ws`, `wstls`, `tls`, `proxy`, `proxytls`, `wsproxy`, `wsproxytls`. `resp=` is the expected response status (e.g. `200 Connection established`); `rpos=pre_request` reads the response between `[split]` parts (default `post_request`). `raw=1` means plain SSH after the WebSocket upgrade headers (no WS framing), for servers that work that way. New SSH configs default to skip-TLS-verification ON (`insecure=1`); a link with `insecure=0` verifies the certificate against the SNI name.
 
 ### Roadmap (not yet implemented)
 
