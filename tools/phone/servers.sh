@@ -114,4 +114,23 @@ for w in "ovtls tls?" "ovws ws?path=%2Fraw&" "ovwsf ws?path=%2Fws&" "ovwst wstls
   { cat c.ovpn; echo "# cover: ${w#* }addr=$(case "$w" in *proxy=*) echo 127.0.0.1 ;; *) echo 10.0.2.2 ;; esac)&port=$([ "$w" = "${w#ovpx }" ] && echo 20453 || echo 20194)&insecure=1&sni=web"; } > w.ovpn
   echo "ovpn://$(base64 -w0 w.ovpn | tr '+/' '-_' | tr -d '=')#${w%% *}" > "${w%% *}.link"
 done
-sleep 3; ss -lntp | grep -E '20001|20022|20194'; ss -lnup | grep -E '5300|5301|5302|20008|20009|20011'; chmod -R a+rwX /tmp/srv /tmp/out
+# The same like a panel does it: a certificate or a username and password (then the file has no <cert> and <key>), tls-crypt,
+# and SSL / WebSocket on 20454, where only the path /ovpn leads to OpenVPN
+openvpn --genkey secret tc.key
+printf '#!/bin/sh\n{ read -r u; read -r p; } < "$1"\n[ "$u" = ovuser ] && [ "$p" = "ov pass&1" ]\n' > login.sh; chmod 755 login.sh
+sed 's/20194/20195/; s/tun9/tun8/; s/10.77/10.78/; s/^verb 3/verb 3\ntls-crypt tc.key\nremote-cert-tls client\nverify-client-cert optional\nauth-user-pass-verify \/tmp\/srv\/login.sh via-file\nauth-user-pass-optional\nscript-security 2\ntls-version-min 1.2\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC\ndata-ciphers-fallback AES-256-CBC/' s.conf > s2.conf
+iptables -t nat -A POSTROUTING -s 10.78.0.0/24 -j MASQUERADE
+nohup openvpn --config s2.conf > /tmp/out/ovpn-server2.log 2>&1 &
+pfile() { # cover line or nothing, cert or pw, saved login or nothing
+  echo '# ReXUI OpenVPN · TCP'; [ -z "$1" ] || echo "# cover: $1"
+  printf 'client\ndev tun\nproto tcp\nremote 10.0.2.2 %s\nresolv-retry infinite\nnobind\npersist-key\npersist-tun\nremote-cert-tls server\ncipher AES-256-GCM\nconnect-retry 3 10\nverb 3\n<ca>\n' "$([ -z "$1" ] && echo 20195 || echo 20454)"; cat ca.crt; echo '</ca>'
+  if [ "$2" = pw ]; then printf 'auth-user-pass\nsetenv CLIENT_CERT 0\n'; else echo '<cert>'; cat client.crt; printf '</cert>\n<key>\n'; cat client.key; echo '</key>'; fi
+  echo '<tls-crypt>'; cat tc.key; echo '</tls-crypt>'; [ -z "$3" ] || printf '<auth-user-pass>\novuser\n%s\n</auth-user-pass>\n' "$3"
+}
+plink() { pfile "$2" "$3" "$4" > p.ovpn; echo "ovpn://$(base64 -w0 p.ovpn | tr '+/' '-_' | tr -d '=')#$1" > "$1.link"; }
+A="addr=10.0.2.2&port=20454"; TLS="tls?$A&sni=bug.example.com&insecure=1"; WS="ws?$A&host=bug.example.com&path=/ovpn"; WST="wstls?$A&sni=bug.example.com&host=bug.example.com&path=/ovpn&insecure=1"
+plink pc0 '' cert ''; plink pp0 '' pw 'ov pass&1'
+plink pc1 "$TLS" cert ''; plink pc2 "$WS" cert ''; plink pc3 "$WST" cert ''
+plink pp1 "$TLS" pw 'ov pass&1'; plink pp2 "$WS" pw 'ov pass&1'; plink pp3 "$WST" pw 'ov pass&1'
+plink ppno "$WST" pw ''; plink ppbad "$WST" pw 'wrong'
+sleep 3; ss -lntp | grep -E '20001|20022|20194'; ss -lntp | grep 20195; ss -lnup | grep -E '5300|5301|5302|20008|20009|20011'; chmod -R a+rwX /tmp/srv /tmp/out

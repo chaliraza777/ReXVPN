@@ -194,6 +194,13 @@ for name, p in (("Simple", G_ + "[crlf]"), ("Connection upgrade", G_ + U_ + "[cr
     conf = open("/tmp/srv/c.ovpn").read() + "# cover: wstls?addr=10.0.2.2&port=20453&insecure=1&sni=web&payload=" + urllib.parse.quote(p, safe="") + "\n"
     link = "ovpn://" + base64.urlsafe_b64encode(conf.encode()).decode().rstrip("=") + "#ovtype"
     do("add", id="ovtype" + name[:4].strip() + name[-3:], b64=base64.b64encode(link.encode()).decode()); ok, why = connect("ovtype" + name[:4].strip() + name[-3:]); step(f"OpenVPN payload type {name}", ok, why); off()
+# OpenVPN files like the panel makes them: with a certificate, or with username and password and no <cert> / <key>
+for k in ("pc0", "pc1", "pc2", "pc3", "pp0", "pp1", "pp2", "pp3", "ppno", "ppbad"): do("add", id=k, b64=base64.b64encode(open(f"/tmp/srv/{k}.link").read().strip().encode()).decode())
+for a, login in (("pc", "certificate"), ("pp", "username and password")):
+    for i, name in enumerate(("plain", "SSL", "WebSocket /ovpn", "WebSocket /ovpn + SSL")):
+        ok, why = connect(f"{a}{i}"); d, r = data() if ok and i == 3 else (ok, ""); step(f"Panel file, {login}, {name}", ok and d, why + (", " + r if r else "")); off()
+n = len(LOG); do("go", id="ppno"); step("Panel file without a login yet: says that it needs one", logged("needs a username and password", n, 30)); off()
+n = len(LOG); do("go", id="ppbad"); ok = logged("wrong username or password", n, 40); time.sleep(3); step("Panel file, wrong password is told clearly", ok and not tunnel()); off()
 # The form of an OpenVPN config in WebSocket: a payload box made from the file, no path and host; saving changes nothing
 sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(3); was = do("link", id="ovpxwt"); do("edit", id="ovpxwt"); time.sleep(4); xml = ""
 for _ in range(3):
