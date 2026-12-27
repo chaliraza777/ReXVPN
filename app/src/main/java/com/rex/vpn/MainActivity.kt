@@ -1894,7 +1894,7 @@ class MainActivity : Base() {
         if (connected && !viaTunnel) {   // asking from here would show, and send, the phone's own address
             AlertDialog.Builder(this).setTitle("IP + DNS check")
                 .setMessage("With OpenVPN this app itself is outside the VPN, so it can not check from here. Open a check page in your browser: that one goes through the VPN.")
-                .setPositiveButton("Open browser") { _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ipleak.net"))) } catch (e: Exception) { toast("No browser found") } }
+                .setPositiveButton("Open browser") { _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://ipleak.net"))) } catch (e: Exception) { toast("No browser found") } }
                 .setNegativeButton("Close", null).show()
             return
         }
