@@ -130,12 +130,12 @@ class Dec24Test {
         assertEquals(4 shl 20, sshWindow(128L shl 20)); assertEquals(8 shl 20, sshWindow(256L shl 20)); assertEquals(8 shl 20, sshWindow(512L shl 20))
     }
 
-    /** A reinstalled server: refused until the user says yes; the old key and a key in the config still count. */
+    /** A reinstalled server: its new key joins the old one; a key in the config itself is the only one that counts there. */
     @Test fun newKeyOfAServer() {
         val a = "SHA256:aaa"; val b = "SHA256:bbb"
         assertTrue(PinningHostKeyRepository.known("", a, a)); assertFalse(PinningHostKeyRepository.known("", a, b)); assertFalse(PinningHostKeyRepository.known(a, "", b))
         val s = PinningHostKeyRepository.with(a, b); assertEquals("$a $b", s)
-        assertTrue(PinningHostKeyRepository.known("", s, a)); assertTrue(PinningHostKeyRepository.known("", s, b)); assertTrue(PinningHostKeyRepository.known("aaa=", b, a))
+        assertTrue(PinningHostKeyRepository.known("", s, a)); assertTrue(PinningHostKeyRepository.known("", s, b)); assertTrue(PinningHostKeyRepository.known("aaa=", b, a)); assertFalse(PinningHostKeyRepository.known(a, s, b))
         assertEquals(s, PinningHostKeyRepository.with(s, b)); assertEquals(b, PinningHostKeyRepository.with("", b)); assertFalse(PinningHostKeyRepository.known("", "", b))
     }
 

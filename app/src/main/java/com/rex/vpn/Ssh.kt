@@ -574,12 +574,11 @@ class PinningHostKeyRepository(
     }
 
     companion object {
-        /** [expected] = the key in the config itself, [saved] = keys the user said yes to, one after the other. Pure, tested. */
+        /** [expected] = the key in the config itself: then only that one counts. [saved] = the keys this server had so far. Pure, tested. */
         internal fun known(expected: String, saved: String, fp: String): Boolean =
-            (saved.split(' ') + expected).any { it.isNotBlank() && SshTransport.normalizeFingerprint(it) == fp }
+            (if (expected.isNotEmpty()) listOf(expected) else saved.split(' ')).any { it.isNotBlank() && SshTransport.normalizeFingerprint(it) == fp }
         /** The saved keys with [fp] added, the newest 6. Pure, tested. */
         internal fun with(saved: String, fp: String): String = (saved.split(' ').filter { it.isNotBlank() && it != fp } + fp).takeLast(6).joinToString(" ")
-        /** The user says: this is my server. */
         fun trust(c: Context, id: String, fp: String) = Store.setStr(c, "ssh_hk_$id", with(Store.str(c, "ssh_hk_$id", ""), fp))
     }
 
