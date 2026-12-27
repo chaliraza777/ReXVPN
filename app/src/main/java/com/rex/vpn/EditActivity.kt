@@ -619,6 +619,8 @@ class EditActivity : Base() {
                 val t = s?.toString() ?: return
                 if ("# cover: " !in t && !pasted) return
                 val m = Node.ovpnConf(t, "") ?: return
+                // a part of the same server's file was changed (a certificate): the chosen SSL / WebSocket stays
+                if (Node.ovpnSameServer(n, m)) return
                 val was = f["ovcfg"]; f.remove("ovcfg"); keepOvpn(); if (was != null) f["ovcfg"] = was   // the old file is still in n
                 loadOvpn(m); pane.post { draw() }
             }

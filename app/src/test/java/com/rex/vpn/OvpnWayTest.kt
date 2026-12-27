@@ -32,6 +32,11 @@ class OvpnWayTest {
         assertEquals("a.com", w("ws").frontAddr)
         assertEquals("vpn.example.com:3128", RowStyle.addrLine(n)); assertEquals("a.com:80", RowStyle.addrLine(w("ws")))
     }
+    @Test fun sameFilePastedKeepsSsl() {
+        val plain = Node.ovpnConf(file, "a")!!; val ssl = Node.ovpnConf(Node.ovpnWithWay(file, "tls", "cdn.example", 443, "", "", "", true), "a")!!
+        assertEquals("tls", ssl.way); assertTrue(Node.ovpnSameServer(ssl, plain)); assertFalse(Node.ovpnSameServer(plain, plain)); assertFalse(Node.ovpnSameServer(ssl, ssl))
+        assertFalse(Node.ovpnSameServer(ssl, Node.ovpnConf(file.replace("old.example", "new.example"), "b")!!))
+    }
     @Test fun serverOfTheFile() {
         assertEquals("old.example", Node.ovpnRemote(file)); assertNull(Node.ovpnRemote(""))
         assertEquals("srv.com", Node.ovpnRemote("client\nhttp-proxy px.com 3128\nremote SRV.com 1194 tcp\n"))

@@ -27,6 +27,7 @@ class TestRx : BroadcastReceiver() {
                     @Suppress("DEPRECATION") val v = try { s.notification.bigContentView?.apply(c, android.widget.FrameLayout(c)) } catch (e: Throwable) { null }
                     v?.findViewById<android.widget.TextView>(c.resources.getIdentifier("n_text", "id", c.packageName))?.text?.toString() ?: "?" })
             }
+            "flag" -> { Store.setFlag(c, x("k"), x("v") == "1"); say("flag") }
             "num" -> say("num " + String.format("%.1f", 1.5))
             "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id").ifEmpty { null }).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
             "link" -> say("link " + Store.profiles(c).firstOrNull { it.id == x("id") }?.node?.let { it.extra.lines().lastOrNull { l -> l.startsWith("# cover") } })
