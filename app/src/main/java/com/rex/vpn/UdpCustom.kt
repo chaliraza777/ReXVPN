@@ -44,6 +44,7 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
         val t0 = System.currentTimeMillis()
         while (System.currentTimeMillis() - t0 < 12000) {
             if (!p.isAlive) { stop(); throw Exception(if (authFailed) AuthFail.message("UDP Custom") else "UDP Custom stopped (wrong user, password or server?)") }
+            if (authFailed) { stop(); throw Exception(AuthFail.message("UDP Custom")) }   // the same login again changes nothing
             if (dead) throw Exception("stopped")
             if (open(port) && connected) return
             Thread.sleep(200)
