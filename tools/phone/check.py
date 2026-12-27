@@ -178,7 +178,11 @@ do("go", id="ssh"); time.sleep(3); do("stop"); ok, why = connect("v2"); step("St
 
 say("--- 5. off means off")
 r = do("check", 40); off(); time.sleep(2)
-step("stop: the VPN is gone", not tunnel()); r = do("check", 40); step("update check with the VPN off", r.startswith("ok"), r)
+step("stop: the VPN is gone", not tunnel()); r = do("check", 40)
+for _ in range(3):   # GitHub refuses a busy test machine for a moment (HTTP 429): the reason is in the log
+    if r.startswith("ok"): break
+    say("        " + " ".join(l[6:200] for l in LOG[-12:] if "Update check" in l)); time.sleep(30); r = do("check", 40)
+step("update check with the VPN off", r.startswith("ok"), r)
 # Every payload type of OpenVPN, as the app has them, in WebSocket + SSL
 import urllib.parse
 H_ = "[crlf]Host: [host][crlf]Upgrade: websocket[crlf]"; G_ = "GET /ovpn HTTP/1.1" + H_; U_ = "Connection: Upgrade[crlf]"

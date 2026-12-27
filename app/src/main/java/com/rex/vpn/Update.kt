@@ -193,7 +193,7 @@ object Update {
 
     /** Public release from github.com/…/releases/latest (no API limit): its tag and APK. */
     internal fun latestFromPage(cur: String, direct: Boolean): Info? = Net.fetch(PAGE, "ReXVPN", follow = false, tries = 1, direct = direct) { h ->
-        val loc = h.getHeaderField("Location") ?: throw Exception("no redirect")
+        val loc = h.getHeaderField("Location") ?: throw Exception("GitHub said HTTP " + h.responseCode)
         infoFromTagUrl(loc, cur)
     }
     internal fun infoFromTagUrl(loc: String, cur: String): Info? {
