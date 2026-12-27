@@ -221,8 +221,8 @@ ok = pick("VLESS", "OpenVPN") and tap("Only if the server") and ok; sh("input te
 ok = pick("OpenVPN .SSL", "VLESS") and ok; a = screen(); ok = pick("VLESS", "OpenVPN") and ok; b = screen()
 step("New config: changing the protocol and back loses nothing", ok and "typed.example.net" in a and "ovname7" in b, f"{ok} {'typed.example.net' in a} {'ovname7' in b}")
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
-ok, why = connect("ovtls"); time.sleep(3); sh("cmd statusbar expand-notifications"); time.sleep(3); xml = screen(); sh("cmd statusbar collapse"); time.sleep(1)
-step("The card in the notification bar says the protocol", ok and "OpenVPN SSL · Connected" in xml, str(re.findall(r'text="([^"]*Connected[^"]*)"', xml))); off()
+for k, want in (("ovtls", "OpenVPN SSL · Connected"), ("ssh", "SSH · Connected")):   # the text of the real card, drawn like Android draws it
+    ok, why = connect(k); time.sleep(3); got = do("card"); step(f"The card in the notification bar says: {want}", ok and want in got, got); off()
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""
