@@ -27,7 +27,7 @@ They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-c
 | **Staying connected** | Switch to another config and back · phone locked · airplane mode on and off · the server drops the connection |
 | **Other apps** | An app that knocks on every local port does not disturb OpenVPN over SSL · with SSH all UDP works (QUIC only stops with its switch in Settings), also after a long pause |
 | **Notification** | The card says the protocol: "SSH · Connected" |
-| **Server installed again** | New SSH key: connects at once (both engines). A config with the key in its link asks once, one tap connects |
+| **Server installed again** | New SSH key: connects at once (both engines). A link with its own key (hk) takes no other server and says why |
 | **New config** | Changing the protocol and back keeps everything typed |
 | **OpenVPN form** | All 5 payload types connect · the payload box fills in from the file, saving without a change keeps the config |
 | **Login boxes** | SSH, SOCKS5 and SlowDNS: username and password in two boxes, saving keeps the login and it connects |

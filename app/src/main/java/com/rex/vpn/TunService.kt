@@ -620,7 +620,6 @@ class TunService : VpnService() {
             if (!alive(g)) throw Stopped()
             val h = Helper.of(this, n) ?: throw Fatal("unknown type")
             synchronized(lock) { if (!alive(g)) throw Stopped(); helper = h }
-            Core.newHostKey = null
             try {
                 h.start()
                 if (!alive(g)) { h.stop(); throw Stopped() }
@@ -629,11 +628,6 @@ class TunService : VpnService() {
             } catch (e: Exception) {
                 h.stop()
                 if (!alive(g)) throw Stopped()
-                Core.newHostKey?.let { (id, key) ->   // trying again changes nothing: the user has to say if this is right
-                    Core.newHostKey = null
-                    Core.hostKeyAsk = Core.HostKeyAsk(profId, Core.name, id, key)
-                    throw Fatal("The server has a new SSH key (it was installed again?). Open ReX VPN to confirm it")
-                }
                 val m = e.message ?: e.javaClass.simpleName
                 if (AuthFail.isAuth(m) || m.contains("missing") || m.contains("public key", true)) throw Fatal(m)
                 last = e

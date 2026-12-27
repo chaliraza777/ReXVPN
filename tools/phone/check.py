@@ -237,12 +237,11 @@ for eng in ("Fast", "Classic"):
     do("set", k="sshengine", v=eng); host(NEW); n = len(LOG); ok, why = connect("ssh")
     step(f"{eng} engine, server installed again: connects at once and says it in the log", ok and logged("has a new SSH key", n, 2), why); off()
 do("set", k="sshengine", v="Fast")
-# a config with the key in its link: asks once, one tap connects
+# a config with a key in its link: refused in clear words; with its first server it connects
 link = open("/tmp/srv/ssh.link").read().strip(); a, _, name = link.partition("#"); a += ("&" if "?" in a else "?") + "hk=" + urllib.parse.quote(first, safe="")
-do("add", id="sshhk", b64=base64.b64encode((a + "#withkey").encode()).decode()); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
-n = len(LOG); do("go", id="sshhk"); asked = logged("Open ReX VPN to confirm it", n, 25); time.sleep(3); is_off = not tunnel(); yes = tap("Yes, connect"); up = logged(": Connected", n, 25); s_ = page(20) if up else None
-step("A config with its own key, server installed again: asks once, one tap connects", bool(first and asked and is_off and yes and s_ is not None), f"{first[:14]} asked {bool(asked)}, off {is_off}, tapped {yes}, page {s_}"); off()
-host("sudo cp -p /tmp/hk/ssh_host_* /etc/ssh/" + HUP); ok, why = connect("sshhk"); step("Its first key still counts", ok, why); off()
+do("add", id="sshhk", b64=base64.b64encode((a + "#withkey").encode()).decode())
+n = len(LOG); do("go", id="sshhk"); no = logged("holds the key of another SSH server", n, 25); off(); step("A link with its own key takes no other server and says why", bool(first and no), first[:14])
+host("sudo cp -p /tmp/hk/ssh_host_* /etc/ssh/" + HUP); ok, why = connect("sshhk"); step("…and connects to its own server", ok, why); off()
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""

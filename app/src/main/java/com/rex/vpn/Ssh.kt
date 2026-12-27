@@ -563,13 +563,13 @@ class PinningHostKeyRepository(
             return HostKeyRepository.OK
         }
         if (known(expected, saved, fp)) return HostKeyRepository.OK
-        // Installed again or replaced: go on, like other tunnel apps, and say it in the log. Only a config that has
-        // the key itself (somebody wrote it there on purpose) asks first.
+        // Installed again or replaced: go on, like other tunnel apps, and say it in the log. Nothing is asked.
+        // Only a link that has a key itself ("hk", written there on purpose) takes no other server, like sing-box.
         if (expected.isEmpty()) {
             if (!quiet) { trust(c, id, fp); Core.log("This server has a new SSH key (installed again?), going on: $fp") }
             return HostKeyRepository.OK
         }
-        if (!quiet) { Core.log("This server has a new SSH key: $fp"); Core.newHostKey = id to fp }
+        if (!quiet) Core.log("This config's link holds the key of another SSH server (hk=…), refused. Get a new link, or one without hk")
         return HostKeyRepository.CHANGED
     }
 
