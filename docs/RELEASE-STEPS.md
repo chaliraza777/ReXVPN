@@ -26,6 +26,7 @@ They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-c
 | **Update download** | The whole APK through the VPN, and with OpenVPN over the normal internet · app swiped away while it downloads |
 | **Staying connected** | Switch to another config and back · phone locked · airplane mode on and off · the server drops the connection |
 | **Other apps** | An app that knocks on every local port does not disturb OpenVPN over SSL · with SSH all UDP works (QUIC only stops with its switch in Settings), also after a long pause |
+| **OpenVPN files of the panel** | Certificate, or username and password without `<cert>` / `<key>`: plain, SSL, WebSocket `/ovpn`, WebSocket + SSL · a missing or wrong login is told clearly |
 | **Notification** | The card says the protocol: "SSH · Connected" |
 | **Server installed again** | New SSH key: connects at once (both engines). A link with its own key (hk) takes no other server and says why |
 | **New config** | Changing the protocol and back keeps everything typed |
