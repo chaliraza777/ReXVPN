@@ -350,7 +350,7 @@ class SettingsActivity : Base() {
         drawPerApp()
         tog("lan", true, "Bypass LAN", "Reach your router, printer and camera directly")
         tog("ipv6", false, "Enable IPv6", "Your server must support it. Off = IPv6 is blocked inside the VPN, never leaked")
-        tog("quic", false, "Block QUIC (UDP 443)", "Apps fall back to TCP: often faster on SSH and DNS tunnels")
+        tog("quic", false, "Block QUIC (UDP 443)", "Apps fall back to TCP. SSH and DNS tunnels do this by themselves, so videos do not stop")
         pick("dstrat", "IPIfNonMatch", "Domain strategy", listOf("AsIs", "IPIfNonMatch", "IPOnDemand"), "How names are matched")
 
         sec("Hotspot sharing", "hot", C.gold)

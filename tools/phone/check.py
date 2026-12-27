@@ -44,6 +44,12 @@ def page(wait):
 def udp():
     """A packet to a "game server" that only the VPN server can reach, and its answer."""
     return any("pong hi" in sh("(echo hi; sleep 2) | timeout 4 nc -4 -u -w 2 44.128.0.7 5555", 8) for _ in range(3))
+def knock():
+    """Another app on the phone knocks on every local port: nobody but this app may get an answer."""
+    ports = {int(l.split()[1].split(":")[1], 16) for l in sh("cat /proc/net/tcp /proc/net/tcp6").splitlines() if len(l.split()) > 3 and l.split()[3] == "0A"}
+    for p in ports:
+        if p > 1024: sh(f"(echo hello; sleep 0.2) | timeout 1 nc -w 1 127.0.0.1 {p} > /dev/null 2>&1 &")
+    time.sleep(2); return len(ports)
 def ping():
     """Round trips inside the VPN (10th/50th/90th percent): sent often, then with pauses."""
     return sh("/data/local/tmp/lat 44.128.0.7:5556", 40)
@@ -151,6 +157,10 @@ b = update_window(); step("update window: Update now again downloads from the be
 
 ok, why = connect("ovwst"); d, r = data(); host("sudo ss -K '( sport = :20453 )' > /dev/null"); time.sleep(1); s = page(45)
 step("OpenVPN WebSocket + SSL: 6 MB there and back, then the server drops the connection: goes on by itself", ok and d and s is not None, f"{r}, page after {s} s"); off()
+ok, why = connect("ovtls"); n = len(LOG); k = knock(); d, r = data()
+step("OpenVPN SSL: another app knocks on all local ports, the VPN goes on", ok and k > 0 and d and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"{k} ports, {r}"); off()
+# a video over QUIC (UDP 443) must fall back to TCP with SSH: such a packet gets no answer; UDP for games does
+ok, why = connect("ssh"); q = sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8); step("SSH: QUIC is off, UDP for games works", ok and "pong" not in q and udp()); off()
 # Stop at any moment (while it connects, and in the middle of a switch): nothing may stay on, show "Connected" or come back
 left = []
 for i, w in enumerate((0, .1, .2, .3, .4, .5, .6, .8, 1, 1.3, 1.7, 2.2)):

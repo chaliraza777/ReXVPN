@@ -165,6 +165,9 @@ func tune(c net.Conn) {
 	if r, err := t.SyscallConn(); err == nil {
 		r.Control(func(fd uintptr) {
 			syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, 25 /* TCP_NOTSENT_LOWAT */, 256<<10)
+			// What was sent gets no answer for 20 s: the line is dead (signal gone, another network). The app connects
+			// again at once; TCP itself would wait for minutes, and a video with it.
+			syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, 18 /* TCP_USER_TIMEOUT */, 20000)
 		})
 	}
 }

@@ -270,10 +270,17 @@ class TunService : VpnService() {
         val n = Core.pinned(this, p) ?: return null
         if (n.locked != old.locked) return old   // locked rules were checked at start: never swap kinds mid-session
         if (n.toLink() != old.toLink()) Core.log("Using the updated config" + if (n.locked) "" else " · " + n.addr + ":" + n.port)
+        setMask(n)
         sessionNode = n
         Core.runningLink = Store.profiles(this).firstOrNull { it.id == profId }?.link ?: p.link
         Core.name = n.displayName
         return n
+    }
+
+    /** What this config's log lines must not show. */
+    private fun setMask(n: Node) {
+        Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
+            .filter { it.length >= 3 }.plus(Core.logSecrets(n)).distinct().sortedByDescending { it.length } else Core.logSecrets(n)
     }
 
     /** Nothing running: end the service (and its notification) without touching anything else. */
@@ -331,8 +338,7 @@ class TunService : VpnService() {
         Core.runningId = p.id
         Core.quiet = false
         Core.live = Store.flag(this, "live", false)
-        Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
-            .filter { it.length >= 3 }.plus(Core.logSecrets(n)).distinct().sortedByDescending { it.length } else Core.logSecrets(n)
+        setMask(n)
         Core.hideIps = n.locked; Core.shownIps = Core.dns(this).toSet()
         if (n.locked && n.lock == null) {   // legacy file, or this APK failed the signature gate: never decrypted
             Core.log("Locked: " + n.lockWhy.ifEmpty { Lock.ORIGINAL_WHY })

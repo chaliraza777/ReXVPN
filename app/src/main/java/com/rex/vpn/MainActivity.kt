@@ -1891,6 +1891,13 @@ class MainActivity : Base() {
         val connected = Core.state == Core.ON
         val blocked = Core.state == Core.BLOCKED
         val viaTunnel = connected && Core.testProxyPort > 0 // OpenVPN has no test inbound; app traffic bypasses its own TUN
+        if (connected && !viaTunnel) {   // asking from here would show, and send, the phone's own address
+            AlertDialog.Builder(this).setTitle("IP + DNS check")
+                .setMessage("With OpenVPN this app itself is outside the VPN, so it can not check from here. Open a check page in your browser: that one goes through the VPN.")
+                .setPositiveButton("Open browser") { _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ipleak.net"))) } catch (e: Exception) { toast("No browser found") } }
+                .setNegativeButton("Close", null).show()
+            return
+        }
         toast("Checking IP + DNS…")
         bg {
             val r = ToolsNet.leak(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass)
@@ -1906,9 +1913,8 @@ class MainActivity : Base() {
             val serverCode = sel?.let { flagCode(it, it.node) }
             val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.countryCode, serverCode, dnsServers, Core.dns(this))
             val ok = vOk
-            val detail = if (connected && !viaTunnel)
-                "OpenVPN is connected, but this check could not run through the tunnel (the app bypasses its own VPN), so the IP above is the direct connection — not a leak verdict."
-                else vDetail
+            val failed = connected && r.ip.isEmpty()   // no answer is not "no leak"
+            val detail = if (failed) "⚠ The check did not work, so it says nothing about a leak. Try again in a moment." else vDetail
             val flag = Geo.flag(r.countryCode.ifEmpty { null })
             val msg = buildString {
                 if (blocked) append("🛡 Kill switch is holding traffic blocked.\n\n")
@@ -1924,7 +1930,7 @@ class MainActivity : Base() {
             }
             runOnUiThread {
                 if (!isFinishing) AlertDialog.Builder(this)
-                    .setTitle(if (connected && !viaTunnel) "IP + DNS check" else if (ok) "✅ No leak detected" else "❌ Leak test")
+                    .setTitle(if (failed) "Could not check" else if (ok) "✅ No leak detected" else "❌ Leak test")
                     .setMessage(msg).setPositiveButton("OK", null)
                     .setNeutralButton("Copy") { _, _ -> copyText(msg) }.show()
             }

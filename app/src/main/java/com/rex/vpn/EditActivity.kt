@@ -560,7 +560,7 @@ class EditActivity : Base() {
         field("ovpass", "Password", cr?.second ?: "", hint = "Password")
         choice("Connection", listOf("" to "Normal (as in the file)") + Node.OVPN_WAYS.keys.filter { ovpnProxy || it !in Node.SSH_PROXY_MODES }.map { val (w, t, p) = Node.sshParts(it); it to listOfNotNull("WebSocket".takeIf { w }, "SSL".takeIf { t }, "HTTP proxy".takeIf { p }).joinToString(" + ") }, n.way) {
             keepOvpn()
-            if (n.addr.isEmpty()) Node.ovpnConf(n.extra, "")?.let { x -> n.addr = x.addr }
+            if (n.way.isEmpty() && it.isNotEmpty()) Node.ovpnRemote(n.extra)?.let { x -> n.addr = x }   // the server itself, not the proxy of the file
             if (n.way.isEmpty() && it.isNotEmpty()) n.insecure = true   // like a new SSH config
             if (it.isNotEmpty() && (n.way.isEmpty() || n.port in setOf(80, 443))) n.port = if (it in Node.SSH_TLS_MODES || it == "wsproxy") 443 else if (it == "ws") 80 else n.port
             if (it in Node.SSH_WS_MODES && n.way !in Node.SSH_WS_MODES && n.payload.isEmpty() && n.path.isEmpty()) n.payload = Node.OVPN_PAYLOADS.values.first()   // a new one
@@ -598,12 +598,14 @@ class EditActivity : Base() {
         // A file with its connection inside (# cover: …), pasted into the box: everything above fills in by itself.
         f["ovcfg"]?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            var pasted = false
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { pasted = c - b > 100 }
             override fun afterTextChanged(s: Editable?) {
                 val t = s?.toString() ?: return
-                if ("# cover: " !in t) return
-                val m = Node.ovpnConf(t, "")?.takeIf { it.way.isNotEmpty() } ?: return
-                keepOvpn(); loadOvpn(m); pane.post { draw() }
+                if ("# cover: " !in t && !pasted) return
+                val m = Node.ovpnConf(t, "") ?: return
+                val was = f["ovcfg"]; f.remove("ovcfg"); keepOvpn(); if (was != null) f["ovcfg"] = was   // the old file is still in n
+                loadOvpn(m); pane.post { draw() }
             }
         })
         pane.addView(label("The login is saved inside this config on the phone only. Lines that run programs or open files are left out when it connects.", 12.5f, C.muted).also { it.setPadding(dp(4), dp(10), dp(4), 0) })
@@ -626,8 +628,16 @@ class EditActivity : Base() {
 
     /** Take over an OpenVPN file, but keep the name and the login that are already typed. */
     private fun loadOvpn(m: Node) {
-        val cr = Node.ovpnCreds(n.extra); val name = n.name
-        if (cr != null && Node.ovpnCreds(m.extra) == null) m.extra = Node.ovpnWithCreds(m.extra, cr.first, cr.second)
+        val old = n; val name = n.name
+        // The login only when it is the same server, or typed before there was any file: a password never goes to another server.
+        val from = Node.ovpnRemote(old.extra); val same = from == null || from == Node.ovpnRemote(m.extra)
+        val cr = f["ovuser"]?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { it to (f["ovpass"]?.text?.toString() ?: "") } ?: Node.ovpnCreds(old.extra)
+        if (same && cr != null && Node.ovpnCreds(m.extra) == null) m.extra = Node.ovpnWithCreds(m.extra, cr.first, cr.second)
+        if (from == null && m.way.isEmpty() && old.way.isNotEmpty()) {   // SSL / WebSocket was chosen first, then a plain file pasted
+            m.way = old.way; m.addr = old.addr.ifEmpty { Node.ovpnRemote(m.extra) ?: m.addr }; m.port = old.port
+            m.sni = old.sni; m.payload = old.payload; m.path = old.path; m.host = old.host; m.insecure = old.insecure
+            m.proxyHost = old.proxyHost; m.proxyPort = old.proxyPort
+        }
         n = m
         if (name.isNotEmpty()) n.name = name
     }
@@ -639,6 +649,7 @@ class EditActivity : Base() {
         val cfg = f["ovcfg"]?.text?.toString() ?: ""
         keepOvpn()
         if (n.way.isNotEmpty() && (n.addr.isEmpty() || n.port !in 1..65535)) { err("Write the server's address and port"); return }
+        if (n.way.isNotEmpty() && listOf(n.addr, n.sni, n.proxyHost).any { x -> x.any { it.isWhitespace() } || x.contains('/') }) { err("Address and SNI are only a name or IP (no https://, no spaces)"); return }
         if (n.way in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { err("Write the proxy's address and port"); return }
         val covered = Node.ovpnWithWay(cfg, n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure, n.proxyHost, n.proxyPort, n.payload)
         val m = Node.ovpnConf(covered, name) ?: run { err("This is not a working .ovpn file (it needs client, remote and ca)"); return }
@@ -672,7 +683,8 @@ class EditActivity : Base() {
         if (n.id.isEmpty() && n.type !in setOf("socks", "http")) { err(when (n.type) { "vless", "vmess", "v2dns" -> "Write the UUID"; "wg" -> "Write the private key"; else -> "Write the password" }); return }
         if (n.type == "wg" && (n.pbk.isEmpty() || n.wgIp.isEmpty())) { err("Write the address and the peer public key"); return }
         if ((n.type == "udp" || n.type == "ssh" || n.type in Node.DNS) && !n.id.contains(':')) { err("Write the username and password"); return }
-        if (n.type == "ssh" && (n.id.substringBefore(':').isEmpty() || n.id.substringAfter(':', "").isEmpty())) { err("Write the SSH username and password"); return }
+        if ((n.type == "ssh" || n.type in Node.DNS) && (n.id.substringBefore(':').isEmpty() || n.id.substringAfter(':', "").isEmpty())) { err("Write the username and password"); return }
+        if (n.type in setOf("socks", "http") && n.id.startsWith(":")) { err("Write the username too"); return }
         if (n.type == "ssh") {   // payload alone decides WS: written = WS on, empty = no WS
             n.sshMode = Node.sshModeWithPayload(n.sshMode, n.payload)
             n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"

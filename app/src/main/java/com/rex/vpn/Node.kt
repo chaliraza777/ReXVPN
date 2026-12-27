@@ -911,6 +911,9 @@ class Node {
             return if (n.addr.isEmpty()) null else n
         }
 
+        /** The server in an .ovpn file ("remote"), null = no file yet. Pure, unit-tested. */
+        fun ovpnRemote(text: String): String? = text.lines().firstOrNull { ovDir(it) == "remote" }?.trim()?.split(Regex("\\s+"))?.getOrNull(1)?.trim('[', ']')?.lowercase()?.ifEmpty { null }
+
         /** SSL / WebSocket around OpenVPN. Kept as one comment line in the file, so it stays with it in every link, export and backup. */
         val OVPN_WAYS = linkedMapOf("tls" to "SSL", "ws" to "WS", "wstls" to "WS SSL",
             "proxy" to "Proxy", "proxytls" to "Proxy SSL", "wsproxy" to "WS Proxy", "wsproxytls" to "WS SSL Proxy")
@@ -956,7 +959,7 @@ class Node {
         }
 
         /** The engine's file when a cover is around it: TCP to our own [port] in the phone, everything about the server's address left out. */
-        fun ovpnThrough(text: String, port: Int): String {
+        fun ovpnThrough(text: String, port: Int, login: String = ""): String {
             val drop = setOf("remote", "remote-random", "proto", "http-proxy", "http-proxy-option", "http-proxy-retry", "http-proxy-timeout", "socks-proxy",
                 "explicit-exit-notify", "fragment", "local", "multihome", "connect-retry")
             val out = StringBuilder(); var block: String? = null
@@ -967,7 +970,8 @@ class Node {
                 if (keep) out.append(l).append('\n')
                 if (block != null && x.startsWith("</$block")) block = null
             }
-            return out.toString().trimEnd() + "\nproto tcp-client\nremote 127.0.0.1 $port\nconnect-retry 1 5\n"
+            return out.toString().trimEnd() + "\nproto tcp-client\nremote 127.0.0.1 $port\nconnect-retry 1 5\n" +
+                (if (login.isEmpty()) "" else "socks-proxy 127.0.0.1 $port $login\n")
         }
 
         private fun ovDir(l: String) = l.trim().trimStart('-').substringBefore(' ').substringBefore('\t').lowercase()
