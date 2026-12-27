@@ -117,7 +117,7 @@ done
 # The same like a panel does it: a certificate or a username and password (then the file has no <cert> and <key>), tls-crypt,
 # and SSL / WebSocket on 20454, where only the path /ovpn leads to OpenVPN
 openvpn --genkey secret tc.key
-printf '#!/bin/sh\n{ read -r u; read -r p; } < "$1"\n[ "$u" = ovuser ] && [ "$p" = "ov pass&1" ]\n' > login.sh; chmod 755 login.sh
+printf '#!/bin/sh\n{ read -r u; read -r p; } < "$1"\n[ -z "$u" ] && exit 0\n[ "$u" = ovuser ] && [ "$p" = "ov pass&1" ]\n' > login.sh; chmod 755 login.sh
 sed 's/20194/20195/; s/tun9/tun8/; s/10.77/10.78/; s/^verb 3/verb 3\ntls-crypt tc.key\nremote-cert-tls client\nverify-client-cert optional\nauth-user-pass-verify \/tmp\/srv\/login.sh via-file\nauth-user-pass-optional\nscript-security 2\ntls-version-min 1.2\ndata-ciphers AES-256-GCM:AES-128-GCM:CHACHA20-POLY1305:AES-256-CBC\ndata-ciphers-fallback AES-256-CBC/' s.conf > s2.conf
 iptables -t nat -A POSTROUTING -s 10.78.0.0/24 -j MASQUERADE
 nohup openvpn --config s2.conf > /tmp/out/ovpn-server2.log 2>&1 &
