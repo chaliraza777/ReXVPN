@@ -159,9 +159,10 @@ ok, why = connect("ovwst"); d, r = data(); host("sudo ss -K '( sport = :20453 )'
 step("OpenVPN WebSocket + SSL: 6 MB there and back, then the server drops the connection: goes on by itself", ok and d and s is not None, f"{r}, page after {s} s"); off()
 ok, why = connect("ovtls"); n = len(LOG); k = knock(); d, r = data()
 step("OpenVPN SSL: another app knocks on all local ports, the VPN goes on", ok and k > 0 and d and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"{k} ports, {r}"); off()
-# a video over QUIC (UDP 443) must fall back to TCP with SSH: such a packet gets no answer; UDP for games does
-do("flag", k="quic", v="0")   # somebody who once used the switch in Settings: it must be the same
-ok, why = connect("ssh"); q = sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8); step("SSH: QUIC is off, UDP for games works", ok and "pong" not in q and udp())
+# UDP goes through SSH, QUIC (UDP 443) too; only the switch in Settings turns QUIC off, and games go on then
+def quic(): return any("pong" in sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8) for _ in range(3))
+do("flag", k="quic", v="1"); ok, why = connect("ssh"); step("SSH, Block QUIC on: UDP 443 is off, UDP for games works", ok and not quic() and udp()); off()
+do("flag", k="quic", v="0"); ok, why = connect("ssh"); step("SSH: all UDP works, QUIC too", ok and quic() and udp())
 time.sleep(50); d, r = data(); step("SSH: UDP was not used for 50 s (its line is closed to save battery), then a game starts", ok and udp() and d, r); off()
 # Stop at any moment (while it connects, and in the middle of a switch): nothing may stay on, show "Connected" or come back
 left = []
