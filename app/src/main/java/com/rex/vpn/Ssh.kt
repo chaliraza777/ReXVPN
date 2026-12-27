@@ -555,15 +555,31 @@ class PinningHostKeyRepository(
         if (key == null) return HostKeyRepository.CHANGED
         val fp = SshTransport.fingerprint(key)
         if (!quiet) Core.log("Fingerprint: $fp")
-        val want = SshTransport.normalizeFingerprint(expected.ifEmpty { Store.str(c, "ssh_hk_$id", "") })
-        if (want.isEmpty()) {
+        // more than one key can be right: a name with two servers behind it, or a server that was installed again
+        val saved = Store.str(c, "ssh_hk_$id", "")
+        if (expected.isEmpty() && saved.isBlank()) {
             Store.setStr(c, "ssh_hk_$id", fp)
             if (!quiet) Core.log("SSH host key pinned on first use: $fp (check it against your server)")
             return HostKeyRepository.OK
         }
-        if (want == fp) return HostKeyRepository.OK
-        if (!quiet) Core.log("SSH host key CHANGED for this server: pinned $want, server sent $fp — refusing")
+        if (known(expected, saved, fp)) return HostKeyRepository.OK
+        // Installed again or replaced: go on, like other tunnel apps, and say it in the log. Nothing is asked.
+        // Only a link that has a key itself ("hk", written there on purpose) takes no other server, like sing-box.
+        if (expected.isEmpty()) {
+            if (!quiet) { trust(c, id, fp); Core.log("This server has a new SSH key (installed again?), going on: $fp") }
+            return HostKeyRepository.OK
+        }
+        if (!quiet) Core.log("This config's link holds the key of another SSH server (hk=…), refused. Get a new link, or one without hk")
         return HostKeyRepository.CHANGED
+    }
+
+    companion object {
+        /** [expected] = the key in the config itself: then only that one counts. [saved] = the keys this server had so far. Pure, tested. */
+        internal fun known(expected: String, saved: String, fp: String): Boolean =
+            (if (expected.isNotEmpty()) listOf(expected) else saved.split(' ')).any { it.isNotBlank() && SshTransport.normalizeFingerprint(it) == fp }
+        /** The saved keys with [fp] added, the newest 6. Pure, tested. */
+        internal fun with(saved: String, fp: String): String = (saved.split(' ').filter { it.isNotBlank() && it != fp } + fp).takeLast(6).joinToString(" ")
+        fun trust(c: Context, id: String, fp: String) = Store.setStr(c, "ssh_hk_$id", with(Store.str(c, "ssh_hk_$id", ""), fp))
     }
 
     override fun add(hostkey: HostKey?, ui: UserInfo?) {}

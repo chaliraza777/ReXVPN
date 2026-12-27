@@ -229,6 +229,19 @@ step("New config: changing the protocol and back loses nothing", ok and "typed.e
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
 for k, want in (("ovtls", "OpenVPN SSL · Connected"), ("ssh", "SSH · Connected")):   # the text of the real card, drawn like Android draws it
     ok, why = connect(k); time.sleep(3); got = do("card"); step(f"The card in the notification bar says: {want}", ok and want in got, got); off()
+# The server was installed again (new SSH keys): connects at once, with both engines
+HUP = "; sudo kill -HUP $(cat /tmp/srv/sshd.pid); sleep 1"; NEW = "sudo rm -f /etc/ssh/ssh_host_*; sudo ssh-keygen -A" + HUP
+n = len(LOG); ok, why = connect("ssh"); off(); first = next((l.split("Fingerprint: ")[1].strip() for l in LOG[n:] if "Fingerprint: " in l), "")
+host("sudo mkdir -p /tmp/hk; sudo cp -p /etc/ssh/ssh_host_* /tmp/hk/")
+for eng in ("Fast", "Classic"):
+    do("set", k="sshengine", v=eng); host(NEW); n = len(LOG); ok, why = connect("ssh")
+    step(f"{eng} engine, server installed again: connects at once and says it in the log", ok and logged("has a new SSH key", n, 2), why); off()
+do("set", k="sshengine", v="Fast")
+# a config with a key in its link: refused in clear words; with its first server it connects
+link = open("/tmp/srv/ssh.link").read().strip(); a, _, name = link.partition("#"); a += ("&" if "?" in a else "?") + "hk=" + urllib.parse.quote(first, safe="")
+do("add", id="sshhk", b64=base64.b64encode((a + "#withkey").encode()).decode())
+n = len(LOG); do("go", id="sshhk"); no = logged("holds the key of another SSH server", n, 25); off(); step("A link with its own key takes no other server and says why", bool(first and no), first[:14])
+host("sudo cp -p /tmp/hk/ssh_host_* /etc/ssh/" + HUP); ok, why = connect("sshhk"); step("…and connects to its own server", ok, why); off()
 # A phone in Arabic: the screen must not be turned around, numbers stay readable, and connecting works
 sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
 arabic = do("num"); xml = ""
