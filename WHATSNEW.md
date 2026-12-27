@@ -11,6 +11,7 @@
 - **Less battery with the screen off**: far fewer signals to the server while the phone sleeps, and the connection stays just as safe
 - **The notification says the protocol** before "Connected"
 - **New config**: changing the protocol and back keeps everything you typed
+- **A reinstalled SSH server works at once** with the config you already have. Before, that config never connected again
 - **Stop always means stop**, also in the middle of connecting or switching: the VPN can not show "Connected" or come back by itself
 - **Subscriptions are safer**: your chosen server stays chosen when its address or name changes, a broken answer from a panel no longer deletes your configs, and a renewed panel certificate can be confirmed with one tap
 - Shadowsocks Reality and VMess XHTTP links with extra settings work, IPv6 stays inside the VPN with every OpenVPN server that carries all traffic, and locked configs never show the server address in the log

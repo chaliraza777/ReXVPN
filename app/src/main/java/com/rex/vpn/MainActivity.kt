@@ -816,8 +816,23 @@ class MainActivity : Base() {
             .setMessage("The phone's secure storage is not working right now. Your changes are kept only while ReX VPN stays open, and are saved by themselves as soon as it works again.\n\nKeep the app open, or restart the phone if this message comes back.")
             .setPositiveButton("OK", null).show()
     }
+    /** The server's SSH key is not the one from before. One tap after a reinstall, then it connects by itself. */
+    private fun askHostKey() {
+        val a = Core.hostKeyAsk ?: return
+        if (Core.state != Core.OFF || isFinishing) return
+        Core.hostKeyAsk = null
+        AlertDialog.Builder(this).setTitle("Was this server installed again?")
+            .setMessage(a.name + " has a new SSH key. This is normal after the server was reinstalled or replaced.\n\nIf nothing was changed on the server, tap Cancel: somebody could be in between and read your password.\n\n" + a.key)
+            .setPositiveButton("Yes, connect") { _, _ ->
+                PinningHostKeyRepository.trust(this, a.id, a.key)
+                Core.log("New SSH key confirmed by you")
+                if (Core.state == Core.OFF && Store.profiles(this).any { it.id == a.profile }) { Store.select(this, a.profile); reload(); toggle() }
+            }.setNegativeButton("Cancel", null).show()
+    }
+
     private val onCore: () -> Unit = {
         applyBar?.sync()
+        askHostKey()
         storageWarn()
         if (Core.subsVersion != seenSubs) { seenSubs = Core.subsVersion; reload() }
         else if (sessKey() != seenSess) reload()   // connected / disconnected: the saved usage figures are new
@@ -839,7 +854,7 @@ class MainActivity : Base() {
     }
 
     override fun onResume() {
-        super.onResume(); Core.listen(onCore); applyBar?.sync(); SubSync.autoAll(this, now0 = true); seenSubs = Core.subsVersion; reload(); drawState(true); ui.post(tick); drawGame(); storageWarn(); autoUsage(); autoAdList()
+        super.onResume(); Core.listen(onCore); applyBar?.sync(); askHostKey(); SubSync.autoAll(this, now0 = true); seenSubs = Core.subsVersion; reload(); drawState(true); ui.post(tick); drawGame(); storageWarn(); autoUsage(); autoAdList()
     }
 
     /** Block ads is ON by default: fetch the ad list (~2 MB) once in the background, then apply it. */

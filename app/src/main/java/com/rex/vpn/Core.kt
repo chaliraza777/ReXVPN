@@ -119,6 +119,11 @@ object Core {
     /** The last ping measured through the running tunnel: (config id, ms). The config card shows
      *  the same number as the log line "Ping … ms". */
     @Volatile var tunnelPingNews: Pair<String, Int>? = null
+    /** An SSH server came with another key than before: (where it is saved, the new key). Set while connecting. */
+    @Volatile var newHostKey: Pair<String, String>? = null
+    /** The question about it for the main screen. [profile] = the config's id. */
+    class HostKeyAsk(val profile: String, val name: String, val id: String, val key: String)
+    @Volatile var hostKeyAsk: HostKeyAsk? = null
 
     /** Goes up whenever a subscription download saved new configs (screens reload on a change). */
     @Volatile var subsVersion = 0
