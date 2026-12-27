@@ -7,7 +7,7 @@
 - **OpenVPN over SSL, WebSocket and WebSocket + SSL**, with 5 ready payload types: New config → OpenVPN, or hold a config → Edit → Connection
 - **Username and password have their own boxes** in every form
 - **Phones in Arabic and Urdu**: the screen no longer turns around with buttons on top of each other
-- **Videos do not stop any more with SSH**: they use the fast way, and a line that died without a word is noticed after 20 seconds and connected again
+- **A dead line is noticed sooner with SSH and OpenVPN over SSL**: after 20 seconds, and it connects again by itself
 - **Less battery with the screen off**: far fewer signals to the server while the phone sleeps, and the connection stays just as safe
 - **The notification says the protocol** before "Connected"
 - **Stop always means stop**, also in the middle of connecting or switching: the VPN can not show "Connected" or come back by itself

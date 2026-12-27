@@ -429,9 +429,7 @@ object Core {
         if (tun) tunDnsRules().forEach { rules.put(it) }
         userRules(c, rules)
         // V2Ray + DNS: a DNS tunnel is far too slow for QUIC, browsers go on with TCP at once
-        // SSH: UDP goes through udpgw, one small packet after the other, and videos stop and buffer there. As TCP they use the
-        // whole speed. So QUIC is off for SSH, whatever the switch in Settings says; only Game mode lets it through.
-        if ((tcpOnly || Store.flag(c, "quic", false)) && !game(c) || n.type == "v2dns") rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
+        if (Store.flag(c, "quic", false) && !game(c) || n.type == "v2dns") rules.put(JSONObject().put("type", "field").put("network", "udp").put("port", "443").put("outboundTag", "block"))
         if (Store.flag(c, "lan", true)) rules.put(JSONObject().put("type", "field").put("outboundTag", "direct")
             .put("ip", JSONArray(listOf("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "fc00::/7", "fe80::/10"))))
         // IPv6 off: refuse IPv6 destinations fast instead of handing them to a
