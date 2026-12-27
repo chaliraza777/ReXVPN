@@ -144,7 +144,7 @@ func start(t *testing.T, l net.Listener, pass, key string, direct bool, udp int)
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := []byte(fmt.Sprintf(`{"user":"user","pass":%q,"su":"rex","sp":"local","udp":%d,"maxwin":8388608,"limitms":8000,"say":true,"alive":30,"direct":%v}`+"\n", pass, udp, direct))
+	line := []byte(fmt.Sprintf(`{"user":"user","pass":%q,"su":"rex","sp":"local","udp":%d,"maxwin":16777216,"limitms":8000,"say":true,"alive":30,"direct":%v}`+"\n", pass, udp, direct))
 	if direct {
 		f, _ := way.(*net.TCPConn).File()
 		e.ctl.WriteMsgUnix(line, syscall.UnixRights(int(f.Fd())), nil)

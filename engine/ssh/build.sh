@@ -27,7 +27,7 @@ cp "$W"/crypto/ssh/*.go "$B/crypto/ssh/"
 cp -r "$W/crypto/ssh/internal" "$B/crypto/ssh/"
 cp -r "$W/sys" "$B/sys"
 python3 "$HERE/../../tools/ssh_patch.py" "$B/crypto" "$HERE/flow.go"
-cp "$HERE/main.go" "$HERE/engine_test.go" "$B/app/"
+cp "$HERE/main.go" "$HERE/engine_test.go" "$HERE/line_test.go" "$B/app/"
 cat > "$B/app/go.mod" <<'E'
 module rexssh
 
