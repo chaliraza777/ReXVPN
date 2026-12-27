@@ -8,7 +8,7 @@ APK = os.environ["APK_URL"]
 KINDS = [("ssh", "SSH"), ("sshws", "SSH WebSocket"), ("sshwst", "SSH WebSocket + TLS"), ("sshtls", "SSH TLS"), ("sshproxy", "SSH HTTP proxy"), ("v2", "VLESS"), ("ovpn", "OpenVPN"), ("ovtls", "OpenVPN SSL"), ("ovws", "OpenVPN WebSocket"), ("ovwsf", "OpenVPN WebSocket, frames"), ("ovwst", "OpenVPN WebSocket + SSL"),
          ("ovpx", "OpenVPN HTTP proxy"), ("ovpxt", "OpenVPN HTTP proxy + SSL"), ("ovpxw", "OpenVPN HTTP proxy + WebSocket"), ("ovpxwt", "OpenVPN HTTP proxy + WebSocket + SSL"),
          ("ovpay", "OpenVPN WebSocket, payload"), ("ovpayx", "OpenVPN HTTP proxy + WebSocket + SSL, payload"),
-         ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
+         ("vxh", "VLESS XHTTP"), ("vxht", "VLESS XHTTP + TLS"), ("vxhr", "VLESS XHTTP + Reality"), ("vgrpc", "VLESS gRPC + TLS"), ("vhu", "VLESS HTTPUpgrade"), ("vvis", "VLESS TLS Vision"), ("venc", "VLESS Encryption"), ("trojws", "Trojan WebSocket + TLS"), ("reality", "VLESS Reality"), ("vmess", "VMess"), ("trojan", "Trojan"), ("ss", "Shadowsocks"), ("hy2", "Hysteria2"), ("wg", "WireGuard"), ("udpc", "UDP Custom"),
          ("dnstt", "SlowDNS"), ("vay", "VayDNS"), ("v2dns", "V2Ray + DNS"), ("socks", "SOCKS5"), ("http", "HTTP proxy")]
 
 def say(s): print(f"{time.time() - T0:6.0f} {s}", flush=True)
@@ -114,7 +114,7 @@ for k, name in KINDS:
     # OpenVPN inside SSL never reads the server's certificate around its proxy (behind one the address is often 127.0.0.1)
     if k.startswith("ov") and any("server certificate" in l for l in LOG[n0:]): ok = False; why += ", it read the server certificate by itself"
     step(name + ": connects and a page opens", ok, why)
-    if k in ("ssh", "sshwst", "v2"): step(name + ": UDP (games, calls)", udp())
+    if k in ("ssh", "sshwst", "v2", "udpc", "hy2", "wg", "vxht"): step(name + ": UDP (games, calls)", udp())
     if k in ("ssh", "sshwst", "v2"): say("      ping inside the VPN: " + ping())
     if k in ("ssh", "sshwst", "v2", "ovpn", "wg", "dnstt"): r = do("check", 60); step(name + ": update check", r.startswith("ok"), r)
     if k in ("ssh", "ovpn"): r = do("download", 180, u=APK); step(name + ": update download", r.startswith("ok"), r)
@@ -140,6 +140,9 @@ for eng in ("Classic", "Fast"):
     for k in ("bad1", "bad2", "bad3"):
         n = len(LOG); t = time.time(); do("go", id=k); ok = logged("wrong username or password", n, 35); t = time.time() - t; time.sleep(3); step(f"{eng} engine, wrong password is told clearly ({k})", ok and not tunnel(), f"after {t:.0f} s"); off()
 do("set", k="sshengine", v="Fast")
+
+do("add", id="udpbad", b64=base64.b64encode(open("/tmp/srv/udpbad.link").read().strip().encode()).decode())
+n = len(LOG); do("go", id="udpbad"); ok = logged("wrong username or password", n, 35); time.sleep(3); step("UDP Custom, wrong password is told clearly", ok and not tunnel()); off()
 
 say("--- 4. staying connected")
 connect("ssh"); ok, why = connect("v2"); step("switch to another config while connected", ok, why)

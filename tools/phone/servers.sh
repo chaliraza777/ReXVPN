@@ -8,6 +8,7 @@ openssl req -x509 -newkey rsa:2048 -nodes -keyout web.key -out web.crt -days 30 
 key() { openssl genpkey -algorithm X25519 -out $1.pem 2>/dev/null; openssl pkey -in $1.pem -outform DER | tail -c 32 | base64 -w0 > $1.sec; openssl pkey -in $1.pem -pubout -outform DER | tail -c 32 | base64 -w0 > $1.pub; }
 url() { tr '+/' '-_' < $1 | tr -d '='; }
 key re; key wgs; key wgc
+./xray vlessenc > enc.txt; DEC=$(grep -m1 decryption enc.txt | cut -d'"' -f4); ENC=$(grep -m1 '"encryption' enc.txt | cut -d'"' -f4); test -n "$DEC"; test -n "$ENC"
 python3 - <<P > x.json
 import json
 u="$U"; tls={"network":"tcp","security":"tls","tlsSettings":{"certificates":[{"certificateFile":"/tmp/srv/web.crt","keyFile":"/tmp/srv/web.key"}]}}
@@ -21,7 +22,15 @@ print(json.dumps({"log":{"loglevel":"warning"},"outbounds":[{"protocol":"freedom
  i(20006,"http",{"accounts":[{"user":"hu","pass":"hp"}]}),
  i(20007,"vless",{"clients":[{"id":u,"flow":"xtls-rprx-vision"}],"decryption":"none"},{"network":"tcp","security":"reality","realitySettings":{"dest":"www.cloudflare.com:443","serverNames":["www.cloudflare.com"],"privateKey":"$(url re.sec)","shortIds":["ab12"]}}),
  i(20009,"wireguard",{"secretKey":"$(cat wgs.sec)","peers":[{"publicKey":"$(cat wgc.pub)","allowedIPs":["0.0.0.0/0"]}],"mtu":1420}),
- i(20010,"vless",{"clients":[{"id":u}],"decryption":"none"})]}))
+ i(20010,"vless",{"clients":[{"id":u}],"decryption":"none"}),
+ i(20031,"vless",{"clients":[{"id":u}],"decryption":"none"},{"network":"xhttp","xhttpSettings":{"path":"/x"}}),
+ i(20032,"vless",{"clients":[{"id":u}],"decryption":"none"},{**tls,"network":"xhttp","xhttpSettings":{"path":"/x"}}),
+ i(20033,"vless",{"clients":[{"id":u}],"decryption":"none"},{**tls,"network":"grpc","grpcSettings":{"serviceName":"g"}}),
+ i(20034,"vless",{"clients":[{"id":u}],"decryption":"none"},{"network":"httpupgrade","httpupgradeSettings":{"path":"/h"}}),
+ i(20035,"vless",{"clients":[{"id":u,"flow":"xtls-rprx-vision"}],"decryption":"none"},tls),
+ i(20036,"vless",{"clients":[{"id":u}],"decryption":"$DEC"}),
+ i(20037,"vless",{"clients":[{"id":u}],"decryption":"none"},{"network":"xhttp","xhttpSettings":{"path":"/x"},"security":"reality","realitySettings":{"dest":"www.cloudflare.com:443","serverNames":["www.cloudflare.com"],"privateKey":"$(url re.sec)","shortIds":["ab12"]}}),
+ i(20038,"trojan",{"clients":[{"password":"trpass"}]},{**tls,"network":"ws","wsSettings":{"path":"/t"}})]}))
 P
 nohup ./xray run -c x.json > /tmp/out/xray.log 2>&1 &
 H=10.0.2.2
@@ -32,6 +41,15 @@ echo "ss://$(printf 'aes-256-gcm:sspass' | base64 -w0)@$H:20004#SS" > ss.link
 echo "socks5://su:sp@$H:20005#SOCKS" > socks.link
 echo "http://hu:hp@$H:20006#HTTP" > http.link
 echo "vless://$U@$H:20007?encryption=none&security=reality&type=tcp&flow=xtls-rprx-vision&sni=www.cloudflare.com&fp=chrome&pbk=$(url re.pub)&sid=ab12#REALITY" > reality.link
+V="vless://$U@$H"; T="encryption=none&security=tls&sni=web&allowInsecure=1&fp=chrome"
+echo "$V:20031?encryption=none&security=none&type=xhttp&path=%2Fx#XH" > vxh.link
+echo "$V:20032?$T&type=xhttp&path=%2Fx&mode=auto#XHTLS" > vxht.link
+echo "$V:20033?$T&type=grpc&serviceName=g#GRPC" > vgrpc.link
+echo "$V:20034?encryption=none&security=none&type=httpupgrade&path=%2Fh#HU" > vhu.link
+echo "$V:20035?$T&type=tcp&flow=xtls-rprx-vision#VISION" > vvis.link
+echo "$V:20036?encryption=$ENC&security=none&type=tcp#VENC" > venc.link
+echo "$V:20037?encryption=none&security=reality&type=xhttp&path=%2Fx&sni=www.cloudflare.com&fp=chrome&pbk=$(url re.pub)&sid=ab12#XHREAL" > vxhr.link
+echo "trojan://trpass@$H:20038?security=tls&type=ws&path=%2Ft&sni=web&allowInsecure=1#TROJWS" > trojws.link
 enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(open(sys.argv[1]).read(),safe=""))' $1; }
 echo "wireguard://$(enc wgc.sec)@$H:20009?publickey=$(enc wgs.pub)&address=10.9.0.2%2F32&mtu=1420#WG" > wg.link
 # Hysteria2, and UDP Custom (Hysteria v1 with HTTP Custom's obfs)
@@ -42,6 +60,9 @@ echo "hysteria2://hypass@$H:20008/?insecure=1&sni=web#HY2" > hy2.link
 printf '{"listen":":20011","protocol":"udp","cert":"/tmp/srv/web.crt","key":"/tmp/srv/web.key","obfs":"2023@ePro.Dev.Team","alpn":"h3","up_mbps":200,"down_mbps":200}' > hy1.json
 nohup /tmp/engines/hy1-server -c hy1.json server > /tmp/out/hy1.log 2>&1 &
 echo "udpcustom://$H:20011@uu:pp#UDPC" > udpc.link
+sed 's/20011/20012/; s/^{/{"auth":{"mode":"passwords","config":["nope"]},/' hy1.json > hy1b.json   # says no to everybody
+nohup /tmp/engines/hy1-server -c hy1b.json server > /tmp/out/hy1b.log 2>&1 &
+echo "udpcustom://$H:20012@uu:pp#UDPCBAD" > udpbad.link
 # DNS tunnels: the server is asked directly, without a public resolver
 dns() { $1 -gen-key -privkey-file $2.key -pubkey-file $2.pub > /dev/null; }
 dns /tmp/engines/dnstt-server d1; dns /tmp/engines/vaydns-server d2

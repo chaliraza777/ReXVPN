@@ -63,10 +63,11 @@ jobs:
           git clone -q --depth 1 -b v1.3.5 https://github.com/apernet/hysteria /tmp/hysteria-1.3.5
           test "$(git -C /tmp/hysteria-1.3.5 rev-parse HEAD)" = 57c5164854d6cfe00bead730cce731da2babe406
           python3 tools/hy1_patch.py /tmp/hysteria-1.3.5/core/cs/client.go
+          mkdir /tmp/hysteria-1.3.5/app/rexudp && cp engine/udpc/main.go /tmp/hysteria-1.3.5/app/rexudp/   # only the client
           cd /tmp/hysteria-1.3.5/app
           for a in arm64:arm64-v8a; do
             mkdir -p $GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}
-            CGO_ENABLED=0 GOOS=linux GOARCH=${a%%:*} GOARM=7 go build -trimpath -ldflags "-s -w" -o $GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}/libhy1.so ./cmd
+            CGO_ENABLED=0 GOOS=linux GOARCH=${a%%:*} GOARM=7 go build -trimpath -ldflags "-s -w" -o $GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}/libhy1.so ./rexudp
           done
           ls -la $GITHUB_WORKSPACE/app/src/main/jniLibs/*
 
