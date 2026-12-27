@@ -806,7 +806,7 @@ object AuthFail {
         "auth fail", "authentication failed", "authentication failure",
         "permission denied", "login failed", "invalid username", "invalid password",
         "invalid user", "wrong username", "wrong password", "wrong user",
-        "userauth", "auth_failed", "verification failed", "proxy authentication",
+        "userauth", "auth_failed", "auth error", "verification failed", "proxy authentication",
         "unauthorized", "bad credentials", "credentials rejected"
     )
     fun isAuth(msg: String?): Boolean {
