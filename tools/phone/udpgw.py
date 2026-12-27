@@ -27,9 +27,11 @@ def client(c):
             con[cid][1].send(f[9:])
     except (EOFError, OSError): pass
     for _, s in con.values(): s.close()
-def echo():
+def echo(port=5555):
     """A "game server": answers every packet."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(('0.0.0.0', 5555))
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try: s.bind(('0.0.0.0', port))
+    except OSError as e: print('port', port, e, flush=True); return
     while 1: d, a = s.recvfrom(65000); s.sendto(b'pong ' + d, a)
 def echo_tcp(c):
     try:
@@ -41,6 +43,6 @@ def echo_tcp(c):
 def serve_tcp():
     l = socket.create_server(('0.0.0.0', 5556), backlog=50)
     while 1: c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=echo_tcp, args=(c,), daemon=True).start()
-threading.Thread(target=echo, daemon=True).start(); threading.Thread(target=serve_tcp, daemon=True).start()
+threading.Thread(target=echo, daemon=True).start(); threading.Thread(target=echo, args=(443,), daemon=True).start(); threading.Thread(target=serve_tcp, daemon=True).start()
 l = socket.create_server(('127.0.0.1', 7300), backlog=50)
 while 1: c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=client, args=(c,), daemon=True).start()

@@ -48,7 +48,7 @@ internal object NetRule {
 /**
  * Battery saving while connected (pure, unit-tested): with the screen off the speed meter
  * ticks every 5 s instead of 1 s, live/game ping stops, and the "is the server still
- * answering" check runs every 60 s instead of 15 s. Traffic totals stay exact.
+ * answering" check runs every 2 minutes instead of 15 s. Traffic totals stay exact.
  */
 /** The logo in the status bar and its colour on the card: a different one for every state. Pure, tested. */
 internal enum class StatusLook(val icon: Int, val color: Int) {
@@ -66,8 +66,12 @@ internal enum class StatusLook(val icon: Int, val color: Int) {
 
 internal object Battery {
     fun meterSecs(screenOn: Boolean): Int = if (screenOn) 1 else 10
-    /** supervise() wakes every 3 s (screen on) or 10 s (off): 5 polls = 15 s, 6 polls = 60 s. */
-    fun healthEvery(screenOn: Boolean): Int = if (screenOn) 5 else 6
+    /** supervise() wakes every 3 s (screen on) or 10 s (off): 5 polls = 15 s, 12 polls = 2 minutes. Each check wakes the
+     *  radio. After a check without an answer the next ones come fast (20 s), so a dead line is found as soon as before. */
+    fun healthEvery(screenOn: Boolean, failed: Boolean = false): Int = if (screenOn) 5 else if (failed) 2 else 12
+    /** Data came in since the last check: the line lives, no question needed (screen off). */
+    fun lives(screenOn: Boolean, rx: Long): Boolean = !screenOn && rx >= 2_000L
+    fun phoneMs(screenOn: Boolean): Long = if (screenOn) 2_000 else 5_000
     fun pollSecs(screenOn: Boolean): Long = if (screenOn) 3 else 10
 }
 
@@ -270,10 +274,17 @@ class TunService : VpnService() {
         val n = Core.pinned(this, p) ?: return null
         if (n.locked != old.locked) return old   // locked rules were checked at start: never swap kinds mid-session
         if (n.toLink() != old.toLink()) Core.log("Using the updated config" + if (n.locked) "" else " · " + n.addr + ":" + n.port)
+        setMask(n)
         sessionNode = n
         Core.runningLink = Store.profiles(this).firstOrNull { it.id == profId }?.link ?: p.link
         Core.name = n.displayName
         return n
+    }
+
+    /** What this config's log lines must not show. */
+    private fun setMask(n: Node) {
+        Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
+            .filter { it.length >= 3 }.plus(Core.logSecrets(n)).distinct().sortedByDescending { it.length } else Core.logSecrets(n)
     }
 
     /** Nothing running: end the service (and its notification) without touching anything else. */
@@ -331,8 +342,7 @@ class TunService : VpnService() {
         Core.runningId = p.id
         Core.quiet = false
         Core.live = Store.flag(this, "live", false)
-        Core.mask = if (n.locked) listOf(n.addr, n.host, n.sni, n.ns, n.id, n.id.substringBefore(':'), n.id.substringAfter(':', ""), n.pbk, n.path, n.payload, n.proxyHost, n.res.substringBeforeLast(':'))
-            .filter { it.length >= 3 }.plus(Core.logSecrets(n)).distinct().sortedByDescending { it.length } else Core.logSecrets(n)
+        setMask(n)
         Core.hideIps = n.locked; Core.shownIps = Core.dns(this).toSet()
         if (n.locked && n.lock == null) {   // legacy file, or this APK failed the signature gate: never decrypted
             Core.log("Locked: " + n.lockWhy.ifEmpty { Lock.ORIGINAL_WHY })
@@ -816,8 +826,9 @@ class TunService : VpnService() {
                 goIf(g, Core.ON, "Connected"); QuickTile.refresh(this); RexWidget.refresh(this)
                 continue
             }
-            if (o == null && Core.auto(this) && ++k % Battery.healthEvery(screenOn()) == 0 && Core.state == Core.ON && !pinging) {
-                if (Core.tunnelPingBounded(this) > 0) { fails = 0; answered = true; worked = true; deadRounds = 0 }
+            if (o == null && Core.auto(this) && ++k >= Battery.healthEvery(screenOn(), fails > 0) && Core.state == Core.ON && !pinging) {
+                k = 0
+                if (Battery.lives(screenOn(), Core.sessRx - rxSeen) || Core.tunnelPingBounded(this) > 0) { fails = 0; answered = true; worked = true; deadRounds = 0 }
                 else if (deadLine(++fails, Core.sessRx - rxSeen) && hasNet) { if (!again("No reply from the server, reconnecting…")) return; fails = 0 }
                 rxSeen = Core.sessRx
             }
@@ -1049,8 +1060,9 @@ class TunService : VpnService() {
             var told = 0; var none = 0
             while (alive(g)) {
                 val t0 = android.os.SystemClock.elapsedRealtime()
-                try { Thread.sleep(2000) } catch (e: InterruptedException) { return@Thread }
-                val s = frozenSecs(2000, android.os.SystemClock.elapsedRealtime() - t0)
+                val wait = Battery.phoneMs(screenOn())
+                try { Thread.sleep(wait) } catch (e: InterruptedException) { return@Thread }
+                val s = frozenSecs(wait, android.os.SystemClock.elapsedRealtime() - t0)
                 if (!alive(g)) return@Thread
                 // Android's network news can be missing or late: look ourselves too (two looks in a row = really gone)
                 try {

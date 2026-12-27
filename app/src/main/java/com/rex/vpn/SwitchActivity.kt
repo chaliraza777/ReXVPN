@@ -95,7 +95,7 @@ class SwitchActivity : Base() {
     private fun flagCode(p: Profile, n: Node?): String? {
         Geo.codeFromName(n?.name)?.let { return it }
         if (n == null || n.locked || Lock.isLockedLink(p.link)) return null
-        val host = n.addr.trim(); if (host.isEmpty()) return null
+        val host = n.frontAddr.trim(); if (host.isEmpty()) return null
         synchronized(geoCodes) { if (geoCodes.containsKey(host)) return geoCodes[host] }
         // Cache only: opening the sheet never contacts a server (lookups happen on ping).
         val cached = Store.geoCache(this, host)

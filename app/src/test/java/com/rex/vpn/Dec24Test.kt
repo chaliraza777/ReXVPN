@@ -130,6 +130,18 @@ class Dec24Test {
         assertEquals(4 shl 20, sshWindow(128L shl 20)); assertEquals(8 shl 20, sshWindow(256L shl 20)); assertEquals(8 shl 20, sshWindow(512L shl 20))
     }
 
+    /** Nobody uses UDP: the udpgw connection ends (it kept the radio awake), and the next packet opens a new one. */
+    @Test fun udpgwEndsWhenNobodyUsesIt() {
+        val opened = java.util.concurrent.atomic.AtomicInteger(); val ended = java.util.concurrent.atomic.AtomicInteger()
+        val r = UdpRelay(300) { opened.incrementAndGet()
+            UdpGwClient(java.io.PipedInputStream(java.io.PipedOutputStream()), java.io.ByteArrayOutputStream(), { _, _, _, _ -> }, { ended.incrementAndGet() }, 100) .also { c -> c.start() } }
+        val a = r.associate()!!; Thread.sleep(900)
+        assertEquals("in use: it stays", 0, ended.get())
+        a.first.close(); Thread.sleep(1500)
+        assertEquals("not used: it ends", 1, ended.get())
+        assertNotNull(r.associate()); assertEquals(2, opened.get()); r.stop()
+    }
+
     /** A server that is gone: writing to it waits for minutes. Stop (and the reconnect after it) must not. */
     @Test fun stopNeverWaitsForADeadServer() {
         val stuck = java.util.concurrent.CountDownLatch(1); val asked = java.util.concurrent.CountDownLatch(1)

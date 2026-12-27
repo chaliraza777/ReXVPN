@@ -32,6 +32,11 @@ class OvpnWayTest {
         assertEquals("a.com", w("ws").frontAddr)
         assertEquals("vpn.example.com:3128", RowStyle.addrLine(n)); assertEquals("a.com:80", RowStyle.addrLine(w("ws")))
     }
+    @Test fun serverOfTheFile() {
+        assertEquals("old.example", Node.ovpnRemote(file)); assertNull(Node.ovpnRemote(""))
+        assertEquals("srv.com", Node.ovpnRemote("client\nhttp-proxy px.com 3128\nremote SRV.com 1194 tcp\n"))
+        val e = Node.ovpnThrough(file, 4321, "/data/x.txt"); assertTrue(e.endsWith("socks-proxy 127.0.0.1 4321 /data/x.txt\n"))
+    }
     @Test fun noLineIsTooLongForOpenVpn() {
         for (p in Node.OVPN_PAYLOADS.values + "GET /ovpn HTTP/1.1[crlf]X: ${"a".repeat(900)}[crlf][crlf]") {
             val t = Node.ovpnWithWay(file, "wstls", "a-long-name.example.com", 443, "sni.example.com", "", "", true, payload = p)

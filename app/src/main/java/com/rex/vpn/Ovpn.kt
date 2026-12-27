@@ -72,7 +72,8 @@ class Ovpn(
             Core.log("OpenVPN " + Node.OVPN_WAYS[n.way] + " · " + (if (n.locked) "•••" else n.addr + ":" + n.port))
             val w = OvpnWay(c, n); way = w; w.start()
             if (dead) { w.stop(); throw Exception("stopped") }
-            cfg.writeText(Node.ovpnThrough(conf, w.port))
+            val lf = File(c.filesDir, "ovpn-local.txt"); lf.writeText(LocalLogin.user + "\n" + LocalLogin.pass + "\n")
+            cfg.writeText(Node.ovpnThrough(conf, w.port, lf.absolutePath))
         } else cfg.writeText(conf)
         val ms = File(c.filesDir, "ovpn.sock"); ms.delete()
         val p = Procs.add(ProcessBuilder(bin.absolutePath, "--config", cfg.absolutePath, "--management", ms.absolutePath, "unix",

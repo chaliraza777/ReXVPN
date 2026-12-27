@@ -30,7 +30,7 @@ class Dec26Test {
         assertTrue(m(listOf("a#X", "b#X"), listOf("c#X", "d#X")).values.all { it.startsWith("n") })   // two could fit: no guess
     }
     @Test fun cutList() {
-        assertTrue(SubSync.looksCut(50, 1)); assertFalse(SubSync.looksCut(50, 30)); assertFalse(SubSync.looksCut(5, 1)); assertFalse(SubSync.looksCut(0, 3))
+        assertTrue(SubSync.looksCut(50, 1)); assertFalse(SubSync.looksCut(50, 30)); assertTrue(SubSync.looksCut(5, 1)); assertTrue(SubSync.looksCut(9, 3)); assertTrue(SubSync.looksCut(50, 20)); assertFalse(SubSync.looksCut(3, 1)); assertFalse(SubSync.looksCut(0, 3))
     }
     @Test fun openVpnAllOrSome() {
         val s = Ovpn.Spec(); assertTrue(Ovpn.allTraffic(s)); s.routes.add("10.8.0.0" to 24); assertFalse(Ovpn.allTraffic(s))

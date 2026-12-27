@@ -149,7 +149,9 @@ internal class SshEngine(private val c: Context) {
 
         /** At most 256 KB wait unsent in the phone: an upload no longer makes every ping wait behind megabytes. */
         fun shortQueue(s: Socket) = try {
-            ParcelFileDescriptor.fromSocket(s).use { android.system.Os.setsockoptInt(it.fileDescriptor, android.system.OsConstants.IPPROTO_TCP, 25 /* TCP_NOTSENT_LOWAT */, 256 shl 10) }
+            ParcelFileDescriptor.fromSocket(s).use { android.system.Os.setsockoptInt(it.fileDescriptor, android.system.OsConstants.IPPROTO_TCP, 25 /* TCP_NOTSENT_LOWAT */, 256 shl 10)
+                // sent and no answer for 20 s: the line is dead, connect again (see tune() in engine/ssh/main.go)
+                android.system.Os.setsockoptInt(it.fileDescriptor, android.system.OsConstants.IPPROTO_TCP, 18 /* TCP_USER_TIMEOUT */, 20_000) }
         } catch (e: Throwable) { }
     }
 }

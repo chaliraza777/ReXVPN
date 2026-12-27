@@ -105,7 +105,7 @@ object SubSync {
         return true
     }
     /** Pure, unit-tested. */
-    internal fun looksCut(had: Int, got: Int) = had >= 6 && got * 3 < had
+    internal fun looksCut(had: Int, got: Int) = had >= 4 && got * 2 <= had
 
     /** Why a finished download must not be saved, or null. [nowUrl] = the subscription's link now
      *  (null = deleted meanwhile). Pure, unit-tested. */

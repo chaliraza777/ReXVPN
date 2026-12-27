@@ -75,7 +75,9 @@ class SubRefreshTest {
         assertEquals(1, Battery.meterSecs(true))
         assertEquals(10, Battery.meterSecs(false))
         assertEquals(5, Battery.healthEvery(true))    // 5 polls × 3 s = 15 s
-        assertEquals(6, Battery.healthEvery(false))  // 6 polls × 10 s = 60 s with the screen off
+        assertEquals(12, Battery.healthEvery(false))  // 12 polls × 10 s = 2 minutes with the screen off
+        assertEquals(2, Battery.healthEvery(false, true))   // no answer: ask again soon
+        assertTrue(Battery.lives(false, 5_000)); assertFalse(Battery.lives(false, 100)); assertFalse(Battery.lives(true, 5_000))
         assertEquals(10L, Battery.pollSecs(false))
     }
 
