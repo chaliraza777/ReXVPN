@@ -238,6 +238,10 @@ save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], def
 if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
 now = do("link", id="ovpxwt"); step("OpenVPN form: saving without a change changes nothing", bool(save) and "wsproxytls" in now and sorted(now.split("?")[1].split("&")) == sorted(was.split("?")[1].split("&")) and "Payload" not in screen(), now)
 # V2Ray form: the two buttons, and saving without a change keeps proxy, login and payload
+def same(l):
+    """A link as its parts: how it is written (%3A or :, the order) does not matter."""
+    import json, urllib.parse
+    return {a: str(b) for a, b in json.loads(base64.b64decode(l[8:] + "===")).items() if str(b)} if l.startswith("vmess") else urllib.parse.unquote(l)
 for k in ("cv4", "cv6"):
     was = do("full", id=k); do("edit", id=k); time.sleep(4); xml = ""
     for _ in range(3):
@@ -247,7 +251,7 @@ for k in ("cv4", "cv6"):
     shot("form-" + k); top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
     save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)
     if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
-    now = do("full", id=k); step(f"Form of {was[:8]} with payload and proxy: all there, saving changes nothing", bool(save) and now == was and all(x in xml for x in ("Payload, on", "HTTP proxy, on", "CONNECT (for a proxy)", "Proxy address", "Proxy password", "20445" if k == "cv6" else "20446")), f"{was} -> {now}")
+    now = do("full", id=k); step(f"Form of {was[:8]} with payload and proxy: all there, saving changes nothing", bool(save) and same(now) == same(was) and all(x in xml for x in ("Payload, on", "HTTP proxy, on", "CONNECT (for a proxy)", "Proxy address", "Proxy password", "20445" if k == "cv6" else "20446")), f"{was} -> {now}")
 do("edit", id="v2"); time.sleep(4); was = do("full", id="v2"); a = screen(); ok = tapd("Payload, off"); b = screen(); ok = tapd("HTTP proxy, off") and ok; c = screen(); shot("form-both"); ok = tapd("Payload, on") and tapd("HTTP proxy, on") and ok; d = screen()
 step("Payload and HTTP proxy buttons open and close their boxes", ok and "Payload type" not in a and "GET / HTTP/1.1" in b and "Proxy address" not in b and "CONNECT [host_port]" in c and "Proxy address" in c and "Payload type" not in d and "Proxy address" not in d and do("full", id="v2") == was)
 # Username and password in two boxes: filled in from the config, and saving without a change keeps the login

@@ -75,7 +75,7 @@ class CoverTest {
         val p = server(1) { _, r -> if (r.contains("\r\nProxy-Authorization: Basic dTpw\r\n")) ok else "HTTP/1.1 407 Proxy Authentication Required\r\n\r\n" }
         talk(node("my.server", 443, p, "", "u:p"))
         assertTrue(asked[0].startsWith("CONNECT my.server:443 HTTP/1.1\r\nHost: my.server:443\r\n"))
-        val e = assertThrows(java.io.IOException::class.java) { talk(node("my.server", 443, p, "")) }; assertTrue(e.message, AuthFail.isAuth(e.message)); assertEquals(2, asked.size)
+        val e = assertThrows(java.io.IOException::class.java) { talk(node("my.server", 443, p, "")) }; assertEquals(AuthFail.message("HTTP proxy"), e.message); assertTrue(AuthFail.isAuth(e.message)); assertEquals(2, asked.size)
     }
     @Test fun payloadThenServer() {
         val s = server(1) { _, _ -> "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n" }
