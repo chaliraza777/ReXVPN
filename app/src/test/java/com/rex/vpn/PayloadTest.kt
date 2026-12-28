@@ -64,4 +64,19 @@ class PayloadTest {
         assertEquals("SSH", String(Payload.PlainOnly("SSH".byteInputStream()).readBytes()))
         try { Payload.PlainOnly(ByteArrayInputStream(byteArrayOf(0x82.toByte(), 21, 83))).read(ByteArray(9)); fail() } catch (e: java.io.IOException) { }
     }
+
+    @Test fun generator() {
+        fun m(to: String, a: Payload.Make.() -> Payload.Make = { this }) = Payload.make(Payload.Make(to).a())
+        assertEquals("CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]", m("proxy")); assertEquals(Node.CONNECT_PAYLOAD, m("proxy"))
+        assertEquals("GET / HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]", m("server"))
+        val c = Payload.make(Payload.Make("cdn", path = "my ws", host = " a.com ", key = true, agent = true, cut = "split", extra = "X-A: 1\nrubbish\nHost: b.com"))
+        assertEquals("GET /my%20ws HTTP/1.1[crlf]Upgrade: websocket[crlf][split]Connection: Upgrade[crlf]Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf]User-Agent: [ua][crlf]X-A: 1[crlf]Host: b.com[crlf][crlf]", c)
+        assertEquals(2, Payload.parts(c).size); assertEquals("POST http://a.com/ HTTP/1.0[crlf]Host: a.com[crlf]Content-Length: 0[crlf][crlf]", Payload.make(Payload.Make("server", "POST", host = "a.com", upgrade = false, full = true, old = true)))
+    }
+    @Test fun configTakesAPayload() {
+        val s = Node.parse("rexssh://tls/u:p@a.com:443?sni=x#S")!!; assertTrue(s.takePayload("P", null)); assertEquals("wstls" to "P", s.sshMode to s.payload)
+        assertTrue(s.takePayload("P", Triple("l:q", "p.com", 3128))); assertEquals(listOf("wsproxytls", "p.com", 3128, "l:q"), listOf(s.sshMode, s.proxyHost, s.proxyPort, s.proxyAuth)); assertEquals("P", Node.parse(s.toLink())!!.payload)
+        val v = Node.parse("trojan://p@a.com:443?type=tcp")!!; assertTrue(v.takePayload("P", null) && v.covered); assertFalse(Node.parse("ss://YWVzLTI1Ni1nY206cA@a.com:1")!!.takePayload("P", null))
+        assertFalse(Node.ovpnConf("client\nremote a.com 1194\n<ca>\nA\n</ca>\n", "")!!.takePayload("P", null))
+    }
 }
