@@ -89,7 +89,8 @@ object ToolsNet {
         ipCountryCode: String,
         serverCountryCode: String?,
         dnsServers: List<String>,
-        expectedDns: List<String>
+        expectedDns: List<String>,
+        dnsAnswered: Boolean = true
     ): Pair<Boolean, String> {
         if (!connected) return false to "❌ Not protected — VPN is off, this is your real IP/DNS"
         val ipCode = ipCountryCode.trim().uppercase()
@@ -110,7 +111,11 @@ object ToolsNet {
         if (dns.isEmpty()) notes += "no DNS resolver reported"
         else if (expected.isEmpty()) notes += "no expected DNS to compare against"
 
-        return if (problems.isEmpty()) {
+        if (!dnsAnswered) notes += "the DNS test got no answer"
+        // a part that did not answer is not "no leak"
+        return if (problems.isEmpty() && (ipCode.isEmpty() || dns.isEmpty() || !dnsAnswered)) {
+            true to "⚠ Nothing wrong found, but not everything could be checked: " + notes.joinToString("; ")
+        } else if (problems.isEmpty()) {
             true to "✅ No leak detected" +
                 if (notes.isEmpty()) "" else " (${notes.joinToString("; ")})"
         } else {

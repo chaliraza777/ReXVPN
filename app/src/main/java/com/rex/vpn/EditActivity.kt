@@ -70,9 +70,7 @@ class EditActivity : Base() {
         if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
     }
 
-    private val protocols = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS)", "udp" to "UDP Custom",
-        "ssh" to "SSH (WS/TLS/PROXY)",
-        "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS")
+    private val protocols = PROTOCOLS
 
     private fun top(icon: String, go: () -> Unit): android.view.View {
         val v = Ico(this, icon)
@@ -614,7 +612,7 @@ class EditActivity : Base() {
         f["ovcfg"]?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             var pasted = false
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { pasted = c - b > 100 }
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { pasted = c > 100 }
             override fun afterTextChanged(s: Editable?) {
                 val t = s?.toString() ?: return
                 if ("# cover: " !in t && !pasted) return
@@ -632,6 +630,7 @@ class EditActivity : Base() {
 
     /** What is typed so far, so that it stays when the form is drawn again. */
     private fun keepOvpn() {
+        if (loginFile == null && n.type == "ovpn") loginFile = n.extra
         fun t(k: String) = f[k]?.text?.toString()?.trim()
         t("name")?.let { n.name = it }
         t("ovcfg")?.let { n.extra = Node.ovpnWithCreds(it, t("ovuser") ?: "", f["ovpass"]?.text?.toString() ?: "") }
@@ -647,7 +646,7 @@ class EditActivity : Base() {
     private fun loadOvpn(m: Node) {
         val old = n; val name = n.name
         // The login only when it is the same server, or typed before there was any file: a password never goes to another server.
-        val from = Node.ovpnRemote(old.extra); val same = from == null || from == Node.ovpnRemote(m.extra)
+        val from = Node.ovpnRemote(old.extra); val same = Node.ovpnKeepsLogin(old.extra, m.extra)
         val cr = f["ovuser"]?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { it to (f["ovpass"]?.text?.toString() ?: "") } ?: Node.ovpnCreds(old.extra)
         if (same && cr != null && Node.ovpnCreds(m.extra) == null) m.extra = Node.ovpnWithCreds(m.extra, cr.first, cr.second)
         if (from == null && m.way.isEmpty() && old.way.isNotEmpty()) {   // SSL / WebSocket was chosen first, then a plain file pasted
@@ -655,15 +654,24 @@ class EditActivity : Base() {
             m.sni = old.sni; m.payload = old.payload; m.path = old.path; m.host = old.host; m.insecure = old.insecure
             m.proxyHost = old.proxyHost; m.proxyPort = old.proxyPort
         }
-        n = m
+        n = m; loginFile = m.extra
         if (name.isNotEmpty()) n.name = name
     }
 
+    /** The file that the typed login belongs to: changed by hand in the box to another server's, the login does not go along. */
+    private var loginFile: String? = null
+
     private fun saveOvpn() {
+        if (loginFile == null) loginFile = n.extra
         val name = f["name"]?.text?.toString()?.trim() ?: ""
         val user = f["ovuser"]?.text?.toString()?.trim() ?: ""
         val pass = f["ovpass"]?.text?.toString() ?: ""
         val cfg = f["ovcfg"]?.text?.toString() ?: ""
+        val lf = loginFile ?: ""
+        if (user.isNotEmpty() && Node.ovpnCreds(lf) == (user to pass) && !Node.ovpnKeepsLogin(lf, cfg)) {
+            loginFile = cfg; f["ovuser"]?.setText(""); f["ovpass"]?.setText("")
+            err("This file is for another server: write the username and password for it"); return
+        }
         keepOvpn()
         if (n.way.isNotEmpty() && (n.addr.isEmpty() || n.port !in 1..65535)) { err("Write the server's address and port"); return }
         if (n.way.isNotEmpty() && listOf(n.addr, n.sni, n.proxyHost).any { x -> x.any { it.isWhitespace() } || x.contains('/') }) { err("Address and SNI are only a name or IP (no https://, no spaces)"); return }
@@ -672,6 +680,7 @@ class EditActivity : Base() {
         val m = Node.ovpnConf(covered, name) ?: run { err("This is not a working .ovpn file (it needs client, remote and ca)"); return }
         if (Node.ovpnNeedsAuth(cfg) && user.isEmpty()) { err("This file asks for a login: write the username and password"); return }
         m.extra = Node.ovpnWithCreds(m.extra, user, pass)
+        if (n.way.isNotEmpty() && Node.ovpnOwnProxy(cfg)) android.widget.Toast.makeText(this, "The proxy in this file is not used with SSL / WebSocket", android.widget.Toast.LENGTH_LONG).show()
         if (name.isNotEmpty()) m.name = name
         n = m
         val link = n.toLink()
@@ -722,5 +731,12 @@ class EditActivity : Base() {
         if (pid != null && Core.state != Core.OFF && Core.runningId == pid && Core.runningLink != link) Core.pendingApply = true
         toast("Saved")
         finish()
+    }
+
+    companion object {
+        /** Every protocol that can be made by hand: the + button and the form show the same list. */
+        val PROTOCOLS = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS)", "udp" to "UDP Custom",
+            "ssh" to "SSH (WS/TLS/PROXY)",
+            "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS")
     }
 }

@@ -212,7 +212,8 @@ fun Context.iconBox(kind: String, tint: Int, sizeDp: Int = 32): View {
 }
 
 /** [arrows]: a small arrow at the end of every row (rows that open something). */
-fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean = false) {
+/** [top] = small buttons side by side above the list. */
+fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean = false, top: List<Item> = listOf(), sub: String = "") {
     val d = android.app.Dialog(this)
     d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     val root = LinearLayout(this)
@@ -227,6 +228,22 @@ fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean
     h.background = box(C.line, dp(3).toFloat())
     root.addView(h, lp(dp(40), dp(5)).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.bottomMargin = dp(12) })
     if (title.isNotEmpty()) root.addView(label(title, 17f, C.text, true).also { it.setPadding(dp(4), 0, 0, dp(6)) })
+    if (top.isNotEmpty()) {
+        val t = LinearLayout(this)
+        for ((i, x) in top.withIndex()) {
+            val b = LinearLayout(this)
+            b.orientation = LinearLayout.VERTICAL
+            b.gravity = Gravity.CENTER
+            b.background = press(C.row, dp(13).toFloat())
+            b.setPadding(dp(4), dp(8), dp(4), dp(7))
+            b.addView(iconBox(x.icon, if (x.tint != 0) x.tint else C.accent))
+            b.addView(label(x.text, 11.5f, C.text).also { l -> l.gravity = Gravity.CENTER; l.maxLines = 1; l.setPadding(0, dp(4), 0, 0) })
+            b.setOnClickListener { d.dismiss(); x.go() }
+            t.addView(b, lp(0, WRAP, 1f).also { l -> if (i > 0) l.marginStart = dp(6) })
+        }
+        root.addView(t, lp(MATCH, WRAP))
+    }
+    if (sub.isNotEmpty()) root.addView(label(sub, 12f, C.muted, true).also { it.setPadding(dp(4), dp(11), 0, 0) })
     for (it in items) {
         val row = LinearLayout(this)
         row.gravity = Gravity.CENTER_VERTICAL

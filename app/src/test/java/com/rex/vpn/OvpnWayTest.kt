@@ -37,6 +37,14 @@ class OvpnWayTest {
         assertEquals("tls", ssl.way); assertTrue(Node.ovpnSameServer(ssl, plain)); assertFalse(Node.ovpnSameServer(plain, plain)); assertFalse(Node.ovpnSameServer(ssl, ssl))
         assertFalse(Node.ovpnSameServer(ssl, Node.ovpnConf(file.replace("old.example", "new.example"), "b")!!))
     }
+    @Test fun loginStaysWithItsServer() {
+        fun f(ca: String, vararg r: String) = "client\n" + r.joinToString("") { "remote $it 1194 tcp\n" } + "<ca>\n$ca\n</ca>\n"
+        val a = f("AAA", "one.com")
+        assertTrue(Node.ovpnKeepsLogin("", a)); assertTrue(Node.ovpnKeepsLogin(a, a)); assertTrue(Node.ovpnKeepsLogin(a, f("AAA", "1.2.3.4")))
+        assertTrue(Node.ovpnKeepsLogin(a, f("BBB", "ONE.com")))   // the same server, installed again
+        assertFalse(Node.ovpnKeepsLogin(a, f("BBB", "two.com"))); assertFalse(Node.ovpnKeepsLogin(a, f("BBB", "one.com", "two.com")))
+        assertTrue(Node.ovpnOwnProxy("client\nhttp-proxy p 1\n")); assertFalse(Node.ovpnOwnProxy(a))
+    }
     @Test fun serverOfTheFile() {
         assertEquals("old.example", Node.ovpnRemote(file)); assertNull(Node.ovpnRemote(""))
         assertEquals("srv.com", Node.ovpnRemote("client\nhttp-proxy px.com 3128\nremote SRV.com 1194 tcp\n"))

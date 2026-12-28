@@ -29,6 +29,7 @@ They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-c
 | **OpenVPN files of the panel** | Certificate, or username and password without `<cert>` / `<key>`: plain, SSL, WebSocket `/ovpn`, WebSocket + SSL · a missing or wrong login is told clearly |
 | **Notification** | The card says the protocol: "SSH · Connected" |
 | **Server installed again** | New SSH key: connects at once (both engines). A link with its own key (hk) takes no other server and says why |
+| **+ button, side bar** | + shows all protocols, one tap opens the form · SSH engine Fast / Classic in the side bar |
 | **New config** | Changing the protocol and back keeps everything typed |
 | **OpenVPN form** | All 5 payload types connect · the payload box fills in from the file, saving without a change keeps the config |
 | **Login boxes** | SSH, SOCKS5 and SlowDNS: username and password in two boxes, saving keeps the login and it connects |

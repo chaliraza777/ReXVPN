@@ -161,7 +161,10 @@ b = update_window(); step("update window: Update now again downloads from the be
 ok, why = connect("ovwst"); d, r = data(); host("sudo ss -K '( sport = :20453 )' > /dev/null"); time.sleep(1); s = page(45)
 step("OpenVPN WebSocket + SSL: 6 MB there and back, then the server drops the connection: goes on by itself", ok and d and s is not None, f"{r}, page after {s} s"); off()
 ok, why = connect("ovtls"); n = len(LOG); k = knock(); d, r = data()
-step("OpenVPN SSL: another app knocks on all local ports, the VPN goes on", ok and k > 0 and d and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"{k} ports, {r}"); off()
+step("OpenVPN SSL: another app knocks on all local ports, the VPN goes on", ok and k > 0 and d and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"{k} ports, {r}")
+port = next((l.split("127.0.0.1:")[1].split()[0] for l in reversed(LOG) if "established with [AF_INET]127.0.0.1:" in l), ""); n = len(LOG)
+sh(f"for i in $(seq 1 80); do (sleep 8) | timeout 9 nc 127.0.0.1 {port} > /dev/null 2>&1 & done"); time.sleep(3); d, r = data(); time.sleep(8)
+step("OpenVPN SSL: 80 silent connections of another app at once, the VPN goes on", bool(port) and d and page(20) is not None and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"port {port}, {r}"); off()
 # UDP goes through SSH, QUIC (UDP 443) too; only the switch in Settings turns QUIC off, and games go on then
 def quic(): return any("pong" in sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8) for _ in range(3))
 do("flag", k="quic", v="1"); ok, why = connect("ssh"); step("SSH, Block QUIC on: UDP 443 is off, UDP for games works", ok and not quic() and udp()); off()
@@ -237,6 +240,18 @@ ok = pick("VLESS", "OpenVPN") and tap("Only if the server") and ok; sh("input te
 ok = pick("OpenVPN .SSL", "VLESS") and ok; a = screen(); ok = pick("VLESS", "OpenVPN") and ok; b = screen()
 step("New config: changing the protocol and back loses nothing", ok and "typed.example.net" in a and "ovname7" in b, f"{ok} {'typed.example.net' in a} {'ovname7' in b}")
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
+# The + button shows the protocols at once; the SSH engine can be changed in the side bar
+def tapd(d):
+    m = re.search(r'content-desc="' + d + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+    if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); time.sleep(1.5)
+    return bool(m)
+def shot(name): open(f"/tmp/out/{name}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+ok = tapd("Add config"); a = screen(); shot("plus"); ok = tap("Trojan") and ok; time.sleep(2); b = screen()
+step("The + button shows all protocols, one tap opens its form", ok and all(x in a for x in ("Subscription", "QR code", "File", "VLESS", "Hysteria2", "OpenVPN", "SSH (WS")) and "New config" in b and 'text="Trojan"' in b)
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
+ok = tapd("Menu"); a = screen(); shot("side"); ok = tap("SSH engine") and ok; time.sleep(1); ok = tap("Classic .if") and ok; time.sleep(1.5); n = len(LOG); c, why = connect("ssh"); cl = logged("SSH engine: classic", n, 3); off()
+ok = tapd("Menu") and ok; b = screen(); ok = tap("SSH engine") and ok; time.sleep(1); ok = tap("Fast .best") and ok; time.sleep(1.5); n = len(LOG); c2, why2 = connect("ssh"); fa = logged("SSH engine: fast", n, 3); off()
+step("Side bar: SSH engine is Fast by itself, Classic and back with one tap", ok and "Fast · full speed" in a and "Classic · the one" in b and c and c2 and cl and fa, f"{ok} classic {bool(cl)} fast {bool(fa)} {why} {why2}")
 for k, want in (("ovtls", "OpenVPN SSL · Connected"), ("ssh", "SSH · Connected")):   # the text of the real card, drawn like Android draws it
     ok, why = connect(k); time.sleep(3); got = do("card"); step(f"The card in the notification bar says: {want}", ok and want in got, got); off()
 # The server was installed again (new SSH keys): connects at once, with both engines
