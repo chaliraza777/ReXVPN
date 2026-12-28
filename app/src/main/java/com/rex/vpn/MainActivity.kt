@@ -1911,7 +1911,7 @@ class MainActivity : Base() {
             } catch (e: Exception) { listOf<String>() }
             val sel = selectedProfile ?: Store.selected(this)
             val serverCode = sel?.let { flagCode(it, it.node) }
-            val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.countryCode, serverCode, dnsServers, Core.dns(this))
+            val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.countryCode, serverCode, dnsServers, Core.dns(this), r.dnsEgressIp.isNotEmpty())
             val ok = vOk
             val failed = connected && r.ip.isEmpty()   // no answer is not "no leak"
             val detail = if (failed) "⚠ The check did not work, so it says nothing about a leak. Try again in a moment." else vDetail
@@ -1930,7 +1930,7 @@ class MainActivity : Base() {
             }
             runOnUiThread {
                 if (!isFinishing) AlertDialog.Builder(this)
-                    .setTitle(if (failed) "Could not check" else if (ok) "✅ No leak detected" else "❌ Leak test")
+                    .setTitle(if (failed) "Could not check" else if (ok && vDetail.startsWith("⚠")) "⚠ Only partly checked" else if (ok) "✅ No leak detected" else "❌ Leak test")
                     .setMessage(msg).setPositiveButton("OK", null)
                     .setNeutralButton("Copy") { _, _ -> copyText(msg) }.show()
             }

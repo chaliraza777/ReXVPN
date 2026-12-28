@@ -914,6 +914,17 @@ class Node {
         /** The server in an .ovpn file ("remote"), null = no file yet. Pure, unit-tested. */
         fun ovpnRemote(text: String): String? = text.lines().firstOrNull { ovDir(it) == "remote" }?.trim()?.split(Regex("\\s+"))?.getOrNull(1)?.trim('[', ']')?.lowercase()?.ifEmpty { null }
 
+        private fun ovpnCa(text: String) = text.substringAfter("<ca>", "").substringBefore("</ca>").filterNot { it.isWhitespace() }
+        private fun ovpnRemotes(text: String) = text.lines().filter { ovDir(it) == "remote" }.mapNotNull { ovpnRemote(it) }.toSet()
+
+        /** May the login of the file [old] stay for the file [new]? Yes for the same certificate authority (OpenVPN checks it before
+         *  it sends the password) or when it names no other server. Pure, unit-tested. */
+        fun ovpnKeepsLogin(old: String, new: String): Boolean = ovpnRemote(old) == null ||
+            ovpnCa(old).let { it.isNotEmpty() && it == ovpnCa(new) } || ovpnRemotes(old).containsAll(ovpnRemotes(new))
+
+        /** Goes this file through a proxy of its own? SSL / WebSocket around it does not use that one. */
+        fun ovpnOwnProxy(text: String) = text.lines().any { ovDir(it) == "http-proxy" || ovDir(it) == "socks-proxy" }
+
         /** [m] = what was pasted into the open form [now]: the same server's plain file, while SSL / WebSocket is chosen in the form? Pure, unit-tested. */
         fun ovpnSameServer(now: Node, m: Node) = m.way.isEmpty() && now.way.isNotEmpty() && ovpnRemote(m.extra) == ovpnRemote(now.extra)
 

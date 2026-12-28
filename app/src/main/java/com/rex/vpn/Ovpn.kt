@@ -70,6 +70,7 @@ class Ovpn(
         val conf = clean(Node.ovpnForEngine(n.extra))
         if (n.way.isNotEmpty()) {
             Core.log("OpenVPN " + Node.OVPN_WAYS[n.way] + " · " + (if (n.locked) "•••" else n.addr + ":" + n.port))
+            if (Node.ovpnOwnProxy(n.extra)) Core.log("OpenVPN: the proxy in this file is not used, SSL / WebSocket goes to the server directly")
             val w = OvpnWay(c, n); way = w; w.start()
             if (dead) { w.stop(); throw Exception("stopped") }
             val lf = File(c.filesDir, "ovpn-local.txt"); lf.writeText(LocalLogin.user + "\n" + LocalLogin.pass + "\n")

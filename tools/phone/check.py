@@ -161,7 +161,10 @@ b = update_window(); step("update window: Update now again downloads from the be
 ok, why = connect("ovwst"); d, r = data(); host("sudo ss -K '( sport = :20453 )' > /dev/null"); time.sleep(1); s = page(45)
 step("OpenVPN WebSocket + SSL: 6 MB there and back, then the server drops the connection: goes on by itself", ok and d and s is not None, f"{r}, page after {s} s"); off()
 ok, why = connect("ovtls"); n = len(LOG); k = knock(); d, r = data()
-step("OpenVPN SSL: another app knocks on all local ports, the VPN goes on", ok and k > 0 and d and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"{k} ports, {r}"); off()
+step("OpenVPN SSL: another app knocks on all local ports, the VPN goes on", ok and k > 0 and d and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"{k} ports, {r}")
+port = next((l.split("127.0.0.1:")[1].split()[0] for l in reversed(LOG) if "established with [AF_INET]127.0.0.1:" in l), ""); n = len(LOG)
+sh(f"for i in $(seq 1 80); do (sleep 8) | timeout 9 nc 127.0.0.1 {port} > /dev/null 2>&1 & done"); time.sleep(3); d, r = data(); time.sleep(8)
+step("OpenVPN SSL: 80 silent connections of another app at once, the VPN goes on", bool(port) and d and page(20) is not None and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"port {port}, {r}"); off()
 # UDP goes through SSH, QUIC (UDP 443) too; only the switch in Settings turns QUIC off, and games go on then
 def quic(): return any("pong" in sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8) for _ in range(3))
 do("flag", k="quic", v="1"); ok, why = connect("ssh"); step("SSH, Block QUIC on: UDP 443 is off, UDP for games works", ok and not quic() and udp()); off()

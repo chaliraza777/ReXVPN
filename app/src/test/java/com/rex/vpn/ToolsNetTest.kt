@@ -62,7 +62,9 @@ class ToolsNetTest {
         // no DNS observed / no expectation: nothing to convict on, but the detail says so
         val (ok, detail) = ToolsNet.verdict(true, "NL", "NL", emptyList(), listOf("1.1.1.1"))
         assertTrue(ok)
-        assertTrue(detail.contains("no DNS resolver reported"))
+        assertTrue(detail.contains("no DNS resolver reported")); assertFalse(detail.contains("No leak"))
+        assertFalse(ToolsNet.verdict(true, "", "NL", listOf("1.1.1.1"), listOf("1.1.1.1")).second.contains("No leak"))
+        assertFalse(ToolsNet.verdict(true, "NL", "NL", listOf("1.1.1.1"), listOf("1.1.1.1"), false).second.contains("No leak"))
         assertTrue(ToolsNet.verdict(true, "NL", "NL", listOf("203.0.113.53"), emptyList()).first)
     }
 

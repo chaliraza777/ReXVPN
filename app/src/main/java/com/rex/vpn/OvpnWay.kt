@@ -22,9 +22,13 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
     @Volatile var fails = 0; private set
     @Volatile var why = ""; private set
 
+    private val door = java.util.concurrent.Semaphore(24)
+
     fun start() = Thread {
         while (!dead) {
             val s = try { srv.accept() } catch (e: Exception) { break }
+            // not more than this many that have not said who they are: a bad app on the phone can not fill us with threads
+            if (!door.tryAcquire()) { try { s.close() } catch (e: Exception) { }; continue }
             Thread { carry(s) }.apply { isDaemon = true }.start()
         }
     }.apply { isDaemon = true }.start()
@@ -36,6 +40,7 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
     }
 
     private fun carry(s: Socket) {
+        val ours = try { !dead && mine(s) } finally { door.release() }
         val f = LayeredSocketFactory(n, false, Store.str(c, "tlstype", "Auto"), null, System.nanoTime() / 1_000_000 + 20_000, plain = true)
         val got = java.util.concurrent.atomic.AtomicBoolean()
         fun end() { try { s.close() } catch (e: Exception) { }; f.cut() }
@@ -44,7 +49,7 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
         if (dead) { end(); live.remove(stop); return }
         try {
             s.tcpNoDelay = true
-            if (!mine(s)) { end(); live.remove(stop); return }   // some other app: it gets nothing, and nothing goes to the server
+            if (!ours) { end(); live.remove(stop); return }   // some other app: it gets nothing, and nothing goes to the server
             val w = f.createSocket(n.addr, n.port)
             f.tcp?.let { SshEngine.shortQueue(it) }
             val ws = f.usedWs
@@ -69,7 +74,7 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
 
     /** OpenVPN comes as a SOCKS5 client with this app's login ([Node.ovpnThrough]); any other app on the phone does not know it. */
     private fun mine(s: Socket): Boolean = try {
-        s.soTimeout = 5000
+        s.soTimeout = 2000
         val i = s.getInputStream(); val o = s.getOutputStream()
         fun rd(n: Int): ByteArray { val b = ByteArray(n); var k = 0; while (k < n) { val r = i.read(b, k, n - k); if (r < 0) throw java.io.EOFException(); k += r }; return b }
         fun one() = rd(1)[0].toInt() and 0xFF
