@@ -69,7 +69,7 @@ class NetTest(private val way: Way) {
     /** Several ports of one server, eight at a time. */
     fun ports(at: InetAddress, l: List<Int>): Finding {
         val got = java.util.concurrent.ConcurrentHashMap<Int, Finding>(); val next = java.util.concurrent.atomic.AtomicInteger()
-        (1..8).map { Thread { while (!stop) { val p = l.getOrNull(next.getAndIncrement()) ?: break; got[p] = port(at, p, 3000, 500) } }.apply { isDaemon = true; start() } }.forEach { it.join(60_000) }
+        (1..8).map { Thread { while (!stop) { val p = l.getOrNull(next.getAndIncrement()) ?: break; got[p] = port(at, p, 3000, 1500) } }.apply { isDaemon = true; start() } }.forEach { it.join(60_000) }
         val open = l.filter { got[it]?.state == Finding.OK }
         val more = l.filter { got.containsKey(it) }.joinToString("\n") { p -> val x = got[p]!!; "$p  " + (NAMES[p]?.let { "($it)  " } ?: "") + (if (x.state == Finding.OK) "OPEN" + x.detail.removePrefix("Open").replaceFirst("it says: ", "") + " · ${x.ms} ms" else if (x.detail.startsWith("Closed")) "closed" else "no answer") }
         return if (open.isEmpty()) Finding(Finding.BAD, "Ports", "None of ${l.size} is open", -1, "\"closed\" = the server is there, but nothing listens. \"no answer\" = a firewall drops it, or the server is off.", more)
