@@ -215,8 +215,8 @@ object Core {
             .flatMap { i -> i.inetAddresses.toList().filterIsInstance<java.net.Inet4Address>().map { it.hostAddress ?: "" } }.filter { it.isNotEmpty() }.distinct()
     } catch (e: Exception) { listOf() }
 
-    const val DNS1 = "8.8.8.8"
-    const val DNS2 = "8.8.4.4"
+    const val DNS1 = "1.1.1.1"
+    const val DNS2 = "1.0.0.1"
 
     /** Only IP literals are usable DNS servers here; a typo must not leave the TUN with no DNS (a leak) or break Xray. */
     internal fun cleanDns(list: List<String>): List<String> {
@@ -255,6 +255,18 @@ object Core {
     fun udpgwPort(c: Context): Int = UdpGw.portOr(Store.str(c, "udpgw", "7300"))
 
     fun dns(c: Context) = cleanDns(listOf(Store.str(c, "dns1", DNS1), Store.str(c, "dns2", DNS2)))
+
+    /** The DNS servers with OpenVPN: the ones from Settings. Only when nobody chose any there and the server gives one of its own
+     *  network (10.…, for names that only it knows), or it takes just a part of the traffic, the server's stay. Pure, unit-tested. */
+    internal fun ovpnDns(pushed: List<String>, own: List<String>, chosen: Boolean, all: Boolean): List<String> = when {
+        pushed.isEmpty() -> own
+        !all -> pushed
+        chosen -> own
+        pushed.any { d -> try { java.net.InetAddress.getByName(d).let { it.isSiteLocalAddress || d.startsWith("100.") || d.lowercase().startsWith("fd") } } catch (e: Exception) { false } } -> pushed
+        else -> own
+    }
+    /** Did the user write DNS servers in Settings? */
+    fun dnsChosen(c: Context) = dns(c) != listOf(DNS1, DNS2)
 
     // Proxy tethering ports really used this connection (a busy port moves to a free one).
     @Volatile var tetherSocks = 0
@@ -424,7 +436,10 @@ object Core {
             .put("settings", JSONObject().put("fragment", JSONObject().put("packets", fragPackets(Store.str(c, "frag_p", "tlshello")))
                 .put("length", fragRange(Store.str(c, "frag_l", "50-100"), "50-100")).put("interval", fragRange(Store.str(c, "frag_i", "10-20"), "10-20")))))
         o.put("outbounds", outs)
-        val ds = if (tcpOnly) dns(c).map { "tcp://$it" } else dns(c)   // SSH carries TCP only: DNS over TCP
+        // SSH carries TCP only: DNS over TCP. The first server gets 1.5 s: when it is dead, every name took 4 to 5 s and pages seemed
+        // not to open. A DNS tunnel is slow by itself, there it keeps the normal time.
+        val slow = n.type in Node.TUNNELS
+        val ds = dns(c).map { if (tcpOnly) "tcp://$it" else it }.mapIndexed { i, a -> if (i == 0 && !slow) JSONObject().put("address", a).put("timeoutMs", 1500) else a }
         o.put("dns", JSONObject().put("servers", JSONArray(ds)).put("queryStrategy", if (Store.flag(c, "ipv6", false)) "UseIP" else "UseIPv4"))
         if (tun && testProxyPort > 0) rules.put(JSONObject().put("type", "field")
             .put("inboundTag", JSONArray().put("rex-test")).put("outboundTag", "proxy"))
@@ -651,6 +666,7 @@ object Core {
             val low = w.lowercase()
             when {
                 low.startsWith("geosite:") -> { if (geo && w.length > 8) doms.add("geosite:" + w.substring(8)) }
+                low.startsWith("regexp:") && !goRegex(w.substring(7)) -> { }   // Xray would not start with it
                 low.startsWith("domain:") || low.startsWith("full:") || low.startsWith("keyword:") || low.startsWith("regexp:") -> doms.add(w)
                 // geoip: (and any other unknown prefix:) is dropped on purpose: only geosite.dat is
                 // downloaded, geoip.dat is not on the phone, and Xray would reject the whole config
@@ -679,6 +695,8 @@ object Core {
         }
         return doms.distinct() to ips.distinct()
     }
+    /** Can Xray (Go) read this pattern? Go knows no look-around and no back references. */
+    private fun goRegex(p: String) = p.isNotEmpty() && Regex("""\(\?[=!<>]|\\[1-9]""").find(p) == null && try { Regex(p); true } catch (e: Exception) { false }
     @Volatile private var geoReady = false
 
     private fun userRules(c: Context, rules: JSONArray) {

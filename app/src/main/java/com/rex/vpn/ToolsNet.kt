@@ -44,13 +44,13 @@ object ToolsNet {
 
     /**
      * Public IP / country / ISP (ipwho.is) plus the egress IP of the DNS resolver
-     * that answers for us (Cloudflare's `whoami.cloudflare` TXT over DNS-over-TCP
-     * to 1.1.1.1:53) and that resolver's country. Both probes use the SOCKS5 proxy
+     * that answers for us (the TXT record `o-o.myaddr.l.google.com`, asked over TCP from
+     * the [dns] servers of the VPN) and that resolver's country. Both probes use the SOCKS5 proxy
      * when [connected] and [proxyPort] is valid, otherwise they go direct.
      * ~8s timeouts per probe. A failed DNS probe only leaves its fields empty;
      * [LeakResult.error] is set when the main IP lookup fails.
      */
-    fun leak(connected: Boolean, proxyPort: Int, proxyUser: String, proxyPass: String): LeakResult {
+    fun leak(connected: Boolean, proxyPort: Int, proxyUser: String, proxyPass: String, dns: List<String> = listOf("1.1.1.1")): LeakResult {
         val route = Route(connected, proxyPort, proxyUser, proxyPass)
         var ip = ""; var country = ""; var code = ""; var isp = ""; var error = ""; var city = ""
         try {
@@ -66,7 +66,7 @@ object ToolsNet {
         }
         var dnsIp = ""; var dnsCode = ""
         try {
-            dnsIp = dnsEgress(route)
+            for (d in dns) { dnsIp = try { dnsEgress(route, d) } catch (e: Exception) { "" }; if (dnsIp.isNotEmpty()) break }
             if (dnsIp.isNotEmpty()) {
                 try {
                     dnsCode = jsonString(httpsGet(route, "ipwho.is", "/$dnsIp", LEAK_TIMEOUT_MS), "country_code")
@@ -122,6 +122,9 @@ object ToolsNet {
             false to "❌ Leak detected — " + (problems + notes).joinToString("; ")
         }
     }
+
+    /** The DNS servers behind what Android shows: the app's own address inside the VPN stands for the ones from Settings, which it asks through the VPN. */
+    fun behind(shown: List<String>, settings: List<String>): List<String> = shown.flatMap { if (it == Core.TUN_DNS) settings else listOf(it) }.distinct()
 
     /** A DNS query packet (no TCP length prefix) asking for TXT records of [name]. */
     fun dnsTxtQuery(name: String, id: Int): ByteArray {
@@ -433,13 +436,13 @@ object ToolsNet {
     // -------------------------------------------------------------- DNS egress
 
     /**
-     * Asks 1.1.1.1 (DNS-over-TCP) for the `whoami.cloudflare` TXT record; the
-     * answer is the public IP of the resolver that actually recursed for us,
+     * Asks [server] (DNS-over-TCP) for the TXT record `o-o.myaddr.l.google.com`; from any
+     * DNS server the answer is the public IP of the resolver that actually recursed for us,
      * which is what a DNS leak test needs. "" when anything goes wrong.
      */
-    private fun dnsEgress(route: Route): String {
-        val query = dnsTxtQuery("whoami.cloudflare", (System.nanoTime() and 0xFFFF).toInt())
-        openTcp(route, "1.1.1.1", 53, LEAK_TIMEOUT_MS).use { s ->
+    private fun dnsEgress(route: Route, server: String): String {
+        val query = dnsTxtQuery("o-o.myaddr.l.google.com", (System.nanoTime() and 0xFFFF).toInt())
+        openTcp(route, server, 53, LEAK_TIMEOUT_MS).use { s ->
             val out = s.getOutputStream(); val inp = s.getInputStream()
             out.write((query.size shr 8) and 0xFF); out.write(query.size and 0xFF)
             out.write(query); out.flush()

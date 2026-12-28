@@ -790,15 +790,20 @@ class EditActivity : Base() {
         if (name.isNotEmpty()) m.name = name
         n = m
         val link = n.toLink()
+        // what can not be read back (letters in the port hopping box, …) would be there as "Unknown link", and its fields gone
+        if (Node.parse(link) == null) { err("Something in the form is not right" + if (n.type == "hy2") ": port hopping is only numbers, like 20000-30000" else ""); return }
         Store.editProfiles(this) { l ->
             val p = l.firstOrNull { it.id == pid }
-            if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); Store.select(this, id) }
+            if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); choose(id) }
         }
         // editing the config the VPN runs: offer "Reconnect to apply" on the main screen
         if (pid != null && Core.state != Core.OFF && Core.runningId == pid && Core.runningLink != link) Core.pendingApply = true
         toast("Saved")
         finish()
     }
+
+    /** A new config becomes the chosen one. Not while the VPN runs: the next reconnect would go to it without being asked. */
+    private fun choose(id: String) { if (Core.state == Core.OFF || Store.selected(this) == null) Store.select(this, id) }
 
     private fun save() {
         if (n.type == "ovpn") { saveOvpn(); return }
@@ -835,9 +840,11 @@ class EditActivity : Base() {
             err("Host and SNI must be a hostname without spaces (any domain is allowed)"); return
         }
         val link = n.toLink()
+        // what can not be read back (letters in the port hopping box, …) would be there as "Unknown link", and its fields gone
+        if (Node.parse(link) == null) { err("Something in the form is not right" + if (n.type == "hy2") ": port hopping is only numbers, like 20000-30000" else ""); return }
         Store.editProfiles(this) { l ->
             val p = l.firstOrNull { it.id == pid }
-            if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); Store.select(this, id) }
+            if (p != null) { p.link = link; p.ping = -1 } else { val id = UUID.randomUUID().toString(); l.add(Profile(id, group, link)); choose(id) }
         }
         // editing the config the VPN runs: offer "Reconnect to apply" on the main screen
         if (pid != null && Core.state != Core.OFF && Core.runningId == pid && Core.runningLink != link) Core.pendingApply = true

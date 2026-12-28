@@ -181,6 +181,17 @@ for a, _ in COVER[:-1]:
     if a[:3] == "cv4": say("      ping inside the VPN " + ping()); r = do("check", 60); step("HTTP proxy + payload: update check", r.startswith("ok"), r)
     off()
 n = len(LOG); do("go", id="cvx"); ok = logged("wrong username or password", n, 40); time.sleep(3); step("Wrong login of the HTTP proxy is told clearly", ok and not tunnel() and "px:p" not in "".join(LOG)); off()
+# The DNS servers from Settings are the ones that get asked, with every kind of config; a dead first one does not stop anything
+c = 0
+def look():
+    global c; c += 1; t = time.time(); m = re.search(r"\(([\d.]+)\)", sh(f"ping -c 1 -W 1 a{c}.rexdns.test 2>&1 | head -1", 25)); return (m[1] if m else "nothing"), time.time() - t
+DNSK = ("ssh", "ovpn", "v2", "wg", "hy2", "udpc", "http", "socks", "dnstt")
+do("set", k="dns1", v="44.128.0.7"); do("set", k="dns2", v="44.128.0.8")
+for k in DNSK: ok, why = connect(k); a, s = look(); step(f"DNS from Settings, {dict(KINDS)[k]}", ok and a == "44.128.7.7", f"{a} in {s:.1f} s, {why}"); off()
+do("set", k="dns1", v="44.128.0.66")
+for k in ("ssh", "ovpn", "v2", "hy2"): ok, why = connect(k); a, s = look(); a2, s2 = look(); step(f"The first DNS server is dead, {dict(KINDS)[k]}: the second answers soon", a == a2 == "44.128.8.8" and (s < 3 or s2 < 3 or k == "ovpn"), f"{a} {s:.1f} s, {a2} {s2:.1f} s"); off()
+for x in ("dns1", "dns2"): do("set", k=x, v={"dns1": "1.1.1.1", "dns2": "1.0.0.1"}[x])
+for k in ("ssh", "v2"): ok, why = connect(k); r = do("leak", 60); step(f"Leak test, {dict(KINDS)[k]}: no false alarm, the DNS part gets an answer", "No leak detected" in r, r); off()
 do("flag", k="game", v="1")
 for k in ("ssh", "sshwst"):
     ok, why = connect(k); time.sleep(3); w = "ReXVPN:game" in sh("dumpsys wifi | grep ReXVPN"); d, r = data(); step(f"Game mode, {dict(KINDS).get(k, k)}: UDP for games, every byte right", ok and udp() and d, f"{why}, {r}, Wi-Fi awake {w}")
@@ -285,6 +296,38 @@ sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
 ok = tapd("Menu"); a = screen(); shot("side"); ok = tap("Classic") and ok; time.sleep(1.5); a2 = screen(); shot("side-classic"); sh("input keyevent 4"); time.sleep(1); n = len(LOG); c, why = connect("ssh"); cl = logged("SSH engine: classic", n, 3); off()
 ok = tapd("Menu") and ok; b = screen(); ok = tap("Fast") and ok; time.sleep(1.5); sh("input keyevent 4"); time.sleep(1); n = len(LOG); c2, why2 = connect("ssh"); fa = logged("SSH engine: fast", n, 3); off()
 step("Side bar: SSH engine is Fast by itself, Classic and back with one tap", ok and "Full speed" in a and "The old one" in a2 and "The old one" in b and c and c2 and cl and fa, f"{ok} classic {bool(cl)} fast {bool(fa)} {why} {why2}")
+# A config made while the VPN runs: the running one stays the chosen one
+connect("ssh"); do("edit"); time.sleep(3); ok = pick("VLESS", "SOCKS5") and tap("vpn.example.com"); sh("input text kept.example.net"); sh("input keyevent 111"); time.sleep(1); ok = tap("Save") and ok; time.sleep(2)
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); ok = tapd("Menu") and ok; a = screen(); sh("input keyevent 4")
+step("A new config made while connected does not take the place of the running one", ok and "● Connected" in a and "(SOCKS5)" not in a, f"{ok} {'● Connected' in a} {'(SOCKS5)' in a}"); off()
+# Side bar -> Network test, on the real network (the VPN is off, then on)
+def nettest(tool, wait=60, **boxes):
+    """Open the page, choose the tool, fill the boxes, start; gives back the screen when it is done."""
+    sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
+    if not (tapd("Menu") and tap("Network test")): return "did not open"
+    time.sleep(2); tapd(tool); time.sleep(1)
+    for label, text in boxes.items():
+        xml = screen(); xml = xml[max(0, xml.find("open or not")):]; m = re.search(r'text="' + label.replace("_", " ") + r'[^"]*".*?class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml, re.S)
+        if not m: return "no box " + label
+        a = list(map(int, m.groups())); sh(f"input tap {a[2] - 30} {(a[1] + a[3]) // 2}"); time.sleep(.7); sh("input keyevent KEYCODE_MOVE_END"); sh("input keyevent " + "67 " * 60); sh(f"input text '{text}'")
+    sh("input keyevent 111"); time.sleep(.5)
+    if "Test again" not in screen() or boxes: tap("Start", 3) or tap("Test again", 3)
+    end = time.time() + wait; xml = ""
+    while time.time() < end:
+        time.sleep(2); xml = screen()
+        if "Test again" in xml and "Testing…" not in xml: break
+    time.sleep(1); xml = screen(); shot("net-" + tool.split()[0].lower())
+    sh("input swipe 500 1500 500 500 300"); time.sleep(1); xml += screen()   # the end of a long result
+    return re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", xml)
+do("go", id="v2"); time.sleep(2); off()
+x = nettest("Test all", 90, Host="10.0.2.2", Port="20001"); step("Network test, all: a config that works", "Open" in x and "It connects, and a website answers" in x, x[-700:])
+x = nettest("Port", Host="10.0.2.2", Port="20999"); step("Network test, port: a closed one is told, with the reason", "nothing listens on port 20999" in x, x[-400:])
+x = nettest("SNI / TLS", Host="10.0.2.2", Port="20444", SNI="web"); step("Network test, TLS: handshake and certificate", "TLSv1.3" in x and "Certificate" in x, x[-500:])
+x = nettest("Host", Host="www.google.com", Port="443"); step("Network test, host: HTTP and HTTPS answer", "HTTPS" in x and "200" in x, x[-400:])
+x = nettest("DNS"); step("Network test, DNS: times, and the fastest can be used", "fastest" in x and " in the app" in x, x[-500:])
+connect("ssh"); x = nettest("DNSTT", 90, Tunnel_domain="t.test.lan", Resolvers="10.0.2.2:5300"); step("Network test, DNSTT: the tunnel answers, also with the VPN on", "DNSTT works on this network" in x, x[-400:]); off()
+x = nettest("Ping", Host="10.0.2.2"); step("Network test, ping: average, jitter and loss", "jitter" in x and "loss" in x, x[-400:])
+x = nettest("IPv6 / UDP"); step("Network test, IPv6 and UDP", "UDP" in x and "QUIC" in x and "IPv6" in x, x[-400:])
 # The same screens in the light theme, as pictures
 if tapd("Menu") and tap("Light theme"):
     time.sleep(3); tapd("Add config"); shot("light-plus"); sh("input keyevent 4"); time.sleep(1); tapd("Menu"); shot("light-side"); sh("input keyevent 4")

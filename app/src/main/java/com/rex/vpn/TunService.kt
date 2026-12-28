@@ -705,12 +705,14 @@ class TunService : VpnService() {
         if (alive(g)) Thread.sleep(400)   // its routes and rules come right after it
     }
 
+    private fun ovDns(s: Ovpn.Spec) = Core.ovpnDns(s.dns, Core.dns(this), Core.dnsChosen(this), Ovpn.allTraffic(s))
+
     private fun ovpnTun(g: Int, n: Node, s: Ovpn.Spec, first: Boolean): ParcelFileDescriptor? = synchronized(lock) {
         if (!alive(g)) return null
         try {
             if (!first) {
                 Core.log("Preparing VPN routes")
-                Core.log(SshLog.customDns(s.dns.ifEmpty { Core.dns(this) }))
+                Core.log(SshLog.customDns(ovDns(s)))
             }
             val b = Builder()
             b.setSession(n.name.ifEmpty { "ReX VPN" })
@@ -724,14 +726,14 @@ class TunService : VpnService() {
             val all = Ovpn.allTraffic(s)
             if (all && s.ip6.isNotEmpty()) try { b.addRoute("::", 0) } catch (e: Exception) { }   // an IPv6 address but no way for all IPv6: it stays in the VPN, never beside it
             if (!all && !first) Core.log("Note: this OpenVPN server takes only some addresses into the VPN. Everything else goes out directly")
-            for (d in if (first) listOf(Core.TUN_DNS) else s.dns.ifEmpty { Core.dns(this) }) try { b.addDnsServer(d) } catch (e: Exception) { }
+            for (d in if (first) listOf(Core.TUN_DNS) else ovDns(s)) try { b.addDnsServer(d) } catch (e: Exception) { }
             if (s.domain.isNotEmpty()) try { b.addSearchDomain(s.domain) } catch (e: Exception) { }
             apps(b)
             val fd = b.establish() ?: return null
             val old = tun
             tun = fd
             try { old?.close() } catch (e: Exception) { }
-            if (!first) Core.log("VPN address " + s.ip + "/" + s.prefix + " · DNS " + s.dns.ifEmpty { Core.dns(this) }.joinToString(", "))
+            if (!first) Core.log("VPN address " + s.ip + "/" + s.prefix + " · DNS " + ovDns(s).joinToString(", "))
             fd
         } catch (e: Fatal) { Core.log(e.message ?: "VPN interface refused"); null
         } catch (e: Exception) { Core.log("OpenVPN: VPN interface: " + (e.message ?: "error")); null }

@@ -20,7 +20,7 @@ internal object SettingCheck {
     val IP = -2..-2
     fun why(v: String, num: Boolean, range: IntRange?): String? {
         if (range == URL) return if (v.startsWith("https://") || v.startsWith("http://")) null else "Write a link that starts with https://"
-        if (range == IP) return if (Core.isIp(v)) null else "Write an IP address, like 8.8.8.8"
+        if (range == IP) return if (Core.isIp(v)) null else "Write an IP address, like 1.1.1.1"
         if (!num || range == null) return null
         val n = v.toIntOrNull() ?: return "Write a number"
         return if (n in range) null else "Must be " + range.first + " to " + range.last
@@ -380,7 +380,7 @@ class SettingsActivity : Base() {
         }
 
         sec("Network and DNS", "globe", C.blue)
-        txt("dns1", Core.DNS1, "DNS primary", range = SettingCheck.IP, sub = "Used first")
+        txt("dns1", Core.DNS1, "DNS primary", range = SettingCheck.IP, sub = "Used first, with every protocol")
         txt("dns2", Core.DNS2, "DNS secondary", range = SettingCheck.IP, sub = "Used when the first fails")
         txt("mtu", "1500", "VPN MTU", true, range = 1280..1500, sub = "1280 to 1500")
         txt("testurl", "https://www.gstatic.com/generate_204", "Ping test URL", range = SettingCheck.URL, sub = "Page used to measure ping",

@@ -47,6 +47,10 @@ class ToolsTest {
         assertEquals(listOf("domain:www.mybank.com", "domain:example.com", "domain:ads.example.net"), d)
     }
 
+    @Test fun `a pattern Xray can not read is left out`() {
+        assertEquals(listOf("regexp:\\.sa$", "domain:a.com"), Core.ruleList("regexp:\\.sa$ regexp:([a regexp:(?=x)y regexp: a.com", geo = false).first)
+    }
+
     @Test fun rulesDropEntriesXrayWouldReject() {
         val (d, i) = Core.ruleList("999.1.1.1 1.2.3.0/99 fd00::/8 ::1 [2001:db8::1]:443 geoip:ir", geo = true)
         assertEquals(listOf<String>(), d)
@@ -70,7 +74,7 @@ class ToolsTest {
     @Test fun dnsCleaning() {
         assertEquals(listOf("1.1.1.1", "1.0.0.1"), Core.cleanDns(listOf("1.1.1.1", "1.0.0.1")))
         assertEquals(listOf("8.8.8.8"), Core.cleanDns(listOf(" 8.8.8.8 ", "not-an-ip", "")))
-        assertEquals(listOf("8.8.8.8", "8.8.4.4"), Core.cleanDns(listOf("", "dns.example.com")))   // never left with none
+        assertEquals(listOf("1.1.1.1", "1.0.0.1"), Core.cleanDns(listOf("", "dns.example.com")))   // never left with none
         assertEquals(listOf("2606:4700:4700::1111"), Core.cleanDns(listOf("2606:4700:4700::1111")))
         assertTrue(Core.isIp("255.255.255.255"))
         assertFalse(Core.isIp("256.1.1.1"))
