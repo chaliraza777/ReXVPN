@@ -73,6 +73,11 @@ class PayloadTest {
         assertEquals("GET /my%20ws HTTP/1.1[crlf]Upgrade: websocket[crlf][split]Connection: Upgrade[crlf]Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf]User-Agent: [ua][crlf]X-A: 1[crlf]Host: b.com[crlf][crlf]", c)
         assertEquals(2, Payload.parts(c).size); assertEquals("POST http://a.com/ HTTP/1.0[crlf]Host: a.com[crlf]Content-Length: 0[crlf][crlf]", Payload.make(Payload.Make("server", "POST", host = "a.com", upgrade = false, full = true, old = true)))
     }
+    @Test fun cdnWithTwoRequests() {
+        val p = Payload.make(Payload.Make("cdn", host = "a.com", twice = true)); assertTrue(p, p.startsWith("GET /cdn-cgi/trace HTTP/1.1[crlf]Host: a.com[crlf][crlf]GET / HTTP/1.1[crlf]Host: a.com[crlf]Upgrade")); assertEquals(2, Payload.requests(p))
+        assertTrue(Payload.make(Payload.Make("cdn", extra = "Host: b.com", twice = true)).startsWith("GET /cdn-cgi/trace HTTP/1.1[crlf]Host: b.com[crlf]")); assertFalse("trace" in Payload.make(Payload.Make("server", twice = true)))
+        val a = until("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nfl=1\nh=a.com\nx=1\r\n0\r\n\r\nHTTP/1.1 101 Switching Protocols\r\n\r\n\u0082\u0015SSH-2.0-x\r\n"); assertEquals(true, a.ws)
+    }
     @Test fun configTakesAPayload() {
         val s = Node.parse("rexssh://tls/u:p@a.com:443?sni=x#S")!!; assertTrue(s.takePayload("P", null)); assertEquals("wstls" to "P", s.sshMode to s.payload)
         assertTrue(s.takePayload("P", Triple("l:q", "p.com", 3128))); assertEquals(listOf("wsproxytls", "p.com", 3128, "l:q"), listOf(s.sshMode, s.proxyHost, s.proxyPort, s.proxyAuth)); assertEquals("P", Node.parse(s.toLink())!!.payload)

@@ -59,7 +59,7 @@ object Payload {
 
     /** What the payload generator's switches say. [to]: "proxy" (a CONNECT for an HTTP proxy), "server" (your own server) or "cdn" (Cloudflare and others). */
     class Make(val to: String, val method: String = "GET", val path: String = "/", val host: String = "", val upgrade: Boolean = true, val key: Boolean = false, val alive: Boolean = false,
-               val agent: Boolean = false, val full: Boolean = false, val old: Boolean = false, val cut: String = "", val extra: String = "")
+               val agent: Boolean = false, val full: Boolean = false, val old: Boolean = false, val cut: String = "", val extra: String = "", val twice: Boolean = false)
 
     /** Payload text out of the switches. Pure, unit-tested. */
     fun make(m: Make): String {
@@ -75,7 +75,9 @@ object Payload {
         val own = m.extra.lines().map { it.trim() }.filter { it.indexOf(':') > 0 }; val names = own.map { it.substringBefore(':').trim().lowercase() }
         if (!proxy && m.method in setOf("POST", "PUT", "PATCH") && !m.upgrade && "content-length" !in names) h.add("Content-Length: 0")
         val all = h.filter { it.substringBefore(':').lowercase() !in names } + own
-        val b = StringBuilder(first + " HTTP/" + (if (m.old) "1.0" else "1.1") + "[crlf]")
+        // [twice]: first a page that the CDN answers itself on the same domain, then the real request on the same connection
+        val before = if (m.twice && m.to == "cdn") "GET /cdn-cgi/trace HTTP/1.1[crlf]Host: " + (own.firstOrNull { it.substringBefore(':').trim().equals("host", true) }?.substringAfter(':')?.trim() ?: host) + "[crlf][crlf]" else ""
+        val b = StringBuilder(before + first + " HTTP/" + (if (m.old) "1.0" else "1.1") + "[crlf]")
         all.forEachIndexed { i, l -> b.append(l).append("[crlf]"); if (i == 0 && m.cut.isNotEmpty()) b.append("[${m.cut}]") }
         return b.append("[crlf]").toString()
     }

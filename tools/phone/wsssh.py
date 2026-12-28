@@ -80,6 +80,7 @@ def anything(c, only=''):
             if only == 'proxy': return plain(c, b'', int(where.rsplit(b':', 1)[1]))
             continue
         if only == 'proxy': c.sendall(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); return
+        if b'cdn-cgi/trace' in where: c.sendall(b'HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nfl=1\nh=a.com\nx=1\r\n0\r\n\r\n'); continue   # like Cloudflare itself
         if b'db' in where: port = DROPBEAR
         k = [l.split(b':', 1)[1].strip() for l in h.split(b'\r\n') if l.lower().startswith(b'sec-websocket-key')]
         a = base64.b64encode(hashlib.sha1((k[0] if k else b'') + b'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest())

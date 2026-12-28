@@ -2,7 +2,7 @@
 
 - **VLESS, VMess and Trojan with payload and HTTP proxy.** Two new buttons in the config form: Payload, HTTP proxy, or both. Works with every TCP transport (TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade), with TLS and Reality
 - **Payload types** to choose from, now for SSH and V2Ray too: Simple, Connection upgrade, Browser, Full WebSocket, Full address, Split, CONNECT. Or write your own
-- **Payload generator** in the side menu: for an HTTP proxy (CONNECT), your own server or a CDN like Cloudflare. Choose what is in it, see what goes out, test it with your config, copy it or put it into the config. More ready CONNECT payloads and a CDN one in the list
+- **Payload generator** in the side menu: for an HTTP proxy (CONNECT), your own server or a CDN like Cloudflare. Choose what is in it, see what goes out, test it with your config, copy it or put it into the config. More ready CONNECT payloads and two CDN ones in the list
 - **Proxy login**: username and password for the HTTP proxy, also for SSH and OpenVPN. `user:pass@host:port` can be pasted into the address box
 - **Shorter form**: Transport and Security side by side
 - **Network test** in the side menu, on your real Wi-Fi or mobile data, with all details, the reason and what to do:
