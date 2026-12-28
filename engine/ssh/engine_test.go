@@ -119,6 +119,8 @@ type eng struct {
 }
 
 // start does what the app does. direct = give the TCP connection itself.
+var gameTest bool // start() asks for game mode
+
 func start(t *testing.T, l net.Listener, pass, key string, direct bool, udp int) (*eng, error) {
 	e := &eng{t: t, ended: make(chan string, 1)}
 	p := filepath.Join(t.TempDir(), "s.sock")
@@ -144,7 +146,7 @@ func start(t *testing.T, l net.Listener, pass, key string, direct bool, udp int)
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := []byte(fmt.Sprintf(`{"user":"user","pass":%q,"su":"rex","sp":"local","udp":%d,"maxwin":16777216,"limitms":8000,"say":true,"alive":30,"direct":%v}`+"\n", pass, udp, direct))
+	line := []byte(fmt.Sprintf(`{"user":"user","pass":%q,"su":"rex","sp":"local","udp":%d,"maxwin":16777216,"limitms":8000,"say":true,"alive":30,"direct":%v,"game":%v}`+"\n", pass, udp, direct, gameTest))
 	if direct {
 		f, _ := way.(*net.TCPConn).File()
 		e.ctl.WriteMsgUnix(line, syscall.UnixRights(int(f.Fd())), nil)

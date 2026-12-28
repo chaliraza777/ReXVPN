@@ -69,7 +69,7 @@ internal class SshEngine(private val c: Context) {
         sock = layered
         val s = ctl ?: throw Unusable("does not answer")
         val job = (JSONObject().put("user", user).put("pass", pw).put("su", LocalLogin.user).put("sp", LocalLogin.pass)
-            .put("udp", udpPort).put("maxwin", 2L * SSH_WINDOW).put("limitms", limitMs).put("say", tcp != null).put("alive", 30)
+            .put("udp", udpPort).put("maxwin", 2L * SSH_WINDOW).put("limitms", limitMs).put("say", tcp != null).put("alive", 30).put("game", Core.game(c))
             .put("direct", tcp != null).toString() + "\n").toByteArray()
         s.soTimeout = limitMs + 5000
         if (tcp != null) {
@@ -147,9 +147,9 @@ internal class SshEngine(private val c: Context) {
         fun topLine(t: String): String? { val f = t.split(' '); if (f.size != 3) return null
             return "SSH speed: " + f[0] + " Mbps · line " + f[2] + " ms · window " + String.format(java.util.Locale.US, "%.1f", (f[1].toLongOrNull() ?: return null) / 1024.0) + " MB" }
 
-        /** At most 256 KB wait unsent in the phone: an upload no longer makes every ping wait behind megabytes. */
-        fun shortQueue(s: Socket) = try {
-            ParcelFileDescriptor.fromSocket(s).use { android.system.Os.setsockoptInt(it.fileDescriptor, android.system.OsConstants.IPPROTO_TCP, 25 /* TCP_NOTSENT_LOWAT */, 256 shl 10)
+        /** At most 256 KB ([game] mode: 32 KB) wait unsent in the phone: an upload no longer makes every ping wait behind megabytes. */
+        fun shortQueue(s: Socket, game: Boolean = false) = try {
+            ParcelFileDescriptor.fromSocket(s).use { android.system.Os.setsockoptInt(it.fileDescriptor, android.system.OsConstants.IPPROTO_TCP, 25 /* TCP_NOTSENT_LOWAT */, if (game) 32 shl 10 else 256 shl 10)
                 // sent and no answer for 20 s: the line is dead, connect again (see tune() in engine/ssh/main.go)
                 android.system.Os.setsockoptInt(it.fileDescriptor, android.system.OsConstants.IPPROTO_TCP, 18 /* TCP_USER_TIMEOUT */, 20_000) }
         } catch (e: Throwable) { }

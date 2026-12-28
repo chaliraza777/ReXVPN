@@ -21,7 +21,7 @@ Light &amp; dark theme · No ads · No analytics · No account needed<br>
 
 Get the latest signed APK from the [**Releases**](https://github.com/chaliraza777/ReXVPN/releases/latest) page and install it. The in-app **Check for update** offers new public versions as they are published, and updates install normally over any v0.1.16-or-newer build — your configs and settings stay.
 
-- Android 8.0 (SDK 26) or newer · 64-bit phones (`arm64-v8a`), about 31 MB
+- Android 8.0 (SDK 26) or newer · 64-bit phones (`arm64-v8a`), about 28 MB
 - Old 32-bit phones: stay on [v1.0.33](https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.33), the last version for them
 - Package `com.rex.vpn`
 
@@ -37,15 +37,15 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
   <img src="docs/screenshots/settings.jpg" width="19%" alt="Settings">
 </p>
 
-## 🆕 What's new in v1.0.34
+## 🆕 What's new in v1.0.35
 
-- ⚡ **New SSH engine** — more speed on far servers, and games, calls and pages stay quick while something downloads. The old engine is still there: Settings → SSH engine → Classic
-- 🔒 **OpenVPN over SSL, WebSocket and WebSocket + SSL**, with 5 ready payload types
-- 🧩 **SSH payloads like in other tunnel apps** — `[instant_split]`, `[delay_split]`, `[random=…]`, `[rotate=…]` and payloads with several requests
-- 🔁 **A reinstalled server works at once** with the config you already have, and a dead line is noticed after 20 seconds
-- 🔋 **Less battery with the screen off**
-- 📦 **Much smaller** — about 31 MB instead of 69, for 64-bit phones
-- ✅ **Tested before every release** — more than 100 steps on Android 14 and Android 16, with every kind of config
+- ⚡ **SSH: full speed on mobile data** — on 4G and 5G lines that stop and jump, the fast engine now uses the whole line
+- 🎮 **Better Game mode** — over SSH a game packet no longer waits behind a download or a video, and Wi-Fi stays awake while you play
+- ➕ **New + window** — all protocols at a glance, SSH and OpenVPN first
+- 🔀 **SSH engine button** — Fast or Classic with one tap in the side menu
+- 📝 **Clearer config forms** — username and password side by side, the important boxes in colour
+- 🔒 **OpenVPN** — a login never goes into another server's file
+- 📦 **Smaller again** — about 28 MB
 
 Everything in this version: [release notes](https://github.com/chaliraza777/ReXVPN/releases/latest)
 
@@ -92,7 +92,7 @@ The SSH editor looks like the tools you already know: Remarks, Address, Port, Us
 
 - **Add configs any way** — paste a link, scan a QR, import a file, "Open with", or add a **subscription** (its own tab, pull to refresh). The app opens what you added and it blinks. Anything arriving from a link or another app asks for confirmation first.
 - **Auto reconnect** (on by default): retries every 3 s, reconnects in about a second when Wi-Fi ↔ mobile data changes, and by itself when the server stops answering. Without internet it stays on and waits. Locking the phone does not touch a working connection. **Disconnect always stops every engine.**
-- **🎮 Game mode** — low-ping settings in one tap (Mux / Fragment off, UDP never blocked, MTU 1400, live ping).
+- **🎮 Game mode** — low-ping settings in one tap (over SSH a game packet does not wait behind a download, Wi-Fi stays awake, Mux / Fragment off, UDP never blocked, MTU 1400, live ping).
 - **Reconnect to apply** — change a setting while connected and one tap on **Apply** uses it.
 - **Ping** every config, or continuous ping (⚡) in the log. Live **speed + session data** in the notification: Proxy, Direct and Total.
 - **Rules** — block ads / torrent, Saudi / Pakistan sites direct, plus your own direct / block / always-VPN site lists.

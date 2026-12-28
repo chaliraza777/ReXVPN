@@ -497,7 +497,7 @@ class MainActivity : Base() {
 
     private fun gameInfo() {
         AlertDialog.Builder(this).setTitle("🎮 Game mode").setMessage(
-            "Low ping first, for PUBG, Free Fire, COD…\n\n• Mux off (game packets never wait behind downloads)\n• Fragment off\n• UDP never blocked\n• Smaller packets (MTU 1400)\n• Live ping on the main screen\n\nBest: WireGuard, Hysteria2, UDP Custom. Good: VLESS, VMess, Trojan, Shadowsocks. SSH over DNS can not carry games.\n\nTurning it off brings back your own settings.")
+            "Low ping first, for PUBG, Free Fire, COD…\n\n• SSH: a game packet does not wait behind a download or video (Fast engine)\n• Wi-Fi stays awake while you play\n• Mux off\n• Fragment off\n• UDP never blocked\n• Smaller packets (MTU 1400)\n• Live ping on the main screen\n\nBest: WireGuard, Hysteria2, UDP Custom. Good: VLESS, VMess, Trojan, Shadowsocks, SSH (the server needs UDPGW). SSH over DNS can not carry games.\n\nTurning it off brings back your own settings.")
             .setPositiveButton("OK", null).show()
     }
 

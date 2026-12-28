@@ -38,6 +38,7 @@ type job struct {
 	LimitMs    int
 	Say        bool // tell what the server says before "SSH-" (the app does not see this stream)
 	Alive      int  // seconds between two "are you there"
+	Game       bool // game mode: short queues before speed
 	Direct     bool // the TCP connection itself comes with the job
 }
 
@@ -93,14 +94,14 @@ func main() {
 		if err != nil {
 			fail("connection: " + err.Error())
 		}
-		tune(way)
+		tune(way, j.Game)
 	} else {
 		l.SetDeadline(time.Now().Add(10 * time.Second))
 		w, err := l.AcceptUnix()
 		if err != nil {
 			fail("no connection given")
 		}
-		w.SetWriteBuffer(128 << 10) // short queues: what waits here makes every other answer wait
+		w.SetWriteBuffer(unsent(j.Game) / 2) // short queues: what waits here makes every other answer wait
 		w.SetReadBuffer(256 << 10)
 		way = w
 	}
@@ -154,9 +155,17 @@ func readJob(c *net.UnixConn) (*job, int, *bufio.Scanner, error) {
 	return j, fd, bufio.NewScanner(io.MultiReader(bytes.NewReader(all[i+1:]), c)), nil
 }
 
+// unsent is how much of an upload may wait in the phone.
+func unsent(game bool) int {
+	if game {
+		return 32 << 10
+	}
+	return 256 << 10
+}
+
 // tune sets up the TCP connection to the server: small packets go at once, and at most 256 KB wait unsent in the
 // phone. (Without that a photo upload fills megabytes, and every ping stands behind it.)
-func tune(c net.Conn) {
+func tune(c net.Conn, game bool) {
 	t, ok := c.(*net.TCPConn)
 	if !ok {
 		return
@@ -164,7 +173,7 @@ func tune(c net.Conn) {
 	t.SetNoDelay(true)
 	if r, err := t.SyscallConn(); err == nil {
 		r.Control(func(fd uintptr) {
-			syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, 25 /* TCP_NOTSENT_LOWAT */, 256<<10)
+			syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, 25 /* TCP_NOTSENT_LOWAT */, unsent(game))
 			// What was sent gets no answer for 20 s: the line is dead (signal gone, another network). The app connects
 			// again at once; TCP itself would wait for minutes, and a video with it.
 			syscall.SetsockoptInt(int(fd), syscall.IPPROTO_TCP, 18 /* TCP_USER_TIMEOUT */, 20000)
@@ -211,6 +220,7 @@ func (h *hello) Read(b []byte) (int, error) {
 
 func run(j *job, way net.Conn, answers chan string) {
 	ssh.SetFlowMax(j.MaxWin)
+	ssh.SetGame(j.Game)
 	limit := time.Duration(j.LimitMs) * time.Millisecond
 	way.SetDeadline(time.Now().Add(limit))
 	asked := 0

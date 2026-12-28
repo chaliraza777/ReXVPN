@@ -328,7 +328,7 @@ class SettingsActivity : Base() {
     private fun drawMain() {
         sec("Connection", "power", C.green)
         tog("boot", false, "Connect on start", "Connect when the phone starts (after an app update only if it was connected)")
-        togRow("game", false, "Game mode", "Low ping: Mux and Fragment off, UDP never blocked, MTU 1400, live ping") { changedConn() }
+        togRow("game", false, "Game mode", "Low ping: short queues, Wi-Fi stays awake, Mux and Fragment off, MTU 1400, live ping") { changedConn() }
         tog("autore", true, "Auto reconnect", "After an error or a network change, or when the server stops answering. A connection that worked is never given up")
         if (Core.auto(this)) {
             pick("retry_max", "10", "Reconnect tries", listOf("10", "Unlimited"), "Only when a server never answered")
