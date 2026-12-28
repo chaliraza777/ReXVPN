@@ -148,8 +148,21 @@ class EditActivity : Base() {
     private fun title(t: String, compact: Boolean = false, highlight: Boolean = false) =
         pane.addView(label(t, 12.5f, if (highlight) C.accent else C.text, true)
             .also { it.setPadding(dp(4), dp(if (compact) 8 else 10), 0, dp(4)) })
-    /** The fields that matter most: violet border on a soft violet ground. */
-    private fun hot() = glass(if (C.light) 0xFFF4F1FF.toInt() else 0xFF151226.toInt(), dp(13).toFloat(), if (C.light) C.deep else 0xFF7C6FE8.toInt(), dp(3) / 2)
+    /** The fields that matter most: a soft violet ground; the ash border is the same as everywhere. */
+    private fun hot() = glass(C.key, dp(13).toFloat(), C.ash, dp(1))
+    /** The [parts] next to each other in one row. */
+    private fun beside(vararg parts: () -> Unit) {
+        val all = pane
+        val row = LinearLayout(this)
+        for ((i, p) in parts.withIndex()) {
+            val c = LinearLayout(this)
+            c.orientation = LinearLayout.VERTICAL
+            pane = c
+            try { p() } finally { pane = all }
+            row.addView(c, lp(0, WRAP, 1f).also { if (i > 0) it.marginStart = dp(8) })
+        }
+        pane.addView(row, lp(MATCH, WRAP))
+    }
     private fun note(t: String) = pane.addView(label(t, 12f, C.muted).also { it.setPadding(dp(4), dp(4), 0, 0) })
 
     /** [compact]/[highlight] are the NetMod spacing/highlight (SSH editor, Address+Port pair); defaults keep other fields as before. */
@@ -168,7 +181,7 @@ class EditActivity : Base() {
         title(title, compact)
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.background = press(C.card, dp(13).toFloat(), C.line, 1)
+        r.background = press(C.card, dp(13).toFloat(), C.ash, dp(1))
         r.setPadding(dp(13), dp(9), dp(9), dp(9))
         r.addView(label(opts.firstOrNull { it.first == cur }?.second ?: cur, 15f, C.text), lp(0, WRAP, 1f))
         val chev = Ico(this, "down"); chev.glyphScale = 0.9f
@@ -320,9 +333,9 @@ class EditActivity : Base() {
     }
 
     /** Username and password, each in its own box. */
-    private fun login(user: String, pw: String, compact: Boolean) {
-        field("user", user, n.id.substringBefore(':'), hint = "username", compact = compact, highlight = true)
-        field("pw", pw, n.id.substringAfter(':', ""), hint = "password", compact = compact, highlight = true)
+    private fun login(user: String, pw: String, compact: Boolean, hint: String = "username") {
+        beside({ field("user", user, n.id.substringBefore(':'), hint = hint, compact = compact, highlight = true) },
+            { field("pw", pw, n.id.substringAfter(':', ""), hint = "password", compact = compact, highlight = true) })
     }
 
     /** user:pass directly under Remarks (Ali), same field/key as before for
@@ -330,7 +343,7 @@ class EditActivity : Base() {
     private fun credField() {
         when (n.type) {
             "ssh" -> login("Username", "Password", true)
-            "socks", "http" -> login("Username (empty = no login)", "Password", false)
+            "socks", "http" -> login("Username", "Password", false, "if needed")
             "hy2" -> field("id", "Password (user:password)", n.id, highlight = true)
             "udp" -> {
                 val line = if (n.addr.isNotEmpty()) n.addr + ":" + n.port + "@" + n.id else ""
@@ -425,10 +438,10 @@ class EditActivity : Base() {
             n.sshMode = m
             n.sec = if (t) "tls" else "none"
         }
-        choice("Proxy type", listOf("none" to "none", "http" to "http"), if (proxy) "http" else "none", compact = true) { setMode(tls, it == "http") }
+        beside({ choice("Proxy type", listOf("none" to "none", "http" to "http"), if (proxy) "http" else "none", compact = true) { setMode(tls, it == "http") } },
+            { choice("TLS type", listOf("none" to "none", "tls" to "tls"), if (tls) "tls" else "none", compact = true) { setMode(it == "tls", proxy) } })
         if (proxy) addrPortPair("proxyhost", "Proxy host", n.proxyHost, "proxy.example.com",
             "proxyport", "Proxy port", n.proxyPort.toString())
-        choice("TLS type", listOf("none" to "none", "tls" to "tls"), if (tls) "tls" else "none", compact = true) { setMode(it == "tls", proxy) }
         if (tls) field("sni", "SNI", n.sni, hint = "any host, empty = address", compact = true)
         msg = label("", 13f, C.red)
         msg.setPadding(dp(4), dp(10), 0, 0)
@@ -569,8 +582,8 @@ class EditActivity : Base() {
         if (pid == null) choice("Protocol", protocols, "ovpn") { keepOvpn(); pick(it) }
         field("name", "Remarks", n.name, hint = "My OpenVPN")
         val cr = Node.ovpnCreds(n.extra)
-        field("ovuser", "Username", cr?.first ?: "", hint = if (Node.ovpnNeedsAuth(n.extra)) "This file asks for a login" else "Only if the server asks for one")
-        field("ovpass", "Password", cr?.second ?: "", hint = "Password")
+        beside({ field("ovuser", "Username", cr?.first ?: "", hint = if (Node.ovpnNeedsAuth(n.extra)) "needed" else "if needed", highlight = true) },
+            { field("ovpass", "Password", cr?.second ?: "", hint = "password", highlight = true) })
         choice("Connection", listOf("" to "Normal (as in the file)") + Node.OVPN_WAYS.keys.filter { ovpnProxy || it !in Node.SSH_PROXY_MODES }.map { val (w, t, p) = Node.sshParts(it); it to listOfNotNull("WebSocket".takeIf { w }, "SSL".takeIf { t }, "HTTP proxy".takeIf { p }).joinToString(" + ") }, n.way) {
             keepOvpn()
             if (n.way.isEmpty() && it.isNotEmpty()) Node.ovpnRemote(n.extra)?.let { x -> n.addr = x }   // the server itself, not the proxy of the file

@@ -22,6 +22,8 @@ object C {
     var sheet = 0; var row = 0
     /** A switch that is off; the border of the chosen config. */
     var off = 0; const val live = 0xFF14B8A6.toInt()
+    /** Boxes to type in: ash border; [key] = the ground of the important ones (address, login, payload). */
+    var ash = 0; var key = 0
     var light = false
     const val onAccent = -0x1
     private var tints: Map<Int, Pair<Int, Int>> = mapOf()
@@ -33,6 +35,7 @@ object C {
         deep = 0xFF6A5AF0.toInt()
         fun c(v: Long) = v.toInt()
         if (l) {
+            ash = c(0xFFADADBA); key = c(0xFFEEEAFD)
             // high contrast: pure white page, black text, readable grey (owner's choice)
             bg = c(0xFFFFFFFF); card = bg; card2 = c(0xFFF4F4F6); sel = c(0xFFF0FBF8); line = c(0xFFD3D3DC); sheet = bg; row = card2; off = c(0xFF8B8B99)
             text = c(0xFF000000); muted = c(0xFF45454F); logc = c(0xFF111111); accent = c(0xFF6A2FD8); fill = accent
@@ -41,6 +44,7 @@ object C {
                 red to (c(0xFFFDE4E4) to c(0xFFF3B6B6)), blue to (c(0xFFDEF0FF) to c(0xFFABD3F5)), amber to (c(0xFFFDECCF) to c(0xFFF0CD97)),
                 coral to (c(0xFFFDE8DF) to c(0xFFF3C2AE)), muted to (c(0xFFF1F1F5) to c(0xFFD3D3DC)))
         } else {
+            ash = c(0xFF565665); key = c(0xFF1D1935)
             // high contrast: pure black page, white text, light grey (owner's choice); the accent stays violet
             bg = c(0xFF000000); card = c(0xFF0C0C10); card2 = c(0xFF1C1C23); sel = c(0xFF0C1D1A); line = c(0xFF30303B); sheet = c(0xFF131318); row = card2; off = c(0xFF55555F)
             text = c(0xFFFFFFFF); muted = c(0xFFBDBDC9); logc = c(0xFFF0F0F0); accent = c(0xFFB3A7FF); fill = c(0xFF6A4BE8)
@@ -144,7 +148,7 @@ fun Context.input(hint: String, value: String = "", type: Int = android.text.Inp
     e.setTextColor(C.text)
     e.setHintTextColor(C.muted)
     e.textSize = compact(15f)
-    e.background = glass(C.card, dp(13).toFloat(), C.line, 1)
+    e.background = glass(C.card, dp(13).toFloat(), C.ash, dp(1))
     e.setPadding(dp(13), dp(9), dp(13), dp(9))
     return e
 }
@@ -213,7 +217,7 @@ fun Context.iconBox(kind: String, tint: Int, sizeDp: Int = 32): View {
 
 /** [arrows]: a small arrow at the end of every row (rows that open something). */
 /** [top] = small buttons side by side above the list. */
-fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean = false, top: List<Item> = listOf(), sub: String = "") {
+fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean = false) {
     val d = android.app.Dialog(this)
     d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
     val root = LinearLayout(this)
@@ -228,22 +232,6 @@ fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean
     h.background = box(C.line, dp(3).toFloat())
     root.addView(h, lp(dp(40), dp(5)).also { it.gravity = Gravity.CENTER_HORIZONTAL; it.bottomMargin = dp(12) })
     if (title.isNotEmpty()) root.addView(label(title, 17f, C.text, true).also { it.setPadding(dp(4), 0, 0, dp(6)) })
-    if (top.isNotEmpty()) {
-        val t = LinearLayout(this)
-        for ((i, x) in top.withIndex()) {
-            val b = LinearLayout(this)
-            b.orientation = LinearLayout.VERTICAL
-            b.gravity = Gravity.CENTER
-            b.background = press(C.row, dp(13).toFloat())
-            b.setPadding(dp(4), dp(8), dp(4), dp(7))
-            b.addView(iconBox(x.icon, if (x.tint != 0) x.tint else C.accent))
-            b.addView(label(x.text, 11.5f, C.text).also { l -> l.gravity = Gravity.CENTER; l.maxLines = 1; l.setPadding(0, dp(4), 0, 0) })
-            b.setOnClickListener { d.dismiss(); x.go() }
-            t.addView(b, lp(0, WRAP, 1f).also { l -> if (i > 0) l.marginStart = dp(6) })
-        }
-        root.addView(t, lp(MATCH, WRAP))
-    }
-    if (sub.isNotEmpty()) root.addView(label(sub, 12f, C.muted, true).also { it.setPadding(dp(4), dp(11), 0, 0) })
     for (it in items) {
         val row = LinearLayout(this)
         row.gravity = Gravity.CENTER_VERTICAL
@@ -282,6 +270,75 @@ fun android.app.Activity.sheet(title: String, items: List<Item>, arrows: Boolean
     d.show()
     root.translationY = 60f; root.alpha = 0f
     root.animate().translationY(0f).alpha(1f).setDuration(240).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+}
+
+/** A small card in the middle of the screen: [top] in one row, then [tiles], four in a row. */
+fun android.app.Activity.popup(title: String, top: List<Item>, sub: String, tiles: List<Item>) {
+    val d = android.app.Dialog(this)
+    d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+    val root = LinearLayout(this)
+    root.orientation = LinearLayout.VERTICAL
+    root.setPadding(dp(13), dp(14), dp(13), dp(14))
+    root.addView(label(title, 17f, C.text, true).also { it.setPadding(dp(4), 0, 0, dp(8)) })
+    val wide = minOf(resources.displayMetrics.widthPixels - dp(32), dp(400))
+    val gap = dp(6)
+    val room = (wide - 2 * dp(13) - 3 * gap) / 4 - dp(6)   // what a name may take
+    fun tile(x: Item, plain: Boolean): View {
+        val b = LinearLayout(this)
+        b.orientation = LinearLayout.VERTICAL
+        b.gravity = Gravity.CENTER
+        b.background = if (plain) press(C.row, dp(13).toFloat()) else press(C.card, dp(13).toFloat(), C.ash, dp(1))
+        b.setPadding(dp(2), dp(8), dp(2), dp(7))
+        b.addView(iconBox(x.icon, if (x.tint != 0) x.tint else C.accent, 30))
+        b.addView(label(x.text, 11.5f, C.text, !plain).also { l ->
+            l.gravity = Gravity.CENTER; l.maxLines = 1; l.setPadding(0, dp(4), 0, 0)
+            val w = l.paint.measureText(x.text)
+            if (w > room) l.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, l.textSize * room / w)   // big letters on the phone: still the whole name
+        })
+        b.contentDescription = x.text
+        b.setOnClickListener { d.dismiss(); x.go() }
+        return b
+    }
+    fun rows(l: List<Item>, plain: Boolean) = l.chunked(4).forEachIndexed { n, part ->
+        val r = LinearLayout(this)
+        for (i in 0 until 4) r.addView(part.getOrNull(i)?.let { tile(it, plain) } ?: View(this), lp(0, WRAP, 1f).also { if (i > 0) it.marginStart = gap })
+        root.addView(r, lp(MATCH, WRAP).also { if (n > 0) it.topMargin = gap })
+    }
+    rows(top, true)
+    root.addView(label(sub, 12f, C.muted, true).also { it.setPadding(dp(4), dp(11), 0, dp(6)) })
+    rows(tiles, false)
+    val sv = android.widget.ScrollView(this)
+    sv.background = glass(C.sheet, dp(22).toFloat(), if (C.light) 0 else C.line, if (C.light) 0 else dp(1))
+    sv.addView(root)
+    d.setContentView(sv)
+    d.window?.let { w ->
+        w.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        w.setLayout(wide, WRAP)
+    }
+    d.show()
+    sv.scaleX = 0.94f; sv.scaleY = 0.94f; sv.alpha = 0f
+    sv.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(180).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+}
+
+/** Two choices side by side in one small button; the chosen one is filled. The tap changes it at once. */
+fun Context.twoWay(a: String, b: String, cur: String, set: (String) -> Unit): LinearLayout {
+    val r = LinearLayout(this)
+    r.background = box(C.card2, dp(10).toFloat(), C.ash, dp(1))
+    r.setPadding(dp(2), dp(2), dp(2), dp(2))
+    for (t in listOf(a, b)) r.addView(label(t, 12f, C.text, true).also {
+        it.gravity = Gravity.CENTER; it.maxLines = 1; it.setPadding(dp(9), dp(7), dp(9), dp(7)); it.tag = t
+        it.setOnClickListener { _ -> set(t) }
+    }, lp(WRAP, WRAP))
+    r.paintTwoWay(cur)
+    return r
+}
+fun LinearLayout.paintTwoWay(cur: String) {
+    for (i in 0 until childCount) (getChildAt(i) as TextView).let {
+        val on = it.tag == cur
+        it.isSelected = on
+        it.background = box(if (on) (if (C.light) C.green else 0xFF0F766E.toInt()) else 0, context.dp(8).toFloat())
+        it.setTextColor(if (on) C.onAccent else C.muted)
+    }
 }
 
 fun Context.toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
