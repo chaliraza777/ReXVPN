@@ -70,9 +70,7 @@ class EditActivity : Base() {
         if (it.type == "trojan") it.sec = "tls"; if (it.type == "udp") it.port = 36712; if (it.type == "ss") it.method = "2022-blake3-aes-128-gcm"; if (it.type == "wg") it.port = 51820
     }
 
-    private val protocols = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS)", "udp" to "UDP Custom",
-        "ssh" to "SSH (WS/TLS/PROXY)",
-        "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS")
+    private val protocols = PROTOCOLS
 
     private fun top(icon: String, go: () -> Unit): android.view.View {
         val v = Ico(this, icon)
@@ -733,5 +731,12 @@ class EditActivity : Base() {
         if (pid != null && Core.state != Core.OFF && Core.runningId == pid && Core.runningLink != link) Core.pendingApply = true
         toast("Saved")
         finish()
+    }
+
+    companion object {
+        /** Every protocol that can be made by hand: the + button and the form show the same list. */
+        val PROTOCOLS = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS)", "udp" to "UDP Custom",
+            "ssh" to "SSH (WS/TLS/PROXY)",
+            "dnstt" to "SSH · SlowDNS (DNSTT)", "vay" to "SSH · VayDNS", "slip" to "SSH · Slipstream", "v2dns" to "V2Ray + DNS")
     }
 }

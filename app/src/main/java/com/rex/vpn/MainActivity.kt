@@ -722,6 +722,8 @@ class MainActivity : Base() {
         fun sec(t: String) = items.addView(label(t, 11f, C.muted, true).also { it.setPadding(dp(8), dp(9), 0, dp(2)) })
         sec("Configs")
         item("link", "Subscriptions", "Update, share, edit, delete") { showSubs() }
+        item("bolt", "SSH engine", engineText(), C.green) { pickEngine() }
+        engineSub = ((items.getChildAt(items.childCount - 1) as? ViewGroup)?.getChildAt(1) as? ViewGroup)?.getChildAt(1) as? TextView
         sec("Tools")
         item("globe", "IP + DNS leak test", "IP, country, ISP and DNS", C.green) { myIp() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
@@ -763,7 +765,7 @@ class MainActivity : Base() {
         val o = drawerView ?: return
         val panel = o.getChildAt(0)
         if (open) {
-            drawHead()
+            drawHead(); engineSub?.text = engineText()
             o.visibility = View.VISIBLE
             panel.translationX = -dp(DRAWER_DP).toFloat()
             panel.animate().translationX(0f).setDuration(180).start()
@@ -1428,14 +1430,35 @@ class MainActivity : Base() {
         scan.launch(ScanOptions().setPrompt("Scan a config or subscription QR").setBeepEnabled(false).setOrientationLocked(true).setCaptureActivity(Scan::class.java))
     }
 
+    /** The + button: the protocols right away, and the ways to import on top. */
     private fun addMenu() {
-        sheet("Add config", listOf(
-            Item("link", "Add subscription") { addSub() },
-            Item("paste", "Import from clipboard", tint = C.green) { importClipboard() },
-            Item("qr", "Scan QR code", tint = C.blue) { scanQr() },
-            Item("log", "Import from file", tint = C.gold) { openFile.launch(arrayOf("*/*")) },
-            Item("edit", "Add manual config") { manual("vless") },
-        ), arrows = true)
+        fun look(t: String) = when (t) {
+            "ssh" -> "lock" to C.gold; "ovpn" -> "shield" to C.gold
+            "hy2", "wg", "udp" -> "pulse" to C.green
+            in Node.TUNNELS -> "globe" to C.blue
+            "socks", "http" -> "link" to C.blue
+            else -> "bolt" to C.accent
+        }
+        sheet("Add config", EditActivity.PROTOCOLS.map { (t, name) -> look(t).let { (i, c) -> Item(i, name, tint = c) { manual(t) } } }, arrows = true, sub = "Make one: choose the protocol", top = listOf(
+            Item("link", "Subscription") { addSub() },
+            Item("paste", "Clipboard", tint = C.green) { importClipboard() },
+            Item("qr", "QR code", tint = C.blue) { scanQr() },
+            Item("log", "File", tint = C.gold) { openFile.launch(arrayOf("*/*")) }))
+    }
+
+    /** The side bar's SSH engine row: the engine in use, one tap to change it. */
+    private var engineSub: TextView? = null
+    private fun engineText() = if (Store.str(this, "sshengine", "Fast") == "Classic") "Classic · the one from before" else "Fast · full speed"
+    private fun pickEngine() {
+        val o = listOf("Fast", "Classic")
+        AlertDialog.Builder(this).setTitle("SSH engine")
+            .setSingleChoiceItems(arrayOf("Fast (best for almost everybody)", "Classic (if a server does not work)"), o.indexOf(Store.str(this, "sshengine", "Fast")).coerceAtLeast(0)) { d, w ->
+                d.dismiss()
+                if (Store.str(this, "sshengine", "Fast") == o[w]) return@setSingleChoiceItems
+                Store.setStr(this, "sshengine", o[w])
+                toast("SSH engine: " + o[w])
+                applyBar?.changed()
+            }.show()
     }
 
     private fun manual(type: String) { startActivity(Intent(this, EditActivity::class.java).putExtra("type", type).putExtra("group", "default")) }

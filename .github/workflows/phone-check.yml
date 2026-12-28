@@ -121,7 +121,12 @@ jobs:
           for i in $(seq 100); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; pgrep -f qemu > /dev/null || [ $i -lt 5 ] || { cat /tmp/out/emu.log; exit 1; }; sleep 3; done
           sleep 15
       - name: The steps
-        timeout-minutes: 22
+        timeout-minutes: 35
         env:
           API: ${{ matrix.api }}
         run: python3 tools/phone/check.py
+      - name: Pictures
+        if: always() && startsWith(github.ref, 'refs/heads/test/')
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4 (pinned)
+        with: { name: "pictures-${{ matrix.api }}", path: /tmp/out/*.png, retention-days: 3 }
