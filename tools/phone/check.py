@@ -78,6 +78,10 @@ def tap(text, wait=20):
         if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); return True
     return False
 def shot(name): open(f"/tmp/out/{name}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+def tapd(d):
+    m = re.search(r'content-desc="' + d + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
+    if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); time.sleep(1.5)
+    return bool(m)
 def swipe_away():
     """Like swiping the app away from the recent apps (the VPN goes on)."""
     m = re.search(r"taskId=(\d+): com\.rex\.vpn", sh("am stack list")); sh("am stack remove " + m.group(1)) if m else None; time.sleep(1.5); return bool(m)
@@ -168,6 +172,15 @@ sh(f"for i in $(seq 1 80); do (sleep 8) | timeout 9 nc 127.0.0.1 {port} > /dev/n
 step("OpenVPN SSL: 80 silent connections of another app at once, the VPN goes on", bool(port) and d and page(20) is not None and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"port {port}, {r}"); off()
 # UDP goes through SSH, QUIC (UDP 443) too; only the switch in Settings turns QUIC off, and games go on then
 def quic(): return any("pong" in sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8) for _ in range(3))
+# VLESS, VMess and Trojan through an HTTP proxy and after a payload; the server is out of reach without them
+COVER = [l.split("|", 1) for l in open("/tmp/srv/cover.txt").read().strip().split("\n")]
+for a, link in COVER: do("add", id=a[:3], b64=base64.b64encode(link.encode()).decode())
+for a, _ in COVER[:-1]:
+    ok, why = connect(a[:3]); d, r = data(); u = udp() if a[:3] in ("cv1", "cv4", "cv5", "cv6") else True
+    step(a[4:] + ": a page, every byte right" + (", UDP" if a[:3] in ("cv1", "cv4", "cv5", "cv6") else ""), ok and d and u, f"{why}, {r}" + ("" if u else ", no UDP"))
+    if a[:3] == "cv4": say("      ping inside the VPN " + ping()); r = do("check", 60); step("HTTP proxy + payload: update check", r.startswith("ok"), r)
+    off()
+n = len(LOG); do("go", id="cvx"); ok = logged("wrong username or password", n, 40); time.sleep(3); step("Wrong login of the HTTP proxy is told clearly", ok and not tunnel() and "px:p" not in "".join(LOG)); off()
 do("flag", k="game", v="1")
 for k in ("ssh", "sshwst"):
     ok, why = connect(k); time.sleep(3); w = "ReXVPN:game" in sh("dumpsys wifi | grep ReXVPN"); d, r = data(); step(f"Game mode, {dict(KINDS).get(k, k)}: UDP for games, every byte right", ok and udp() and d, f"{why}, {r}, Wi-Fi awake {w}")
@@ -224,6 +237,23 @@ size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; top = [(int(a), int(b), in
 save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)   # the tick at the top right
 if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
 now = do("link", id="ovpxwt"); step("OpenVPN form: saving without a change changes nothing", bool(save) and "wsproxytls" in now and sorted(now.split("?")[1].split("&")) == sorted(was.split("?")[1].split("&")) and "Payload" not in screen(), now)
+# V2Ray form: the two buttons, and saving without a change keeps proxy, login and payload
+def same(l):
+    """A link as its parts: how it is written (%3A or :, the order) does not matter."""
+    import json, urllib.parse
+    return {a: str(b) for a, b in json.loads(base64.b64decode(l[8:] + "===")).items() if str(b)} if l.startswith("vmess") else urllib.parse.unquote(l)
+for k in ("cv4", "cv6"):
+    was = do("full", id=k); do("edit", id=k); time.sleep(4); xml = ""
+    for _ in range(3):
+        xml = screen()
+        if "Payload" in xml: break
+        time.sleep(2)
+    shot("form-" + k); top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
+    save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)
+    if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
+    now = do("full", id=k); step(f"Form of {was[:8]} with payload and proxy: all there, saving changes nothing", bool(save) and same(now) == same(was) and all(x in xml for x in ("Payload, on", "HTTP proxy, on", "CONNECT (for a proxy)", "Proxy address", "Proxy password", "20445" if k == "cv6" else "20446")), f"{was} -> {now}")
+do("edit", id="v2"); time.sleep(4); was = do("full", id="v2"); a = screen(); ok = tapd("Payload, off"); b = screen(); ok = tapd("HTTP proxy, off") and ok; c = screen(); shot("form-both"); ok = tapd("Payload, on") and tapd("HTTP proxy, on") and ok; d = screen()
+step("Payload and HTTP proxy buttons open and close their boxes", ok and "Payload type" not in a and "GET / HTTP/1.1" in b and "Proxy address" not in b and "CONNECT [host_port]" in c and "Proxy address" in c and "Payload type" not in d and "Proxy address" not in d and do("full", id="v2") == was)
 # Username and password in two boxes: filled in from the config, and saving without a change keeps the login
 for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
     do("edit", id=k); time.sleep(3); xml = ""
@@ -249,10 +279,6 @@ ok = pick("OpenVPN .SSL", "VLESS") and ok; a = screen(); ok = pick("VLESS", "Ope
 step("New config: changing the protocol and back loses nothing", ok and "typed.example.net" in a and "ovname7" in b, f"{ok} {'typed.example.net' in a} {'ovname7' in b}")
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
 # The + button shows the protocols at once; the SSH engine can be changed in the side bar
-def tapd(d):
-    m = re.search(r'content-desc="' + d + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
-    if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); time.sleep(1.5)
-    return bool(m)
 ok = tapd("Add config"); a = screen(); shot("plus"); ok = tap("Trojan") and ok; time.sleep(2); b = screen()
 step("The + button shows all protocols, one tap opens its form", ok and all(x in a for x in ("Subscription", "QR code", "File", "VLESS", "Hysteria2", "OpenVPN", "SSH", "UDP Custom", "Slipstream", "V2Ray DNS")) and "New config" in b and 'text="Trojan"' in b)
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
@@ -262,7 +288,7 @@ step("Side bar: SSH engine is Fast by itself, Classic and back with one tap", ok
 # The same screens in the light theme, as pictures
 if tapd("Menu") and tap("Light theme"):
     time.sleep(3); tapd("Add config"); shot("light-plus"); sh("input keyevent 4"); time.sleep(1); tapd("Menu"); shot("light-side"); sh("input keyevent 4")
-    for k in ("ssh", "ovpxwt"): do("edit", id=k); time.sleep(3); shot("light-form-" + k)
+    for k in ("ssh", "ovpxwt", "cv4", "cv6"): do("edit", id=k); time.sleep(3); shot("light-form-" + k)
     sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); tapd("Menu"); tap("Dark theme"); time.sleep(3)
 for k, want in (("ovtls", "OpenVPN SSL · Connected"), ("ssh", "SSH · Connected")):   # the text of the real card, drawn like Android draws it
     ok, why = connect(k); time.sleep(3); got = do("card"); step(f"The card in the notification bar says: {want}", ok and want in got, got); off()

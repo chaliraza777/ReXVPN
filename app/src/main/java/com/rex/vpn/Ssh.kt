@@ -738,7 +738,10 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                            /** The whole login must be done by then (elapsed ms), whatever way it tries. */
                            private val deadline: Long = Long.MAX_VALUE,
                            /** Something else than SSH goes inside (OpenVPN): nothing waits for an SSH server's first line. */
-                           private val plain: Boolean = false) : SocketFactory {
+                           private val plain: Boolean = false,
+                           /** With a proxy and a payload: the payload is for the proxy (V2Ray), not for the server behind it (OpenVPN). */
+                           private val proxyTakesPayload: Boolean = !plain,
+                           private val look: (String) -> InetAddress = InetAddress::getByName) : SocketFactory {
     /** [max] ms, or what is left of the whole login's time when that is less. */
     private fun left(max: Int): Int {
         if (deadline == Long.MAX_VALUE) return max
@@ -761,7 +764,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     /** True once the real "SSH-…" identification line was seen (and logged) on the transport. */
     @Volatile var bannerLogged = false
         private set
-    private val secrets get() = listOf(n.id.substringAfter(':', ""))
+    private val secrets get() = listOf(n.id.substringAfter(':', ""), n.proxyAuth.substringAfter(':', "")).filter { it.isNotEmpty() }
     private fun log(s: String) { if (!quiet) Core.log(SshLog.maskSecrets(s, secrets)) }
     override fun createSocket(host: String, port: Int): Socket {
         // Proxy + payload (WS proxy modes): send the payload to the proxy first (the old
@@ -772,7 +775,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         val useWs0 = n.sshMode in Node.SSH_WS_MODES
         if (!(viaProxy0 && useWs0 && n.payload.isNotEmpty())) return build(payloadFirst = false)
         val key = orderKey()
-        val first = ORDER[key] ?: !plain   // a proxy in front of OpenVPN is a real one: CONNECT first
+        // a payload that is a CONNECT itself is always for the proxy; the server behind it could not read it
+        if (plain && n.payload.trimStart().startsWith("CONNECT ", true)) return build(payloadFirst = true)
+        val first = ORDER[key] ?: proxyTakesPayload   // a proxy in front of OpenVPN is a real one: CONNECT first
         return try {
             build(payloadFirst = first).also { ORDER[key] = first }
         } catch (e: IOException) {
@@ -800,7 +805,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
         raw.tcpNoDelay = true
         // Short, clear limits: a server that does not answer fails in seconds with a reason,
         // instead of leaving "Connecting…" on screen for minutes.
-        try { raw.connect(InetSocketAddress(InetAddress.getByName(connectHost), connectPort), left(10000)) }
+        try { raw.connect(InetSocketAddress(look(connectHost), connectPort), left(10000)) }
         catch (e: java.net.SocketTimeoutException) { try { raw.close() } catch (x: Exception) {}
             throw IOException((if (viaProxy) "The proxy" else "The server") + " did not answer within 10 s") }
         raw.soTimeout = left(15000)
@@ -812,13 +817,13 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 if ((mode == "proxy" || payloadFirst) && n.payload.isNotEmpty()) {
                     val pb = java.io.PushbackInputStream(inp, 32)
                     inp = pb
-                    sendPayload(pb, out, raw)
+                    sendPayload(pb, out, raw, toProxy = true)
                     payloadSent = true
                     // TLS comes next: its bytes must not be touched, so the answers are read here, one by one
                     if (useTls) Payload.untilGood(pb, ::goodStatus, Payload.requests(n.payload) > 1, refusedMs(), "Proxy payload", { raw.soTimeout = left(it) }, ::logStatus)
                 } else {
                     val target = SshTransport.hostPort(n.addr, n.port)
-                    val req = "CONNECT $target HTTP/1.1\r\nHost: $target\r\nProxy-Connection: Keep-Alive\r\n\r\n"
+                    val req = "CONNECT $target HTTP/1.1\r\nHost: $target\r\n" + proxyLogin() + "Proxy-Connection: Keep-Alive\r\n\r\n"
                     log("Sending CONNECT request: CONNECT " + (if (n.locked) "•••" else target) + " HTTP/1.1")
                     out.write(req.toByteArray(Charsets.UTF_8)); out.flush()
                     val status = readHeaders(inp)
@@ -872,6 +877,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             refused.toList().forEach { log(it) }; refused.clear()
             try { raw.close() } catch (x: Exception) {}
             if (e is java.net.SocketTimeoutException) throw IOException("No answer from " + (if (viaProxy) "the proxy" else "the server") + " within 15 s")
+            if (viaProxy && Regex("HTTP/1\\.[01] 407\\b").containsMatchIn(e.message ?: "")) throw IOException(AuthFail.message("HTTP proxy"))
             throw if (e is IOException) e else IOException(e.message ?: "connect failed")
         }
     }
@@ -885,8 +891,9 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             if (!(payloadSent && tls != null)) {
                 val pb = java.io.PushbackInputStream(inp, 32)
                 if (!payloadSent) sendPayload(pb, out, tls ?: raw)
-                Payload.untilGood(pb, ::goodStatus, Payload.requests(n.payload) > 1, refusedMs(), "WebSocket payload",
-                    { try { (tls ?: raw).soTimeout = left(it) } catch (e: java.net.SocketException) { } }, ::logStatus)
+                val key = orderKey() + payloadSent
+                ANSWERS[key] = Payload.untilGood(pb, ::goodStatus, Payload.requests(n.payload) > 1, refusedMs(), if (payloadSent) "Proxy payload" else "Payload",
+                    { try { (tls ?: raw).soTimeout = left(it) } catch (e: java.net.SocketException) { } }, ::logStatus, ANSWERS[key] ?: 0)
                 inp = pb
             }
             val ws = FRAMING[framingKey()] ?: false
@@ -1024,7 +1031,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
      * Send the payload, each part on its own ([split], [instant_split], [delay_split]).
      * Response position pre_request with [split]: the server's answer comes first, then the rest goes out.
      */
-    private fun sendPayload(inp: java.io.PushbackInputStream, out: OutputStream, timeoutSock: Socket) {
+    private fun sendPayload(inp: java.io.PushbackInputStream, out: OutputStream, timeoutSock: Socket, toProxy: Boolean = false) {
+        var login = if (toProxy && !n.payload.contains("Proxy-Authorization", true)) proxyLogin() else ""
         val parts = Payload.parts(n.payload)
         val waitForAnswer = n.respPos == "pre_request" && n.payload.contains("[split]")
         if (n.respPos == "pre_request") log(SshLog.responsePreRequest(n.respStatus))
@@ -1033,11 +1041,14 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
                 try { timeoutSock.soTimeout = left(3000); val b = inp.read(); if (b >= 0) inp.unread(b) }
                 catch (e: java.net.SocketTimeoutException) { }   // it waits for the rest
             } else if (p.wait > 0) Thread.sleep(p.wait)
-            val text = SshTransport.expandPayload(p.text, n.addr, n.port, n.proxyHost, n.proxyPort)
+            var text = SshTransport.expandPayload(p.text, n.addr, n.port, n.proxyHost, n.proxyPort)
             SshLog.payloadLines(text, n.locked, secrets, rest = i > 0).forEach { log(it) }
+            if (login.isNotEmpty() && '\n' in text) { text = Payload.withLine(text, login); login = "" }   // after the log: the password is never in it
             out.write(text.toByteArray(Charsets.UTF_8)); out.flush()
         }
     }
+    /** The header with the proxy's login, or nothing. */
+    private fun proxyLogin() = if (n.proxyAuth.isEmpty()) "" else "Proxy-Authorization: Basic " + java.util.Base64.getEncoder().encodeToString(n.proxyAuth.toByteArray()) + "\r\n"
 
     private fun readHeaders(inp: InputStream): String = SshTransport.readHttpHeaders(inp)
 
@@ -1047,6 +1058,8 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
     companion object {
         /** Which proxy order worked last per config (payload first = true). */
         private val ORDER = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+        /** How many answers a payload with several requests got before the way was open: the next connection does not wait for more. */
+        private val ANSWERS = java.util.concurrent.ConcurrentHashMap<String, Int>()
         /** Framing that logged in last per config, when the server gave no clear sign (true = WebSocket). */
         internal val FRAMING = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
     }
