@@ -95,6 +95,8 @@ object Core {
 
     /** The config the VPN runs (or is starting) right now, as saved; "" = none. The chosen one can differ. */
     @Volatile var runningId = ""
+    /** This OpenVPN server takes only some addresses: the rest of the internet goes beside the VPN. The screen says so. */
+    @Volatile var partly = false
     @Volatile var runningLink = ""
     /** A tap on config [id]: is it the one already running (or starting)? Then nothing may restart.
      *  An edited config (other [link]) is not "already running". Pure, unit-tested. */
@@ -262,9 +264,11 @@ object Core {
         pushed.isEmpty() -> own
         !all -> pushed
         chosen -> own
-        pushed.any { d -> try { java.net.InetAddress.getByName(d).let { it.isSiteLocalAddress || d.startsWith("100.") || d.lowercase().startsWith("fd") } } catch (e: Exception) { false } } -> pushed
+        pushed.any { inside(it) } -> pushed
         else -> own
     }
+    /** An address of a private network. */
+    internal fun inside(d: String) = try { java.net.InetAddress.getByName(d).let { it.isSiteLocalAddress || d.startsWith("100.") || d.lowercase().startsWith("fd") } } catch (e: Exception) { false }
     /** Did the user write DNS servers in Settings? */
     fun dnsChosen(c: Context) = dns(c) != listOf(DNS1, DNS2)
 
@@ -500,7 +504,7 @@ object Core {
     fun pinned(c: Context, p: Profile): Node? {
         val n = p.node ?: return null
         env(c)
-        if (n.type == "ssh" || n.type == "ovpn") return n
+        if (n.type == "ssh" || n.type == "ovpn" || n.coverWhy.isNotEmpty()) return n
         if (n.sec != "tls" || !n.insecure) return n
         val hy = n.type == "hy2"
         // Hysteria2: a pin that came with the link is used as it is; only one read here is read again
@@ -509,7 +513,7 @@ object Core {
         val r = if (hy) QuicPin.fetch(c, n).let { (pin, why) -> JSONObject().put("sha256", pin).put("error", why) } else try {
             fun read(a: String, p: Int) = JSONObject(libv2ray.Libv2ray.fetchTlsCertSha256(JSONObject().put("address", a).put("port", p)
                 .put("serverName", n.sni.ifEmpty { n.host.ifEmpty { n.addr } }).put("timeoutMs", 8000).toString()))
-            if (n.covered) CoverHelper.once(n) { read("127.0.0.1", it) } else read(n.addr, n.port)
+            if (n.covered) JSONObject().put("sha256", CoverHelper.certificate(n)) else read(n.addr, n.port)
         } catch (e: Throwable) { JSONObject().put("error", e.message ?: "error") }
         val sha = Node.pinNormalize(r.optString("sha256"))
         if (sha.isEmpty()) { log("Could not read the server certificate" + if (n.locked) "" else ": " + r.optString("error")); return n }   // the reason can hold the server's IP
@@ -528,6 +532,7 @@ object Core {
 
     /** Delay (ms) and a short reason when it fails, for the small label in the list. */
     fun pingWhy(c: Context, n: Node): Pair<Int, String> {
+        if (n.coverWhy.isNotEmpty()) { log("Ping " + n.displayName + ": " + n.coverWhy); return -1 to "check the proxy" }
         if (Helper.needs(n)) return helperPing(c, n)
         if (n.type == "ovpn") return tcpPing(n)
         return try {
@@ -696,7 +701,7 @@ object Core {
         return doms.distinct() to ips.distinct()
     }
     /** Can Xray (Go) read this pattern? Go knows no look-around and no back references. */
-    private fun goRegex(p: String) = p.isNotEmpty() && Regex("""\(\?[=!<>]|\\[1-9]""").find(p) == null && try { Regex(p); true } catch (e: Exception) { false }
+    private fun goRegex(p: String) = p.isNotEmpty() && Regex("""\(\?[=!<>]|\\[1-9eGhHkRXZ]|[*+?}]\+|\{\d{4,}|&&\[""").find(p) == null && try { Regex(p); true } catch (e: Exception) { false }
     @Volatile private var geoReady = false
 
     private fun userRules(c: Context, rules: JSONArray) {

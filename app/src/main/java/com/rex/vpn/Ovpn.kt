@@ -119,6 +119,7 @@ class Ovpn(
         // The config file can hold a private key: never leave it on disk after disconnect.
         try { File(c.filesDir, "ovpn.conf").delete() } catch (e: Exception) { }
         try { File(c.filesDir, "ovpn.sock").delete() } catch (e: Exception) { }
+        try { File(c.filesDir, "ovpn-local.txt").delete() } catch (e: Exception) { }
     }
 
     private fun send(t: String, fd: FileDescriptor? = null) = synchronized(out) {

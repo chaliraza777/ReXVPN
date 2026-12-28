@@ -56,20 +56,26 @@ class NetTestActivity : Base() {
         draw()
     }
 
-    override fun onDestroy() { test?.stop = true; super.onDestroy() }
+    override fun onDestroy() { test?.cancel(); super.onDestroy() }
 
     /** The boxes start empty: this one tap writes the chosen config's address into them. */
     private fun fromConfig(n: Node) {
         keep()
         if (n.type in Node.TUNNELS) { v["domain"] = n.ns; if (n.dnsMode == "udp") v["res"] = n.res; tool = "dnstt" }
-        else { v["host"] = n.frontAddr; v["port"] = n.frontPort.toString(); v["ports"] = v["port"]!!; v["sni"] = n.sni; v["url"] = (if (n.sec == "tls" || n.frontPort == 443) "https://" else "http://") + (if (n.frontAddr.contains(':')) "[${n.frontAddr.trim('[', ']')}]" else n.frontAddr) + (if (n.frontPort in setOf(80, 443)) "" else ":${n.frontPort}") + (if (n.net == "ws" && n.path.startsWith("/")) n.path else "") }
+        else { val (host, port) = server(n); val h = if (host.contains(':')) "[$host]" else host
+            v["host"] = host; v["port"] = "$port"; v["ports"] = "$port"; v["sni"] = n.sni
+            v["proxy"] = if (n.proxyHost.isEmpty() || n.frontAddr != n.proxyHost || host == n.proxyHost) "" else (if (n.proxyAuth.isEmpty()) "" else n.proxyAuth + "@") + (if (n.proxyHost.contains(':')) "[${n.proxyHost}]" else n.proxyHost) + ":" + n.proxyPort
+            v["url"] = (if (n.sec == "tls" || port == 443) "https://" else "http://") + h + (if (port in setOf(80, 443)) "" else ":$port") + (if (n.net == "ws" && n.path.startsWith("/")) n.path else "") }
         draw()
     }
+
+    /** The config's server. Behind a proxy it can be "127.0.0.1" (seen from there): then the proxy is what the phone can test. */
+    private fun server(n: Node): Pair<String, Int> = if (n.addr.startsWith("127.") || n.addr == "localhost") n.frontAddr.trim('[', ']') to n.frontPort else n.addr.trim('[', ']') to n.port
 
     private fun keep() { for ((k, e) in f) v[k] = e.text.toString().trim() }
 
     private fun draw() {
-        test?.stop = true; test = null
+        test?.cancel(); test = null
         pane.removeAllViews(); f.clear(); found = listOf()
         val (net, name) = network()
         val strip = LinearLayout(this); strip.gravity = Gravity.CENTER_VERTICAL; strip.background = box(C.row, dp(13).toFloat()); strip.setPadding(dp(12), dp(9), dp(12), dp(9))
@@ -113,7 +119,7 @@ class NetTestActivity : Base() {
         mine?.takeIf { if (it.type in Node.TUNNELS) tool in setOf("all", "dnstt") else tool !in setOf("dns", "dnstt", "more", "speed") }?.let { n ->
             val c = chip("Use my config: " + n.displayName.take(24), false); c.setTextColor(C.accent); c.setOnClickListener { fromConfig(n) }
             pane.addView(c, lp(WRAP, WRAP).also { it.topMargin = dp(10) }) }
-        go = button("Start", true); go.setOnClickListener { if (test == null) run() else { test?.stop = true; done() } }
+        go = button("Start", true); go.setOnClickListener { if (test == null) run() else { test?.cancel(); done() } }
         pane.addView(go, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
         out = LinearLayout(this); out.orientation = LinearLayout.VERTICAL; pane.addView(out, lp(MATCH, WRAP))
     }
@@ -151,8 +157,8 @@ class NetTestActivity : Base() {
 
     private fun way(n: Network?) = object : Way() {
         override fun look(host: String): List<InetAddress> = if (n == null || NetTest.isIp(host)) super.look(host) else n.getAllByName(host).toList()
-        override fun tcp() = Socket().also { try { n?.bindSocket(it) } catch (e: Exception) { } }
-        override fun udp() = DatagramSocket().also { try { n?.bindSocket(it) } catch (e: Exception) { } }
+        override fun tcp() = Socket().also { n?.bindSocket(it) }
+        override fun udp() = DatagramSocket().also { n?.bindSocket(it) }
     }
 
     private fun ping(at: InetAddress, vararg more: String): String = try {
@@ -197,7 +203,7 @@ class NetTestActivity : Base() {
                 "dns" -> dnsTest(t, host, net) { add(it) }
                 "dnstt" -> dnsttTest(t, host, net) { add(it) }
                 "more" -> t.more().forEach { add(it) }
-                "resp" -> t.respond(v["url"].orEmpty(), v["method"] ?: "GET", v["head"].orEmpty(), proxy).forEach { add(it) }
+                "resp" -> t.respond(v["url"].orEmpty(), v["method"] ?: "GET", v["head"].orEmpty(), proxy, ::trust).forEach { add(it) }
                 "speed" -> speedTest(t) { add(it) }
                 else -> { val (d, at) = t.dns(host); add(d); if (at != null) { if (which == "port") portTest(t, at, ports) { add(it) } else one(t, which, host, at, port, sni, card) { add(it) }; if (which == "host" && !t.stop) owner(at)?.let { add(it) } } }
             } } catch (e: Exception) { add(Finding(Finding.BAD, "Test", e.message ?: "failed")) }
@@ -236,7 +242,7 @@ class NetTestActivity : Base() {
             }
             else -> {
                 pingIt(10); if (t.stop) return
-                val n = mine?.takeIf { it.frontAddr.trim('[', ']').equals(host, true) && it.frontPort == port }
+                val n = mine?.takeIf { server(it).let { (h, p) -> h.equals(host, true) && p == port } }
                 val udpOnly = n != null && (n.type in setOf("hy2", "wg", "udp") || n.type == "ovpn" && n.net == "udp")
                 if (udpOnly) add(t.udp(at, port))
                 else {
@@ -268,7 +274,7 @@ class NetTestActivity : Base() {
             val o = org.json.JSONObject(Net.fetch("https://ipwho.is/$ip", "ReXVPN", tries = 1) { c -> c.connectTimeout = 5000; c.readTimeout = 5000; c.inputStream.use { Net.readCapped(it, 65536) } })
             val c = o.optJSONObject("connection"); val name = try { at.canonicalHostName.takeIf { it != ip } } catch (e: Exception) { null }
             if (!o.optBoolean("success")) null else Finding(Finding.OK, "Server", Geo.flag(o.optString("country_code")) + " " + listOf(o.optString("country"), o.optString("city")).filter { it.isNotEmpty() }.distinct().joinToString(", "),
-                more = listOf("IP  $ip", "hoster  " + (c?.optString("isp") ?: ""), "network  AS" + (c?.optString("asn") ?: "") + " " + (c?.optString("org") ?: ""), "name  " + (name ?: "none")).joinToString("\n"))
+                more = listOf("IP  $ip", "hoster  " + (c?.optString("isp") ?: ""), "network  AS" + (c?.optString("asn") ?: "") + " " + (c?.optString("org") ?: ""), "name  " + (name ?: "none"), "(asked at ipwho.is)").joinToString("\n"))
         } catch (e: Exception) { null }
     }
 
@@ -327,7 +333,7 @@ class NetTestActivity : Base() {
     }
 
     private var waiting: View? = null
-    private fun done() { test?.stop = true; test = null; go.text = "Test again"
+    private fun done() { test?.cancel(); test = null; go.text = "Test again"
         waiting?.let { w -> if (found.isEmpty()) (w as TextView).text = "Stopped" else (w.parent as? LinearLayout)?.removeView(w) }; waiting = null }
 
     // ---------------------------------------------------------------- showing
@@ -367,8 +373,10 @@ class NetTestActivity : Base() {
 
     private fun summary(which: String) {
         if (found.isEmpty()) return
-        // a server that loses pings and still does its work stops nothing
-        val bad = found.firstOrNull { it.state == Finding.BAD && it.help.isNotEmpty() && !(which == "all" && it.title == "Ping" && found.none { o -> o.state == Finding.BAD && o !== it }) }; val warn = found.firstOrNull { (it.state == Finding.WARN || it.state == Finding.BAD) && it.help.isNotEmpty() }
+        // a config that works is not stopped by a step before it (lost pings, a server that is reached only through the proxy)
+        val works = which == "all" && found.any { it.title.startsWith("Your config") && it.state == Finding.OK }
+        val bad = found.firstOrNull { it.state == Finding.BAD && it.help.isNotEmpty() && !works && !(which == "all" && it.title == "Ping" && found.none { o -> o.state == Finding.BAD && o !== it }) }
+        val warn = found.firstOrNull { (it.state == Finding.WARN || it.state == Finding.BAD) && it.help.isNotEmpty() }
         val x = bad ?: warn
         if (x == null && which in setOf("resp", "speed", "route")) { out.addView(button("Copy report", false).also { it.setOnClickListener { copyReport() } }, lp(MATCH, WRAP).also { it.topMargin = dp(10) }); return }
         val (head, text, color) = when {
@@ -376,7 +384,7 @@ class NetTestActivity : Base() {
             which == "dnstt" && found.any { it.state == Finding.OK || it.state == Finding.WARN } -> Triple("DNSTT works on this network", "Use: " + found.filter { it.state == Finding.OK || it.state == Finding.WARN }.sortedBy { it.ms }.joinToString(", ") { it.title }, C.green)
             x == null -> Triple("All fine", "Nothing to fix here.", C.green)
             bad != null -> Triple((if (which == "all") "Here it stops: " else "") + bad.title, bad.help, C.red)
-            else -> Triple(if (which == "all" && x.title == "Ping") "It works, but packets get lost" else x.title, x.help, C.gold)
+            else -> Triple(if (which == "all" && x.title == "Ping") "It works, but packets get lost" else if (works) "It works. One thing: " + x.title else x.title, x.help, C.gold)
         }
         val b = LinearLayout(this); b.orientation = LinearLayout.VERTICAL; b.background = box(C.soft(color), dp(14).toFloat()); b.setPadding(dp(13), dp(11), dp(13), dp(12))
         b.addView(label(head, 14f, color, true)); b.addView(label(text, 13f, C.text).also { it.setPadding(0, dp(3), 0, 0) })

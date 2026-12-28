@@ -154,7 +154,7 @@ class EditActivity : Base() {
         n.proxyHost = host; if (port != null) n.proxyPort = port; if (auth.isNotEmpty()) n.proxyAuth = auth
     }
     /** Is it only a name or an address? */
-    private fun proxyOk() = n.proxyHost.isNotEmpty() && n.proxyPort in 1..65535 && n.proxyHost.none { it.isWhitespace() || it == '/' || it == '@' }
+    private fun proxyOk() = n.proxyHost.isNotEmpty() && n.proxyPort in 1..65535 && n.proxyHost != Node.BAD_PROXY && (Core.isIp(n.proxyHost) || n.proxyHost.none { it.isWhitespace() || it in "/@:[]" })
 
     private fun title(t: String, compact: Boolean = false, highlight: Boolean = false) =
         pane.addView(label(t, 12.5f, if (highlight) C.accent else C.text, true)
@@ -287,6 +287,7 @@ class EditActivity : Base() {
         if (proxyIsOn()) {
             addrPortPair("proxyhost", "Proxy address", n.proxyHost, "proxy.example.com", "proxyport", "Proxy port", n.proxyPort.toString(), highlight = true)
             proxyLogin(false)
+            if (n.sec == "none" && !(n.type == "vless" && n.venc.isNotEmpty() && n.venc != "none")) note(if (n.type == "vmess") "Without TLS the proxy sees which server you use. TLS is safer." else "Without TLS the proxy can read your UUID / password and everything you open. Choose TLS or Reality below, if your server has it.")
         }
     }
 
@@ -381,7 +382,8 @@ class EditActivity : Base() {
             "trojan" -> { field("id", "Password", n.id, highlight = true); drawCover() }
             "ss" -> { field("method", "Method", n.method); field("id", "Password", n.id); field("plugin", "Plugin (SIP003, empty = none; kept for sharing)", n.plugin) }
         }
-        if (n.type !in setOf("ss", "socks", "http")) {
+        if (n.type !in setOf("ss", "socks", "http") || n.type == "ss" && (n.net != "tcp" || n.sec != "none" || ssMore)) {
+            if (n.type == "ss") ssMore = true   // rare: only when this config has it; then all of it can be seen and changed
             beside({ choice("Transport", listOf("tcp" to "TCP", "ws" to "WebSocket", "grpc" to "gRPC", "xhttp" to "XHTTP", "httpupgrade" to "HTTPUpgrade"), n.net) { n.net = it } },
                 // VMess with Reality is rare: offered only when this config has it (then it can be chosen again).
                 { choice("Security", if (n.type == "vmess" && n.sec != "reality" && n.pbk.isEmpty()) listOf("none" to "None", "tls" to "TLS")
@@ -667,6 +669,8 @@ class EditActivity : Base() {
 
     /** This OpenVPN config goes through an HTTP proxy (made with an older version): only then the list offers it. */
     private var ovpnProxy = false
+    /** This Shadowsocks config has a transport or TLS of its own. */
+    private var ssMore = false
 
     /** OpenVPN: name, login (for free .ovpn files from the internet) and the whole file, all editable. */
     private fun drawOvpn() {
@@ -692,6 +696,7 @@ class EditActivity : Base() {
                 proxyLogin(false)
             }
             if (n.way in Node.SSH_TLS_MODES) field("owsni", "SNI", n.sni, hint = "any host, empty = address")
+            if (n.way in Node.SSH_TLS_MODES) toggle("Skip TLS verification", "For a server with its own certificate. OpenVPN checks the server itself too, inside.", n.insecure) { keepOvpn(); n.insecure = it }
             if (n.way in Node.SSH_WS_MODES) {
                 val now = Node.ovpnPayload(n.payload, n.path, n.host)
                 payTypes(Node.OVPN_PAYLOADS, now, n.way in Node.SSH_PROXY_MODES, false) {

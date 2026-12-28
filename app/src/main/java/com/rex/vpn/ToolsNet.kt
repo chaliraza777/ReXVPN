@@ -113,7 +113,7 @@ object ToolsNet {
 
         if (!dnsAnswered) notes += "the DNS test got no answer"
         // a part that did not answer is not "no leak"
-        return if (problems.isEmpty() && (ipCode.isEmpty() || dns.isEmpty() || !dnsAnswered)) {
+        return if (problems.isEmpty() && (ipCode.isEmpty() || serverCode.isEmpty() || dns.isEmpty() || !dnsAnswered)) {
             true to "⚠ Nothing wrong found, but not everything could be checked: " + notes.joinToString("; ")
         } else if (problems.isEmpty()) {
             true to "✅ No leak detected" +

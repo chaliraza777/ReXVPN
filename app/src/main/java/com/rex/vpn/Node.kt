@@ -87,6 +87,13 @@ class Node {
 
     /** VLESS / VMess / Trojan through an HTTP proxy and / or after a payload ([CoverHelper]). mKCP is UDP: neither fits. */
     val covered: Boolean get() = type in COVERED && net != "kcp" && (payload.isNotBlank() || proxyHost.isNotEmpty())
+    private val wantsCover: Boolean get() = type in COVERED && (payload.isNotBlank() || proxyHost.isNotEmpty())
+    /** Why the payload / proxy of this config can not work, "" = it can. Such a config does not connect at all. */
+    val coverWhy: String get() = when {
+        !wantsCover -> ""
+        net == "kcp" -> "Payload and HTTP proxy do not work with mKCP (it is UDP). Choose another transport, or turn them off in the config"
+        proxyHost == BAD_PROXY -> "The HTTP proxy address in this config is wrong. Edit the config and write it again"
+        else -> "" }
     val coverName: String get() = listOfNotNull("Payload".takeIf { payload.isNotBlank() }, "HTTP proxy".takeIf { proxyHost.isNotEmpty() }).joinToString(" + ")
     /** Only the way to the server, for [LayeredSocketFactory]. TLS is not a part of it: that is done by Xray, inside. */
     fun coverNode(): Node = Node().also { x ->
@@ -151,8 +158,8 @@ class Node {
             if (spx.isNotEmpty()) o.put("spx", spx)
             if (extra.isNotEmpty()) o.put("extra", extra)
             if (insecure) o.put("allowInsecure", "1")
-            if (covered && proxyHost.isNotEmpty()) { o.put("proxy", proxyText()); if (proxyAuth.isNotEmpty()) o.put("pauth", proxyAuth) }
-            if (covered && payload.isNotBlank()) o.put("payload", payload)
+            if (wantsCover && proxyHost.isNotEmpty()) { o.put("proxy", proxyText()); if (proxyAuth.isNotEmpty()) o.put("pauth", proxyAuth) }
+            if (wantsCover && payload.isNotBlank()) o.put("payload", payload)
             return "vmess://" + Base64.getEncoder().encodeToString(o.toString().toByteArray())
         }
         if (type == "hy2") {
@@ -249,8 +256,8 @@ class Node {
         if (headerType.isNotEmpty()) q["headerType"] = headerType
         if (seed.isNotEmpty()) q["seed"] = seed
         if (extra.isNotEmpty()) q["extra"] = extra
-        if (covered && proxyHost.isNotEmpty()) { q["proxy"] = proxyText(); if (proxyAuth.isNotEmpty()) q["pauth"] = proxyAuth }
-        if (covered && payload.isNotBlank()) q["payload"] = payload
+        if (wantsCover && proxyHost.isNotEmpty()) { q["proxy"] = proxyText(); if (proxyAuth.isNotEmpty()) q["pauth"] = proxyAuth }
+        if (wantsCover && payload.isNotBlank()) q["payload"] = payload
         val qs = q.entries.joinToString("&") { it.key + "=" + enc(it.value) }
         return "$type://${enc(id)}@${hostPart()}:$port?$qs#$nm"
     }
@@ -510,10 +517,12 @@ class Node {
             return n
         }
 
+        /** Stands in the place of a proxy address that can not be read: the config must not go without its proxy in silence. */
+        const val BAD_PROXY = "wrong-proxy-address"
         private val COVERED = setOf("vless", "vmess", "trojan")
 
         private fun readCover(n: Node, proxy: String, auth: String, payload: String) {
-            if (proxy.isNotEmpty()) proxyParts(proxy)?.let { (a, h, p) -> n.proxyHost = h; n.proxyPort = p ?: 8080; n.proxyAuth = auth.ifEmpty { a } }
+            if (proxy.isNotEmpty()) proxyParts(proxy)?.let { (a, h, p) -> n.proxyHost = h; n.proxyPort = p ?: 8080; n.proxyAuth = auth.ifEmpty { a } } ?: run { n.proxyHost = BAD_PROXY; n.proxyAuth = auth }
             n.payload = payload
         }
 
@@ -948,12 +957,14 @@ class Node {
         fun ovpnRemote(text: String): String? = text.lines().firstOrNull { ovDir(it) == "remote" }?.trim()?.split(Regex("\\s+"))?.getOrNull(1)?.trim('[', ']')?.lowercase()?.ifEmpty { null }
 
         private fun ovpnCa(text: String) = text.substringAfter("<ca>", "").substringBefore("</ca>").filterNot { it.isWhitespace() }
+        /** Does the file say that the other side must be a server? Without it, any user of the same authority could play the server. */
+        private fun checksServer(t: String) = t.lines().any { ovDir(it) in setOf("remote-cert-tls", "remote-cert-eku", "verify-x509-name") }
         private fun ovpnRemotes(text: String) = text.lines().filter { ovDir(it) == "remote" }.mapNotNull { ovpnRemote(it) }.toSet()
 
         /** May the login of the file [old] stay for the file [new]? Yes for the same certificate authority (OpenVPN checks it before
          *  it sends the password) or when it names no other server. Pure, unit-tested. */
         fun ovpnKeepsLogin(old: String, new: String): Boolean = ovpnRemote(old) == null ||
-            ovpnCa(old).let { it.isNotEmpty() && it == ovpnCa(new) } || ovpnRemotes(old).containsAll(ovpnRemotes(new))
+            (checksServer(new) && ovpnCa(old).let { it.isNotEmpty() && it == ovpnCa(new) }) || ovpnRemotes(old).containsAll(ovpnRemotes(new))
 
         /** Goes this file through a proxy of its own? SSL / WebSocket around it does not use that one. */
         fun ovpnOwnProxy(text: String) = text.lines().any { ovDir(it) == "http-proxy" || ovDir(it) == "socks-proxy" }
