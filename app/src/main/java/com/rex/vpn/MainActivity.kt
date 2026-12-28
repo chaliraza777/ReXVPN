@@ -722,8 +722,10 @@ class MainActivity : Base() {
         fun sec(t: String) = items.addView(label(t, 11f, C.muted, true).also { it.setPadding(dp(8), dp(9), 0, dp(2)) })
         sec("Configs")
         item("link", "Subscriptions", "Update, share, edit, delete") { showSubs() }
-        item("bolt", "SSH engine", engineText(), C.green) { pickEngine() }
-        engineSub = ((items.getChildAt(items.childCount - 1) as? ViewGroup)?.getChildAt(1) as? ViewGroup)?.getChildAt(1) as? TextView
+        val er = menuRow("bolt", "SSH engine", engineText(), C.green) { setEngine(if (engine() == "Fast") "Classic" else "Fast") } as LinearLayout
+        engineSub = (er.getChildAt(1) as ViewGroup).getChildAt(1) as TextView
+        engineButton = twoWay("Fast", "Classic", engine()) { setEngine(it) }.also { er.addView(it, lp(WRAP, WRAP)) }
+        items.addView(er, lp(MATCH, WRAP))
         sec("Tools")
         item("globe", "IP + DNS leak test", "IP, country, ISP and DNS", C.green) { myIp() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
@@ -765,7 +767,7 @@ class MainActivity : Base() {
         val o = drawerView ?: return
         val panel = o.getChildAt(0)
         if (open) {
-            drawHead(); engineSub?.text = engineText()
+            drawHead(); showEngine()
             o.visibility = View.VISIBLE
             panel.translationX = -dp(DRAWER_DP).toFloat()
             panel.animate().translationX(0f).setDuration(180).start()
@@ -1439,26 +1441,28 @@ class MainActivity : Base() {
             "socks", "http" -> "link" to C.blue
             else -> "bolt" to C.accent
         }
-        sheet("Add config", EditActivity.PROTOCOLS.map { (t, name) -> look(t).let { (i, c) -> Item(i, name, tint = c) { manual(t) } } }, arrows = true, sub = "Make one: choose the protocol", top = listOf(
+        // the ones used most come first; short names, the form has the long ones
+        val names = listOf("ssh" to "SSH", "dnstt" to "SlowDNS", "vay" to "VayDNS", "slip" to "Slipstream", "ovpn" to "OpenVPN", "wg" to "WireGuard", "hy2" to "Hysteria2", "udp" to "UDP Custom",
+            "vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "SS", "v2dns" to "V2Ray DNS", "socks" to "SOCKS5", "http" to "HTTP")
+        popup("Add config", listOf(
             Item("link", "Subscription") { addSub() },
             Item("paste", "Clipboard", tint = C.green) { importClipboard() },
             Item("qr", "QR code", tint = C.blue) { scanQr() },
-            Item("log", "File", tint = C.gold) { openFile.launch(arrayOf("*/*")) }))
+            Item("log", "File", tint = C.gold) { openFile.launch(arrayOf("*/*")) }), "Choose the protocol",
+            (names + EditActivity.PROTOCOLS.filter { p -> names.none { it.first == p.first } }).map { (t, name) -> look(t).let { (i, c) -> Item(i, name, tint = c) { manual(t) } } })
     }
 
-    /** The side bar's SSH engine row: the engine in use, one tap to change it. */
+    /** The side bar's SSH engine row: Fast | Classic, one tap to change it. */
     private var engineSub: TextView? = null
-    private fun engineText() = if (Store.str(this, "sshengine", "Fast") == "Classic") "Classic · the one from before" else "Fast · full speed"
-    private fun pickEngine() {
-        val o = listOf("Fast", "Classic")
-        AlertDialog.Builder(this).setTitle("SSH engine")
-            .setSingleChoiceItems(arrayOf("Fast (best for almost everybody)", "Classic (if a server does not work)"), o.indexOf(Store.str(this, "sshengine", "Fast")).coerceAtLeast(0)) { d, w ->
-                d.dismiss()
-                if (Store.str(this, "sshengine", "Fast") == o[w]) return@setSingleChoiceItems
-                Store.setStr(this, "sshengine", o[w])
-                toast("SSH engine: " + o[w])
-                applyBar?.changed()
-            }.show()
+    private var engineButton: LinearLayout? = null
+    private fun engine() = if (Store.str(this, "sshengine", "Fast") == "Classic") "Classic" else "Fast"
+    private fun engineText() = if (engine() == "Classic") "The old one" else "Full speed"
+    private fun showEngine() { engineSub?.text = engineText(); engineButton?.paintTwoWay(engine()) }
+    private fun setEngine(e: String) {
+        if (engine() == e) return
+        Store.setStr(this, "sshengine", e)
+        showEngine()
+        applyBar?.changed()
     }
 
     private fun manual(type: String) { startActivity(Intent(this, EditActivity::class.java).putExtra("type", type).putExtra("group", "default")) }

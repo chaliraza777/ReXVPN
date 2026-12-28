@@ -77,6 +77,7 @@ def tap(text, wait=20):
         m = re.search(r'text="[^"]*' + text + r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
         if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); return True
     return False
+def shot(name): open(f"/tmp/out/{name}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 def swipe_away():
     """Like swiping the app away from the recent apps (the VPN goes on)."""
     m = re.search(r"taskId=(\d+): com\.rex\.vpn", sh("am stack list")); sh("am stack remove " + m.group(1)) if m else None; time.sleep(1.5); return bool(m)
@@ -210,7 +211,7 @@ for _ in range(3):
     xml = screen()
     if "Payload" in xml: break
     time.sleep(2)
-m = re.search(r'content-desc="[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+shot("form-ovpn")
 step("OpenVPN form: the payload box is filled in, no path and host", "Payload" in xml and "GET /ws HTTP/1.1[crlf]Host: [host]" in xml and 'text="Path"' not in xml and "Proxy port" in xml and "Payload type" in xml and "There is no /ovpn" in xml, was)
 size = re.findall(r"(\d+)x(\d+)", sh("wm size"))[-1]; top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
 save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)   # the tick at the top right
@@ -223,7 +224,7 @@ for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
         xml = screen()
         if "assword" in xml: break
         time.sleep(2)
-    two = "sername" in xml and "assword" in xml and "sername:password" not in xml
+    shot("form-" + k); two = "sername" in xml and "assword" in xml and "sername:password" not in xml
     top = [(int(a), int(b), int(c), int(d)) for a, b, c, d in re.findall(r'clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)]
     save = max((t for t in top if t[1] < int(size[1]) // 6), key=lambda t: t[2], default=None)
     def who():
@@ -236,7 +237,7 @@ for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
 # A new config: another protocol and back, what was typed is still there (also the other way round)
 def pick(now, to): return tap(now) and (time.sleep(1) or tap(to)) and (time.sleep(1) or True)
 do("edit"); time.sleep(3); ok = tap("vpn.example.com"); sh("input text typed.example.net"); time.sleep(1)
-ok = pick("VLESS", "OpenVPN") and tap("Only if the server") and ok; sh("input text ovname7"); time.sleep(1)
+ok = pick("VLESS", "OpenVPN") and tap("if needed") and ok; sh("input text ovname7"); time.sleep(1)
 ok = pick("OpenVPN .SSL", "VLESS") and ok; a = screen(); ok = pick("VLESS", "OpenVPN") and ok; b = screen()
 step("New config: changing the protocol and back loses nothing", ok and "typed.example.net" in a and "ovname7" in b, f"{ok} {'typed.example.net' in a} {'ovname7' in b}")
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
@@ -245,13 +246,17 @@ def tapd(d):
     m = re.search(r'content-desc="' + d + r'"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', screen())
     if m: a = list(map(int, m.groups())); sh(f"input tap {(a[0] + a[2]) // 2} {(a[1] + a[3]) // 2}"); time.sleep(1.5)
     return bool(m)
-def shot(name): open(f"/tmp/out/{name}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 ok = tapd("Add config"); a = screen(); shot("plus"); ok = tap("Trojan") and ok; time.sleep(2); b = screen()
-step("The + button shows all protocols, one tap opens its form", ok and all(x in a for x in ("Subscription", "QR code", "File", "VLESS", "Hysteria2", "OpenVPN", "SSH (WS")) and "New config" in b and 'text="Trojan"' in b)
+step("The + button shows all protocols, one tap opens its form", ok and all(x in a for x in ("Subscription", "QR code", "File", "VLESS", "Hysteria2", "OpenVPN", "SSH", "UDP Custom", "Slipstream", "V2Ray DNS")) and "New config" in b and 'text="Trojan"' in b)
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
-ok = tapd("Menu"); a = screen(); shot("side"); ok = tap("SSH engine") and ok; time.sleep(1); ok = tap("Classic .if") and ok; time.sleep(1.5); n = len(LOG); c, why = connect("ssh"); cl = logged("SSH engine: classic", n, 3); off()
-ok = tapd("Menu") and ok; b = screen(); ok = tap("SSH engine") and ok; time.sleep(1); ok = tap("Fast .best") and ok; time.sleep(1.5); n = len(LOG); c2, why2 = connect("ssh"); fa = logged("SSH engine: fast", n, 3); off()
-step("Side bar: SSH engine is Fast by itself, Classic and back with one tap", ok and "Fast · full speed" in a and "Classic · the one" in b and c and c2 and cl and fa, f"{ok} classic {bool(cl)} fast {bool(fa)} {why} {why2}")
+ok = tapd("Menu"); a = screen(); shot("side"); ok = tap("Classic") and ok; time.sleep(1.5); a2 = screen(); shot("side-classic"); sh("input keyevent 4"); time.sleep(1); n = len(LOG); c, why = connect("ssh"); cl = logged("SSH engine: classic", n, 3); off()
+ok = tapd("Menu") and ok; b = screen(); ok = tap("Fast") and ok; time.sleep(1.5); sh("input keyevent 4"); time.sleep(1); n = len(LOG); c2, why2 = connect("ssh"); fa = logged("SSH engine: fast", n, 3); off()
+step("Side bar: SSH engine is Fast by itself, Classic and back with one tap", ok and "Full speed" in a and "The old one" in a2 and "The old one" in b and c and c2 and cl and fa, f"{ok} classic {bool(cl)} fast {bool(fa)} {why} {why2}")
+# The same screens in the light theme, as pictures
+if tapd("Menu") and tap("Light theme"):
+    time.sleep(3); tapd("Add config"); shot("light-plus"); sh("input keyevent 4"); time.sleep(1); tapd("Menu"); shot("light-side"); sh("input keyevent 4")
+    for k in ("ssh", "ovpxwt"): do("edit", id=k); time.sleep(3); shot("light-form-" + k)
+    sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); tapd("Menu"); tap("Dark theme"); time.sleep(3)
 for k, want in (("ovtls", "OpenVPN SSL · Connected"), ("ssh", "SSH · Connected")):   # the text of the real card, drawn like Android draws it
     ok, why = connect(k); time.sleep(3); got = do("card"); step(f"The card in the notification bar says: {want}", ok and want in got, got); off()
 # The server was installed again (new SSH keys): connects at once, with both engines
