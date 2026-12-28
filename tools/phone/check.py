@@ -296,6 +296,10 @@ sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
 ok = tapd("Menu"); a = screen(); shot("side"); ok = tap("Classic") and ok; time.sleep(1.5); a2 = screen(); shot("side-classic"); sh("input keyevent 4"); time.sleep(1); n = len(LOG); c, why = connect("ssh"); cl = logged("SSH engine: classic", n, 3); off()
 ok = tapd("Menu") and ok; b = screen(); ok = tap("Fast") and ok; time.sleep(1.5); sh("input keyevent 4"); time.sleep(1); n = len(LOG); c2, why2 = connect("ssh"); fa = logged("SSH engine: fast", n, 3); off()
 step("Side bar: SSH engine is Fast by itself, Classic and back with one tap", ok and "Full speed" in a and "The old one" in a2 and "The old one" in b and c and c2 and cl and fa, f"{ok} classic {bool(cl)} fast {bool(fa)} {why} {why2}")
+# A config made while the VPN runs: the running one stays the chosen one
+connect("ssh"); do("edit"); time.sleep(3); ok = pick("VLESS", "SOCKS5") and tap("vpn.example.com"); sh("input text kept.example.net"); sh("input keyevent 111"); time.sleep(1); ok = tap("Save") and ok; time.sleep(2)
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); ok = tapd("Menu") and ok; a = screen(); sh("input keyevent 4")
+step("A new config made while connected does not take the place of the running one", ok and "● Connected" in a and "(SOCKS5)" not in a, f"{ok} {'● Connected' in a} {'(SOCKS5)' in a}"); off()
 # Side bar -> Network test, on the real network (the VPN is off, then on)
 def nettest(tool, wait=60, **boxes):
     """Open the page, choose the tool, fill the boxes, start; gives back the screen when it is done."""
@@ -303,7 +307,7 @@ def nettest(tool, wait=60, **boxes):
     if not (tapd("Menu") and tap("Network test")): return "did not open"
     time.sleep(2); tapd(tool); time.sleep(1)
     for label, text in boxes.items():
-        xml = screen(); m = re.search(r'text="' + label.replace("_", " ") + r'[^"]*".*?class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml, re.S)
+        xml = screen(); xml = xml[max(0, xml.find("open or not")):]; m = re.search(r'text="' + label.replace("_", " ") + r'[^"]*".*?class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml, re.S)
         if not m: return "no box " + label
         a = list(map(int, m.groups())); sh(f"input tap {a[2] - 30} {(a[1] + a[3]) // 2}"); time.sleep(.7); sh("input keyevent KEYCODE_MOVE_END"); sh("input keyevent " + "67 " * 60); sh(f"input text '{text}'")
     sh("input keyevent 111"); time.sleep(.5)
@@ -311,8 +315,10 @@ def nettest(tool, wait=60, **boxes):
     end = time.time() + wait; xml = ""
     while time.time() < end:
         time.sleep(2); xml = screen()
-        if "Test again" in xml and "Copy report" in xml: break
-    shot("net-" + tool.split()[0].lower()); return re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", xml)
+        if "Test again" in xml and "Testing…" not in xml: break
+    time.sleep(1); xml = screen(); shot("net-" + tool.split()[0].lower())
+    sh("input swipe 500 1500 500 500 300"); time.sleep(1); xml += screen()   # the end of a long result
+    return re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", xml)
 do("go", id="v2"); time.sleep(2); off()
 x = nettest("Test all", 90, Host="10.0.2.2", Port="20001"); step("Network test, all: a config that works", "Open" in x and "It connects, and a website answers" in x, x[-700:])
 x = nettest("Port", Host="10.0.2.2", Port="20999"); step("Network test, port: a closed one is told, with the reason", "nothing listens on port 20999" in x, x[-400:])

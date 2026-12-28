@@ -127,7 +127,9 @@ class MainActivity : Base() {
     private val openFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { u -> u?.let { readUri(it) } }
     private var pendingSave = ""
     private val saveFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { u ->
-        if (u != null) try { contentResolver.openOutputStream(u)?.use { it.write(pendingSave.toByteArray()) }; toast("Saved") } catch (e: Exception) { toast("Could not save: " + (e.message ?: "")) }
+        // Android closed the app while the folder was being chosen: nothing is left to write, and an empty backup would look like a good one
+        if (u != null && pendingSave.isEmpty()) { try { android.provider.DocumentsContract.deleteDocument(contentResolver, u) } catch (e: Exception) { }; toast("Not saved, please try again") }
+        else if (u != null) try { contentResolver.openOutputStream(u)?.use { it.write(pendingSave.toByteArray()) }; toast("Saved") } catch (e: Exception) { toast("Could not save: " + (e.message ?: "")) }
     }
 
     /** A config file (txt, conf, rext…) from the file picker, "Open with" or a share. */

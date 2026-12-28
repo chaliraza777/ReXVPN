@@ -168,7 +168,7 @@ class NetTestActivity : Base() {
         title = tools.first { it.key == tool }.name + (if (host.isEmpty()) "" else " · $host") + " · " + name
         val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.card, dp(16).toFloat(), C.ash, dp(1)); card.setPadding(dp(12), dp(3), dp(12), dp(3))
         out.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
-        val wait = label("Testing…", 13f, C.muted).also { it.setPadding(dp(2), dp(9), 0, dp(9)) }; card.addView(wait)
+        val wait = label("Testing…", 13f, C.muted).also { it.setPadding(dp(2), dp(9), 0, dp(9)) }; card.addView(wait); waiting = wait
         fun live(act: () -> Unit) = runOnUiThread { if (test === t && !isFinishing) act() }
         fun add(x: Finding) { live { found = found + x; if (card.childCount > 1) card.addView(View(this).also { it.setBackgroundColor(C.line) }, card.childCount - 1, lp(MATCH, 1)); card.addView(line(x), card.childCount - 1) } }
         val which = tool; val sni = v["sni"].orEmpty()
@@ -179,7 +179,7 @@ class NetTestActivity : Base() {
                 "more" -> t.more().forEach { add(it) }
                 else -> { val (d, at) = t.dns(host); add(d); if (at != null) one(t, which, host, at, port, sni, card) { add(it) } }
             } } catch (e: Exception) { add(Finding(Finding.BAD, "Test", e.message ?: "failed")) }
-            live { card.removeView(wait); done(); summary(which) }
+            live { done(); summary(which) }
         }.apply { isDaemon = true }.start()
     }
 
@@ -253,7 +253,9 @@ class NetTestActivity : Base() {
         for (r in typed.filter { !it.startsWith("http") }.ifEmpty { (own(net) + known.map { it.ip }).distinct() }) { if (t.stop) return; add(t.dnstt(r, domain)) }
     }
 
-    private fun done() { test?.stop = true; test = null; go.text = "Test again" }
+    private var waiting: View? = null
+    private fun done() { test?.stop = true; test = null; go.text = "Test again"
+        waiting?.let { w -> if (found.isEmpty()) (w as TextView).text = "Stopped" else (w.parent as? LinearLayout)?.removeView(w) }; waiting = null }
 
     // ---------------------------------------------------------------- showing
 

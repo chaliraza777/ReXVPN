@@ -666,6 +666,7 @@ object Core {
             val low = w.lowercase()
             when {
                 low.startsWith("geosite:") -> { if (geo && w.length > 8) doms.add("geosite:" + w.substring(8)) }
+                low.startsWith("regexp:") && !goRegex(w.substring(7)) -> { }   // Xray would not start with it
                 low.startsWith("domain:") || low.startsWith("full:") || low.startsWith("keyword:") || low.startsWith("regexp:") -> doms.add(w)
                 // geoip: (and any other unknown prefix:) is dropped on purpose: only geosite.dat is
                 // downloaded, geoip.dat is not on the phone, and Xray would reject the whole config
@@ -694,6 +695,8 @@ object Core {
         }
         return doms.distinct() to ips.distinct()
     }
+    /** Can Xray (Go) read this pattern? Go knows no look-around and no back references. */
+    private fun goRegex(p: String) = p.isNotEmpty() && Regex("""\(\?[=!<>]|\\[1-9]""").find(p) == null && try { Regex(p); true } catch (e: Exception) { false }
     @Volatile private var geoReady = false
 
     private fun userRules(c: Context, rules: JSONArray) {

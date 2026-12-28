@@ -47,6 +47,10 @@ class ToolsTest {
         assertEquals(listOf("domain:www.mybank.com", "domain:example.com", "domain:ads.example.net"), d)
     }
 
+    @Test fun `a pattern Xray can not read is left out`() {
+        assertEquals(listOf("regexp:\\.sa$", "domain:a.com"), Core.ruleList("regexp:\\.sa$ regexp:([a regexp:(?=x)y regexp: a.com", geo = false).first)
+    }
+
     @Test fun rulesDropEntriesXrayWouldReject() {
         val (d, i) = Core.ruleList("999.1.1.1 1.2.3.0/99 fd00::/8 ::1 [2001:db8::1]:443 geoip:ir", geo = true)
         assertEquals(listOf<String>(), d)
