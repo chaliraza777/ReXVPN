@@ -86,7 +86,7 @@ class NetTestTest {
         assertTrue(r.last().more.contains("•••") && !r.last().more.contains("dTpw"))
         t.respond("a.com:443", "CONNECT", "", Triple("", "127.0.0.1", s.localPort)); assertTrue(got[2], got[2].startsWith("CONNECT a.com:443 HTTP/1.1\r\nHost: a.com:443\r\n"))
         r = t.respond("https://a.com", "GET", "", Triple("", "127.0.0.1", s.localPort)); assertEquals("The proxy says no", r[0].title)
-        assertEquals(Finding.BAD, t.respond("a b", "GET", "", null)[0].state); s.close(); assertEquals("No answer", t.respond("http://$at", "GET", "", null)[0].title)
+        assertEquals(Finding.BAD, t.respond("a b", "GET", "", null)[0].state); s.close(); val gone = ServerSocket(0, 5, lo).let { val p = it.localPort; it.close(); p }; assertEquals("No answer", t.respond("http://127.0.0.1:$gone", "GET", "", null)[0].title)
     }
 
     @Test fun manyPorts() {
@@ -106,6 +106,6 @@ class NetTestTest {
     @Test fun lineSpeed() {
         val (s, got) = web { if ("GET" in it) "HTTP/1.1 200 OK\r\n\r\n".toByteArray() + ByteArray(1_000_000) else ByteArray(0) }
         val d = t.speed(true, 4_000_000, "127.0.0.1", s.localPort, false); assertTrue(d.second in 3_900_000..4_100_000 && d.first > 1); val u = t.speed(false, 4_000_000, "127.0.0.1", s.localPort, false); assertTrue("" + u, u.second in 3_900_000..4_100_000 && u.first > 1)
-        assertTrue(got.any { it.startsWith("GET /__down?bytes=1000000 ") }); s.close(); assertTrue(t.speed(true, 1000, "127.0.0.1", s.localPort, false).first < 0)
+        assertTrue(got.any { it.startsWith("GET /__down?bytes=1000000 ") }); val gone = ServerSocket(0, 5, lo).let { val p = it.localPort; it.close(); p }; assertTrue(t.speed(true, 1000, "127.0.0.1", gone, false).first < 0)
     }
 }
