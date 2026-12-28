@@ -71,4 +71,41 @@ class NetTestTest {
         assertEquals(own, ToolsNet.behind(listOf(Core.TUN_DNS), own)); assertEquals(listOf("9.9.9.9"), ToolsNet.behind(listOf("9.9.9.9"), own))
         assertTrue(ToolsNet.verdict(true, "DE", "DE", ToolsNet.behind(listOf(Core.TUN_DNS), own), own).second.contains("No leak"))
     }
+
+    /** A small web server that keeps what it was asked. */
+    private fun web(answer: (String) -> ByteArray): Pair<ServerSocket, MutableList<String>> { val s = ServerSocket(0, 50, lo); val got = java.util.Collections.synchronizedList(mutableListOf<String>())
+        thread(isDaemon = true) { while (true) { val c = s.accept(); thread(isDaemon = true) { try { c.use { val i = c.getInputStream(); val b = StringBuilder(); while (!b.endsWith("\r\n\r\n")) { val x = i.read(); if (x < 0) break; b.append(x.toChar()) }; got.add(b.toString()); c.getOutputStream().write(answer(b.toString())); c.getOutputStream().flush(); if ("POST /__up" in b) while (i.read(ByteArray(65536)) >= 0) { } } } catch (e: Exception) { } } } }
+        return s to got }
+
+    @Test fun responseChecker() {
+        val (s, got) = web { "HTTP/1.1 301 Moved\r\nServer: gws\r\nLocation: /x\r\n\r\nhello".toByteArray() }; val at = "127.0.0.1:" + s.localPort
+        var r = t.respond("http://$at/a?b=1", "GET", "Host: custom.com\nX-Online-Host: b.com\nrubbish", null)
+        assertEquals("HTTP/1.1 301 Moved", r[0].title); assertTrue(r[0].detail.contains("another address")); assertTrue(got[0].startsWith("GET /a?b=1 HTTP/1.1\r\nHost: custom.com\r\nX-Online-Host: b.com\r\n")); assertFalse(got[0].contains("rubbish"))
+        assertEquals("Server: gws\nLocation: /x", r[2].more); assertEquals("and 5 bytes after them", r[2].detail)
+        r = t.respond("a.com", "POST", "", Triple("u:p", "127.0.0.1", s.localPort)); assertTrue(got[1], got[1].startsWith("POST http://a.com/ HTTP/1.1\r\nHost: a.com\r\n")); assertTrue(got[1].contains("Proxy-Authorization: Basic dTpw\r\n") && got[1].contains("Content-Length: 0"))
+        assertTrue(r.last().more.contains("•••") && !r.last().more.contains("dTpw"))
+        t.respond("a.com:443", "CONNECT", "", Triple("", "127.0.0.1", s.localPort)); assertTrue(got[2], got[2].startsWith("CONNECT a.com:443 HTTP/1.1\r\nHost: a.com:443\r\n"))
+        r = t.respond("https://a.com", "GET", "", Triple("", "127.0.0.1", s.localPort)); assertEquals("The proxy says no", r[0].title)
+        assertEquals(Finding.BAD, t.respond("a b", "GET", "", null)[0].state); s.close(); assertEquals("No answer", t.respond("http://$at", "GET", "", null)[0].title)
+    }
+
+    @Test fun manyPorts() {
+        assertEquals(listOf(22, 80, 443, 444, 445), NetTest.portList("22, 80 443-445")); assertEquals(listOf<Int>(), NetTest.portList(" ")); for (x in listOf("a", "0", "70000", "9-3", "5-")) assertNull(x, NetTest.portList(x)); assertEquals(40, NetTest.portList("1-60000")!!.size)
+        val s = ServerSocket(0, 5, lo); thread(isDaemon = true) { while (true) { val c = s.accept(); try { c.getOutputStream().write("SSH-2.0-Test\r\n".toByteArray()) } catch (e: Exception) { } } }
+        val gone = ServerSocket(0, 5, lo).let { val p = it.localPort; it.close(); p }
+        val f = t.ports(lo, listOf(s.localPort, gone)); assertEquals("1 of 2 open: " + s.localPort, f.detail); assertTrue(f.more, f.more.contains("OPEN · SSH-2.0-Test") && f.more.contains("$gone  closed"))
+        assertEquals("Open · it says: SSH-2.0-Test", t.port(lo, s.localPort, hear = 1000).detail)
+    }
+
+    @Test fun recordsAndHops() {
+        val q = NetTest.query("a.com", 15, 7); val p = byteArrayOf(0xC0.toByte(), 12); val r = q + p + byteArrayOf(0, 15, 0, 1, 0, 0, 0, 60, 0, 7, 0, 10, 2, 'm'.code.toByte(), 'x'.code.toByte()) + p + p + byteArrayOf(0, 16, 0, 1, 0, 0, 14, 16, 0, 3, 2, 'h'.code.toByte(), 'i'.code.toByte()); r[7] = 2
+        assertEquals(listOf("MX  mx.a.com (10)  · 60 s", "TXT  hi  · 60 min"), NetTest.read(r)); assertEquals(1, NetTest.read(r.copyOf(r.size - 1)).size); NetTest.read(byteArrayOf(1))
+        assertEquals("10.0.0.1" to false, NetTest.hop("PING x\nFrom 10.0.0.1: icmp_seq=1 Time to live exceeded")); assertEquals("1.1.1.1" to true, NetTest.hop("64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=3 ms")); assertNull(NetTest.hop("PING x (1.1.1.1)\n1 packets transmitted"))
+    }
+
+    @Test fun lineSpeed() {
+        val (s, got) = web { if ("GET" in it) "HTTP/1.1 200 OK\r\n\r\n".toByteArray() + ByteArray(1_000_000) else ByteArray(0) }
+        val d = t.speed(true, 4_000_000, "127.0.0.1", s.localPort, false); assertTrue(d.second in 3_900_000..4_100_000 && d.first > 1); val u = t.speed(false, 4_000_000, "127.0.0.1", s.localPort, false); assertTrue("" + u, u.second in 3_900_000..4_100_000 && u.first > 1)
+        assertTrue(got.any { it.startsWith("GET /__down?bytes=1000000 ") }); s.close(); assertTrue(t.speed(true, 1000, "127.0.0.1", s.localPort, false).first < 0)
+    }
 }
