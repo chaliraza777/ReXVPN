@@ -71,7 +71,7 @@ class NetTest(private val way: Way) {
         val got = java.util.concurrent.ConcurrentHashMap<Int, Finding>(); val next = java.util.concurrent.atomic.AtomicInteger()
         (1..8).map { Thread { while (!stop) { val p = l.getOrNull(next.getAndIncrement()) ?: break; got[p] = port(at, p, 3000, 500) } }.apply { isDaemon = true; start() } }.forEach { it.join(60_000) }
         val open = l.filter { got[it]?.state == Finding.OK }
-        val more = l.filter { got.containsKey(it) }.joinToString("\n") { p -> val x = got[p]!!; "$p  " + (NAMES[p]?.let { "($it)  " } ?: "") + (if (x.state == Finding.OK) x.detail.replaceFirst("Open · it says: ", "OPEN · ").replaceFirst("Open", "OPEN") + " · ${x.ms} ms" else if (x.detail.startsWith("Closed")) "closed" else "no answer") }
+        val more = l.filter { got.containsKey(it) }.joinToString("\n") { p -> val x = got[p]!!; "$p  " + (NAMES[p]?.let { "($it)  " } ?: "") + (if (x.state == Finding.OK) "OPEN" + x.detail.removePrefix("Open").replaceFirst("it says: ", "") + " · ${x.ms} ms" else if (x.detail.startsWith("Closed")) "closed" else "no answer") }
         return if (open.isEmpty()) Finding(Finding.BAD, "Ports", "None of ${l.size} is open", -1, "\"closed\" = the server is there, but nothing listens. \"no answer\" = a firewall drops it, or the server is off.", more)
         else Finding(Finding.OK, "Ports", "${open.size} of ${l.size} open: " + open.joinToString(", "), -1, "", more)
     }
@@ -257,8 +257,10 @@ class NetTest(private val way: Way) {
         else Finding(Finding.OK, "Records of $name", "from $server", more = l.joinToString("\n"))
     }
 
-    /** Speed of the line itself, against Cloudflare: ([down], Mbps, and the ping while it is full). At most [most] bytes and 8 s. */
-    fun speed(down: Boolean, most: Long, host: String = "speed.cloudflare.com", port: Int = 443, tls: Boolean = true): Triple<Double, Long, Int> {
+    /** What the speed server said instead of sending data. */
+    @Volatile var refusal = ""
+    /** Speed of the line itself, against a public server: ([down], Mbps, and the ping while it is full). At most [most] bytes and 8 s. */
+    fun speed(down: Boolean, most: Long, host: String = "speed.cloudflare.com", port: Int = 443, tls: Boolean = true, path: String = "/__down?bytes=%d"): Triple<Double, Long, Int> {
         val at = way.look(host).let { l -> l.firstOrNull { it !is Inet6Address } ?: l.first() }
         val sum = java.util.concurrent.atomic.AtomicLong(); val t0 = System.nanoTime(); val end = t0 + 8_000_000_000L
         val mark = java.util.concurrent.atomic.AtomicReference<Pair<Long, Long>>(null); val last = java.util.concurrent.atomic.AtomicLong(t0)
@@ -268,7 +270,7 @@ class NetTest(private val way: Way) {
         val l = (1..4).map { Thread { try {
             val raw = way.tcp(); socks.add(raw); raw.connect(InetSocketAddress(at, port), 5000); raw.soTimeout = 5000
             val s = if (tls) handshake(raw, host, port).first else raw; val b = ByteArray(32768); val o = s.getOutputStream()
-            if (down) { o.write("GET /__down?bytes=$each HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0\r\nConnection: close\r\n\r\n".toByteArray()); o.flush(); val i = s.getInputStream(); if (" 200" !in head(i).lines().first()) return@Thread; while (more()) { val n = i.read(b); if (n < 0) break; count(n) } }
+            if (down) { o.write("GET ${path.replace("%d", each.toString())} HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36\r\nReferer: https://$host/\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray()); o.flush(); val i = s.getInputStream(); val h = head(i).lines().first().trim(); if (" 200" !in h) { refusal = h; return@Thread }; while (more()) { val n = i.read(b); if (n < 0) break; count(n) } }
             else { o.write("POST /__up HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0\r\nContent-Type: application/octet-stream\r\nContent-Length: $each\r\nConnection: close\r\n\r\n".toByteArray()); var left = each; while (more() && left > 0) { val n = minOf(left, b.size.toLong()).toInt(); o.write(b, 0, n); left -= n; count(n) }; o.flush() }
         } catch (e: Exception) { } }.apply { isDaemon = true; start() } }
         val pings = mutableListOf<Int>()

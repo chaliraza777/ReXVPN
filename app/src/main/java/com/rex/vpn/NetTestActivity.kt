@@ -282,7 +282,7 @@ class NetTestActivity : Base() {
         val last = got.filter { it.value.second }.keys.minOrNull(); val far = last ?: got.keys.maxOrNull() ?: 0
         val lines = (1..far).joinToString("\n") { i -> got[i]?.let { (a, me, ms) -> "$i  $a  $ms ms" + if (me) "  ← the server" else "" } ?: "$i  silent" }
         add(when {
-            last != null -> Finding(Finding.OK, "Route to $host", "$last hops", more = lines)
+            last != null -> Finding(Finding.OK, "Route to $host", if (last == 1) "1 hop" else "$last hops", more = lines)
             far == 0 -> Finding(Finding.WARN, "Route to $host", "Nobody on the way answers", -1, "Your network hides the way. That is common on mobile data and says nothing about the server.")
             else -> Finding(Finding.WARN, "Route to $host", "Seen up to hop $far, silent after that", -1, "The server or a firewall in front of it does not answer a ping. If the port test says open, all is well.", lines)
         })
@@ -292,9 +292,10 @@ class NetTestActivity : Base() {
         val one = InetAddress.getByName("1.1.1.1"); val calm = (1..5).mapNotNull { if (t.stop) null else t.port(one, 443, 2000).ms.takeIf { it > 0 } }.sorted().let { if (it.isEmpty()) -1 else it[it.size / 2] }
         fun part(down: Boolean) { if (t.stop) return
             val name = if (down) "Download" else "Upload"
-            val (mbps, bytes, busy) = try { t.speed(down, if (down) 60_000_000L else 20_000_000L) } catch (e: Exception) { Triple(-1.0, 0L, -1) }
+            val (mbps, bytes, busy) = try {
+                t.speed(down, if (down) 60_000_000L else 20_000_000L).let { if (down && it.first < 0 && !t.stop) t.speed(true, 60_000_000L, "proof.ovh.net", path = "/files/100Mb.dat") else it } } catch (e: Exception) { Triple(-1.0, 0L, -1) }
             if (t.stop) return
-            add(if (mbps < 0) Finding(Finding.BAD, name, "No answer from speed.cloudflare.com", -1, "There is no internet on this network, or it blocks the test server.")
+            add(if (mbps < 0) Finding(Finding.BAD, name, "The test servers send nothing" + (if (t.refusal.isEmpty()) "" else " (${t.refusal})"), -1, "There is no internet on this network, or it blocks the test server.")
                 else Finding(Finding.OK, name, (if (mbps < 10) "%.1f".format(java.util.Locale.US, mbps) else Math.round(mbps).toString()) + " Mbps · used " + Store.size(bytes)))
             if (mbps > 0 && busy > 0 && calm > 0) add(if (busy - calm > 150) Finding(Finding.WARN, "Ping while it loads", "$busy ms, alone $calm ms", -1, "While something loads, games and calls on this line wait. Game mode helps for what goes through the VPN; the rest is up to the router.") else Finding(Finding.OK, "Ping while it loads", "$busy ms, alone $calm ms")) }
         part(true); part(false)
@@ -333,12 +334,22 @@ class NetTestActivity : Base() {
 
     private fun col(s: Int) = when (s) { Finding.OK -> C.green; Finding.WARN -> C.gold; Finding.BAD -> C.red; else -> C.muted }
 
+    /** The details of one line. Long ones show their beginning; a tap opens all of it. The report always has everything. */
+    private fun details(all: String): View {
+        val l = all.lines(); val short = l.take(7).joinToString("\n") { if (it.length > 130) it.take(130) + "…" else it }
+        val b = LinearLayout(this); b.orientation = LinearLayout.VERTICAL; b.background = box(C.row, dp(9).toFloat()); b.setPadding(dp(9), dp(6), dp(9), dp(7))
+        val t = label(if (short == all) all else short, 11.5f, C.text).also { it.setTextIsSelectable(true); it.setLineSpacing(dp(2).toFloat(), 1f) }; b.addView(t)
+        if (short != all) { var open = false; fun say() = if (open) "Show less" else "Show all" + (if (l.size > 7) " (${l.size})" else "")
+            b.addView(label(say(), 12f, C.accent, true).also { m -> m.setPadding(0, dp(6), dp(10), dp(2)); m.setOnClickListener { open = !open; t.text = if (open) all else short; m.text = say() } }) }
+        return b
+    }
+
     private fun line(x: Finding): View {
         val r = LinearLayout(this); r.gravity = if (x.more.isEmpty()) Gravity.CENTER_VERTICAL else Gravity.TOP; r.setPadding(0, dp(8), 0, dp(8))
         r.addView(iconBox(when (x.state) { Finding.OK -> "check"; Finding.BAD -> "close"; Finding.WARN -> "info"; else -> "right" }, col(x.state), 26))
         val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.setPadding(dp(10), 0, dp(6), 0)
         c.addView(label(x.title, 14f, C.text, true)); c.addView(label(x.detail, 12f, C.muted).also { it.setTextIsSelectable(true); if (x.detail.isEmpty()) it.visibility = View.GONE })
-        if (x.more.isNotEmpty()) c.addView(label(x.more, 11.5f, C.text).also { it.setTextIsSelectable(true); it.background = box(C.row, dp(9).toFloat()); it.setPadding(dp(9), dp(6), dp(9), dp(7)); it.setLineSpacing(dp(2).toFloat(), 1f) }, lp(MATCH, WRAP).also { it.topMargin = dp(5) })
+        if (x.more.isNotEmpty()) c.addView(details(x.more), lp(MATCH, WRAP).also { it.topMargin = dp(5) })
         r.addView(c, lp(0, WRAP, 1f))
         if (x.ms > 0) r.addView(label("${x.ms} ms", 13f, col(x.state), true))
         return r

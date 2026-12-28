@@ -91,10 +91,10 @@ class NetTestTest {
 
     @Test fun manyPorts() {
         assertEquals(listOf(22, 80, 443, 444, 445), NetTest.portList("22, 80 443-445")); assertEquals(listOf<Int>(), NetTest.portList(" ")); for (x in listOf("a", "0", "70000", "9-3", "5-")) assertNull(x, NetTest.portList(x)); assertEquals(40, NetTest.portList("1-60000")!!.size)
-        val s = ServerSocket(0, 5, lo); thread(isDaemon = true) { while (true) { val c = s.accept(); try { c.getOutputStream().write("SSH-2.0-Test\r\n".toByteArray()) } catch (e: Exception) { } } }
+        val s = ServerSocket(0, 5, lo); thread(isDaemon = true) { while (true) { val c = s.accept(); try { c.getOutputStream().write("SSH-2.0-Open\r\n".toByteArray()) } catch (e: Exception) { } } }
         val gone = ServerSocket(0, 5, lo).let { val p = it.localPort; it.close(); p }
-        val f = t.ports(lo, listOf(s.localPort, gone)); assertEquals("1 of 2 open: " + s.localPort, f.detail); assertTrue(f.more, f.more.contains("OPEN · SSH-2.0-Test") && f.more.contains("$gone  closed"))
-        assertEquals("Open · it says: SSH-2.0-Test", t.port(lo, s.localPort, hear = 1000).detail)
+        val f = t.ports(lo, listOf(s.localPort, gone)); assertEquals("1 of 2 open: " + s.localPort, f.detail); assertTrue(f.more, f.more.contains("OPEN · SSH-2.0-Open") && f.more.contains("$gone  closed"))
+        assertEquals("Open · it says: SSH-2.0-Open", t.port(lo, s.localPort, hear = 1000).detail)
     }
 
     @Test fun recordsAndHops() {

@@ -317,7 +317,7 @@ def nettest(tool, wait=60, **boxes):
         time.sleep(2); xml = screen()
         if "Test again" in xml and "Testing…" not in xml: break
     time.sleep(1); xml = screen(); shot("net-" + tool.split()[0].lower())
-    sh("input swipe 500 1500 500 500 300"); time.sleep(1); xml += screen()   # the end of a long result
+    for _ in range(3): sh("input swipe 500 1500 500 500 300"); time.sleep(1); xml += screen()   # the end of a long result
     return re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", xml)
 do("go", id="v2"); time.sleep(2); off()
 x = nettest("Test all", 90, Host="10.0.2.2", Port="20001"); step("Network test, all: a config that works", "Open" in x and "It connects, and a website answers" in x, x[-700:])
@@ -329,7 +329,7 @@ connect("ssh"); x = nettest("DNSTT", 90, Tunnel_domain="t.test.lan", Resolvers="
 x = nettest("Response", Address="http://www.google.com/", Own_headers="X-Test:1"); step("Network test, response checker: status, times, headers and what was sent", "HTTP/1.1 200" in x and "Headers (" in x and "What was sent" in x and "X-Test:1" in x, x[-900:])
 x = nettest("Port", Host="10.0.2.2", Ports="20001,20022,20999"); step("Network test, several ports: open, what it says, closed", "2 of 3 open" in x and "SSH-2.0" in x and "20999  closed" in x, x[-500:])
 x = nettest("Route", 100, Host="10.0.2.2"); step("Network test, route: reaches the server", "Route to 10.0.2.2" in x and "the server" in x, x[-400:])
-x = nettest("Speed", 60); step("Network test, speed: download and upload", "Download" in x and "Upload" in x and "Mbps" in x, x[-400:])
+x = nettest("Speed", 60); step("Network test, speed: download and upload", "Download" in x and "Upload" in x and len(re.findall(r"\d Mbps", x)) >= 2, x[-400:])
 x = nettest("Ping", Host="10.0.2.2"); step("Network test, ping: average, jitter and loss", "jitter" in x and "loss" in x, x[-400:])
 x = nettest("IPv6 / UDP"); step("Network test, IPv6 and UDP", "UDP" in x and "QUIC" in x and "IPv6" in x, x[-400:])
 # The same screens in the light theme, as pictures
