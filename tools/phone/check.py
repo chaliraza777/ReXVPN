@@ -300,6 +300,10 @@ step("Side bar: SSH engine is Fast by itself, Classic and back with one tap", ok
 connect("ssh"); do("edit"); time.sleep(3); ok = pick("VLESS", "SOCKS5") and tap("vpn.example.com"); sh("input text kept.example.net"); sh("input keyevent 111"); time.sleep(1); ok = tap("Save") and ok; time.sleep(2)
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); ok = tapd("Menu") and ok; a = screen(); sh("input keyevent 4")
 step("A new config made while connected does not take the place of the running one", ok and "● Connected" in a and "(SOCKS5)" not in a, f"{ok} {'● Connected' in a} {'(SOCKS5)' in a}"); off()
+# A config whose proxy address can not be read must not go straight to the server
+do("add", id="badpx", b64=base64.b64encode((open("/tmp/srv/v2.link").read().strip().split("#")[0] + "&proxy=10.0.2.2%3A99999#BADPX").encode()).decode())
+n = len(LOG); do("go", id="badpx"); time.sleep(4); told = logged("proxy address in this config is wrong", n, 10); up = logged(": Connected", n, 3)
+step("A config with a wrong proxy address says so and does not go without the proxy", told and not up, f"told {told} connected {up}"); off()
 # Side bar -> Network test, on the real network (the VPN is off, then on)
 def nettest(tool, wait=60, **boxes):
     """Open the page, choose the tool, fill the boxes, start; gives back the screen when it is done."""

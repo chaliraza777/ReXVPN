@@ -760,7 +760,7 @@ class MainActivity : Base() {
         val st = drawerHead ?: return
         st.removeAllViews()
         val n = selectedProfile?.node
-        val (t, col) = when (Core.state) { Core.ON -> "● Connected" to 0xFF7CF5BE.toInt(); Core.CONNECTING -> "● Connecting…" to 0xFFFFD98A.toInt(); Core.BLOCKED -> "🛡 Blocked · kill switch" to 0xFFF0B44C.toInt(); else -> "○ Not connected" to C.onAccent }
+        val (t, col) = when (Core.state) { Core.ON -> (if (Core.partly) "● Connected · only some addresses" else "● Connected") to 0xFF7CF5BE.toInt(); Core.CONNECTING -> "● Connecting…" to 0xFFFFD98A.toInt(); Core.BLOCKED -> "🛡 Blocked · kill switch" to 0xFFF0B44C.toInt(); else -> "○ Not connected" to C.onAccent }
         st.addView(label(t, 13f, col, true))
         st.addView(label(n?.name?.ifEmpty { "No name" } ?: "No config selected", 13.5f, C.onAccent, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
         if (n != null) st.addView(label(n.label + (if (Core.state == Core.ON) "  ·  " + Store.size(Core.sessRx + Core.sessTx) else ""), 11f, 0xCCFFFFFF.toInt()))
@@ -1268,6 +1268,7 @@ class MainActivity : Base() {
         pillTotal.text = "TOTAL  " + size(total.toDouble())
     }
 
+    private var partTold = -1
     private fun drawState(force: Boolean = false) {
         // Runs on every core/log event: bail out cheaply when nothing visible changed
         // (no Store.selected decrypt, no row rebuild, no spinner restart per log line).
@@ -1319,6 +1320,7 @@ class MainActivity : Base() {
                 fab.contentDescription = "Disconnect"
                 status.text = "Connected"
                 timerChip.visibility = View.VISIBLE
+                if (Core.partly && partTold != Core.sessNo) { partTold = Core.sessNo; android.widget.Toast.makeText(this, "This server takes only some addresses into the VPN. Everything else goes out directly.", android.widget.Toast.LENGTH_LONG).show() }
             }
         }
         if (drawerView?.visibility == View.VISIBLE) drawHead()
@@ -1940,7 +1942,7 @@ class MainActivity : Base() {
                 ToolsNet.behind(cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress } ?: listOf(), Core.dns(this))
             } catch (e: Exception) { listOf<String>() }
             val sel = selectedProfile ?: Store.selected(this)
-            val serverCode = sel?.let { flagCode(it, it.node) }
+            val serverCode = sel?.let { p -> flagCode(p, p.node) ?: p.node?.takeIf { !it.locked && viaTunnel }?.let { Geo.lookupCode(it.addr) } }
             val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.countryCode, serverCode, dnsServers, Core.dns(this), r.dnsEgressIp.isNotEmpty())
             val ok = vOk
             val failed = connected && r.ip.isEmpty()   // no answer is not "no leak"

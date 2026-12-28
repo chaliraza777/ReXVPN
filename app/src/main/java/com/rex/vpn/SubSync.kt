@@ -90,22 +90,20 @@ object SubSync {
         return g.name + ": " + nodes.size + " config(s)" + if (changed) " · your chosen config is no longer in it, picked the first one" else ""
     }
 
-    /** Short lists that were not taken: subscription → (the list, when). In memory only. */
-    private val shortSeen = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
-
-    /** A panel with a problem can send 1 config of 50: most configs would be gone for good. Such a list is taken only
+    /** A panel with a problem can send 1 config of 50: the others would be gone for good. The list that was not taken (its number, when) is remembered. Such a list is taken only
      *  when it comes again: at once by the update button, by itself after 6 hours. */
     private fun tooShort(c: Context, g: Group, nodes: List<Node>, auto: Boolean): Boolean {
         val had = Store.profiles(c).count { it.group == g.id }
         val now = System.currentTimeMillis()
         val list = nodes.map { it.name + "|" + it.addr + ":" + it.port }.sorted().hashCode()
-        val before = shortSeen[g.id]?.takeIf { it.first == list }
-        if (g.updated == 0L || !looksCut(had, nodes.size) || (before != null && (!auto || now - before.second > 6 * 3600_000L))) { shortSeen.remove(g.id); return false }
-        if (before == null) shortSeen[g.id] = list to now
+        val key = "short_" + g.id; val was = Store.str(c, key, "").split('@')
+        val before = was.getOrNull(1)?.toLongOrNull()?.takeIf { was[0] == "$list" }
+        if (g.updated == 0L || !looksCut(had, nodes.size) || (before != null && (!auto || now - before > 6 * 3600_000L))) { if (was.size == 2) Store.setStr(c, key, ""); return false }
+        if (before == null) Store.setStr(c, key, "$list@$now")
         return true
     }
     /** Pure, unit-tested. */
-    internal fun looksCut(had: Int, got: Int) = had >= 4 && got * 2 <= had
+    internal fun looksCut(had: Int, got: Int) = had >= 4 && got * 3 <= had * 2
 
     /** Why a finished download must not be saved, or null. [nowUrl] = the subscription's link now
      *  (null = deleted meanwhile). Pure, unit-tested. */

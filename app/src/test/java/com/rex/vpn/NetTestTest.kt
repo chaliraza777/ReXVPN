@@ -108,4 +108,15 @@ class NetTestTest {
         val d = t.speed(true, 4_000_000, "127.0.0.1", s.localPort, false); assertTrue(d.second in 3_900_000..4_100_000 && d.first > 1); val u = t.speed(false, 4_000_000, "127.0.0.1", s.localPort, false); assertTrue("" + u, u.second in 3_900_000..4_100_000 && u.first > 1)
         assertTrue(got.any { it.startsWith("GET /__down?bytes=1000000 ") }); val gone = ServerSocket(0, 5, lo).let { val p = it.localPort; it.close(); p }; assertTrue(t.speed(true, 1000, "127.0.0.1", gone, false).first < 0)
     }
+
+    @Test fun noLoginInTheReport() {
+        val m = "Server: x\nSet-Cookie: a=1; b\nAuthorization: Basic abc\nX-Api-Key: k\nAccept: */*"
+        val r = NetTest.report(listOf("h"), listOf(Finding(Finding.OK, "Headers", "", more = m)))
+        for (x in listOf("a=1", "abc", "k\n")) assertFalse(x, r.contains(x)); assertTrue(r.contains("Set-Cookie: •••") && r.contains("Accept: */*") && r.contains("Server: x"))
+    }
+
+    @Test fun stopEndsItAtOnce() {
+        val s = ServerSocket(0, 5, lo); val n = NetTest(Way()); thread(isDaemon = true) { Thread.sleep(400); n.cancel() }; val t0 = System.nanoTime()
+        assertEquals("No answer", n.respond("http://127.0.0.1:${s.localPort}", "GET", "", null)[0].title); assertTrue((System.nanoTime() - t0) / 1e9 < 3); s.close()
+    }
 }

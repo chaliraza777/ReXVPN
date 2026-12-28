@@ -356,7 +356,7 @@ class TunService : VpnService() {
         if (n == null) { Core.log(if (open) "No config selected" else "The phone's secure storage does not open your configs right now. They are safe: try again in a moment, or restart the phone"); if (alive(g)) shutdown(null); return }
         Core.name = n.displayName
         Core.runningLink = Store.profiles(this).firstOrNull { it.id == p.id }?.link ?: p.link   // after the pin check, which may save a new link
-        Core.runningId = p.id
+        Core.runningId = p.id; Core.partly = false
         Core.quiet = false
         Core.live = Store.flag(this, "live", false)
         setMask(n)
@@ -449,6 +449,8 @@ class TunService : VpnService() {
 
     /** One full start: VPN interface (kept across retries), local engine if the config needs one, Xray. */
     private fun connectOnce(g: Int, n: Node) {
+        // never straight to the server when the config says "through a proxy": the server would see the phone's own address
+        if (n.coverWhy.isNotEmpty()) throw Fatal(n.coverWhy)
         if (n.type == "ovpn") { ovpnUp(g, n); return }
         val fd = synchronized(lock) {
             if (!alive(g)) throw Stopped()
@@ -723,9 +725,14 @@ class TunService : VpnService() {
             if (s.routes.isEmpty()) b.addRoute("0.0.0.0", 0)
             for ((a, p) in s.routes) try { b.addRoute(a, p) } catch (e: Exception) { Core.log("OpenVPN: route $a/$p skipped") }
             for ((a, p) in s.routes6) try { b.addRoute(a, p) } catch (e: Exception) { }
-            val all = Ovpn.allTraffic(s)
+            val all = Ovpn.allTraffic(s); if (!first) Core.partly = !all
             if (all && s.ip6.isNotEmpty()) try { b.addRoute("::", 0) } catch (e: Exception) { }   // an IPv6 address but no way for all IPv6: it stays in the VPN, never beside it
-            if (!all && !first) Core.log("Note: this OpenVPN server takes only some addresses into the VPN. Everything else goes out directly")
+            if (!all && !first) {
+                Core.log("Note: this OpenVPN server takes only some addresses into the VPN. Everything else goes out directly")
+                // its own DNS server is reached through the VPN too, also when it did not send a route for it
+                for (d in ovDns(s)) if (Core.inside(d)) try { b.addRoute(d, if (d.contains(':')) 128 else 32) } catch (e: Exception) { }
+                    else Core.log("Note: the server gives $d as DNS. Websites' names are asked there directly, like everything else outside the VPN")
+            }
             for (d in if (first) listOf(Core.TUN_DNS) else ovDns(s)) try { b.addDnsServer(d) } catch (e: Exception) { }
             if (s.domain.isNotEmpty()) try { b.addSearchDomain(s.domain) } catch (e: Exception) { }
             apps(b)
@@ -1163,6 +1170,7 @@ class TunService : VpnService() {
                 if (Core.state == Core.ON) notifySpeed()
                 k += secs
                 if (k % (if (awake) 30 else 120) < secs) saveUsage(g)   // it writes every config again: rarely while nobody looks
+                if (k % 30 < secs && !Store.flag(this, "wakelock", true)) releaseWakeLock()   // switched off while connected
                 if (k % 300 < secs && Core.state == Core.ON && hasNet) acquireWakeLock()   // keeps it past its 12 hours
                 // live ping: ⚡ in the log (every 2 s, written to the log), or Game mode (every 4 s, shown only)
                 val game = Core.game(this)

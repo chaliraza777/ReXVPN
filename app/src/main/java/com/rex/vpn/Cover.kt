@@ -51,6 +51,7 @@ internal class CoverHelper(private val c: Context, private val n: Node, private 
 
     private fun carry(s: Socket) {
         val ours = try { !dead && LocalSocks.mine(s) } finally { door.release() }
+        if (live.size >= MOST) { close(s); return }   // each one needs two threads: more would end the app
         if (!ours) { close(s); return }   // some other app: it gets nothing, and nothing goes to the server
         val f = layers(true)
         val stop = { close(s); f.cut() }
@@ -71,6 +72,8 @@ internal class CoverHelper(private val c: Context, private val n: Node, private 
     }
 
     companion object {
+        /** Connections at the same time. */
+        private const val MOST = 500
         fun pump(i: java.io.InputStream, o: java.io.OutputStream) {
             val b = ByteArray(64 shl 10)
             try { while (true) { val k = i.read(b); if (k < 0) break; o.write(b, 0, k); o.flush() } } catch (e: Exception) { }
@@ -86,23 +89,24 @@ internal class CoverHelper(private val c: Context, private val n: Node, private 
         /** Another network, or the address did not answer: look the name up again. */
         fun forget() = seen.clear()
 
-        /** Run [work] with a port on 127.0.0.1 that takes one connection and brings it to the server the way this config goes
-         *  (for reading the server's certificate). */
-        fun <R> once(n: Node, work: (Int) -> R): R {
-            val srv = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))
-            srv.soTimeout = 10_000
-            val f = LayeredSocketFactory(n.coverNode(), true, plain = true, proxyTakesPayload = true)
-            Thread {
-                try {
-                    srv.accept().use { s ->
-                        val w = f.createSocket(n.addr, n.port)
-                        Thread { pump(s.getInputStream(), w.getOutputStream()); f.cut() }.apply { isDaemon = true }.start()
-                        pump(w.getInputStream(), s.getOutputStream())
-                    }
-                } catch (e: Exception) { }
-                f.cut()
-            }.apply { isDaemon = true }.start()
-            try { return work(srv.localPort) } finally { try { srv.close() } catch (e: Exception) { }; f.cut() }
+        /** The SHA-256 of the server's certificate, read the way this config goes. No port is opened for it: another app on the
+         *  phone could use such a port. The certificate is only read here; Xray then accepts exactly this one. */
+        fun certificate(n: Node): String {
+            val f = LayeredSocketFactory(n.coverNode(), true, deadline = System.nanoTime() / 1_000_000 + 20_000, plain = true, proxyTakesPayload = true)
+            try {
+                val w = f.createSocket(n.addr, n.port); w.soTimeout = 10_000
+                val sni = n.sni.ifEmpty { n.host.ifEmpty { n.addr } }
+                val ctx = javax.net.ssl.SSLContext.getInstance("TLS")
+                ctx.init(null, arrayOf<javax.net.ssl.TrustManager>(object : javax.net.ssl.X509TrustManager {
+                    override fun checkClientTrusted(c: Array<out java.security.cert.X509Certificate>?, a: String?) {}
+                    override fun checkServerTrusted(c: Array<out java.security.cert.X509Certificate>?, a: String?) {}
+                    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = arrayOf()
+                }), null)
+                val s = ctx.socketFactory.createSocket(w, sni, n.port, true) as javax.net.ssl.SSLSocket
+                if (!Core.isIp(sni)) try { s.sslParameters = s.sslParameters.also { it.serverNames = listOf(javax.net.ssl.SNIHostName(sni)) } } catch (e: IllegalArgumentException) { }
+                s.startHandshake()
+                return java.security.MessageDigest.getInstance("SHA-256").digest(s.session.peerCertificates[0].encoded).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
+            } finally { f.cut() }
         }
     }
 }

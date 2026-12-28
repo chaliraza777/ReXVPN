@@ -26,7 +26,7 @@ class CoverTest {
             val v = m.viaLocal(80); assertEquals("127.0.0.1", v.addr); assertEquals(m.id, v.id)
             m.payload = ""; m.proxyHost = ""; assertEquals(before, m.toLink())   // both off = the old link again
         }
-        val k = Node.parse("vless://$u@a.com:443?type=kcp")!!; k.payload = "X"; assertFalse(k.covered); assertFalse(k.toLink().contains("payload"))
+        val k = Node.parse("vless://$u@a.com:443?type=kcp")!!; k.payload = "X"; assertFalse(k.covered); assertTrue(k.coverWhy.isNotEmpty())
         val s = Node.parse("rexssh://wsproxy/u:p@a.com:80?proxy=p.com:8080&payload=GET#S")!!; assertEquals("", s.proxyAuth); assertFalse(s.toLink().contains("pauth"))
         s.proxyAuth = "x:y"; assertEquals("x:y", Node.parse(s.toLink())!!.proxyAuth); assertFalse(s.covered)
         val o = Node.ovpnConf(Node.ovpnWithWay("client\nremote a.com 1194\n<ca>\nA\n</ca>\n", "proxy", "a.com", 1194, "", "", "", true, "p.com", 8080, "", "x:y"), "")!!; assertEquals("x:y", o.proxyAuth)
@@ -97,5 +97,12 @@ class CoverTest {
         val s = server(2) { k, _ -> if (k == 1) "HTTP/1.1 404 Not Found\r\n\r\n" else ok }
         val n = node("127.0.0.1", s.localPort, null, "GET / HTTP/1.1[crlf]Host: bug[crlf][crlf]GET /x HTTP/1.1[crlf]Host: [host][crlf][crlf]")
         assertTrue(talk(n) >= 1400); val t = talk(n); assertTrue("$t ms", t < 500)
+    }
+
+    @Test fun aWrongProxyNeverMeansNoProxy() {
+        val l = "vless://11111111-2222-3333-4444-555555555555@a.com:443?security=tls&type=ws&path=%2Fv"
+        for (bad in listOf("p.com:99999", "a b", "p.com/x")) { val n = Node.parse(l + "&payload=GET&proxy=" + Node.enc(bad))!!; assertTrue(bad, n.covered && n.coverWhy.contains("proxy address")); assertTrue(Node.parse(n.toLink())!!.coverWhy.isNotEmpty()) }
+        assertEquals("", Node.parse("$l&proxy=p.com%3A80")!!.coverWhy); assertEquals("", Node.parse(l)!!.coverWhy)
+        val k = Node.parse(l.replace("type=ws", "type=kcp") + "&proxy=p.com%3A80&payload=X")!!; assertTrue(k.coverWhy.contains("mKCP")); assertEquals("p.com", Node.parse(k.toLink())!!.proxyHost)
     }
 }

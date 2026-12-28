@@ -48,7 +48,7 @@ class ToolsTest {
     }
 
     @Test fun `a pattern Xray can not read is left out`() {
-        assertEquals(listOf("regexp:\\.sa$", "domain:a.com"), Core.ruleList("regexp:\\.sa$ regexp:([a regexp:(?=x)y regexp: a.com", geo = false).first)
+        assertEquals(listOf("regexp:\\.sa$", "domain:a.com"), Core.ruleList("regexp:\\.sa$ regexp:([a regexp:(?=x)y regexp: regexp:a++b regexp:\\Rx a.com", geo = false).first)
     }
 
     @Test fun rulesDropEntriesXrayWouldReject() {
