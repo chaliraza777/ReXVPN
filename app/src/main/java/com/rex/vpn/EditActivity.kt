@@ -40,6 +40,10 @@ class EditActivity : Base() {
         // refuse by the saved link itself, never fall through to a fresh editable config.
         if (n.locked || (p != null && Lock.isLockedLink(p.link))) { toast("Locked config: it can't be edited"); finish(); return }
         group = p?.group ?: (intent.getStringExtra("group") ?: "default")
+        intent.getStringExtra("payload")?.let { x ->   // from the payload generator: it stands in the form, saved is only with Save
+            if (savedInstanceState == null && !n.takePayload(x, intent.getStringExtra("proxy")?.let { Node.proxyParts(it) }?.let { (a, h, q) -> Triple(a, h, q ?: 8080) }))
+                toast(if (n.type == "ovpn") "Choose WebSocket under Connection first, then paste the payload" else "This config takes no payload")
+        }
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -272,7 +276,7 @@ class EditActivity : Base() {
                     proxyOn = !on
                     if (on) { offProxy = n.proxyHost to n.proxyAuth; n.proxyHost = ""; n.proxyAuth = "" } else { n.proxyHost = offProxy.first; n.proxyAuth = offProxy.second }
                     if (!on && n.payload == Node.PAYLOADS.values.first()) n.payload = Node.CONNECT_PAYLOAD
-                    else if (on && n.payload == Node.CONNECT_PAYLOAD) n.payload = Node.PAYLOADS.values.first()
+                    else if (on && n.payload in Node.CONNECTS) n.payload = Node.PAYLOADS.values.first()
                 }
                 draw()
             }
@@ -298,7 +302,7 @@ class EditActivity : Base() {
     /** The list of ready payloads; anything else is "Own": written or pasted into the box below. */
     private fun payTypes(list: Map<String, String>, now: String, proxy: Boolean, compact: Boolean, set: (String) -> Unit) {
         val l = list.map { it.value to it.key }.toMutableList()
-        if (proxy) l.add(0, Node.CONNECT_PAYLOAD to "CONNECT (for a proxy)")
+        if (proxy) l.addAll(0, Node.CONNECTS.toList())
         if (l.none { it.first == now }) l.add(now to "Own")
         choice("Payload type", l, now, compact) { set(it) }
     }

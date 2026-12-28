@@ -84,6 +84,7 @@ class CoverTest {
     @Test fun payloadForTheProxy() {
         val p = server(1) { _, r -> if (r.startsWith("CONNECT my.server:80 ") && r.contains("Basic dTpw")) ok else "HTTP/1.1 403 Forbidden\r\n\r\n" }
         talk(node("my.server", 80, p, connect, "u:p")); talk(node("my.server", 80, p, "[raw][crlf]Host: x[crlf][crlf]", "u:p")); assertEquals(2, asked.size)
+        for (c in Node.CONNECTS.keys) talk(node("my.server", 80, p, c, "u:p")); assertEquals(3, Node.CONNECTS.size); assertEquals(5, asked.size)
         // a CONNECT that is refused is not sent a second time to the server behind
         asked.clear(); assertThrows(java.io.IOException::class.java) { talk(node("no.server", 80, p, connect, "u:p")) }; assertEquals(1, asked.size)
     }

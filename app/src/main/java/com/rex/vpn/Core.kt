@@ -581,6 +581,22 @@ object Core {
         best
     } catch (e: Exception) { -1 }
 
+    /** Try [n] for real, quietly: (ms, "") or (-1, the full reason). For the payload generator; nothing is saved. */
+    fun tryOut(c: Context, n: Node): Pair<Int, String> {
+        val why = n.coverWhy; if (why.isNotEmpty()) return -1 to why
+        helperSlots.acquire()
+        var h: Helper? = null
+        return try {
+            env(c)
+            if (n.covered && n.sec == "tls" && n.insecure) n.pcs = CoverHelper.certificate(n)
+            h = Helper.of(c, n, true) ?: return -1 to "this config takes no payload"
+            h.start()
+            val ms = libv2ray.Libv2ray.measureOutboundDelay(config(c, n, false, h.port), testUrl(c)).toInt()
+            if (ms > 0) ms to "" else -1 to "The way opens, but no website answers through it"
+        } catch (e: Throwable) { -1 to maskText((e.message ?: e.javaClass.simpleName).take(220), logSecrets(n)) }
+        finally { try { h?.stop() } catch (e: Throwable) { }; helperSlots.release() }
+    }
+
     private val helperSlots = java.util.concurrent.Semaphore(2)
 
     /** DNS tunnels and UDP Custom: start the engine for a moment (quietly), measure through it, stop it. */

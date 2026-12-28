@@ -730,6 +730,7 @@ class MainActivity : Base() {
         items.addView(er, lp(MATCH, WRAP))
         sec("Tools")
         item("pulse", "Network test", "Host, DNS, port, ping, SNI", C.accent) { startActivity(Intent(this, NetTestActivity::class.java)) }
+        item("edit", "Payload generator", "SSH, V2Ray, OpenVPN, CDN", C.gold) { startActivity(Intent(this, PayloadActivity::class.java)) }
         item("globe", "IP + DNS leak test", "IP, country, ISP and DNS", C.green) { myIp() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
         item("tile", "Add Rex Toggle", "Shortcut on the home screen", C.green) { pinRexToggle() }

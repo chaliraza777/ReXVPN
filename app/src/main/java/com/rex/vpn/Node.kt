@@ -87,6 +87,15 @@ class Node {
 
     /** VLESS / VMess / Trojan through an HTTP proxy and / or after a payload ([CoverHelper]). mKCP is UDP: neither fits. */
     val covered: Boolean get() = type in COVERED && net != "kcp" && (payload.isNotBlank() || proxyHost.isNotEmpty())
+    /** This config with another payload, and another [proxy] (login, host, port) when there is one. False = its kind takes none. */
+    fun takePayload(p: String, proxy: Triple<String, String, Int>?): Boolean {
+        if (type !in COVERED && type != "ssh" && (type != "ovpn" || way.isEmpty())) return false
+        if (proxy != null) { proxyAuth = proxy.first; proxyHost = proxy.second; proxyPort = proxy.third }
+        payload = p
+        if (type == "ssh") { val (_, tls, px) = sshParts(sshMode); sshMode = sshModeFor(true, tls, proxy != null || px); path = "/"; host = "" }
+        if (type == "ovpn") { val (_, tls, px) = sshParts(way); way = sshModeFor(true, tls, proxy != null || px); sshMode = way; path = ""; host = "" }
+        return true
+    }
     private val wantsCover: Boolean get() = type in COVERED && (payload.isNotBlank() || proxyHost.isNotEmpty())
     /** Why the payload / proxy of this config can not work, "" = it can. Such a config does not connect at all. */
     val coverWhy: String get() = when {
@@ -998,6 +1007,8 @@ class Node {
         val PAYLOADS: Map<String, String> = payloads("/")
         /** Asks a proxy for the way to the server. */
         const val CONNECT_PAYLOAD = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"
+        /** The same in other words: some proxies want one of these. */
+        val CONNECTS = linkedMapOf(CONNECT_PAYLOAD to "CONNECT (for a proxy)", Payload.make(Payload.Make("proxy", alive = true, agent = true)) to "CONNECT, keep alive", "CONNECT [host_port] HTTP/1.0[crlf][crlf]" to "CONNECT, short (HTTP/1.0)")
 
         private fun payloads(path: String): Map<String, String> {
             val h = "[crlf]Host: [host][crlf]Upgrade: websocket[crlf]"; val g = "GET $path HTTP/1.1$h"
@@ -1005,7 +1016,8 @@ class Node {
                 "Browser" to g + "Connection: Upgrade[crlf]User-Agent: [ua][crlf][crlf]",
                 "Full WebSocket" to g + "Connection: Upgrade[crlf]Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf][crlf]",
                 "Full address" to "GET ws://[host]$path HTTP/1.1" + h + "Connection: Upgrade[crlf][crlf]",
-                "Split" to "GET $path HTTP/1.1[crlf]Host: [host][crlf][split]Upgrade: websocket[crlf][crlf]")
+                "Split" to "GET $path HTTP/1.1[crlf]Host: [host][crlf][split]Upgrade: websocket[crlf][crlf]",
+                "CDN (Cloudflare)" to Payload.make(Payload.Make("cdn", path = path, key = true, agent = true)))
         }
 
         /** What the Payload box of an OpenVPN config shows: its own payload, or the request made from path and host. Pure, unit-tested. */

@@ -300,6 +300,27 @@ step("Side bar: SSH engine is Fast by itself, Classic and back with one tap", ok
 connect("ssh"); do("edit"); time.sleep(3); ok = pick("VLESS", "SOCKS5") and tap("vpn.example.com"); sh("input text kept.example.net"); sh("input keyevent 111"); time.sleep(1); ok = tap("Save") and ok; time.sleep(2)
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); ok = tapd("Menu") and ok; a = screen(); sh("input keyevent 4")
 step("A new config made while connected does not take the place of the running one", ok and "● Connected" in a and "(SOCKS5)" not in a, f"{ok} {'● Connected' in a} {'(SOCKS5)' in a}"); off()
+# Side bar -> Payload generator: the payload is made, tried with the real config, and put into its form
+def paygen(k, *taps):
+    do("go", id=k); time.sleep(2); off(); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
+    if not (tapd("Menu") and tap("Payload generator")): return "did not open"
+    time.sleep(2)
+    for t in taps: tap(t, 5); time.sleep(1)
+    shot("pay-" + k); x = screen()
+    for _ in range(4):
+        if "Test with" in x or "Test again" in x: break
+        sh("input swipe 500 1500 500 800 300"); time.sleep(1); x = screen()
+    if not (tap("Test with", 3) or tap("Test again", 3)): return "no test button"
+    end = time.time() + 45
+    while time.time() < end:
+        time.sleep(2); x = screen()
+        if "It works" in x or "does not work" in x: break
+    shot("pay-done-" + k); return re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)
+x = paygen("cv4"); step("Payload generator: CONNECT through the proxy of a VLESS config works", "It works" in x and "CONNECT" in x, x[-600:])
+x = paygen("cv4", "Keep alive", "User agent"); step("Payload generator: CONNECT with keep alive and user agent works", "It works" in x and "Proxy-Connection" in x, x[-600:])
+x = paygen("sshws"); step("Payload generator: SSH WebSocket works", "It works" in x and "websocket" in x, x[-600:])
+x = paygen("sshws", "CDN"); step("Payload generator: the CDN payload works", "It works" in x and "Sec-WebSocket-Key" in x, x[-600:])
+ok = tap("Use in my config", 5); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN (Cloudflare)" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
 # A config whose proxy address can not be read must not go straight to the server
 do("add", id="badpx", b64=base64.b64encode((open("/tmp/srv/v2.link").read().strip().split("#")[0] + "&proxy=10.0.2.2%3A99999#BADPX").encode()).decode())
 n = len(LOG); do("go", id="badpx"); time.sleep(4); told = logged("proxy address in this config is wrong", n, 10); up = logged(": Connected", n, 3)

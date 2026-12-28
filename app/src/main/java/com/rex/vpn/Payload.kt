@@ -57,6 +57,29 @@ object Payload {
         return out.filter { it.text.isNotEmpty() }
     }
 
+    /** What the payload generator's switches say. [to]: "proxy" (a CONNECT for an HTTP proxy), "server" (your own server) or "cdn" (Cloudflare and others). */
+    class Make(val to: String, val method: String = "GET", val path: String = "/", val host: String = "", val upgrade: Boolean = true, val key: Boolean = false, val alive: Boolean = false,
+               val agent: Boolean = false, val full: Boolean = false, val old: Boolean = false, val cut: String = "", val extra: String = "")
+
+    /** Payload text out of the switches. Pure, unit-tested. */
+    fun make(m: Make): String {
+        val proxy = m.to == "proxy"; val host = m.host.trim().ifEmpty { "[host]" }
+        val path = m.path.trim().let { if (it.startsWith("/")) it else "/$it" }.replace(" ", "%20")
+        val first = if (proxy) "CONNECT [host_port]" else m.method + " " + (if (m.full) (if (m.upgrade) "ws://" else "http://") + host else "") + path
+        val h = mutableListOf("Host: " + if (proxy) "[host_port]" else host)
+        if (!proxy && m.upgrade) { h.add("Upgrade: websocket"); h.add("Connection: Upgrade") } else if (m.alive && !proxy) h.add("Connection: Keep-Alive")
+        if (proxy && m.alive) h.add("Proxy-Connection: Keep-Alive")
+        if (!proxy && m.upgrade && m.key) { h.add("Sec-WebSocket-Version: 13"); h.add("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==") }
+        if (m.agent) h.add("User-Agent: [ua]")
+        // own headers win over ours
+        val own = m.extra.lines().map { it.trim() }.filter { it.indexOf(':') > 0 }; val names = own.map { it.substringBefore(':').trim().lowercase() }
+        if (!proxy && m.method in setOf("POST", "PUT", "PATCH") && !m.upgrade && "content-length" !in names) h.add("Content-Length: 0")
+        val all = h.filter { it.substringBefore(':').lowercase() !in names } + own
+        val b = StringBuilder(first + " HTTP/" + (if (m.old) "1.0" else "1.1") + "[crlf]")
+        all.forEachIndexed { i, l -> b.append(l).append("[crlf]"); if (i == 0 && m.cut.isNotEmpty()) b.append("[${m.cut}]") }
+        return b.append("[crlf]").toString()
+    }
+
     /** [line] put in after the first line of a request. */
     fun withLine(request: String, line: String): String { val i = request.indexOf('\n', request.indexOfFirst { it != '\r' && it != '\n' }.coerceAtLeast(0)); return if (i < 0) request else request.substring(0, i + 1) + line + request.substring(i + 1) }
 
