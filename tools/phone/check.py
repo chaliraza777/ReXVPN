@@ -320,7 +320,8 @@ x = paygen("cv4"); step("Payload generator: CONNECT through the proxy of a VLESS
 x = paygen("cv4", "Keep alive", "User agent"); step("Payload generator: CONNECT with keep alive and user agent works", "It works" in x and "Proxy-Connection" in x, x[-600:])
 x = paygen("sshws"); step("Payload generator: SSH WebSocket works", "It works" in x and "websocket" in x, x[-600:])
 x = paygen("sshws", "CDN"); step("Payload generator: the CDN payload works", "It works" in x and "Sec-WebSocket-Key" in x, x[-600:])
-ok = tap("Use in my config", 5); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN (Cloudflare)" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
+x = paygen("sshws", "CDN", "2 requests"); step("Payload generator: the CDN payload with 2 requests works", "It works" in x and "cdn-cgi/trace" in x, x[-600:])
+ok = tap("Use in my config", 5); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN, 2 requests" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
 # A config whose proxy address can not be read must not go straight to the server
 do("add", id="badpx", b64=base64.b64encode((open("/tmp/srv/v2.link").read().strip().split("#")[0] + "&proxy=10.0.2.2%3A99999#BADPX").encode()).decode())
 n = len(LOG); do("go", id="badpx"); time.sleep(4); told = logged("proxy address in this config is wrong", n, 10); up = logged(": Connected", n, 3)

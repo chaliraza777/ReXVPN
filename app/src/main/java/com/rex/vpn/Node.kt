@@ -1017,7 +1017,8 @@ class Node {
                 "Full WebSocket" to g + "Connection: Upgrade[crlf]Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf][crlf]",
                 "Full address" to "GET ws://[host]$path HTTP/1.1" + h + "Connection: Upgrade[crlf][crlf]",
                 "Split" to "GET $path HTTP/1.1[crlf]Host: [host][crlf][split]Upgrade: websocket[crlf][crlf]",
-                "CDN (Cloudflare)" to Payload.make(Payload.Make("cdn", path = path, key = true, agent = true)))
+                "CDN (Cloudflare)" to Payload.make(Payload.Make("cdn", path = path, key = true, agent = true)),
+                "CDN, 2 requests" to Payload.make(Payload.Make("cdn", path = path, key = true, agent = true, twice = true)))
         }
 
         /** What the Payload box of an OpenVPN config shows: its own payload, or the request made from path and host. Pure, unit-tested. */

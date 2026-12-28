@@ -17,7 +17,7 @@ import android.widget.TextView
 class PayloadActivity : Base() {
     private var kind = "ssh"; private var to = "server"
     private var method = "GET"; private var cut = ""
-    private var upgrade = true; private var key = false; private var alive = false; private var agent = false; private var full = false; private var old = false
+    private var upgrade = true; private var key = false; private var alive = false; private var agent = false; private var full = false; private var old = false; private var twice = false
     private val v = HashMap<String, String>(); private val f = HashMap<String, EditText>()
     private lateinit var pane: LinearLayout
     private var result: TextView? = null; private var shown: TextView? = null; private var said: TextView? = null; private var tryIt: TextView? = null
@@ -43,10 +43,10 @@ class PayloadActivity : Base() {
     override fun onDestroy() { trying++; super.onDestroy() }
 
     /** The switches that fit where the payload goes. */
-    private fun preset() { method = "GET"; cut = ""; full = false; old = false; upgrade = to != "proxy"; key = to == "cdn"; agent = to == "cdn"; alive = false; v["path"] = if (kind == "ovpn") "/ovpn" else "/" }
+    private fun preset() { method = "GET"; cut = ""; full = false; old = false; twice = false; upgrade = to != "proxy"; key = to == "cdn"; agent = to == "cdn"; alive = false; v["path"] = if (kind == "ovpn") "/ovpn" else "/" }
 
     private fun keep() { for ((k, e) in f) v[k] = e.text.toString() }
-    private fun text() = Payload.make(Payload.Make(to, method, v["path"].orEmpty(), v["host"].orEmpty(), upgrade, key, alive, agent, full, old, cut, v["extra"].orEmpty()))
+    private fun text() = Payload.make(Payload.Make(to, method, v["path"].orEmpty(), v["host"].orEmpty(), upgrade, key, alive, agent, full, old, cut, v["extra"].orEmpty(), twice))
     private fun proxy() = v["proxy"].orEmpty().trim().let { x -> if (to != "proxy" || x.isEmpty()) null else Node.proxyParts(x)?.let { (a, h, p) -> Triple(a, h, p ?: 8080) } }
 
     private fun row(l: List<Pair<String, String>>, now: String, set: (String) -> Unit) {
@@ -104,10 +104,11 @@ class PayloadActivity : Base() {
         val l = ArrayList<Triple<String, Boolean, () -> Unit>>()
         if (to != "proxy") { l.add(Triple("WebSocket", upgrade) { upgrade = !upgrade }); l.add(Triple("WS key", key && upgrade) { key = !(key && upgrade); if (key) upgrade = true }) }
         if (to == "proxy" || !upgrade) l.add(Triple("Keep alive", alive) { alive = !alive })
-        l.add(Triple("User agent", agent) { agent = !agent }); if (to != "proxy") l.add(Triple("Full address", full) { full = !full }); l.add(Triple("HTTP/1.0", old) { old = !old })
+        l.add(Triple("User agent", agent) { agent = !agent }); if (to != "proxy") l.add(Triple("Full address", full) { full = !full }); l.add(Triple("HTTP/1.0", old) { old = !old }); if (to == "cdn") l.add(Triple("2 requests", twice) { twice = !twice })
         for (part in l.chunked(3)) { val r = LinearLayout(this)
             for (i in 0 until 3) r.addView(part.getOrNull(i)?.let { (t, on, go) -> option(t, on, true) { keep(); go(); draw() } } ?: View(this), lp(0, WRAP, 1f).also { if (i > 0) it.marginStart = dp(6) })
             pane.addView(r, lp(MATCH, WRAP).also { it.topMargin = dp(6) }) }
+        if (to == "cdn" && twice) note("First a test page that Cloudflare answers itself, then the real request on the same connection. Both on your own domain. Only for Cloudflare.")
         if (to == "proxy") pane.addView(choose("Sent in parts", cut, CUTS) { cut = it })
         pane.addView(cell("extra", "Own headers (one on each line, may be empty)", "X-Online-Host: your.domain.com")); f["extra"]?.let { it.isSingleLine = false; it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_MULTI_LINE; it.minLines = 2; it.gravity = Gravity.TOP or Gravity.START }
 
