@@ -98,6 +98,7 @@ dropbearkey -t ed25519 -f db1 > /dev/null; dropbearkey -t ecdsa -f db2 > /dev/nu
 python3 "$GITHUB_WORKSPACE/tools/phone/combos.py" /tmp/srv
 echo "rexssh://ssh/rexu:rexpass1@10.0.2.2:20022?insecure=1#SSH" > ssh.link
 nohup python3 "$GITHUB_WORKSPACE/tools/phone/wsssh.py" > /tmp/out/wsssh.log 2>&1 &
+sudo ip addr add 44.128.0.8/32 dev lo; (sleep 2; exec sudo python3 -u "$GITHUB_WORKSPACE/tools/phone/dnsd.py") > /tmp/out/dnsd.log 2>&1 &
 sudo ip addr add 44.128.0.7/32 dev lo   # only reachable through a VPN server on this machine
 nohup python3 "$GITHUB_WORKSPACE/tools/phone/udpgw.py" > /tmp/out/udpgw.log 2>&1 &
 echo "rexssh://wstls/rexu:rexpass1@10.0.2.2:20443?path=/&insecure=1#SSHWST" > sshwst.link

@@ -28,6 +28,12 @@ class TestRx : BroadcastReceiver() {
                     v?.findViewById<android.widget.TextView>(c.resources.getIdentifier("n_text", "id", c.packageName))?.text?.toString() ?: "?" })
             }
             "flag" -> { Store.setFlag(c, x("k"), x("v") == "1"); say("flag") }
+            "leak" -> Thread { // new
+                val r = ToolsNet.leak(true, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass, Core.dns(c)); val cm = c.getSystemService(android.net.ConnectivityManager::class.java) // new
+                val vpn = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true } // new
+                val d = ToolsNet.behind(cm.getLinkProperties(vpn)?.dnsServers?.mapNotNull { it.hostAddress } ?: listOf(), Core.dns(c)) // new
+                say("leak " + ToolsNet.verdict(true, r.countryCode, r.countryCode, d, Core.dns(c), r.dnsEgressIp.isNotEmpty()).second + " dns=" + d + " seen=" + r.dnsEgressIp) // new
+            }.start() // new
             "num" -> say("num " + String.format("%.1f", 1.5))
             "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id").ifEmpty { null }).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
             "link" -> say("link " + Store.profiles(c).firstOrNull { it.id == x("id") }?.node?.let { it.extra.lines().lastOrNull { l -> l.startsWith("# cover") } })

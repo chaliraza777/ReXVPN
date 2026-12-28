@@ -727,6 +727,7 @@ class MainActivity : Base() {
         engineButton = twoWay("Fast", "Classic", engine()) { setEngine(it) }.also { er.addView(it, lp(WRAP, WRAP)) }
         items.addView(er, lp(MATCH, WRAP))
         sec("Tools")
+        item("pulse", "Network test", "Host, DNS, port, ping, SNI", C.accent) { startActivity(Intent(this, NetTestActivity::class.java)) }
         item("globe", "IP + DNS leak test", "IP, country, ISP and DNS", C.green) { myIp() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
         item("tile", "Add Rex Toggle", "Shortcut on the home screen", C.green) { pinRexToggle() }
@@ -1927,14 +1928,14 @@ class MainActivity : Base() {
         }
         toast("Checking IP + DNS…")
         bg {
-            val r = ToolsNet.leak(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass)
+            val r = ToolsNet.leak(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass, Core.dns(this))
             // DNS servers on the active (VPN or underlying) network, as Android reports them
             val dnsServers = try {
                 val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
                 val net = if (connected) cm.allNetworks.firstOrNull {
                     cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true
                 } ?: cm.activeNetwork else cm.activeNetwork
-                cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress } ?: listOf()
+                ToolsNet.behind(cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress } ?: listOf(), Core.dns(this))
             } catch (e: Exception) { listOf<String>() }
             val sel = selectedProfile ?: Store.selected(this)
             val serverCode = sel?.let { flagCode(it, it.node) }
