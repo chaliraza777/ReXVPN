@@ -64,6 +64,7 @@ class Node {
     var proxyHost = ""          // ssh proxy modes: HTTP proxy host
     var proxyPort = 8080        // ssh proxy modes: HTTP proxy port
     var payload = ""            // ssh: optional custom HTTP payload template ([crlf], [host_port], ...)
+    var proxyAuth = ""          // login of the HTTP proxy, user:password (empty = none)
     var wsRaw = false           // ssh ws modes: raw SSH after the upgrade headers (no WebSocket framing)
     var hostKey = ""            // ssh: pinned host-key fingerprint (SHA256:...), empty = pin on first use
     var respStatus = ""         // ssh payload: expected response status, e.g. "200 Connection established"; empty = any 101/200
@@ -82,7 +83,17 @@ class Node {
     }
 
     /** Where the phone itself connects to: an OpenVPN config behind an HTTP proxy often has 127.0.0.1 as its address (the server behind the proxy). */
-    private val behindProxy get() = type == "ovpn" && way in SSH_PROXY_MODES && proxyHost.isNotEmpty()
+    private val behindProxy get() = (type == "ovpn" && way in SSH_PROXY_MODES || covered) && proxyHost.isNotEmpty()
+
+    /** VLESS / VMess / Trojan through an HTTP proxy and / or after a payload ([CoverHelper]). mKCP is UDP: neither fits. */
+    val covered: Boolean get() = type in COVERED && net != "kcp" && (payload.isNotBlank() || proxyHost.isNotEmpty())
+    val coverName: String get() = listOfNotNull("Payload".takeIf { payload.isNotBlank() }, "HTTP proxy".takeIf { proxyHost.isNotEmpty() }).joinToString(" + ")
+    /** Only the way to the server, for [LayeredSocketFactory]. TLS is not a part of it: that is done by Xray, inside. */
+    fun coverNode(): Node = Node().also { x ->
+        x.type = "ssh"; x.addr = addr; x.port = port; x.id = id; x.sshMode = sshModeFor(payload.isNotBlank(), false, proxyHost.isNotEmpty())
+        x.payload = if (payload.isNotBlank()) payload else ""; x.proxyHost = proxyHost; x.proxyPort = proxyPort; x.proxyAuth = proxyAuth; x.lock = lock; x.lockBlob = lockBlob
+    }
+    private fun proxyText() = (if (proxyHost.contains(':') && !proxyHost.startsWith("[")) "[$proxyHost]" else proxyHost) + ":" + proxyPort
     val frontAddr: String get() = if (behindProxy) proxyHost else addr
     val frontPort: Int get() = if (behindProxy) proxyPort else port
 
@@ -100,7 +111,7 @@ class Node {
         val t = mapOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks")[type] ?: type
         val n = if (net == "tcp" || net == "raw") "" else " " + net.uppercase()
         val s = when (sec) { "tls" -> " + TLS"; "reality" -> " + Reality"; else -> if (type == "vless" && venc != "none" && venc.isNotEmpty()) " + Encryption" else if (type == "vless" || type == "trojan") " · no TLS" else "" }
-        return "($t$n$s)"
+        return "($t$n$s" + (if (covered) " + $coverName" else "") + ")"
     }
 
     /** Back to a share link (vless://, vmess://, trojan://, ss://). */
@@ -116,6 +127,7 @@ class Node {
             if (sni.isNotEmpty()) q["sni"] = sni
             if (pcs.isNotEmpty()) q["pcs"] = pcs
             if (payload.isNotEmpty()) q["payload"] = payload
+            if (proxyHost.isNotEmpty() && proxyAuth.isNotEmpty()) q["pauth"] = proxyAuth
             if (respStatus.isNotEmpty()) q["resp"] = respStatus
             if (respPos == "pre_request") q["rpos"] = respPos
             if (wsRaw) q["raw"] = "1"
@@ -139,6 +151,8 @@ class Node {
             if (spx.isNotEmpty()) o.put("spx", spx)
             if (extra.isNotEmpty()) o.put("extra", extra)
             if (insecure) o.put("allowInsecure", "1")
+            if (covered && proxyHost.isNotEmpty()) { o.put("proxy", proxyText()); if (proxyAuth.isNotEmpty()) o.put("pauth", proxyAuth) }
+            if (covered && payload.isNotBlank()) o.put("payload", payload)
             return "vmess://" + Base64.getEncoder().encodeToString(o.toString().toByteArray())
         }
         if (type == "hy2") {
@@ -235,6 +249,8 @@ class Node {
         if (headerType.isNotEmpty()) q["headerType"] = headerType
         if (seed.isNotEmpty()) q["seed"] = seed
         if (extra.isNotEmpty()) q["extra"] = extra
+        if (covered && proxyHost.isNotEmpty()) { q["proxy"] = proxyText(); if (proxyAuth.isNotEmpty()) q["pauth"] = proxyAuth }
+        if (covered && payload.isNotBlank()) q["payload"] = payload
         val qs = q.entries.joinToString("&") { it.key + "=" + enc(it.value) }
         return "$type://${enc(id)}@${hostPart()}:$port?$qs#$nm"
     }
@@ -489,8 +505,23 @@ class Node {
             n.seed = j.optString("seed")
             n.pbk = j.optString("pbk"); n.sid = j.optString("sid"); n.spx = j.optString("spx")
             n.extra = j.opt("extra")?.takeIf { it != JSONObject.NULL }?.toString() ?: ""   // text or an object
+            readCover(n, j.optString("proxy"), j.optString("pauth"), j.optString("payload"))
             if (n.addr.isEmpty() || n.id.isEmpty() || n.port !in 1..65535) return null
             return n
+        }
+
+        private val COVERED = setOf("vless", "vmess", "trojan")
+
+        private fun readCover(n: Node, proxy: String, auth: String, payload: String) {
+            if (proxy.isNotEmpty()) proxyParts(proxy)?.let { (a, h, p) -> n.proxyHost = h; n.proxyPort = p ?: 8080; n.proxyAuth = auth.ifEmpty { a } }
+            n.payload = payload
+        }
+
+        /** "user:pass@host:port", each part but the host may be missing, IPv6 in [ ] → login, host, port. Null = not like that. Pure, unit-tested. */
+        fun proxyParts(t: String): Triple<String, String, Int?>? {
+            val m = Regex("""^(?:https?://)?(?:(.+)@)?(\[[0-9A-Fa-f:.%]+]|[^\s:@/\[\]]+)(?::(\d{1,5}))?/?$""").matchEntire(t.trim()) ?: return null
+            val p = m.groupValues[3].let { if (it.isEmpty()) null else it.toInt().takeIf { x -> x in 1..65535 } ?: return null }
+            return Triple(m.groupValues[1], m.groupValues[2].trim('[', ']'), p)
         }
 
         private fun std(link: String): Node? {
@@ -522,6 +553,7 @@ class Node {
             n.seed = g("seed")
             n.extra = g("extra")
             if (n.type == "vless") n.venc = g("encryption").ifEmpty { "none" }
+            readCover(n, g("proxy"), g("pauth"), g("payload"))
             if (n.id.isEmpty()) return null
             return n
         }
@@ -696,6 +728,7 @@ class Node {
                 if (px.startsWith("[")) { n.proxyHost = px.substring(1, px.indexOf(']').coerceAtLeast(1)); n.proxyPort = px.substringAfter("]:", "8080").toIntOrNull() ?: 8080 }
                 else { n.proxyHost = px.substringBeforeLast(':'); n.proxyPort = px.substringAfterLast(':', "8080").toIntOrNull() ?: 8080 }
             }
+            n.proxyAuth = q["pauth"] ?: ""
             n.path = q["path"]?.ifEmpty { "/" } ?: "/"
             n.host = q["host"] ?: ""
             n.sni = q["sni"] ?: ""
@@ -938,7 +971,7 @@ class Node {
             val m = l.substringBefore('?').trim(); if (m !in OVPN_WAYS) return
             val q = query(l.substringAfter('?', ""))
             n.way = m; n.sshMode = m; n.net = "tcp"; n.sec = if (m in SSH_TLS_MODES) "tls" else "none"
-            n.proxyHost = q["proxy"] ?: ""; q["pport"]?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { n.proxyPort = it }
+            n.proxyHost = q["proxy"] ?: ""; q["pport"]?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { n.proxyPort = it }; n.proxyAuth = q["pauth"] ?: ""
             q["addr"]?.takeIf { it.isNotEmpty() }?.let { n.addr = it }
             q["port"]?.toIntOrNull()?.takeIf { it in 1..65535 }?.let { n.port = it }
             n.sni = q["sni"] ?: ""; n.host = q["host"] ?: ""; n.path = q["path"] ?: ""; n.insecure = truthy(q["insecure"])
@@ -949,12 +982,19 @@ class Node {
         fun login(user: String, pw: String): String { val u = user.trim(); return if (pw.isEmpty()) u else "$u:$pw" }
 
         /** The payload types of OpenVPN in WebSocket, the first is there from the start. "/ovpn" tells the server that it is not SSH. */
-        val OVPN_PAYLOADS: Map<String, String> = run {
-            val h = "[crlf]Host: [host][crlf]Upgrade: websocket[crlf]"; val g = "GET /ovpn HTTP/1.1$h"
-            linkedMapOf("Simple" to "$g[crlf]", "Connection upgrade" to g + "Connection: Upgrade[crlf][crlf]",
+        val OVPN_PAYLOADS: Map<String, String> = payloads("/ovpn")
+        /** The payload types of SSH and V2Ray. */
+        val PAYLOADS: Map<String, String> = payloads("/")
+        /** Asks a proxy for the way to the server. */
+        const val CONNECT_PAYLOAD = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"
+
+        private fun payloads(path: String): Map<String, String> {
+            val h = "[crlf]Host: [host][crlf]Upgrade: websocket[crlf]"; val g = "GET $path HTTP/1.1$h"
+            return linkedMapOf("Simple" to "$g[crlf]", "Connection upgrade" to g + "Connection: Upgrade[crlf][crlf]",
                 "Browser" to g + "Connection: Upgrade[crlf]User-Agent: [ua][crlf][crlf]",
                 "Full WebSocket" to g + "Connection: Upgrade[crlf]Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf][crlf]",
-                "Full address" to "GET ws://[host]/ovpn HTTP/1.1" + h + "Connection: Upgrade[crlf][crlf]")
+                "Full address" to "GET ws://[host]$path HTTP/1.1" + h + "Connection: Upgrade[crlf][crlf]",
+                "Split" to "GET $path HTTP/1.1[crlf]Host: [host][crlf][split]Upgrade: websocket[crlf][crlf]")
         }
 
         /** What the Payload box of an OpenVPN config shows: its own payload, or the request made from path and host. Pure, unit-tested. */
@@ -963,11 +1003,11 @@ class Node {
 
         /** The file with this cover ([way] "" = none). Pure, unit-tested. */
         fun ovpnWithWay(text: String, way: String, addr: String, port: Int, sni: String, host: String, path: String, insecure: Boolean,
-                        proxy: String = "", proxyPort: Int = 0, payload: String = ""): String {
+                        proxy: String = "", proxyPort: Int = 0, payload: String = "", proxyAuth: String = ""): String {
             val t = text.replace("\r", "").lines().filterNot { it.trim().startsWith(WAY) }.joinToString("\n").trimEnd() + "\n"
             if (way !in OVPN_WAYS) return t
             val q = linkedMapOf("addr" to addr, "port" to port.toString(), "sni" to sni, "host" to host, "path" to path, "insecure" to (if (insecure) "1" else ""),
-                "proxy" to (if (way in SSH_PROXY_MODES) proxy else ""), "pport" to (if (way in SSH_PROXY_MODES) proxyPort.toString() else ""),
+                "proxy" to (if (way in SSH_PROXY_MODES) proxy else ""), "pport" to (if (way in SSH_PROXY_MODES) proxyPort.toString() else ""), "pauth" to (if (way in SSH_PROXY_MODES) proxyAuth else ""),
                 "payload" to (if (way in SSH_WS_MODES) payload else ""))
             return t + WAY + way + "?" + q.filter { it.value.isNotEmpty() }.entries.joinToString("&") { it.key + "=" + enc(it.value) } + "\n"
         }

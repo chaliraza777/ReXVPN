@@ -16,13 +16,14 @@ interface Helper {
     fun probeUdp(): String? = null
 
     companion object {
-        fun needs(n: Node) = n.type == "udp" || n.type == "ssh" || n.type in Node.TUNNELS || (n.type in setOf("socks", "http") && n.sec != "tls")
+        fun needs(n: Node) = n.type == "udp" || n.type == "ssh" || n.type in Node.TUNNELS || (n.type in setOf("socks", "http") && n.sec != "tls") || n.covered
         fun of(c: android.content.Context, n: Node, quiet: Boolean = false): Helper? = when (n.type) {
             "udp" -> UdpCustom(c, n, quiet)
             "socks" -> SocksHelper(c, n, quiet)
             "http" -> HttpHelper(n, quiet)
             "ssh" -> SshHelper(c, n, quiet)
             "slip" -> DnsSsh(c, n, quiet = quiet)          // Slipstream uses all resolvers itself (multipath)
+            "vless", "vmess", "trojan" -> if (n.covered) CoverHelper(c, n, quiet) else null
             "dnstt", "vay", "v2dns" -> if (n.par > 1 && !quiet) Multi(c, n) else DnsSsh(c, n, quiet = quiet)
             else -> null
         }

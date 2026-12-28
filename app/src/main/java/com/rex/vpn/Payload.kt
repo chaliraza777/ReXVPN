@@ -57,6 +57,9 @@ object Payload {
         return out.filter { it.text.isNotEmpty() }
     }
 
+    /** [line] put in after the first line of a request. */
+    fun withLine(request: String, line: String): String { val i = request.indexOf('\n', request.indexOfFirst { it != '\r' && it != '\n' }.coerceAtLeast(0)); return if (i < 0) request else request.substring(0, i + 1) + line + request.substring(i + 1) }
+
     /** How many answers a payload can get (its requests). */
     fun requests(payload: String): Int = Regex("""HTTP/\d|\[(protocol|raw|real_raw|netdata)\]""", RegexOption.IGNORE_CASE).findAll(payload).count().coerceAtLeast(1)
 
@@ -135,16 +138,18 @@ object Payload {
 
     /**
      * The same before TLS (a proxy that takes the payload, then TLS to the server): read answers until one is good,
-     * and leave everything after it. [more] = the payload has more requests, so a good answer may not be the last.
+     * and leave everything after it. [more] = the payload has more requests, so a good answer may not be the last; [enough] = the
+     * number of answers that opened the way before (0 = not known). Returns that number.
      */
     fun untilGood(inp: InputStream, good: (String) -> Boolean, more: Boolean, refused: Int, what: String,
-                  limit: (Int) -> Unit, onStatus: (String) -> Unit) {
+                  limit: (Int) -> Unit, onStatus: (String) -> Unit, enough: Int = 0): Int {
+        var count = 0
         val line = StringBuilder(); var status = ""; var ok = false; var head = false; var n = 0
         while (true) {
             limit(if (status.isEmpty()) 15000 else if (ok && !head) 1500 else refused)
             val b = try { inp.read() } catch (e: SocketTimeoutException) {
                 if (status.isEmpty()) throw e
-                if (ok) return
+                if (ok) return count
                 throw IOException("$what failed: " + status.take(80))
             }
             if (b < 0) throw IOException(if (status.isEmpty()) "Connection closed during handshake" else "$what failed: " + status.take(80))
@@ -153,7 +158,7 @@ object Payload {
             val l = line.toString().trimEnd('\r'); line.setLength(0)
             val st = STATUS.find(l)?.value
             if (st != null) { status = st; ok = good(st); head = true; onStatus(st) }
-            else if (head && l.isEmpty()) { head = false; if (ok && (!more || status.contains(" 101"))) return }
+            else if (head && l.isEmpty()) { head = false; count++; if (ok && (!more || status.contains(" 101") || count == enough)) return count }
         }
     }
 }

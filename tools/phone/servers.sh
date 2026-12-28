@@ -50,6 +50,24 @@ echo "$V:20035?$T&type=tcp&flow=xtls-rprx-vision#VISION" > vvis.link
 echo "$V:20036?encryption=$ENC&security=none&type=tcp#VENC" > venc.link
 echo "$V:20037?encryption=none&security=reality&type=xhttp&path=%2Fx&sni=www.cloudflare.com&fp=chrome&pbk=$(url re.pub)&sid=ab12#XHREAL" > vxhr.link
 echo "trojan://trpass@$H:20038?security=tls&type=ws&path=%2Ft&sni=web&allowInsecure=1#TROJWS" > trojws.link
+# V2Ray through an HTTP proxy and / or after a payload. 127.0.0.1 = the server only exists behind the proxy, never from the phone itself
+PX="proxy=$H:20445"; PL="proxy=$H:20446&pauth=pxu%3Apx%3Ap"; CP="payload=CONNECT%20%5Bhost_port%5D%20HTTP%2F1.1%5Bcrlf%5DHost%3A%20%5Bhost_port%5D%5Bcrlf%5D%5Bcrlf%5D"
+GP="payload=GET%20%2F%20HTTP%2F1.1%5Bcrlf%5DHost%3A%20%5Bhost%5D%5Bcrlf%5DUpgrade%3A%20websocket%5Bcrlf%5D%5Bcrlf%5D"; SP="payload=GET%20%2F%20HTTP%2F1.1%5Bcrlf%5DHost%3A%20%5Bhost%5D%5Bcrlf%5D%5Bsplit%5DUpgrade%3A%20websocket%5Bcrlf%5D%5Bcrlf%5D"
+W="vless://$U@127.0.0.1"; N="encryption=none&security=none"
+{ echo "cv1 VLESS, payload|vless://$U@$H:20455?$N&type=tcp&$GP#cv1"
+  echo "cv2 Trojan TLS, payload in two parts|trojan://trpass@$H:20456?security=tls&type=tcp&sni=web&allowInsecure=1&$SP#cv2"
+  echo "cv3 VLESS WebSocket, HTTP proxy|$W:20001?$N&type=ws&path=%2Fv&$PX#cv3"
+  echo "cv4 VLESS, HTTP proxy with login + payload|$W:20010?$N&type=tcp&$PL&$CP#cv4"
+  echo "cv5 Trojan TLS, HTTP proxy with login|trojan://trpass@127.0.0.1:20003?security=tls&type=tcp&sni=web&allowInsecure=1&$PL#cv5"
+  echo "cv6 VMess WebSocket, HTTP proxy + payload|vmess://$(printf '{"v":"2","ps":"cv6","add":"127.0.0.1","port":"20002","id":"%s","aid":"0","scy":"auto","net":"ws","type":"none","host":"","path":"/m","tls":"","proxy":"%s","payload":"CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"}' $U $H:20445 | base64 -w0)"
+  echo "cv7 VLESS Vision TLS, HTTP proxy|$W:20035?$T&type=tcp&flow=xtls-rprx-vision&$PX#cv7"
+  echo "cv8 VLESS Reality, HTTP proxy|$W:20007?encryption=none&security=reality&type=tcp&flow=xtls-rprx-vision&sni=www.cloudflare.com&fp=chrome&pbk=$(url re.pub)&sid=ab12&$PX#cv8"
+  echo "cv9 VLESS XHTTP TLS, HTTP proxy|$W:20032?$T&type=xhttp&path=%2Fx&mode=auto&$PX#cv9"
+  echo "cva VLESS gRPC TLS, HTTP proxy + payload|$W:20033?$T&type=grpc&serviceName=g&$PX&$CP#cva"
+  echo "cvb VLESS HTTPUpgrade, HTTP proxy|$W:20034?$N&type=httpupgrade&path=%2Fh&$PX#cvb"
+  echo "cvc VLESS, payload behind the HTTP proxy|$W:20455?$N&type=tcp&$PX&$GP#cvc"
+  echo "cvd SSH, HTTP proxy with login|rexssh://proxy/rexu:rexpass1@127.0.0.1:20022?proxy=$H:20446&pauth=pxu%3Apx%3Ap&insecure=1#cvd"
+  echo "cvx wrong proxy login|$W:20010?$N&type=tcp&proxy=$H:20446&pauth=a%3Ab#cvx"; } > cover.txt
 enc() { python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(open(sys.argv[1]).read(),safe=""))' $1; }
 echo "wireguard://$(enc wgc.sec)@$H:20009?publickey=$(enc wgs.pub)&address=10.9.0.2%2F32&mtu=1420#WG" > wg.link
 # Hysteria2, and UDP Custom (Hysteria v1 with HTTP Custom's obfs)

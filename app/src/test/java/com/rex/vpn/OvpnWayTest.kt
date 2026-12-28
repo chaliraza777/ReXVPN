@@ -61,7 +61,7 @@ class OvpnWayTest {
         assertEquals("ali:p:w ", Node.login(" ali ", "p:w ")); assertEquals("ali:pw", Node.login("ali:pw", "")); assertEquals("ali", Node.login("ali", "")); assertEquals("", Node.login("", ""))
     }
     @Test fun payloadTypes() {
-        val p = Node.OVPN_PAYLOADS; assertEquals(5, p.size); assertEquals("GET /ovpn HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]", p["Simple"])
+        val p = Node.OVPN_PAYLOADS; assertEquals(6, p.size); assertEquals("GET /ovpn HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]", p["Simple"])
         for (v in p.values) { assertTrue(v, v.contains("/ovpn") && v.endsWith("[crlf][crlf]")); val t = Payload.expand(v, "a.com", 443, "", 0)
             assertTrue(t, t.endsWith("\r\n\r\n") && t.contains("\r\nHost: a.com\r\n") && !t.contains("[")); assertEquals(1, Payload.requests(v)) }
         assertEquals("GET ws://[host]/ovpn HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf]Connection: Upgrade[crlf][crlf]", p["Full address"])

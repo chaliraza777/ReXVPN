@@ -62,6 +62,7 @@ object Core {
      *  and the TLS SNI name. The server address and everything else stay readable. Pure, tested. */
     internal fun logSecrets(n: Node): List<String> {
         val l = mutableListOf<String>()
+        if (n.proxyAuth.isNotEmpty()) { l.add(n.proxyAuth); n.proxyAuth.substringAfter(':', "").let { if (it.isNotEmpty()) l.add(it) } }
         val id = n.id
         if (id.isNotEmpty()) {
             l.add(id)
@@ -392,14 +393,15 @@ object Core {
         // sent into it is refused, so no website name ever opened ("connected, no internet").
         val tcpOnly = tcpOnly(n.type, localPort)
         val rules = JSONArray()
-        val plain = n.plain && localPort == 0
+        val cover = n.covered && localPort > 0   // through the HTTP proxy / payload: Xray dials our own port in the phone
+        val plain = n.plain && (localPort == 0 || cover)
         // VLESS / Trojan without TLS (your own server, e.g. port 80 / CDN): Xray 26 only allows them to a local address.
         // So the config points at 127.0.0.1, and its connection is dialed through "fwd-out", which redirects it to the
         // real server. No extra port, and it works for the ping test too.
-        val pob = (if (plain) n.viaLocal(80) else n).outbound(mux(c), frag && !plain && localPort == 0 && n.type !in setOf("hy2", "wg"), localPort)
-        if (plain) {
+        val pob = (if (plain) n.viaLocal(80) else n).outbound(mux(c), frag && !plain && localPort == 0 && n.type !in setOf("hy2", "wg"), if (cover) 0 else localPort)
+        if (plain || cover) {
             val st = pob.optJSONObject("streamSettings") ?: JSONObject().also { pob.put("streamSettings", it) }
-            st.put("sockopt", (st.optJSONObject("sockopt") ?: JSONObject()).put("dialerProxy", "fwd-out"))
+            st.put("sockopt", (st.optJSONObject("sockopt") ?: JSONObject()).put("dialerProxy", if (cover) "cover-out" else "fwd-out"))
         }
         if (localPort == 0 && n.type !in setOf("hy2", "wg")) {
             val st = pob.optJSONObject("streamSettings") ?: JSONObject().also { pob.put("streamSettings", it) }
@@ -409,7 +411,9 @@ object Core {
         outs.put(pob)
         // parallel DNS tunnels: one outbound per local port, Xray spreads the connections over them
         more.forEachIndexed { i, mp -> outs.put(n.outbound(mux(c), false, mp).put("tag", "proxy-" + (i + 2))) }
-        if (plain) outs.put(JSONObject().put("tag", "fwd-out").put("protocol", "freedom")
+        if (cover) outs.put(JSONObject().put("tag", "cover-out").put("protocol", "socks")
+            .put("settings", JSONObject().put("address", "127.0.0.1").put("port", localPort).put("user", LocalLogin.user).put("pass", LocalLogin.pass)))
+        else if (plain) outs.put(JSONObject().put("tag", "fwd-out").put("protocol", "freedom")
             .put("settings", JSONObject().put("redirect", (if (n.addr.contains(':')) "[" + n.addr + "]" else n.addr) + ":" + n.port)))   // the name is looked up on the normal network: Xray's own DNS goes through this same tunnel and waited for itself (about 10 s)
         if (tcpOnly || tun) outs.put(JSONObject().put("tag", "dns-out").put("protocol", "dns")
             .put("settings", JSONObject().put("nonIPQuery", if (tcpOnly || n.type == "v2dns") "reject" else "skip"))
@@ -488,8 +492,9 @@ object Core {
         // (the server may have a new certificate by now).
         if (hy && Node.pinNormalize(n.pcs).let { it.isNotEmpty() && it != Store.str(c, "hp_" + p.id, "") }) return n
         val r = if (hy) QuicPin.fetch(c, n).let { (pin, why) -> JSONObject().put("sha256", pin).put("error", why) } else try {
-            JSONObject(libv2ray.Libv2ray.fetchTlsCertSha256(JSONObject().put("address", n.addr).put("port", n.port)
+            fun read(a: String, p: Int) = JSONObject(libv2ray.Libv2ray.fetchTlsCertSha256(JSONObject().put("address", a).put("port", p)
                 .put("serverName", n.sni.ifEmpty { n.host.ifEmpty { n.addr } }).put("timeoutMs", 8000).toString()))
+            if (n.covered) CoverHelper.once(n) { read("127.0.0.1", it) } else read(n.addr, n.port)
         } catch (e: Throwable) { JSONObject().put("error", e.message ?: "error") }
         val sha = Node.pinNormalize(r.optString("sha256"))
         if (sha.isEmpty()) { log("Could not read the server certificate" + if (n.locked) "" else ": " + r.optString("error")); return n }   // the reason can hold the server's IP

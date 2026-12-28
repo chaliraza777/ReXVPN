@@ -128,6 +128,8 @@ class EditActivity : Base() {
         g("proxyhost")?.let { n.proxyHost = it }
         num("proxyport", "Proxy port")?.let { if (it in 1..65535) n.proxyPort = it else badNums.add("Proxy port") }
         raw("payload")?.let { n.payload = it }
+        if (f.containsKey("pxuser")) n.proxyAuth = Node.login(raw("pxuser") ?: "", raw("pxpass") ?: "")
+        splitProxy()
         g("mode")?.let { n.mode = it }
         g("spx")?.let { n.spx = it }
         g("extra")?.let { n.extra = it }
@@ -144,6 +146,15 @@ class EditActivity : Base() {
             m?.let { n.addr = it.addr; n.port = it.port; n.id = it.id }
         }
     }
+
+    /** "user:pass@host:port" in the proxy's address box fills the other boxes too. */
+    private fun splitProxy() {
+        if (!n.proxyHost.contains(':') && !n.proxyHost.contains('@')) return
+        val (auth, host, port) = Node.proxyParts(n.proxyHost) ?: return
+        n.proxyHost = host; if (port != null) n.proxyPort = port; if (auth.isNotEmpty()) n.proxyAuth = auth
+    }
+    /** Is it only a name or an address? */
+    private fun proxyOk() = n.proxyHost.isNotEmpty() && n.proxyPort in 1..65535 && n.proxyHost.none { it.isWhitespace() || it == '/' || it == '@' }
 
     private fun title(t: String, compact: Boolean = false, highlight: Boolean = false) =
         pane.addView(label(t, 12.5f, if (highlight) C.accent else C.text, true)
@@ -234,6 +245,87 @@ class EditActivity : Base() {
         pane.addView(hs)
     }
 
+    /** VLESS / VMess / Trojan: which of the two buttons is on (null = as the config is). */
+    private var payOn: Boolean? = null
+    private var proxyOn: Boolean? = null
+    private var offPay = ""
+    private var offProxy = "" to ""
+    private fun payIsOn() = payOn ?: n.payload.isNotBlank()
+    private fun proxyIsOn() = proxyOn ?: n.proxyHost.isNotEmpty()
+
+    /** Payload | HTTP proxy: two buttons, each opens its boxes. Both off = straight to the server, as always. */
+    private fun drawCover() {
+        val row = LinearLayout(this)
+        for ((t, on) in listOf("Payload" to payIsOn(), "HTTP proxy" to proxyIsOn())) {
+            val b = label((if (on) "✓  " else "+  ") + t, 14f, if (on) C.onAccent else C.muted, true)
+            b.gravity = Gravity.CENTER; b.maxLines = 1; b.isSelected = on
+            b.contentDescription = t + if (on) ", on" else ", off"
+            b.background = if (on) press(C.fill, dp(13).toFloat()) else press(C.card, dp(13).toFloat(), C.ash, dp(1))
+            b.setPadding(dp(6), dp(11), dp(6), dp(11))
+            b.setOnClickListener {
+                read()
+                // switched off: what was typed waits here for the case that it is switched on again
+                if (t == "Payload") {
+                    payOn = !on
+                    if (on) { offPay = n.payload; n.payload = "" } else n.payload = offPay.ifBlank { if (proxyIsOn()) Node.CONNECT_PAYLOAD else Node.PAYLOADS.values.first() }
+                } else {
+                    proxyOn = !on
+                    if (on) { offProxy = n.proxyHost to n.proxyAuth; n.proxyHost = ""; n.proxyAuth = "" } else { n.proxyHost = offProxy.first; n.proxyAuth = offProxy.second }
+                    if (!on && n.payload == Node.PAYLOADS.values.first()) n.payload = Node.CONNECT_PAYLOAD
+                    else if (on && n.payload == Node.CONNECT_PAYLOAD) n.payload = Node.PAYLOADS.values.first()
+                }
+                draw()
+            }
+            row.addView(b, lp(0, WRAP, 1f).also { if (row.childCount > 0) it.marginStart = dp(8) })
+        }
+        pane.addView(row, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
+        if (payIsOn()) {
+            payTypes(Node.PAYLOADS, n.payload, proxyIsOn(), false) { n.payload = it }
+            field("payload", "Payload", n.payload, hint = Node.CONNECT_PAYLOAD, highlight = true, lines = 2)
+            tall("payload")
+        }
+        if (proxyIsOn()) {
+            addrPortPair("proxyhost", "Proxy address", n.proxyHost, "proxy.example.com", "proxyport", "Proxy port", n.proxyPort.toString(), highlight = true)
+            proxyLogin(false)
+        }
+    }
+
+    private fun proxyLogin(compact: Boolean) =
+        beside({ field("pxuser", "Proxy username", n.proxyAuth.substringBefore(':'), hint = "if needed", compact = compact) },
+            { field("pxpass", "Proxy password", n.proxyAuth.substringAfter(':', ""), hint = "password", compact = compact) })
+
+    /** The list of ready payloads; anything else is "Own": written or pasted into the box below. */
+    private fun payTypes(list: Map<String, String>, now: String, proxy: Boolean, compact: Boolean, set: (String) -> Unit) {
+        val l = list.map { it.value to it.key }.toMutableList()
+        if (proxy) l.add(0, Node.CONNECT_PAYLOAD to "CONNECT (for a proxy)")
+        if (l.none { it.first == now }) l.add(now to "Own")
+        choice("Payload type", l, now, compact) { set(it) }
+    }
+
+    /** A long payload wraps and the box grows downward (no sideways scrolling). */
+    private fun tall(k: String) = f[k]?.let {
+        it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        it.isSingleLine = false
+        it.setHorizontallyScrolling(false)
+        it.maxLines = 30
+        it.gravity = Gravity.TOP or Gravity.START
+    }
+
+    /** SSH and V2Ray each keep their own payload and proxy while the protocol is changed in the open form. */
+    private val coverOf = HashMap<String, List<Any>>()
+    private fun coverKind(t: String) = if (t == "ssh") "ssh" else if (t in setOf("vless", "vmess", "trojan")) "v2" else ""
+    private var coverNow = ""
+    private fun swapCover(from: String, to: String) {
+        val a = coverKind(from).ifEmpty { coverNow }; val b = coverKind(to)
+        if (b.isEmpty()) { coverNow = a; return }
+        coverNow = b
+        if (a == b || a.isEmpty()) return
+        coverOf[a] = listOf(n.payload, n.proxyHost, n.proxyPort, n.proxyAuth, payIsOn(), proxyIsOn())
+        val c = coverOf[b] ?: listOf("", "", 8080, "", false, false)
+        n.payload = c[0] as String; n.proxyHost = c[1] as String; n.proxyPort = c[2] as Int; n.proxyAuth = c[3] as String
+        payOn = c[4] as Boolean; proxyOn = c[5] as Boolean
+    }
+
     /** The form of the other kind (an OpenVPN file / everything else) while this one is open: changing the protocol and back loses nothing. */
     private var ovSide: Node? = null
     private var otherSide: Node? = null
@@ -247,6 +339,7 @@ class EditActivity : Base() {
             if (o == null) { n = fresh(it); n.name = name; sshTouched = it == "ssh"; return }
             n = o; n.name = name
         }
+        swapCover(n.type, it)
         val def = mapOf("wg" to 51820, "udp" to 36712, "socks" to 1080, "http" to 8080)
         if (it == "ssh") {
             if (!sshTouched) { n.sshMode = "ssh"; n.port = Node.sshDefaultPort("ssh"); n.insecure = true; sshTouched = true }   // new SSH config: payload empty = no WS, TLS/proxy none, skip TLS verification ON
@@ -282,14 +375,17 @@ class EditActivity : Base() {
         addrPort()   // same highlighted Address + Port pair for every protocol that has them
         if (n.type == "hy2" || n.type == "wg") { drawUdp(); return }
         when (n.type) {
-            "vless" -> { field("id", "UUID", n.id); field("flow", "Flow (empty or xtls-rprx-vision)", n.flow); field("venc", "Encryption (none, or the VLESS Encryption key from your panel)", n.venc.ifEmpty { "none" }) }
+            "vless" -> { field("id", "UUID", n.id, highlight = true); drawCover(); field("flow", "Flow (empty or xtls-rprx-vision)", n.flow); field("venc", "Encryption (none, or the VLESS Encryption key from your panel)", n.venc.ifEmpty { "none" }) }
             "socks", "http" -> { choice("Security", listOf("none" to "None", "tls" to "TLS"), n.sec) { n.sec = it }; if (n.sec == "tls") field("sni", "SNI (any host, empty = address)", n.sni) }
-            "vmess" -> { field("id", "UUID", n.id); field("method", "Security (auto, aes-128-gcm, chacha20-poly1305, none)", n.method.ifEmpty { "auto" }) }
-            "trojan" -> field("id", "Password", n.id)
+            "vmess" -> { field("id", "UUID", n.id, highlight = true); drawCover(); field("method", "Security (auto, aes-128-gcm, chacha20-poly1305, none)", n.method.ifEmpty { "auto" }) }
+            "trojan" -> { field("id", "Password", n.id, highlight = true); drawCover() }
             "ss" -> { field("method", "Method", n.method); field("id", "Password", n.id); field("plugin", "Plugin (SIP003, empty = none; kept for sharing)", n.plugin) }
         }
         if (n.type !in setOf("ss", "socks", "http")) {
-            choice("Transport", listOf("tcp" to "TCP", "ws" to "WebSocket", "grpc" to "gRPC", "xhttp" to "XHTTP", "httpupgrade" to "HTTPUpgrade"), n.net) { n.net = it }
+            beside({ choice("Transport", listOf("tcp" to "TCP", "ws" to "WebSocket", "grpc" to "gRPC", "xhttp" to "XHTTP", "httpupgrade" to "HTTPUpgrade"), n.net) { n.net = it } },
+                // VMess with Reality is rare: offered only when this config has it (then it can be chosen again).
+                { choice("Security", if (n.type == "vmess" && n.sec != "reality" && n.pbk.isEmpty()) listOf("none" to "None", "tls" to "TLS")
+                    else listOf("none" to "None", "tls" to "TLS", "reality" to "Reality"), n.sec) { n.sec = it } })
             if (n.net != "tcp") {
                 field("path", if (n.net == "grpc") "Service name" else "Path", n.path, hint = if (n.net == "grpc") "grpc" else "/")
                 if (n.net != "grpc") field("host", "Host (any host, empty = address)", n.host)
@@ -300,9 +396,6 @@ class EditActivity : Base() {
                 field("headertype", "Header type (empty/none, http, wechat-video…)", n.headerType)
                 if (n.net == "kcp" || n.seed.isNotEmpty()) field("seed", "KCP seed", n.seed)
             }
-            // VMess with Reality is rare: offered only when this config has it (then it can be chosen again).
-            choice("Security", if (n.type == "vmess" && n.sec != "reality" && n.pbk.isEmpty()) listOf("none" to "None", "tls" to "TLS")
-                else listOf("none" to "None", "tls" to "TLS", "reality" to "Reality"), n.sec) { n.sec = it }
             if (n.sec != "none") {
                 field("sni", "SNI (any host, empty = address)", n.sni)
                 field("fp", "Fingerprint (chrome, firefox, safari…)", n.fp.ifEmpty { "chrome" })
@@ -400,16 +493,14 @@ class EditActivity : Base() {
             if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
             n.sshMode = m
         }
+        payTypes(linkedMapOf("None" to "") + Node.PAYLOADS, n.payload, Node.sshParts(n.sshMode).third, true) {
+            val m = Node.sshModeWithPayload(n.sshMode, it)
+            if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
+            n.sshMode = m; n.payload = it; n.path = "/"; n.host = ""
+        }
         field("payload", "Payload", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
             compact = true, highlight = true, lines = 2)
-        // A long payload wraps and the box grows downward (no sideways scrolling).
-        f["payload"]?.let {
-            it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-            it.isSingleLine = false
-            it.setHorizontallyScrolling(false)
-            it.maxLines = 30
-            it.gravity = Gravity.TOP or Gravity.START
-        }
+        tall("payload")
         // Typing/clearing the payload flips WS on/off by itself (mode + default port follow).
         f["payload"]?.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -442,6 +533,7 @@ class EditActivity : Base() {
             { choice("TLS type", listOf("none" to "none", "tls" to "tls"), if (tls) "tls" else "none", compact = true) { setMode(it == "tls", proxy) } })
         if (proxy) addrPortPair("proxyhost", "Proxy host", n.proxyHost, "proxy.example.com",
             "proxyport", "Proxy port", n.proxyPort.toString())
+        if (proxy) proxyLogin(true)
         if (tls) field("sni", "SNI", n.sni, hint = "any host, empty = address", compact = true)
         msg = label("", 13f, C.red)
         msg.setPadding(dp(4), dp(10), 0, 0)
@@ -541,7 +633,7 @@ class EditActivity : Base() {
             m != null && m.type == "ovpn" && n.type == "ovpn" -> { keepOvpn(); loadOvpn(m); toast("Loaded " + n.label); draw() }
             m != null -> {
                 val keep = n.name
-                n = m
+                n = m; payOn = null; proxyOn = null; coverNow = ""; coverOf.clear()
                 if (n.name.isEmpty()) n.name = keep
                         toast("Loaded " + n.label); draw()
             }
@@ -595,12 +687,14 @@ class EditActivity : Base() {
         if (n.way.isNotEmpty()) {
             addrPortPair("owaddr", "Address", n.addr, "vpn.example.com",
                 "owport", "Port", n.port.toString(), highlight = true)
-            if (n.way in Node.SSH_PROXY_MODES) addrPortPair("owpx", "HTTP proxy", n.proxyHost, "proxy.example.com", "owpxp", "Proxy port", n.proxyPort.takeIf { it > 0 }?.toString() ?: "")
+            if (n.way in Node.SSH_PROXY_MODES) {
+                addrPortPair("owpx", "HTTP proxy", n.proxyHost, "proxy.example.com", "owpxp", "Proxy port", n.proxyPort.takeIf { it > 0 }?.toString() ?: "")
+                proxyLogin(false)
+            }
             if (n.way in Node.SSH_TLS_MODES) field("owsni", "SNI", n.sni, hint = "any host, empty = address")
             if (n.way in Node.SSH_WS_MODES) {
                 val now = Node.ovpnPayload(n.payload, n.path, n.host)
-                val types = Node.OVPN_PAYLOADS.map { it.value to it.key }
-                choice("Payload type", if (types.any { it.first == now }) types else types + (now to "Own"), now) {
+                payTypes(Node.OVPN_PAYLOADS, now, n.way in Node.SSH_PROXY_MODES, false) {
                     keepOvpn()
                     if (it != Node.ovpnPayload(n.payload, n.path, n.host)) { n.payload = it; n.path = ""; n.host = "" }
                 }
@@ -613,10 +707,7 @@ class EditActivity : Base() {
                     override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
                     override fun afterTextChanged(s: Editable?) = look(s?.toString() ?: "")
                 })
-                f["owpay"]?.let {
-                    it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                    it.isSingleLine = false; it.setHorizontallyScrolling(false); it.maxLines = 30; it.gravity = Gravity.TOP or Gravity.START
-                }
+                tall("owpay")
             }
         }
         field("ovcfg", "OpenVPN config (.ovpn)", Node.ovpnWithWay(Node.ovpnStripCreds(n.extra), "", "", 0, "", "", "", false).trimEnd(), hint = "Paste the .ovpn file here (button at the top)", lines = 10)
@@ -649,6 +740,8 @@ class EditActivity : Base() {
         t("ovcfg")?.let { n.extra = Node.ovpnWithCreds(it, t("ovuser") ?: "", f["ovpass"]?.text?.toString() ?: "") }
         t("owaddr")?.let { n.addr = it }; t("owport")?.let { n.port = it.toIntOrNull() ?: 0 }
         t("owpx")?.let { n.proxyHost = it }; t("owpxp")?.let { n.proxyPort = it.toIntOrNull() ?: 0 }
+        if (f.containsKey("pxuser")) n.proxyAuth = Node.login(f["pxuser"]?.text?.toString() ?: "", f["pxpass"]?.text?.toString() ?: "")
+        if (f.containsKey("owpx")) splitProxy()
         t("owsni")?.let { n.sni = it }
         // untouched = path and host stay as they are (files of a panel, old configs)
         t("owpay")?.let { if (it.isEmpty()) { n.payload = Node.OVPN_PAYLOADS.values.first(); n.host = ""; n.path = "" }
@@ -665,7 +758,7 @@ class EditActivity : Base() {
         if (from == null && m.way.isEmpty() && old.way.isNotEmpty()) {   // SSL / WebSocket was chosen first, then a plain file pasted
             m.way = old.way; m.addr = old.addr.ifEmpty { Node.ovpnRemote(m.extra) ?: m.addr }; m.port = old.port
             m.sni = old.sni; m.payload = old.payload; m.path = old.path; m.host = old.host; m.insecure = old.insecure
-            m.proxyHost = old.proxyHost; m.proxyPort = old.proxyPort
+            m.proxyHost = old.proxyHost; m.proxyPort = old.proxyPort; m.proxyAuth = old.proxyAuth
         }
         n = m; loginFile = m.extra
         if (name.isNotEmpty()) n.name = name
@@ -689,7 +782,7 @@ class EditActivity : Base() {
         if (n.way.isNotEmpty() && (n.addr.isEmpty() || n.port !in 1..65535)) { err("Write the server's address and port"); return }
         if (n.way.isNotEmpty() && listOf(n.addr, n.sni, n.proxyHost).any { x -> x.any { it.isWhitespace() } || x.contains('/') }) { err("Address and SNI are only a name or IP (no https://, no spaces)"); return }
         if (n.way in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { err("Write the proxy's address and port"); return }
-        val covered = Node.ovpnWithWay(cfg, n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure, n.proxyHost, n.proxyPort, n.payload)
+        val covered = Node.ovpnWithWay(cfg, n.way, n.addr, n.port, n.sni, n.host, n.path, n.insecure, n.proxyHost, n.proxyPort, n.payload, n.proxyAuth)
         val m = Node.ovpnConf(covered, name) ?: run { err("This is not a working .ovpn file (it needs client, remote and ca)"); return }
         if (Node.ovpnNeedsAuth(cfg) && user.isEmpty()) { err("This file asks for a login: write the username and password"); return }
         m.extra = Node.ovpnWithCreds(m.extra, user, pass)
@@ -728,7 +821,13 @@ class EditActivity : Base() {
             n.sshMode = Node.sshModeWithPayload(n.sshMode, n.payload)
             n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
         }
-        if (n.type == "ssh" && n.sshMode in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { err("Write the proxy host and port"); return }
+        if (coverKind(n.type) == "v2") {
+            if (!payIsOn()) n.payload = ""
+            if (!proxyIsOn()) { n.proxyHost = ""; n.proxyAuth = "" }
+            if (payIsOn() && n.payload.isBlank()) { err("Write the payload, or turn Payload off"); return }
+            if (n.net == "kcp" && (payIsOn() || proxyIsOn())) { err("mKCP uses UDP: Payload and HTTP proxy do not work with it"); return }
+        }
+        if ((coverKind(n.type) == "v2" && proxyIsOn() || n.type == "ssh" && n.sshMode in Node.SSH_PROXY_MODES) && !proxyOk()) { err("Write the proxy's address and port"); return }
         if (n.type == "ssh" && n.path.isEmpty()) n.path = "/"
         if (n.type in Node.TUNNELS && n.type != "slip" && n.pbk.isEmpty()) { err("Write the public key"); return }
         n.sni = n.sni.trim(); n.host = n.host.trim()

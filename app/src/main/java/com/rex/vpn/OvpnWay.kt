@@ -72,25 +72,8 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
         end(); live.remove(stop)
     }
 
-    /** OpenVPN comes as a SOCKS5 client with this app's login ([Node.ovpnThrough]); any other app on the phone does not know it. */
-    private fun mine(s: Socket): Boolean = try {
-        s.soTimeout = 2000
-        val i = s.getInputStream(); val o = s.getOutputStream()
-        fun rd(n: Int): ByteArray { val b = ByteArray(n); var k = 0; while (k < n) { val r = i.read(b, k, n - k); if (r < 0) throw java.io.EOFException(); k += r }; return b }
-        fun one() = rd(1)[0].toInt() and 0xFF
-        val ok = one() == 5 && rd(one()).any { it.toInt() == 2 } && run {
-            o.write(byteArrayOf(5, 2)); o.flush()
-            one() == 1 && String(rd(one())) == LocalLogin.user && java.security.MessageDigest.isEqual(rd(one()), LocalLogin.pass.toByteArray())
-        } && run {
-            o.write(byteArrayOf(1, 0)); o.flush()
-            val h = rd(4)
-            rd((when (h[3].toInt()) { 1 -> 4; 4 -> 16; else -> one() }) + 2)
-            h[0].toInt() == 5 && h[1].toInt() == 1
-        }
-        if (ok) { o.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush() }
-        s.soTimeout = 0
-        ok
-    } catch (e: Exception) { false }
+    /** OpenVPN comes as a SOCKS5 client with this app's login ([Node.ovpnThrough]). */
+    private fun mine(s: Socket): Boolean = LocalSocks.mine(s)
 
     private fun pump(i: java.io.InputStream, o: java.io.OutputStream) {
         val b = ByteArray(64 shl 10)

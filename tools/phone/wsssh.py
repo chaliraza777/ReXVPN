@@ -1,6 +1,7 @@
 """SSH behind everything people put in front of it, for the phone check: TLS, WebSocket (with frames, or plain SSH after
 the answer), payloads, HTTP proxies, in every order. One server looks at what comes and goes along with it.
-20443/20080/20444: TLS + WebSocket frames, WebSocket with plain SSH, TLS. 20450: anything. 20445: a strict HTTP proxy (only CONNECT). 20451: a web front."""
+20443/20080/20444: TLS + WebSocket frames, WebSocket with plain SSH, TLS. 20450: anything. 20445: a strict HTTP proxy (only CONNECT). 20451: a web front.
+20446: the strict proxy with a login. 20455/20456: V2Ray (plain / TLS) that opens only after a payload."""
 import base64, hashlib, re, socket, ssl, struct, threading, time
 SSH, DROPBEAR = 20022, 20023
 CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); CTX.load_cert_chain('/tmp/srv/web.crt', '/tmp/srv/web.key')
@@ -48,7 +49,16 @@ def frames(c, port):
             if a & 15 == 8: break
             if a & 15 in (0, 1, 2): s.sendall(d)
     finally: end(c, s)
+def v2(c, port):
+    """A V2Ray server behind a web front: only after a request with an upgrade is the way open. Without a payload: nothing."""
+    if c.recv(1, socket.MSG_PEEK) != b'G': print('v2 front: no payload', flush=True); return
+    h = b''
+    while b'\r\n\r\n' not in h: h += rd(c, 1)
+    if b'upgrade: websocket' not in h.lower(): c.sendall(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); return
+    c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n'); plain(c, b'', port)
 def anything(c, only=''):
+    login = only == 'proxylogin'
+    if login: only = 'proxy'
     port = 20194 if only == 'ovpn' else SSH
     if only == 'tls': c = CTX.wrap_socket(c, server_side=True)
     while 1:
@@ -64,6 +74,8 @@ def anything(c, only=''):
         while b'\r\n\r\n' not in h: h += rd(c, 1)
         what, where = h.split(b' ')[:2]
         if what == b'CONNECT':
+            if login and b'proxy-authorization: basic ' + base64.b64encode(b'pxu:px:p').lower() not in h.lower():
+                c.sendall(b'HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Basic\r\nContent-Length: 0\r\n\r\n'); return
             c.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n')
             if only == 'proxy': return plain(c, b'', int(where.rsplit(b':', 1)[1]))
             continue
@@ -113,12 +125,12 @@ def panel(c):
 def serve(p, only):
     l = socket.create_server(('0.0.0.0', p), backlog=50)
     def one(c):
-        try: front(c) if only == 'front' else panel(c) if only == 'panel' else anything(c, only)
+        try: v2(c, int(only)) if only.isdigit() else front(c) if only == 'front' else panel(c) if only == 'panel' else anything(c, only)
         except Exception as e: print(p, 'end', repr(e)[:100], flush=True)
         end(c)
         try: c.close()
         except OSError: pass
     while 1:
         c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=one, args=(c,), daemon=True).start()
-for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front'), (20452, ''), (20453, 'ovpn'), (20454, 'panel')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
+for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front'), (20452, ''), (20453, 'ovpn'), (20454, 'panel'), (20446, 'proxylogin'), (20455, '20010'), (20456, '20003')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
 if __name__ == '__main__': serve(20450, '')
