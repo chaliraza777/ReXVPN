@@ -1350,7 +1350,7 @@ class SshHelper(private val c: Context, private val n: Node, private val quiet: 
             val ss = SshSocks({ null }, openTcp = { h, p -> viaEngine(e, h, p) }, relay = relay)
             ss.start(); socks = ss
             val way = factory.createSocket(n.addr, n.port)
-            factory.tcp?.let { SshEngine.shortQueue(it) }
+            factory.tcp?.let { SshEngine.shortQueue(it, Core.game(c)) }
             val plain = n.sshMode == "ssh" && n.payload.isEmpty()
             e.login(user, pw, way, if (plain) factory.tcp else null, ss.port, (deadline - System.nanoTime() / 1_000_000).coerceIn(1000, 30000).toInt(),
                 { key -> keys.check(n.addr, key) == HostKeyRepository.OK }) { what, text ->

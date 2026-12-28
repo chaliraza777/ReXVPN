@@ -161,6 +161,19 @@ class TunService : VpnService() {
         } catch (e: Exception) { }
     }
 
+    private var wifiLock: android.net.wifi.WifiManager.WifiLock? = null
+    /** Game mode, connected, screen on: Wi-Fi does not nap between two packets (naps cost up to 100 ms each). */
+    @Synchronized private fun wifiAwake(want: Boolean) {
+        try {
+            if (!want) { wifiLock?.let { if (it.isHeld) it.release() }; return }
+            @Suppress("DEPRECATION")
+            val l = wifiLock ?: (applicationContext.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).createWifiLock(
+                if (Build.VERSION.SDK_INT >= 34) android.net.wifi.WifiManager.WIFI_MODE_FULL_LOW_LATENCY else android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF,
+                "ReXVPN:game").also { it.setReferenceCounted(false); wifiLock = it }
+            if (!l.isHeld) l.acquire()
+        } catch (e: Exception) { }
+    }
+
     private class Stopped : Exception("stopped")
     /** A problem that trying again will not fix (no engine, locked config, missing key…). */
     private class Fatal(m: String) : Exception(m)
@@ -1151,6 +1164,7 @@ class TunService : VpnService() {
                 if (k % 300 < secs && Core.state == Core.ON && hasNet) acquireWakeLock()   // keeps it past its 12 hours
                 // live ping: ⚡ in the log (every 2 s, written to the log), or Game mode (every 4 s, shown only)
                 val game = Core.game(this)
+                synchronized(lock) { if (alive(g)) wifiAwake(game && awake && Core.state == Core.ON) }
                 // battery: no live/game ping while the screen is off
                 if (awake && (Core.live && k % 2 == 0 || game && !Core.live && k % 4 == 0) && (o == null || k % 4 == 0) && Core.state == Core.ON && !pinging) {
                     pinging = true
@@ -1389,6 +1403,7 @@ class TunService : VpnService() {
         unwatchScreen()
         events.clear()
         releaseWakeLock()
+        wifiAwake(false)
         Core.running = null
         Core.runningId = ""; Core.runningLink = ""
         Core.testProxyPort = 0; Core.testProxyUser = ""; Core.testProxyPass = ""

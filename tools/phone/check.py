@@ -168,6 +168,13 @@ sh(f"for i in $(seq 1 80); do (sleep 8) | timeout 9 nc 127.0.0.1 {port} > /dev/n
 step("OpenVPN SSL: 80 silent connections of another app at once, the VPN goes on", bool(port) and d and page(20) is not None and not any("Reconnect" in l or "does not answer" in l for l in LOG[n:]), f"port {port}, {r}"); off()
 # UDP goes through SSH, QUIC (UDP 443) too; only the switch in Settings turns QUIC off, and games go on then
 def quic(): return any("pong" in sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8) for _ in range(3))
+do("flag", k="game", v="1")
+for k in ("ssh", "sshwst"):
+    ok, why = connect(k); time.sleep(3); w = "ReXVPN:game" in sh("dumpsys wifi | grep ReXVPN"); d, r = data(); step(f"Game mode, {dict(KINDS).get(k, k)}: UDP for games, every byte right", ok and udp() and d, f"{why}, {r}, Wi-Fi awake {w}")
+    if k == "ssh": step("Game mode: Wi-Fi stays awake while connected", w)
+    say("      ping inside the VPN " + ping())
+off(); step("Game mode: Wi-Fi may sleep again after Stop", "ReXVPN:game" not in sh("dumpsys wifi | grep -A3 -i 'locks held'"))
+do("flag", k="game", v="0")
 do("flag", k="quic", v="1"); ok, why = connect("ssh"); step("SSH, Block QUIC on: UDP 443 is off, UDP for games works", ok and not quic() and udp()); off()
 do("flag", k="quic", v="0"); ok, why = connect("ssh"); step("SSH: all UDP works, QUIC too", ok and quic() and udp())
 time.sleep(50); d, r = data(); step("SSH: UDP was not used for 50 s (its line is closed to save battery), then a game starts", ok and udp() and d, r); off()

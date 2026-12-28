@@ -4,6 +4,7 @@ import (
 	"io"
 	"math/rand"
 	"net"
+	"sort"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -131,5 +132,67 @@ func TestJumpyLine(t *testing.T) {
 	t.Logf("%.0f of %d Mbps", have, mbps)
 	if have < mbps*0.8 {
 		t.Errorf("the line is not full: %.0f of %d Mbps", have, mbps)
+	}
+}
+
+// TestGame: four downloads fill a line of 100 Mbps, 90 ms there and back. In game mode a small packet next to them
+// (a game over udpgw is one channel like this) comes back much sooner, and the downloads still get most of the line.
+func TestGame(t *testing.T) {
+	src := listen(t, func(c *net.TCPConn) {
+		b := make([]byte, 1<<20)
+		for {
+			if _, e := c.Write(b); e != nil {
+				return
+			}
+		}
+	})
+	echo := listen(t, func(c *net.TCPConn) { io.Copy(c, c); c.Close() })
+	run := func(game bool, wob time.Duration) (mbps, mid, worst float64) {
+		gameTest = game
+		defer func() { gameTest = false }()
+		e, err := start(t, line(t, server(t, "", false), 100, 45*time.Millisecond, wob, 0), "secret", "OK", true, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(500 * time.Millisecond)
+		var got atomic.Int64
+		for i := 0; i < 4; i++ {
+			c, _ := e.socks("127.0.0.1", src)
+			go func() {
+				b := make([]byte, 64<<10)
+				for {
+					n, e := c.Read(b)
+					got.Add(int64(n))
+					if e != nil {
+						return
+					}
+				}
+			}()
+		}
+		chat, _ := e.socks("127.0.0.1", echo)
+		time.Sleep(3 * time.Second)
+		a, t0 := got.Load(), time.Now()
+		var all []float64
+		for time.Since(t0) < 7*time.Second {
+			b, s := make([]byte, 60), time.Now()
+			chat.Write(b)
+			if _, e := io.ReadFull(chat, b); e != nil {
+				t.Fatal(e)
+			}
+			all = append(all, float64(time.Since(s).Microseconds())/1000)
+			time.Sleep(30 * time.Millisecond)
+		}
+		mbps = float64(got.Load()-a) * 8 / time.Since(t0).Seconds() / 1e6
+		e.cmd.Process.Kill()
+		sort.Float64s(all)
+		return mbps, all[len(all)/2], all[len(all)*95/100]
+	}
+	for _, wob := range []time.Duration{0, 100 * time.Millisecond} {
+		s0, m0, w0 := run(false, wob)
+		s1, m1, w1 := run(true, wob)
+		t.Logf("jumps %v: normal %.0f Mbps, packet %.0f ms (95%%: %.0f) · game %.0f Mbps, packet %.0f ms (95%%: %.0f)", wob, s0, m0, w0, s1, m1, w1)
+		if wob == 0 && (m1 > m0*0.75 || s1 < 50) {
+			t.Errorf("game mode: %.0f Mbps, packet %.0f ms (normal %.0f ms)", s1, m1, m0)
+		}
 	}
 }

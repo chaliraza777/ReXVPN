@@ -51,7 +51,7 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
             s.tcpNoDelay = true
             if (!ours) { end(); live.remove(stop); return }   // some other app: it gets nothing, and nothing goes to the server
             val w = f.createSocket(n.addr, n.port)
-            f.tcp?.let { SshEngine.shortQueue(it) }
+            f.tcp?.let { SshEngine.shortQueue(it, Core.game(c)) }
             val ws = f.usedWs
             Thread { pump(s.getInputStream(), w.getOutputStream()); end() }.apply { isDaemon = true }.start()
             Thread { try { Thread.sleep(WAIT_MS) } catch (e: InterruptedException) { }; if (!got.get()) end() }.apply { isDaemon = true }.start()

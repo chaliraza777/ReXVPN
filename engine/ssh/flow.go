@@ -41,6 +41,17 @@ var flowMaxTotal int64 = 16 << 20
 // SetFlowMax sets the most that all channels of a connection may have on their way.
 func SetFlowMax(n int64) { flowMaxTotal = n }
 
+// Game mode: a short queue comes before the last bit of speed. The server may send what the line holds and only
+// gameQueue more, so a game's packet does not stand behind a download or a video. Set once, before the login.
+var gameMode bool
+
+const (
+	gameQueue = 40 * time.Millisecond
+	gameMin   = 64 << 10
+)
+
+func SetGame(on bool) { gameMode = on }
+
 // use: what a channel did lately.
 type use struct {
 	last time.Time
@@ -67,6 +78,8 @@ func (c *chanList) used() (n int) {
 // fill the phone's memory.
 func firstWindow(open int) uint32 {
 	switch {
+	case gameMode:
+		return flowMin
 	case open < 12:
 		return 1 << 20
 	case open < 40:
@@ -135,6 +148,9 @@ func (f *Flow) data(c *channel, n int) {
 // mobile line stops and jumps by that much all the time; with less, the window itself makes the line slow, the lower
 // speed then makes the window smaller, and so on.
 func (f *Flow) total() int64 {
+	if gameMode {
+		return min(max(int64(f.rate*(f.min+gameQueue).Seconds()), flowMin), f.max)
+	}
 	t := 2*f.min.Seconds() + 0.12
 	if time.Since(f.grew) < 3*flowSlice {
 		t *= 2 // the speed is still going up: do not hold it back
@@ -154,6 +170,9 @@ func (f *Flow) want(c *channel) int64 {
 		}
 	}
 	w := f.total() / int64(max(heavy, 1))
+	if gameMode {
+		return max(w, gameMin)
+	}
 	if u := f.active[c]; u != nil && u.got <= f.top/8 {
 		w = min(w, 1<<20)
 	}
