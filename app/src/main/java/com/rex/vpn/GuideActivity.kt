@@ -3,7 +3,6 @@ package com.rex.vpn
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -31,7 +30,7 @@ class GuideActivity : Base() {
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("kind", kind) }
 
     /** A line in the phone's language, in its reading direction. */
-    private fun said(v: TextView) = v.also { it.textDirection = if (Words.rtl()) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR }
+    private fun said(v: TextView) = v.also { if (Words.rtl()) it.text = "\u200F" + it.text }   // the app is not mirrored (supportsRtl=false), so the first letter decides: an unseen right-to-left mark
     private var no = 0
     private fun head(t: String) { no++; pane.addView(said(label("$no. " + Words.t(t), 15f, C.accent, true)).also { it.setPadding(dp(4), dp(18), dp(4), dp(2)) }) }
     private fun line(t: String) = pane.addView(said(label(t, 13.5f, C.text)).also { it.setPadding(dp(4), dp(6), dp(4), 0); it.setLineSpacing(0f, 1.12f) })
@@ -51,12 +50,9 @@ class GuideActivity : Base() {
         if (form == kind && !(kind == "ovpn" && text.startsWith("CONNECT") && !intent.getBooleanExtra("proxy", false))) act("Use", true) { setResult(RESULT_OK, Intent().putExtra("payload", text)); finish() }
         card.addView(top, lp(MATCH, WRAP))
         if (caption.isNotEmpty()) card.addView(said(label(caption, 12.5f, C.muted)).also { it.setPadding(0, dp(2), dp(4), 0) }, lp(MATCH, WRAP))
-        card.addView(label(text, 12f, C.muted).also { it.typeface = android.graphics.Typeface.MONOSPACE; it.setTextIsSelectable(true); it.setPadding(0, dp(7), dp(4), 0); ltr(it) }, lp(MATCH, WRAP))
+        card.addView(label(text, 12f, C.muted).also { it.typeface = android.graphics.Typeface.MONOSPACE; it.setTextIsSelectable(true); it.setPadding(0, dp(7), dp(4), 0) }, lp(MATCH, WRAP))
         pane.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(9) })
     }
-    /** A payload is read from left to right, in Persian and Arabic too. */
-    private fun ltr(v: TextView) { v.textDirection = View.TEXT_DIRECTION_LTR; v.gravity = Gravity.LEFT }
-
     private fun draw() {
         pane.removeAllViews(); no = 0
         val list = when (kind) { "ssh" -> Node.PAYLOADS; "ovpn" -> Node.OVPN_PAYLOADS; else -> Node.V2_PAYLOADS }
