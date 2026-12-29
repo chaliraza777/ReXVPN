@@ -21,12 +21,14 @@ def reader():
     for l in p.stdout: LOG.append(l.strip())
 def do(what, wait=30, **k):
     """Tell the app to do something, give back its answer."""
-    n = len(LOG); sh("am broadcast --receiver-foreground -a rx.TEST -n com.rex.vpn/.TestRx " + " ".join(f"--es {a} '{b}'" for a, b in {"do": what, **k}.items()))
-    t = time.time()
-    while time.time() - t < wait:
-        for l in LOG[n:]:
-            if "TEST " + what in l: return l.split("TEST ", 1)[1][len(what):].strip()
-        time.sleep(0.2)
+    n = len(LOG); cmd = "am broadcast --receiver-foreground -a rx.TEST -n com.rex.vpn/.TestRx " + " ".join(f"--es {a} '{b}'" for a, b in {"do": what, **k}.items())
+    # a question that only reads may be asked again: a busy test phone sometimes loses one
+    for part in ((wait / 2, wait / 2) if what in ("full", "link", "list", "state", "subs", "num", "part") else (wait,)):
+        sh(cmd); t = time.time()
+        while time.time() - t < part:
+            for l in LOG[n:]:
+                if "TEST " + what in l: return l.split("TEST ", 1)[1][len(what):].strip()
+            time.sleep(0.2)
     return "no answer"
 def logged(text, since, wait):
     t = time.time()
