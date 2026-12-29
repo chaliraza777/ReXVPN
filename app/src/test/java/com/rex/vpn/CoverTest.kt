@@ -90,6 +90,10 @@ class CoverTest {
         val p = server(1) { _, r -> if (r.startsWith("CONNECT my.server:80 ") && r.contains("Basic dTpw")) ok else "HTTP/1.1 403 Forbidden\r\n\r\n" }
         talk(node("my.server", 80, p, connect, "u:p")); talk(node("my.server", 80, p, "[raw][crlf]Host: x[crlf][crlf]", "u:p")); assertEquals(2, asked.size)
         for (c in Node.CONNECTS.keys) talk(node("my.server", 80, p, c, "u:p")); assertEquals(3, Node.CONNECTS.size); assertEquals(5, asked.size)
+        // the panel's own proxy: only 127.0.0.1:443, by this name; the three others are refused there
+        val q = server(1) { _, r -> if (r.startsWith("CONNECT 127.0.0.1:443 HTTP/1.1\r\n") && r.contains("Host: 127.0.0.1:443\r\n")) ok else "HTTP/1.1 403 Forbidden\r\n\r\n" }
+        talk(node("my.server", 443, q, Node.PANEL_CONNECT)); for (c in Node.CONNECTS.keys) assertThrows(java.io.IOException::class.java) { talk(node("my.server", 443, q, c)) }
+        assertFalse(Node.PANEL_CONNECT in Node.CONNECTS); assertTrue(Node.sameHost(" A.com", "a.com.") && Node.sameHost("[2001:DB8::1]", "2001:db8::1")); assertFalse(Node.sameHost("a.com", "b.com") || Node.sameHost("", ""))
         // a CONNECT that is refused is not sent a second time to the server behind
         asked.clear(); assertThrows(java.io.IOException::class.java) { talk(node("no.server", 80, p, connect, "u:p")) }; assertEquals(1, asked.size)
     }

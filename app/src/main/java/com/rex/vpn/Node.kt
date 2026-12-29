@@ -1010,6 +1010,14 @@ class Node {
         val PAYLOADS: Map<String, String> = payloads("/")
         /** Asks a proxy for the way to the server. */
         const val CONNECT_PAYLOAD = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"
+        /** For the proxy of the panel itself: it only opens the way to its own port 443, by this address. */
+        const val PANEL_CONNECT = "CONNECT 127.0.0.1:443 HTTP/1.1[crlf]Host: 127.0.0.1:443[crlf][crlf]"
+        const val PANEL_CONNECT_NAME = "CONNECT (ReXUI panel proxy)"
+        /** Is it the same address, as it is written ([ ] and big letters do not count)? Pure, unit-tested. */
+        fun sameHost(a: String, b: String): Boolean {
+            val (x, y) = listOf(a, b).map { it.trim().trim('[', ']').trimEnd('.').lowercase() }
+            return x.isNotEmpty() && x == y
+        }
         /** The same in other words: some proxies want one of these. */
         val CONNECTS = linkedMapOf(CONNECT_PAYLOAD to "CONNECT (for a proxy)", Payload.make(Payload.Make("proxy", alive = true, agent = true)) to "CONNECT, keep alive", "CONNECT [host_port] HTTP/1.0[crlf][crlf]" to "CONNECT, short (HTTP/1.0)")
 

@@ -32,6 +32,24 @@ class Dec26Test {
     @Test fun cutList() {
         assertTrue(SubSync.looksCut(50, 1)); assertTrue(SubSync.looksCut(50, 30)); assertFalse(SubSync.looksCut(50, 40)); assertTrue(SubSync.looksCut(5, 1)); assertTrue(SubSync.looksCut(9, 3)); assertTrue(SubSync.looksCut(50, 20)); assertFalse(SubSync.looksCut(3, 1)); assertFalse(SubSync.looksCut(0, 3))
     }
+    @Test fun wordsInFiveLanguages() {
+        assertEquals("The panel now sends 6 configs, you had 26. Use the new list?", Words.fewer(6, 26, "en")); assertEquals(Words.fewer(6, 26, "en"), Words.fewer(6, 26, "ur")); assertTrue(Words.fewer(1, 26, "en").contains("1 config,"))
+        val l = listOf("en", "fa", "ru", "zh", "ar")
+        for (w in listOf<(String) -> String>({ Words.fewer(6, 26, it) }, { Words.useNew(it) }, { Words.keepOld(it) }, { Words.panelProxy(it) })) assertEquals(5, l.map(w).toSet().size)
+        for (x in l) { assertTrue(Words.fewer(6, 26, x).let { "6" in it && "26" in it }); assertTrue(Words.panelProxy(x).let { "3128" in it && "443" in it && "TLS" in it && "OpenVPN" in it }) }
+    }
+    @Test fun payloadGuide() {
+        for ((en, l) in Words.GUIDE) { assertEquals(en, 4, l.size); assertTrue(en, l.all { it.isNotBlank() }); assertEquals(en, Words.t(en, "de")); assertEquals(l[3], Words.t(en, "ar")) }
+        for (en in listOf(GuideActivity.TITLE, GuideActivity.ABOUT) + GuideActivity.WORDS.map { it.second } + GuideActivity.WRONG.map { it.second }) assertTrue(en, en in Words.GUIDE)
+        // every line the screen asks for is there: read from its own text
+        val src = java.io.File("src/main/java/com/rex/vpn/GuideActivity.kt").readText()
+        val asked = Regex("""(?:Words\.t|head)\("([^"]+)"\)""").findAll(src).map { it.groupValues[1] }.toList(); assertTrue(asked.size > 25); for (en in asked) assertTrue(en, en in Words.GUIDE)
+        for (list in listOf(Node.V2_PAYLOADS, Node.PAYLOADS, Node.OVPN_PAYLOADS)) for (k in GuideActivity.EASY + GuideActivity.CDN) assertTrue(k, k in list)
+        // the same payloads as in the panel's guide
+        val g = "GET /v2 HTTP/1.1[crlf]Host: [host][crlf]"; val k = "Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf]"
+        assertEquals(listOf(g + "Upgrade: websocket[crlf][crlf]", g + "Upgrade: websocket[crlf]Connection: Upgrade[crlf]User-Agent: [ua][crlf][crlf]", g + "Upgrade: websocket[crlf]Connection: Upgrade[crlf]" + k + "[crlf]", g + "[split]Upgrade: websocket[crlf][crlf]",
+            g + "Upgrade: websocket[crlf]Connection: Upgrade[crlf]" + k + "User-Agent: [ua][crlf][crlf]"), (GuideActivity.EASY + GuideActivity.CDN).map { Node.V2_PAYLOADS[it] })
+    }
     @Test fun openVpnAllOrSome() {
         val s = Ovpn.Spec(); assertTrue(Ovpn.allTraffic(s)); s.routes.add("10.8.0.0" to 24); assertFalse(Ovpn.allTraffic(s))
         s.routes.add("0.0.0.0" to 1); assertFalse(Ovpn.allTraffic(s)); s.routes.add("128.0.0.0" to 1); assertTrue(Ovpn.allTraffic(s))

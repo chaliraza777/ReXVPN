@@ -326,6 +326,48 @@ x = paygen("sshws"); step("Payload generator: SSH WebSocket works, at /", "It wo
 x = paygen("sshws", "CDN"); step("Payload generator: the CDN payload works", "It works" in x and "Sec-WebSocket-Key" in x, x[-600:])
 x = paygen("sshws", "CDN", "2 requests"); step("Payload generator: the CDN payload with 2 requests works", "It works" in x and "cdn-cgi/trace" in x, x[-600:])
 ok = usein(); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN, 2 requests" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
+# The panel took inbounds away: the update button asks, the answer needs no second download, the chosen config stays chosen
+import hashlib, ssl as _ssl
+def sublist(n):
+    good = open("/tmp/srv/v2.link").read().strip().split("#")[0]
+    l = [f"vless://11111111-2222-3333-4444-{i:012d}@10.9.0.{i}:443?encryption=none&security=none&type=tcp#Sub{i}" for i in range(1, n + 1)]
+    if n > 2: l[2] = good + "#Sub3"
+    host("sudo sh -c 'echo " + base64.b64encode("\n".join(l).encode()).decode() + " | base64 -d > /tmp/srv/sub.txt'")
+def loads(): return len(open("/tmp/srv/sub.count").read()) if os.path.exists("/tmp/srv/sub.count") else 0
+def subs(): r = do("subs", id="s1"); return r.split(" ")[0].count("="), r.split("selected=")[-1].split(" ")[0], r
+def subpage(): sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); tapd("Back"); return tapd("Menu") and tap("Subscriptions", 8) and (time.sleep(2) or True)
+def ask(): time.sleep(4); return screen()
+pin = hashlib.sha256(_ssl.PEM_cert_to_DER_cert(open("/tmp/srv/web.crt").read())).hexdigest()
+sublist(20); do("sub", id="s1", name="MyPanel", url="https://10.0.2.2:20457/sub", pin=pin); ok = subpage() and tapd("Update"); time.sleep(4); a = subs()
+sel = re.search(r"([\w-]+)=Sub3\b", a[2]); sel = sel[1] if sel else ""; c, why = connect(sel); step("Subscription: 20 configs arrive, one of them connects", ok and a[0] == 20 and bool(sel) and c, f"{ok} {a[0]} {why}")
+sublist(6); ok = subpage() and tapd("Update"); x = ask(); shot("sub-ask"); b = subs()
+step("Subscription: 6 in place of 20 asks first", ok and "The panel now sends 6 configs, you had 20. Use the new list?" in x and "Use new list" in x.replace("USE NEW LIST", "Use new list") and b[0] == 20, f"{b[0]} " + " | ".join(re.findall(r'text="([^"]+)"', x))[-300:])
+ok = tap("(?i:Keep old)", 5); time.sleep(2); b = subs(); step("Subscription: Keep old keeps all 20", ok and b[0] == 20 and b[1] == sel, b[2][-120:])
+ok = tapd("Update"); x = ask(); n1 = loads(); ok = "you had 20" in x and tap("(?i:Use new list)", 5); time.sleep(3); b = subs(); n2 = loads()
+step("Subscription: Use new list takes it at once, without a second download", ok and b[0] == 6 and n1 == n2, f"{ok} {b[0]} loads {n1} {n2}")
+step("Subscription: the chosen config stays chosen and connected", b[1] == sel and page(15) is not None and do("state").startswith("on"), f"{sel} {b[1]}")
+sublist(2); r = do("subauto", 30, id="s1"); b = subs(); step("Subscription: the automatic update asks nothing and keeps the old ones", "kept the old ones" in r and b[0] == 6, r)
+sublist(0); ok = subpage() and tapd("Update"); x = ask(); b = subs(); step("Subscription: an empty answer keeps the old ones, no question", ok and b[0] == 6 and "Use the new list" not in x, str(b[0]))
+sublist(1); ok = subpage() and tap("Update all", 5); x = ask(); shot("sub-all"); ok = ok and "The panel now sends 1 config, you had 6" in x and tap("(?i:Use new list)", 5); time.sleep(3); b = subs(); step("Subscription: Update all asks too", ok and b[0] == 1, f"{ok} {b[0]}")
+off()
+# The panel's own HTTP proxy: only 127.0.0.1:443
+tj = "trojan://trpass@10.0.2.2:443?security=tls&type=tcp&sni=web&allowInsecure=1&proxy=10.0.2.2%3A20447"; PC_ = "CONNECT 127.0.0.1:443 HTTP/1.1[crlf]Host: 127.0.0.1:443[crlf][crlf]"; OWN = "GET /mine HTTP/1.1[crlf]Host: x.com[crlf][crlf]"; CP_ = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"
+for k, l in (("ppx1", tj + "&payload=" + urllib.parse.quote(PC_, safe="")), ("ppx2", tj + "&payload=" + urllib.parse.quote(CP_, safe="")), ("ppx3", tj.replace("proxy=10.0.2.2%3A20447", "proxy=10.0.2.9%3A3128") + "&payload=" + urllib.parse.quote(OWN, safe=""))): do("add", id=k, b64=base64.b64encode((l + "#" + k).encode()).decode())
+c, why = connect("ppx1"); step("Trojan TLS through the panel's own proxy with its CONNECT type", c, why); off()
+do("edit", id="ppx1"); time.sleep(3); x = screen(); shot("panel-form"); step("Panel proxy: the form shows its type and the note", "CONNECT (ReXUI panel proxy)" in x and "port 3128" in x and "OpenVPN must be on" in x)
+was = do("full", id="ppx2"); do("edit", id="ppx2"); time.sleep(3); x = screen(); step("Panel proxy: a saved config with the same address opens as it was", "CONNECT (for a proxy)" in x and "ReXUI" not in x)
+do("edit"); time.sleep(3); ok = tap("vpn.example.com"); sh("input text 10.0.2.2"); sh("input keyevent 111"); time.sleep(1); ok = tapd("HTTP proxy, off") and ok; ok = tap("proxy.example.com") and ok; sh("input text 10.0.2.2"); time.sleep(3); x = screen(); shot("panel-auto")
+sh("input text 9"); time.sleep(3); y = screen(); sh("input keyevent 67"); time.sleep(3); z = screen()
+step("Panel proxy: chosen by itself when both addresses are the same, and only then", ok and "ReXUI panel proxy" in x and "127.0.0.1:443" in x and "ReXUI" not in y and "10.0.2.29" in y and "ReXUI panel proxy" in z, f"{ok} {'ReXUI' in x} {'ReXUI' in y} {'10.0.2.29' in y} {'ReXUI' in z}")
+do("edit", id="ppx3"); time.sleep(3); ok = tap("10.0.2.9"); sh("input keyevent 123"); sh("input keyevent 67"); sh("input text 2"); time.sleep(3); x = screen(); shot("panel-own"); step("Panel proxy: a payload of one's own is not touched", ok and "GET /mine" in x and "127.0.0.1:443" not in x and x.count("10.0.2.2") >= 2, f"{ok}")
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
+# The guide: from the side bar and from the form
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); tapd("Back"); ok = tapd("Menu") and tap("How to set up payloads", 8); time.sleep(2); x = screen(); shot("guide")
+ok = tapd("SSH") and ok; sh("input swipe 500 1500 500 900 300"); time.sleep(1); y = screen(); step("Payload guide: opens from the side bar, the path follows the choice", ok and "Before you start" in x and "/v2" in x and "GET / HTTP/1.1" in y and "/v2" not in y and "Use Simple" not in y and "Copy Simple" in y, f"{ok} {'/v2' in x} {'GET / HTTP/1.1' in y} {'/v2' in y}")
+was = do("full", id="ppx1"); do("edit", id="ppx1"); time.sleep(3); ok = tapd("How to set up payloads"); time.sleep(2); x = screen(); shot("guide-form"); sh("input swipe 500 1500 500 900 300"); time.sleep(1); ok = tapd("Use Browser") and ok; time.sleep(2); y = screen(); shot("guide-used")
+step("Payload guide: Use puts it into the open form, nothing is saved yet", ok and "V2Ray, on" in x and "Edit config" in y and "GET /v2 HTTP/1.1" in y and "User-Agent: [ua]" in y and do("full", id="ppx1") == was, f"{ok} {'V2Ray, on' in x} {'GET /v2' in y}")
+do("edit", id="ssh"); time.sleep(3); ok = tapd("How to set up payloads"); time.sleep(2); x = screen(); sh("input swipe 500 1500 500 900 300"); time.sleep(1); ok = tapd("Use Simple") and ok; time.sleep(2); y = screen(); step("Payload guide: from an SSH form it is SSH", ok and "SSH, on" in x and "GET / HTTP/1.1" in y, str(ok))
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
 # A config whose proxy address can not be read must not go straight to the server
 do("add", id="badpx", b64=base64.b64encode((open("/tmp/srv/v2.link").read().strip().split("#")[0] + "&proxy=10.0.2.2%3A99999#BADPX").encode()).decode())
 n = len(LOG); do("go", id="badpx"); time.sleep(4); told = logged("proxy address in this config is wrong", n, 10); up = logged(": Connected", n, 3)
@@ -393,7 +435,8 @@ def left(t): m = re.search(r'text="' + t + r'"[^>]*bounds="\[(\d+),', xml); retu
 step("Arabic phone: the bar at the bottom is not turned around, no Arabic digits", "1.5" not in arabic and 0 <= left("HOME") < left("LOGS") and not re.search("[\u0660-\u0669]", xml), f"{arabic}, HOME {left('HOME')}, LOGS {left('LOGS')}")
 for k, name in (("ssh", "SSH"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS"), ("wg", "WireGuard"), ("ovpn", "OpenVPN"), ("v2dns", "V2Ray + DNS")):
     ok, why = connect(k); step(f"Arabic phone: {name}", ok, why)
-off(); sh("cmd locale set-app-locales com.rex.vpn --locales ''")
+off(); do("edit", id="ppx1"); time.sleep(4); x = screen(); shot("panel-arabic"); step("Arabic phone: the new words are in Arabic", "لبروكسي" in x and "3128" in x)
+sh("cmd locale set-app-locales com.rex.vpn --locales ''")
 step("no crash", not any("FATAL EXCEPTION" in l for l in LOG))
 say(f"===== {len(DONE) - len(BAD)} of {len(DONE)} steps passed" + (". FAILED: " + "; ".join(BAD) if BAD else ""))
 f = os.environ.get("GITHUB_STEP_SUMMARY")

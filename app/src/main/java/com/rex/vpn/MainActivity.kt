@@ -731,6 +731,7 @@ class MainActivity : Base() {
         sec("Tools")
         item("pulse", "Network test", "Host, DNS, port, ping, SNI", C.accent) { startActivity(Intent(this, NetTestActivity::class.java)) }
         item("edit", "Payload generator", "SSH, V2Ray, OpenVPN, CDN", C.gold) { startActivity(Intent(this, PayloadActivity::class.java)) }
+        item("help", Words.t(GuideActivity.TITLE), "V2Ray, SSH, OpenVPN, CDN", C.gold) { startActivity(Intent(this, GuideActivity::class.java)) }
         item("globe", "IP + DNS leak test", "IP, country, ISP and DNS", C.green) { myIp() }
         item("tile", "Add quick toggle", "Connect from the quick panel") { QuickTile.askAdd(this) { toast(it) } }
         item("tile", "Add Rex Toggle", "Shortcut on the home screen", C.green) { pinRexToggle() }
@@ -1528,12 +1529,24 @@ class MainActivity : Base() {
                     return@runOnUiThread
                 }
                 if (res.nodes == null) { toast("Update failed: " + res.error); after?.invoke(); return@runOnUiThread }
+                if (res.had > 0) { reload(); after?.invoke(); askShorter(g, res, after); return@runOnUiThread }
                 res.message?.let { toast(it) }
                 seenSubs = Core.subsVersion
                 reload()
                 after?.invoke()
             }
         }
+    }
+
+    /** The panel sends far fewer configs than before: on purpose or a problem? The user knows. Nothing is downloaded again. */
+    private fun askShorter(g: Group, r: SubSync.Result, after: (() -> Unit)?) {
+        val c = applicationContext
+        AlertDialog.Builder(this).setTitle(g.name).setMessage(Words.fewer(r.nodes?.size ?: 0, r.had))
+            .setPositiveButton(Words.useNew()) { _, _ ->
+                bg { val m = SubSync.take(c, g, r); onUi { toast(m); seenSubs = Core.subsVersion; reload(); after?.invoke() } }
+            }
+            .setNegativeButton(Words.keepOld()) { _, _ -> SubSync.keep(c, g, r) }
+            .setOnCancelListener { SubSync.keep(c, g, r) }.show()
     }
 
     /** Edit a subscription's name and link together; configs, usage and the tab stay as they are. */
@@ -1618,10 +1631,11 @@ class MainActivity : Base() {
         val c = applicationContext
         bg {
             try {
-                val (ok, bad) = SubSync.updateAll(c) { onUi { subsList?.let { drawSubs(it) } } }
+                val (ok, bad, asks) = SubSync.updateAll(c) { onUi { subsList?.let { drawSubs(it) } } }
                 onUi {
                     seenSubs = Core.subsVersion; reload()
-                    toast(if (bad.isEmpty()) "All $ok updated" else "$ok updated · failed: " + bad.joinToString(", ") + " (tap its update icon)")
+                    toast(if (bad.isEmpty()) (if (asks.isEmpty()) "All $ok updated" else "$ok updated") else "$ok updated · failed: " + bad.joinToString(", ") + " (tap its update icon)")
+                    asks.asReversed().forEach { (g, r) -> askShorter(g, r) { subsList?.let { drawSubs(it) } } }   // the first one is on top
                 }
             } finally { updatingAll = false }
         }

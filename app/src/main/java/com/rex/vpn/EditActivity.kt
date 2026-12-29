@@ -43,7 +43,9 @@ class EditActivity : Base() {
         intent.getStringExtra("payload")?.let { x ->   // from the payload generator: it stands in the form, saved is only with Save
             if (savedInstanceState == null && !n.takePayload(x, intent.getStringExtra("proxy")?.let { Node.proxyParts(it) }?.let { (a, h, q) -> Triple(a, h, q ?: 8080) }, intent.getBooleanExtra("direct", false)))
                 toast(if (n.type == "ovpn") "Choose WebSocket under Connection first, then paste the payload" else "This config takes no payload")
+            typeByHand = true
         }
+        wasSame = sameServer(n.addr, n.proxyHost)   // a saved config stays as it is, also with the same address
 
         val root = LinearLayout(this)
         root.orientation = LinearLayout.VERTICAL
@@ -257,6 +259,54 @@ class EditActivity : Base() {
     private fun payIsOn() = payOn ?: n.payload.isNotBlank()
     private fun proxyIsOn() = proxyOn ?: n.proxyHost.isNotEmpty()
 
+    /** The proxy is on the server itself (the panel's own one): it opens the way only for [Node.PANEL_CONNECT], so that type is chosen when the two addresses become the same.
+     *  A payload the user wrote, or a type picked from the list, is never touched. */
+    private var wasSame = false
+    private var typeByHand = false
+    private var autoFrom: Pair<String, Boolean>? = null
+    private fun takesPanel() = n.type == "vless" || n.type == "trojan"
+    private fun sameServer(a: String, p: String) = takesPanel() && proxyIsOn() && Node.sameHost(a, p)
+    /** After [read]. True = something changed, draw again. */
+    private fun panelProxy(): Boolean {
+        val same = sameServer(n.addr, n.proxyHost)
+        if (same == wasSame) return false
+        wasSame = same
+        if (typeByHand) return false
+        if (same) {
+            if (payIsOn() && n.payload.isNotBlank() && n.payload != Node.CONNECT_PAYLOAD && n.payload != Node.V2_PAYLOADS.values.first()) return false
+            autoFrom = n.payload to payIsOn(); n.payload = Node.PANEL_CONNECT; payOn = true
+            return true
+        }
+        val a = autoFrom ?: return false; autoFrom = null
+        if (n.payload != Node.PANEL_CONNECT) return false
+        n.payload = a.first; payOn = a.second
+        return true
+    }
+    /** Looks a moment after typing in one of the two address boxes ([left] = the box was left, then "host:port" in it counts too). */
+    private fun lookSame(left: Boolean) {
+        if (isFinishing) return
+        val a = f["addr"]?.text?.toString() ?: return; val p = f["proxyhost"]?.text?.toString() ?: return
+        if (sameServer(a, if (left) Node.proxyParts(p)?.second ?: p else p) == wasSame) return
+        read()
+        if (!panelProxy()) return
+        val k = f.entries.firstOrNull { it.value.isFocused }?.key; val at = k?.let { f[it]?.selectionEnd } ?: 0
+        draw()
+        val e = k?.let { f[it] } ?: return
+        e.requestFocus(); e.setSelection(at.coerceIn(0, e.text.length))
+        e.post { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(e, 0) }
+    }
+    private val lookTyped = Runnable { lookSame(false) }
+    private fun watchSame() {
+        for (k in listOf("addr", "proxyhost")) f[k]?.let { e ->
+            e.addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { pane.removeCallbacks(lookTyped); pane.postDelayed(lookTyped, 700) }
+            })
+            e.setOnFocusChangeListener { _, on -> if (!on) pane.post { lookSame(true) } }
+        }
+    }
+
     /** Payload | HTTP proxy: two buttons, each opens its boxes. Both off = straight to the server, as always. */
     private fun drawCover() {
         val row = LinearLayout(this)
@@ -271,12 +321,13 @@ class EditActivity : Base() {
                 // switched off: what was typed waits here for the case that it is switched on again
                 if (t == "Payload") {
                     payOn = !on
-                    if (on) { offPay = n.payload; n.payload = "" } else n.payload = offPay.ifBlank { if (proxyIsOn()) Node.CONNECT_PAYLOAD else Node.V2_PAYLOADS.values.first() }
+                    if (on) { offPay = n.payload; n.payload = "" } else n.payload = (if (offPay == Node.PANEL_CONNECT && !sameServer(n.addr, n.proxyHost)) "" else offPay).ifBlank { if (sameServer(n.addr, n.proxyHost)) Node.PANEL_CONNECT else if (proxyIsOn()) Node.CONNECT_PAYLOAD else Node.V2_PAYLOADS.values.first() }
                 } else {
                     proxyOn = !on
                     if (on) { offProxy = n.proxyHost to n.proxyAuth; n.proxyHost = ""; n.proxyAuth = "" } else { n.proxyHost = offProxy.first; n.proxyAuth = offProxy.second }
+                    panelProxy()
                     if (!on && n.payload == Node.V2_PAYLOADS.values.first()) n.payload = Node.CONNECT_PAYLOAD
-                    else if (on && n.payload in Node.CONNECTS) n.payload = Node.V2_PAYLOADS.values.first()
+                    else if (on && (n.payload in Node.CONNECTS || n.payload == Node.PANEL_CONNECT)) n.payload = Node.V2_PAYLOADS.values.first()
                 }
                 draw()
             }
@@ -284,9 +335,10 @@ class EditActivity : Base() {
         }
         pane.addView(row, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
         if (payIsOn()) {
-            payTypes(Node.V2_PAYLOADS, n.payload, proxyIsOn(), false) { n.payload = it }
+            payTypes(Node.V2_PAYLOADS, n.payload, proxyIsOn(), false, takesPanel()) { n.payload = it; typeByHand = true }
             field("payload", "Payload", n.payload, hint = Node.CONNECT_PAYLOAD, highlight = true, lines = 2)
             tall("payload")
+            if (takesPanel() && proxyIsOn() && n.payload == Node.PANEL_CONNECT) note(Words.panelProxy())
         }
         if (proxyIsOn()) {
             addrPortPair("proxyhost", "Proxy address", n.proxyHost, "proxy.example.com", "proxyport", "Proxy port", n.proxyPort.toString(), highlight = true)
@@ -300,11 +352,47 @@ class EditActivity : Base() {
             { field("pxpass", "Proxy password", n.proxyAuth.substringAfter(':', ""), hint = "password", compact = compact) })
 
     /** The list of ready payloads; anything else is "Own": written or pasted into the box below. */
-    private fun payTypes(list: Map<String, String>, now: String, proxy: Boolean, compact: Boolean, set: (String) -> Unit) {
+    private fun payTypes(list: Map<String, String>, now: String, proxy: Boolean, compact: Boolean, panel: Boolean = false, set: (String) -> Unit) {
         val l = list.map { it.value to it.key }.toMutableList()
-        if (proxy) l.addAll(0, Node.CONNECTS.toList())
+        if (proxy) l.addAll(0, Node.CONNECTS.toList() + (if (panel) listOf(Node.PANEL_CONNECT to Node.PANEL_CONNECT_NAME) else listOf()))
         if (l.none { it.first == now }) l.add(now to "Own")
         choice("Payload type", l, now, compact) { set(it) }
+        // "?" next to the box: the guide, and what is chosen there comes back into this form
+        val r = pane.getChildAt(pane.childCount - 1); pane.removeView(r)
+        val both = LinearLayout(this); both.gravity = Gravity.CENTER_VERTICAL; both.addView(r, lp(0, WRAP, 1f))
+        both.addView(label("?", 16f, C.accent, true).also { it.gravity = Gravity.CENTER; it.background = press(C.card, dp(13).toFloat(), C.ash, dp(1)); it.contentDescription = Words.t(GuideActivity.TITLE)
+            it.setOnClickListener { if (n.type == "ovpn") keepOvpn() else read()
+                @Suppress("DEPRECATION") startActivityForResult(android.content.Intent(this, GuideActivity::class.java).putExtra("kind", if (n.type == "ovpn") "ovpn" else coverKind(n.type)).putExtra("proxy", proxy), GUIDE) } },
+            lp(dp(42), MATCH).also { it.marginStart = dp(8) })
+        pane.addView(both, lp(MATCH, WRAP))
+    }
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val x = data?.getStringExtra("payload")
+        if (requestCode == GUIDE && resultCode == RESULT_OK && x != null) usePayload(x)
+    }
+    /** "Use" in the guide: the payload stands in the form, saved is only with Save. A CONNECT is for a proxy, so its boxes open. */
+    private fun usePayload(x: String) {
+        val connect = x.startsWith("CONNECT")
+        when {
+            n.type == "ovpn" -> { keepOvpn(); if (n.way !in Node.SSH_WS_MODES) return; n.payload = x; n.path = ""; n.host = "" }
+            n.type == "ssh" -> {
+                read(); sshPayload(x)
+                if (connect && !Node.sshParts(n.sshMode).third) { val m = Node.sshModeFor(Node.sshWsAuto(n.payload), Node.sshParts(n.sshMode).second, true); if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m); n.sshMode = m }
+            }
+            coverKind(n.type) == "v2" -> {
+                read(); n.payload = x; payOn = true; typeByHand = true
+                if (connect && !proxyIsOn()) { proxyOn = true; n.proxyHost = offProxy.first; n.proxyAuth = offProxy.second }
+            }
+            else -> return
+        }
+        draw()
+    }
+    private fun sshPayload(x: String) {
+        val m = Node.sshModeWithPayload(n.sshMode, x)
+        if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
+        n.sshMode = m; n.payload = x; n.path = "/"; n.host = ""
     }
 
     /** A long payload wraps and the box grows downward (no sideways scrolling). */
@@ -426,6 +514,7 @@ class EditActivity : Base() {
         pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(16), 0, 0) })
         pane.addView(raw)
         watchFields()
+        if (takesPanel()) watchSame()
         val b = button("Save", true)
         b.setOnClickListener { save() }
         pane.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(18) })
@@ -499,11 +588,7 @@ class EditActivity : Base() {
             if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
             n.sshMode = m
         }
-        payTypes(linkedMapOf("None" to "") + Node.PAYLOADS, n.payload, Node.sshParts(n.sshMode).third, true) {
-            val m = Node.sshModeWithPayload(n.sshMode, it)
-            if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
-            n.sshMode = m; n.payload = it; n.path = "/"; n.host = ""
-        }
+        payTypes(linkedMapOf("None" to "") + Node.PAYLOADS, n.payload, Node.sshParts(n.sshMode).third, true) { sshPayload(it) }
         field("payload", "Payload", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
             compact = true, highlight = true, lines = 2)
         tall("payload")
@@ -836,6 +921,7 @@ class EditActivity : Base() {
             n.sec = if (n.sshMode in Node.SSH_TLS_MODES) "tls" else "none"
         }
         if (coverKind(n.type) == "v2") {
+            panelProxy()   // saved right after typing
             if (!payIsOn()) n.payload = ""
             if (!proxyIsOn()) { n.proxyHost = ""; n.proxyAuth = "" }
             if (payIsOn() && n.payload.isBlank()) { err("Write the payload, or turn Payload off"); return }
@@ -862,6 +948,7 @@ class EditActivity : Base() {
     }
 
     companion object {
+        private const val GUIDE = 8
         /** Every protocol that can be made by hand: the + button and the form show the same list. */
         val PROTOCOLS = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS)", "udp" to "UDP Custom",
             "ssh" to "SSH (WS/TLS/PROXY)",

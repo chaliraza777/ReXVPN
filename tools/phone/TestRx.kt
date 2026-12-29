@@ -34,6 +34,9 @@ class TestRx : BroadcastReceiver() {
                 val d = ToolsNet.behind(cm.getLinkProperties(vpn)?.dnsServers?.mapNotNull { it.hostAddress } ?: listOf(), Core.dns(c)) // new
                 say("leak " + ToolsNet.verdict(true, r.countryCode, r.countryCode, d, Core.dns(c), r.dnsEgressIp.isNotEmpty()).second + " dns=" + d + " seen=" + r.dnsEgressIp) // new
             }.start() // new
+            "sub" -> { Store.editGroups(c) { l -> l.removeAll { it.id == x("id") }; l.add(Group(x("id"), x("name"), x("url"), pin = x("pin"))) }; say("sub") } // new
+            "subs" -> say("subs " + Store.profiles(c).filter { it.group == x("id") }.joinToString(",") { it.id + "=" + (it.node?.name ?: "?") } + " selected=" + Store.selected(c)?.id + " updated=" + Store.groups(c).firstOrNull { it.id == x("id") }?.updated) // new
+            "subauto" -> Thread { val r = SubSync.run(c, Store.groups(c).first { it.id == x("id") }, auto = true); say("subauto " + r?.message) }.start() // new
             "num" -> say("num " + String.format("%.1f", 1.5))
             "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id").ifEmpty { null }).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
             "link" -> say("link " + Store.profiles(c).firstOrNull { it.id == x("id") }?.node?.let { it.extra.lines().lastOrNull { l -> l.startsWith("# cover") } })
