@@ -1,7 +1,8 @@
 """SSH behind everything people put in front of it, for the phone check: TLS, WebSocket (with frames, or plain SSH after
 the answer), payloads, HTTP proxies, in every order. One server looks at what comes and goes along with it.
 20443/20080/20444: TLS + WebSocket frames, WebSocket with plain SSH, TLS. 20450: anything. 20445: a strict HTTP proxy (only CONNECT). 20451: a web front.
-20446: the strict proxy with a login. 20455/20456: V2Ray (plain / TLS) that opens only after a payload."""
+20446: the strict proxy with a login. 20455/20456: V2Ray (plain / TLS) that opens only after a payload.
+20447: the panel's own proxy, it only opens the way to 127.0.0.1:443. 20457: a panel that sends /tmp/srv/sub.txt as subscription."""
 import base64, hashlib, re, socket, ssl, struct, threading, time
 SSH, DROPBEAR = 20022, 20023
 CTX = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); CTX.load_cert_chain('/tmp/srv/web.crt', '/tmp/srv/web.key')
@@ -124,15 +125,25 @@ def panel(c):
         d = d.split(b'\r\n\r\n', 1)[1]; c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')
     elif not (len(d) > 2 and d[0] == 0 and d[1] > 13 and d[2] >> 3 in (7, 10)): print('not OpenVPN', d[:60], flush=True); return
     plain(c, d, 20195)
+def panelpx(c):
+    h = b''
+    while b'\r\n\r\n' not in h: h += rd(c, 1)
+    if h.split(b' ')[:2] != [b'CONNECT', b'127.0.0.1:443']: c.sendall(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); return
+    c.sendall(b'HTTP/1.1 200 Connection established\r\n\r\n'); plain(c, b'', 20003)
+def sub(c):
+    c = CTX.wrap_socket(c, server_side=True); h = b''
+    while b'\r\n\r\n' not in h: h += c.recv(4096)
+    d = open('/tmp/srv/sub.txt', 'rb').read(); open('/tmp/srv/sub.count', 'a').write('x')
+    c.sendall(b'HTTP/1.1 200 OK\r\nContent-Length: %d\r\nConnection: close\r\n\r\n' % len(d) + d)
 def serve(p, only):
     l = socket.create_server(('0.0.0.0', p), backlog=50)
     def one(c):
-        try: v2(c, int(only)) if only.isdigit() else front(c) if only == 'front' else panel(c) if only == 'panel' else anything(c, only)
+        try: v2(c, int(only)) if only.isdigit() else front(c) if only == 'front' else panel(c) if only == 'panel' else panelpx(c) if only == 'panelpx' else sub(c) if only == 'sub' else anything(c, only)
         except Exception as e: print(p, 'end', repr(e)[:100], flush=True)
         end(c)
         try: c.close()
         except OSError: pass
     while 1:
         c, _ = l.accept(); c.setsockopt(6, 1, 1); threading.Thread(target=one, args=(c,), daemon=True).start()
-for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front'), (20452, ''), (20453, 'ovpn'), (20454, 'panel'), (20446, 'proxylogin'), (20455, '20010'), (20456, '20003')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
+for p, only in ((20443, 'tlsframes'), (20080, ''), (20444, 'tls'), (20445, 'proxy'), (20451, 'front'), (20452, ''), (20453, 'ovpn'), (20454, 'panel'), (20446, 'proxylogin'), (20455, '20010'), (20456, '20003'), (20447, 'panelpx'), (20457, 'sub')): threading.Thread(target=serve, args=(p, only), daemon=True).start()
 if __name__ == '__main__': serve(20450, '')

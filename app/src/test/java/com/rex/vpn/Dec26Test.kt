@@ -32,6 +32,12 @@ class Dec26Test {
     @Test fun cutList() {
         assertTrue(SubSync.looksCut(50, 1)); assertTrue(SubSync.looksCut(50, 30)); assertFalse(SubSync.looksCut(50, 40)); assertTrue(SubSync.looksCut(5, 1)); assertTrue(SubSync.looksCut(9, 3)); assertTrue(SubSync.looksCut(50, 20)); assertFalse(SubSync.looksCut(3, 1)); assertFalse(SubSync.looksCut(0, 3))
     }
+    @Test fun wordsInFiveLanguages() {
+        assertEquals("The panel now sends 6 configs, you had 26. Use the new list?", Words.fewer(6, 26, "en")); assertEquals(Words.fewer(6, 26, "en"), Words.fewer(6, 26, "ur")); assertTrue(Words.fewer(1, 26, "en").contains("1 config,"))
+        val l = listOf("en", "fa", "ru", "zh", "ar")
+        for (w in listOf<(String) -> String>({ Words.fewer(6, 26, it) }, { Words.useNew(it) }, { Words.keepOld(it) }, { Words.panelProxy(it) })) assertEquals(5, l.map(w).toSet().size)
+        for (x in l) { assertTrue(Words.fewer(6, 26, x).let { "6" in it && "26" in it }); assertTrue(Words.panelProxy(x).let { "3128" in it && "443" in it && "TLS" in it && "OpenVPN" in it }) }
+    }
     @Test fun openVpnAllOrSome() {
         val s = Ovpn.Spec(); assertTrue(Ovpn.allTraffic(s)); s.routes.add("10.8.0.0" to 24); assertFalse(Ovpn.allTraffic(s))
         s.routes.add("0.0.0.0" to 1); assertFalse(Ovpn.allTraffic(s)); s.routes.add("128.0.0.0" to 1); assertTrue(Ovpn.allTraffic(s))

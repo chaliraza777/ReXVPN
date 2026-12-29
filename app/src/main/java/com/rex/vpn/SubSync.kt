@@ -17,7 +17,8 @@ object SubSync {
     const val DEFAULT_EVERY_MIN = 1440
     val EVERY_RANGE = 15..43200   // 15 minutes to 30 days
 
-    class Result(val nodes: List<Node>?, val error: String?, val certPin: String?, val message: String?)
+    /** [had] > 0: the new list is much shorter and is not saved yet, the user is asked; [take] saves it without another download, [keep] does not. */
+    class Result(val nodes: List<Node>?, val error: String?, val certPin: String?, val message: String?, val had: Int = 0, internal val url: String = "", internal val pin: String = "", internal val updated: Long = 0L)
 
     fun busy(id: String) = id in updating
 
@@ -44,25 +45,51 @@ object SubSync {
             // the subscription as it is saved NOW: the caller's copy can be from before an edit
             val g = Store.groups(c).firstOrNull { it.id == g0.id } ?: g0
             Core.log((if (auto) "Auto update: " else "Updating ") + g.name + "…")
-            val selBefore = Store.selected(c)
             var info: LongArray? = null
             var certPin: String? = null
             val r = try { Core.fetchSub(g.url, g.pin).also { info = Core.subInfo } }
                 catch (e: Core.CertConfirm) { certPin = e.pin; null to "certificate" }
                 catch (e: Throwable) { null to (e.message ?: "error") }
-            val saved: String? = r.first?.let { nodes -> save(c, g, nodes, r.second, info, auto) }
-            val selAfter = Store.selected(c)
-            val sb = selBefore
-            if (saved != null && Core.state != Core.OFF && sb != null && sb.group == g.id &&
-                (selAfter == null || selAfter.id != sb.id || selAfter.link != sb.link)) {
-                Core.log("Subscription changed the connected config: reconnecting with the new one")
-                TunService.switchTo(c)
+            var had = 0
+            val saved: String? = r.first?.let { nodes ->
+                if (!auto) had = Store.profiles(c).count { it.group == g.id }.takeIf { nodes.isNotEmpty() && g.updated != 0L && looksCut(it, nodes.size) } ?: 0
+                switching(c, g) { save(c, g, nodes, r.second, info, auto, had) }.also { if (had > 0 && saveProblem(g.url, Store.groups(c).firstOrNull { x -> x.id == g.id }?.url) != null) had = 0 }   // removed or changed meanwhile: nothing to ask
             }
             if (saved != null) { Core.log(saved); Core.subsVersion++; Core.changed() }
             else if (r.first == null && certPin == null) Core.log((if (auto) "Auto update failed: " else "Update failed: ") + g.name + ": " + r.second)
             else if (certPin != null && auto) Core.log("Auto update: " + g.name + " needs its panel certificate confirmed (tap Update once)")
-            return Result(r.first, if (r.first == null) r.second else null, certPin, saved)
+            return Result(r.first, if (r.first == null) r.second else null, certPin, saved, had, g.url, r.second, g.updated)
         } finally { updating.remove(g0.id) }
+    }
+
+    /** "Use new list": the list that is already here is saved (on a background thread). Returns the line for the toast. */
+    fun take(c0: Context, g0: Group, r: Result): String {
+        val c = c0.applicationContext; val nodes = r.nodes ?: return ""
+        if (!updating.add(g0.id)) return g0.name + " is already updating"
+        try {
+            val g = Store.groups(c).firstOrNull { it.id == g0.id } ?: return g0.name + ": subscription was removed, update ignored"
+            saveProblem(r.url, g.url)?.let { return g.name + ": " + it }
+            if (g.updated != r.updated) return g.name + ": updated in the meantime, that list stays"
+            val m = switching(c, g) { save(c, g, nodes, r.pin, null, false, 0) }
+            Core.log(m); Core.subsVersion++; Core.changed()
+            return m
+        } finally { updating.remove(g0.id) }
+    }
+
+    /** "Keep old": the automatic update waits its 6 hours from now before it takes the same list. */
+    fun keep(c: Context, g: Group, r: Result) { r.nodes?.let { Store.setStr(c, "short_" + g.id, "" + sign(it) + "@" + System.currentTimeMillis()) }; Core.log(g.name + ": kept the old configs") }
+
+    /** Save with [f]; when that changed the config the VPN runs, reconnect with the new one. */
+    private fun switching(c: Context, g: Group, f: () -> String): String {
+        val sb = Store.selected(c)
+        val saved = f()
+        val selAfter = Store.selected(c)
+        if (Core.state != Core.OFF && sb != null && sb.group == g.id &&
+            (selAfter == null || selAfter.id != sb.id || selAfter.link != sb.link)) {
+            Core.log("Subscription changed the connected config: reconnecting with the new one")
+            TunService.switchTo(c)
+        }
+        return saved
     }
 
     /**
@@ -70,8 +97,8 @@ object SubSync {
      * usage and ping survive, see Store.replaceGroup); an empty download keeps the old configs;
      * a subscription deleted meanwhile is not brought back. Returns the line for log/toast.
      */
-    private fun save(c: Context, g: Group, nodes: List<Node>, pin: String, info: LongArray?, auto: Boolean): String {
-        val short = nodes.isNotEmpty() && tooShort(c, g, nodes, auto)
+    private fun save(c: Context, g: Group, nodes: List<Node>, pin: String, info: LongArray?, auto: Boolean, ask: Int): String {
+        val short = ask > 0 || nodes.isNotEmpty() && tooShort(c, g, nodes, auto)
         val problem = Store.editGroups(c) { gs ->
             val x = gs.firstOrNull { it.id == g.id }
             val why = saveProblem(g.url, x?.url)
@@ -85,23 +112,25 @@ object SubSync {
         }
         if (problem != null) return g.name + ": " + problem
         if (nodes.isEmpty()) return g.name + ": the panel sent no configs, kept the old ones"
-        if (short) return g.name + ": the panel sent only " + nodes.size + " config(s), kept the old ones. If that is right, tap Update again"
+        if (ask > 0) return g.name + ": the panel sent only " + nodes.size + " of " + ask + " config(s), asking you"
+        if (short) return g.name + ": the panel sent only " + nodes.size + " config(s), kept the old ones. If that is right, tap Update"
         val changed = Store.replaceGroup(c, g.id, nodes)
         return g.name + ": " + nodes.size + " config(s)" + if (changed) " · your chosen config is no longer in it, picked the first one" else ""
     }
 
     /** A panel with a problem can send 1 config of 50: the others would be gone for good. The list that was not taken (its number, when) is remembered. Such a list is taken only
-     *  when it comes again: at once by the update button, by itself after 6 hours. */
+     *  by itself when it comes again after 6 hours. The update button asks instead (see [run]); what gets here from it is wanted. */
     private fun tooShort(c: Context, g: Group, nodes: List<Node>, auto: Boolean): Boolean {
         val had = Store.profiles(c).count { it.group == g.id }
         val now = System.currentTimeMillis()
-        val list = nodes.map { it.name + "|" + it.addr + ":" + it.port }.sorted().hashCode()
+        val list = sign(nodes)
         val key = "short_" + g.id; val was = Store.str(c, key, "").split('@')
         val before = was.getOrNull(1)?.toLongOrNull()?.takeIf { was[0] == "$list" }
-        if (g.updated == 0L || !looksCut(had, nodes.size) || (before != null && (!auto || now - before > 6 * 3600_000L))) { if (was.size == 2) Store.setStr(c, key, ""); return false }
+        if (g.updated == 0L || !looksCut(had, nodes.size) || !auto || (before != null && now - before > 6 * 3600_000L)) { if (was.size == 2) Store.setStr(c, key, ""); return false }
         if (before == null) Store.setStr(c, key, "$list@$now")
         return true
     }
+    private fun sign(nodes: List<Node>) = nodes.map { it.name + "|" + it.addr + ":" + it.port }.sorted().hashCode()
     /** Pure, unit-tested. */
     internal fun looksCut(had: Int, got: Int) = had >= 4 && got * 3 <= had * 2
 
@@ -114,8 +143,9 @@ object SubSync {
     }
 
     /** "Update all": three subscriptions at a time, so one slow panel does not hold up the others.
-     *  [step] after each one. Returns (updated, names that failed). Runs on the caller's background thread. */
-    fun updateAll(c: Context, step: () -> Unit): Pair<Int, List<String>> {
+     *  [step] after each one. Returns (updated, names that failed, lists to ask about). Runs on the caller's background thread. */
+    fun updateAll(c: Context, step: () -> Unit): Triple<Int, List<String>, List<Pair<Group, Result>>> {
+        val asks = java.util.Collections.synchronizedList(ArrayList<Pair<Group, Result>>())
         val all = Store.groups(c).filter { it.id != "default" && it.url.isNotEmpty() }
         val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
         try {
@@ -124,6 +154,7 @@ object SubSync {
                     // already updating by itself (automatic update): wait for that one, then look at its date
                     val was = g.updated
                     val r = run(c, g)
+                    if (r != null && r.had > 0) asks.add(g to r)
                     if (r != null) !r.nodes.isNullOrEmpty()
                     else {
                         val t0 = System.currentTimeMillis()
@@ -133,7 +164,7 @@ object SubSync {
                 } finally { step() }
             } }
             val done = jobs.map { (g, j) -> g.name to (try { j.get() } catch (e: Exception) { false }) }
-            return done.count { it.second } to done.filter { !it.second }.map { it.first }
+            return Triple(done.count { it.second } - asks.size, done.filter { !it.second }.map { it.first }, asks.toList())
         } finally { pool.shutdown() }
     }
 
