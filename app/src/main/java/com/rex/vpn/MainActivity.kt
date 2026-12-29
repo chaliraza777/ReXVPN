@@ -449,7 +449,7 @@ class MainActivity : Base() {
             Gravity.START or Gravity.CENTER_VERTICAL).also { it.leftMargin = dp(CapsuleGeo.stackLeft(screenDp).toInt()) - side })
         root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(CapsuleGeo.EDGE), dp(2), dp(CapsuleGeo.EDGE), dp(CapsuleGeo.BOTTOM)) })
         drawSegments()
-        pill.enterAnim()
+        pill.translationY = 14f; pill.animate().translationY(0f).setDuration(260).start()   // comes up a little, but is there from the first picture on: on a slow phone it was missing for a moment
 
         // 🎮 Game mode inside the capsule, right beside LOGS (mirrors the power button on the left)
         val gm = Ico(this, "game")
