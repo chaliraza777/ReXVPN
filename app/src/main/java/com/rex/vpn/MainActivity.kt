@@ -382,7 +382,7 @@ class MainActivity : Base() {
         // like the config chip below: grows to the right when the time needs it, never over the power button
         // On a narrow phone or with big letters the word gets smaller: the time is never cut.
         val room = pillW + dp(CapsuleGeo.chipExtra(screenDp).toInt())
-        val word = CapsuleGeo.wordScale(room, status.paint.measureText("Connected"), timerChip.paint.measureText("00:00:00"), dp(8) + dp(7) * 2 + dp(3))
+        val word = CapsuleGeo.wordScale(room, status.paint.measureText(tr("Connected")), timerChip.paint.measureText("00:00:00"), dp(8) + dp(7) * 2 + dp(3))
         status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, status.textSize * word)
         timerChip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, timerChip.textSize * CapsuleGeo.timeScale(word))
         statusRow.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> v.translationX = minOf((r - l - pillW) / 2f, (pillW + 2 * (room - pillW) - (r - l)) / 2f).coerceAtLeast(0f) }

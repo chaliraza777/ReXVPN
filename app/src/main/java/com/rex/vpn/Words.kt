@@ -38,12 +38,14 @@ object Words {
         private fun look(s: String, parts: Boolean): String? {
             whole[s]?.let { return it }
             if ('\n' in s) { var any = false; val l = s.split('\n').map { x -> look(x, true)?.also { any = true }?.let { mark(it) } ?: x }; return if (any) l.joinToString("\n") else null }
+            // for screen readers: "Panel proxy, on"
+            for (e in listOf(", on", ", off")) if (s.endsWith(e)) look(s.removeSuffix(e), false)?.let { return it + ", " + (whole[if (e == ", on") "On" else "Off"] ?: "") }
             // a sign or a space in front or behind stays where it is
             val a = s.indexOfFirst { it.isLetterOrDigit() || it == '(' || it == '{' }; val b = s.trimEnd().length
             if (a > 0 || b < s.length) look(s.substring(a.coerceAtLeast(0), b), true)?.let { return s.substring(0, a.coerceAtLeast(0)) + it + s.substring(b) }
             if (parts && " · " in s) { var any = false; val l = s.split(" · ").map { x -> look(x, false)?.also { any = true } ?: x }; if (any && forms.none { " · " in it.to && it.rx.matches(s) }) return l.joinToString(" · ") }
             for (f in forms) { val m = f.rx.matchEntire(s) ?: continue
-                return Regex("""\{(\d)\}""").replace(f.to) { x -> val v = m.groupValues[x.groupValues[1].toInt() + 1]; whole[v] ?: if (rtl && v.any { it < '\u0590' && it.isLetterOrDigit() }) "\u2066$v\u2069" else v } }
+                return Regex("""\{(\d)\}""").replace(f.to) { x -> val v = m.groupValues[x.groupValues[1].toInt() + 1]; whole[v] ?: v.split("; ").map { p -> look(p, false) }.takeIf { p -> p.any { it != null } }?.let { p -> v.split("; ").mapIndexed { i, o -> p[i] ?: o }.joinToString("; ") } ?: if (rtl && v.any { it < '\u0590' && it.isLetterOrDigit() }) "\u2066$v\u2069" else v } }
             return null
         }
         /** The first letter would decide the reading direction: an unseen mark says "from right to left" when an Arabic line starts with an English word. */

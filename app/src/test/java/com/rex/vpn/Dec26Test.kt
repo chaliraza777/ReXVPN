@@ -45,6 +45,7 @@ class Dec26Test {
         assertEquals("متصل", ar.tr("Connected")); assertEquals("● Подключено · только часть адресов", ru.tr("● Connected · only some addresses"))
         assertEquals("Удалить Berlin?\n\nОн из подписки и останется удалённым после обновления.", ru.tr("Delete Berlin?\n\nIt is from a subscription: it stays deleted when the subscription refreshes."))
         assertEquals("Удалить этот конфиг?", ru.tr("Delete this config?")); assertEquals("Работает · 85 мс. Сайт ответил через него.", ru.tr("It works · 85 ms. A website answered through it."))
+        assertEquals("❌ Обнаружена утечка: сайты видят ваш адрес 1.2.3.4; тест DNS без ответа", ru.tr("❌ Leak detected — websites see your own address 1.2.3.4; the DNS test got no answer")); assertEquals("Прокси панели, Вкл", ru.tr("Panel proxy, on"))
         assertEquals("✅ Утечки нет: сайты видят ваш сервер", ru.tr("✅ No leak detected: websites see your server")); assertEquals("Конфигов: 5", ru.tr("5 configs"))
         assertTrue(ar.tr("V2Ray: leave it").let { it == "V2Ray: leave it" }); assertTrue(ar.tr("Skip TLS verification").first() in 'ء'..'ي'); assertTrue(ar.tr("SHA-256 fingerprint:").isNotEmpty())
         // names, addresses and payloads stay

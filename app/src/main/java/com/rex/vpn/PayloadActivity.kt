@@ -41,7 +41,7 @@ class PayloadActivity : Base() {
 
     private fun config() { mine = Store.selected(this)?.takeIf { !Lock.isLockedLink(it.link) }; node = mine?.node?.takeIf { !it.locked && (it.type == "ssh" || it.type in V2 || it.type == "ovpn" && it.way.isNotEmpty()) } }
     /** Back from the form: the config may be another now. */
-    override fun onResume() { super.onResume(); if (!isFinishing) { val was = mine?.link; config(); if (mine?.link != was) { keep(); draw() } } }
+    override fun onResume() { super.onResume(); if (!isFinishing) { val was = mine?.link; config(); if (mine?.link != was) { byHand = null; keep(); draw() } } }
     override fun onDestroy() { trying++; super.onDestroy() }
 
     /** The switches that fit where the payload goes. */
