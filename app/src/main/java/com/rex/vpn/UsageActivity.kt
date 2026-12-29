@@ -20,6 +20,7 @@ import java.time.LocalDate
  * not-yet-saved remainder of the current session.
  */
 class UsageActivity : Base() {
+    override val turns = true
     private var period = UsageHist.Period.MONTH
     private var byServer = true
     private lateinit var pane: LinearLayout
@@ -36,7 +37,7 @@ class UsageActivity : Base() {
         root.background = pageBg()
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(8), dp(8), dp(8), 0)
+        bar.setPaddingRelative(dp(8), dp(8), dp(8), 0)
         val back = Ico(this, "back")
         back.background = press(0x00000000, dp(20).toFloat())
         back.setOnClickListener { finish() }
@@ -45,7 +46,7 @@ class UsageActivity : Base() {
         root.addView(bar)
         pane = LinearLayout(this)
         pane.orientation = LinearLayout.VERTICAL
-        pane.setPadding(dp(14), dp(4), dp(14), dp(30))
+        pane.setPaddingRelative(dp(14), dp(4), dp(14), dp(30))
         val sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(pane)
@@ -61,7 +62,7 @@ class UsageActivity : Base() {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
         c.background = glass(C.card, dp(16).toFloat(), C.line, 1)
-        c.setPadding(dp(14), dp(12), dp(14), dp(12))
+        c.setPaddingRelative(dp(14), dp(12), dp(14), dp(12))
         pane.addView(c, lp(MATCH, WRAP).also { it.topMargin = dp(8) })
         return c
     }
@@ -77,7 +78,7 @@ class UsageActivity : Base() {
             col.orientation = LinearLayout.VERTICAL
             col.gravity = Gravity.CENTER
             col.minimumHeight = dp(44)
-            col.setPadding(dp(6), dp(6), dp(6), dp(6))
+            col.setPaddingRelative(dp(6), dp(6), dp(6), dp(6))
             col.addView(label(t, 13f, if (i == selected) C.text else C.muted, i == selected).also {
                 it.gravity = Gravity.CENTER; it.maxLines = 1
             }, lp(MATCH, WRAP))
@@ -115,7 +116,7 @@ class UsageActivity : Base() {
         }
 
         // Period tabs
-        val tabCard = card().also { it.setPadding(dp(8), dp(2), dp(8), dp(2)) }
+        val tabCard = card().also { it.setPaddingRelative(dp(8), dp(2), dp(8), dp(2)) }
         tabCard.addView(tabs(listOf("DAY", "WEEK", "MONTH"), period.ordinal) {
             period = UsageHist.Period.values()[it]; draw()
         })
@@ -124,13 +125,13 @@ class UsageActivity : Base() {
         val hl = card()
         hl.addView(label("Your Highlights", 16f, C.text, true))
         val hlRow = LinearLayout(this)
-        hlRow.setPadding(0, dp(14), 0, dp(2))
+        hlRow.setPaddingRelative(0, dp(14), 0, dp(2))
         fun highlight(value: String, name: String) {
             val col = LinearLayout(this)
             col.orientation = LinearLayout.VERTICAL
-            col.setPadding(0, 0, dp(8), 0)
+            col.setPaddingRelative(0, 0, dp(8), 0)
             col.addView(label(value, 18f, C.text, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
-            col.addView(label(name, 12f, C.muted).also { it.setPadding(0, dp(4), 0, 0); it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
+            col.addView(label(name, 12f, C.muted).also { it.setPaddingRelative(0, dp(4), 0, 0); it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
             hlRow.addView(col, lp(0, WRAP, 1f))
         }
         highlight(UsageHist.fmtDuration(agg.longestSec), "Longest Session")
@@ -142,11 +143,11 @@ class UsageActivity : Base() {
         // Connection Summary
         val sum = card()
         sum.addView(label("Connection Summary", 16f, C.text, true))
-        sum.addView(label(UsageHist.rangeLabel(from, to, period), 12f, C.muted).also { it.setPadding(0, dp(3), 0, 0) })
+        sum.addView(label(UsageHist.rangeLabel(from, to, period), 12f, C.muted).also { it.setPaddingRelative(0, dp(3), 0, 0) })
         sum.addView(label("TOTAL TRAFFIC", 11f, C.muted, true).also {
-            it.setPadding(0, dp(16), 0, 0); it.letterSpacing = 0.1f
+            it.setPaddingRelative(0, dp(16), 0, 0); it.letterSpacing = 0.1f
         })
-        sum.addView(label(Store.size(agg.total), 28f, C.text, true).also { it.setPadding(0, dp(2), 0, 0) })
+        sum.addView(label(Store.size(agg.total), 28f, C.text, true).also { it.setPaddingRelative(0, dp(2), 0, 0) })
         // download / upload proportion bar
         val barRow = LinearLayout(this)
         barRow.orientation = LinearLayout.HORIZONTAL
@@ -162,24 +163,24 @@ class UsageActivity : Base() {
         }
         sum.addView(barRow, lp(MATCH, dp(9)).also { it.topMargin = dp(12) })
         val amounts = LinearLayout(this)
-        amounts.setPadding(0, dp(10), 0, 0)
+        amounts.setPaddingRelative(0, dp(10), 0, 0)
         amounts.addView(label("↓ " + Store.size(agg.down) + " Download", 13f, C.muted), lp(0, WRAP, 1f))
         amounts.addView(label("↑ " + Store.size(agg.up) + " Upload", 13f, C.muted).also { it.gravity = Gravity.END }, lp(0, WRAP, 1f))
         sum.addView(amounts)
         val sess = LinearLayout(this)
-        sess.setPadding(0, dp(16), 0, 0)
+        sess.setPaddingRelative(0, dp(16), 0, 0)
         val left = LinearLayout(this); left.orientation = LinearLayout.VERTICAL
         left.addView(label("Active session", 12f, C.muted))
         left.addView(label(
             if (Core.state == Core.ON) Core.name.ifEmpty { "Connected" } +
                 " · " + fmtElapsed((System.currentTimeMillis() - Core.since) / 1000)
             else "Offline", 14f, C.text, true).also {
-            it.setPadding(0, dp(3), 0, 0); it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END
+            it.setPaddingRelative(0, dp(3), 0, 0); it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END
         })
         val right = LinearLayout(this); right.orientation = LinearLayout.VERTICAL; right.gravity = Gravity.END
         right.addView(label("Total session time", 12f, C.muted).also { it.gravity = Gravity.END })
         right.addView(label(UsageHist.fmtDuration(agg.sessSec), 14f, C.text, true).also {
-            it.gravity = Gravity.END; it.setPadding(0, dp(3), 0, 0)
+            it.gravity = Gravity.END; it.setPaddingRelative(0, dp(3), 0, 0)
         })
         sess.addView(left, lp(0, WRAP, 1f))
         sess.addView(right, lp(0, WRAP, 1f))
@@ -190,22 +191,22 @@ class UsageActivity : Base() {
         bd.addView(label("Usage Breakdown", 16f, C.text, true))
         bd.addView(tabs(listOf("SERVER", "PROTOCOL"), if (byServer) 0 else 1) {
             byServer = it == 0; draw()
-        }.also { it.setPadding(0, dp(2), 0, 0) })
+        }.also { it.setPaddingRelative(0, dp(2), 0, 0) })
         val entries = UsageHist.breakdown(if (byServer) agg.servers else agg.protos)
         if (entries.isEmpty() || agg.total == 0L) {
             bd.addView(label("No usage yet in this period.\nConnect and use the VPN — your usage will appear here.", 13f, C.muted).also {
-                it.setPadding(0, dp(14), 0, dp(6)); it.setLineSpacing(0f, 1.3f)
+                it.setPaddingRelative(0, dp(14), 0, dp(6)); it.setLineSpacing(0f, 1.3f)
             })
         } else {
             val row = LinearLayout(this)
             row.gravity = Gravity.CENTER_VERTICAL
-            row.setPadding(0, dp(16), 0, dp(6))
+            row.setPaddingRelative(0, dp(16), 0, dp(6))
             val donutBox = FrameLayout(this)
             donutBox.addView(Donut(this, entries.map { it.second }, palette), FrameLayout.LayoutParams(dp(126), dp(126)))
             val centre = LinearLayout(this)
             centre.orientation = LinearLayout.VERTICAL
             centre.gravity = Gravity.CENTER
-            centre.setPadding(dp(24), 0, dp(24), 0)
+            centre.setPaddingRelative(dp(24), 0, dp(24), 0)
             centre.addView(label("Total", 11f, C.muted).also { it.gravity = Gravity.CENTER })
             centre.addView(label(Store.size(agg.total), 16f, C.text, true).also {
                 it.gravity = Gravity.CENTER; it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END
@@ -215,11 +216,11 @@ class UsageActivity : Base() {
             val legend = LinearLayout(this)
             legend.orientation = LinearLayout.VERTICAL
             legend.gravity = Gravity.CENTER_VERTICAL
-            legend.setPadding(dp(14), 0, 0, 0)
+            legend.setPaddingRelative(dp(14), 0, 0, 0)
             entries.forEachIndexed { i, (name, bytes) ->
                 val lr = LinearLayout(this)
                 lr.gravity = Gravity.CENTER_VERTICAL
-                lr.setPadding(0, dp(5), 0, dp(5))
+                lr.setPaddingRelative(0, dp(5), 0, dp(5))
                 val dot = View(this)
                 dot.background = box(palette[i % palette.size], dp(5).toFloat())
                 lr.addView(dot, lp(dp(9), dp(9)))
@@ -255,7 +256,7 @@ class UsageActivity : Base() {
                     line.append(if (days < 0) "  ·  expired" else if (days == 1L) "  ·  ends today" else "  ·  $days days left")
                 }
                 sc.addView(label(line.toString(), 13f, C.muted).also {
-                    it.setPadding(0, dp(10), 0, 0); it.maxLines = 2
+                    it.setPaddingRelative(0, dp(10), 0, 0); it.maxLines = 2
                     it.ellipsize = TextUtils.TruncateAt.END; it.setLineSpacing(0f, 1.25f)
                 })
             }
@@ -264,7 +265,7 @@ class UsageActivity : Base() {
         pane.addView(label(
             "History is recorded on this phone from v1.0.14 onwards. " +
                 "Earlier usage stays in each config's all-time total.",
-            11f, C.muted).also { it.setPadding(dp(4), dp(14), dp(4), 0); it.setLineSpacing(0f, 1.3f) })
+            11f, C.muted).also { it.setPaddingRelative(dp(4), dp(14), dp(4), 0); it.setLineSpacing(0f, 1.3f) })
     }
 
     /** Donut chart: slim elegant arcs, small gaps, grey ring when empty. */

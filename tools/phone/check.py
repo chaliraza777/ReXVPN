@@ -428,10 +428,10 @@ sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop 
 arabic = do("num"); xml = ""
 for _ in range(4):
     xml = screen()
-    if "HOME" in xml and "LOGS" in xml: break
+    if "الرئيسية" in xml and "السجل" in xml: break
     time.sleep(3)
 def left(t): m = re.search(r'text="' + t + r'"[^>]*bounds="\[(\d+),', xml); return int(m[1]) if m else -1
-step("Arabic phone: the bar at the bottom is not turned around, no Arabic digits", "1.5" not in arabic and 0 <= left("HOME") < left("LOGS") and not re.search("[\u0660-\u0669]", xml), f"{arabic}, HOME {left('HOME')}, LOGS {left('LOGS')}")
+step("Arabic phone: the bar at the bottom is not turned around, no Arabic digits", "1.5" not in arabic and 0 <= left("الرئيسية") < left("السجل") and not re.search("[\u0660-\u0669]", xml), f"{arabic}, home {left('الرئيسية')}, logs {left('السجل')}")
 for k, name in (("ssh", "SSH"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS"), ("wg", "WireGuard"), ("ovpn", "OpenVPN"), ("v2dns", "V2Ray + DNS")):
     ok, why = connect(k); step(f"Arabic phone: {name}", ok, why)
 off(); do("edit", id="ppx1"); time.sleep(4); x = screen(); shot("panel-arabic"); step("Arabic phone: the new words are in Arabic", "لبروكسي" in x and "3128" in x)
@@ -439,7 +439,8 @@ sh("cmd locale set-app-locales com.rex.vpn --locales ''")
 # The languages of the app: every screen, and back to English
 def texts(x): return [t for t in re.findall(r'text="([^"]+)"', x) if t.strip()]
 def see(name, act="MainActivity", menu=False, wait=3):
-    sh(f"am start -n com.rex.vpn/.{act} --activity-clear-top"); time.sleep(wait)
+    sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(wait)
+    if act != "MainActivity": do("open", act=act); time.sleep(3)
     if menu: tapd(menu); time.sleep(1)
     x = screen(); shot(name); return x
 WORD = {"ar": ("غير متصل", "الاشتراكات"), "fa": ("متصل نیست", "اشتراک‌ها"), "ru": ("Не подключено", "Подписки"), "zh": ("未连接", "订阅")}; MENU = {"ar": "Menu", "fa": "Menu", "ru": "Menu", "zh": "Menu"}

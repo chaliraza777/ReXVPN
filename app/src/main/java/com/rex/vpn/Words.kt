@@ -43,10 +43,10 @@ object Words {
             if (a > 0 || b < s.length) look(s.substring(a.coerceAtLeast(0), b), true)?.let { return s.substring(0, a.coerceAtLeast(0)) + it + s.substring(b) }
             if (parts && " · " in s) { var any = false; val l = s.split(" · ").map { x -> look(x, false)?.also { any = true } ?: x }; if (any && forms.none { " · " in it.to && it.rx.matches(s) }) return l.joinToString(" · ") }
             for (f in forms) { val m = f.rx.matchEntire(s) ?: continue
-                return Regex("""\{(\d)\}""").replace(f.to) { x -> val v = m.groupValues[x.groupValues[1].toInt() + 1]; whole[v] ?: v } }
+                return Regex("""\{(\d)\}""").replace(f.to) { x -> val v = m.groupValues[x.groupValues[1].toInt() + 1]; whole[v] ?: if (rtl && v.any { it < '\u0590' && it.isLetterOrDigit() }) "\u2066$v\u2069" else v } }
             return null
         }
-        /** The screens are not mirrored, so the first letter would decide the reading direction: an unseen mark says "from right to left" when an Arabic line starts with an English word. */
+        /** The first letter would decide the reading direction: an unseen mark says "from right to left" when an Arabic line starts with an English word. */
         private fun mark(s: String): String { if (!rtl || '\n' in s) return s
             val first = s.firstOrNull { it.isLetter() } ?: return s
             return if (first < '\u0590' && s.any { it in '\u0590'..'\u08ff' }) "\u200F" + s else s }
@@ -132,6 +132,7 @@ open class Tx(c: android.content.Context) : android.widget.TextView(c) {
 
 /** A dialog in the chosen language. */
 class Dlg(c: android.content.Context) : androidx.appcompat.app.AlertDialog.Builder(c) {
+    override fun create(): androidx.appcompat.app.AlertDialog = super.create().also { it.window?.decorView?.layoutDirection = side() }
     override fun setTitle(t: CharSequence?) = super.setTitle(Words.tr(t))
     override fun setMessage(t: CharSequence?) = super.setMessage(Words.tr(t))
     override fun setPositiveButton(t: CharSequence?, l: android.content.DialogInterface.OnClickListener?) = super.setPositiveButton(Words.tr(t), l)

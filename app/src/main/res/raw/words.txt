@@ -828,3 +828,4 @@ With the VPN on, the lookups go through the VPN, so the times there are differen
 DNSTT works on this network¦‏DNSTT يعمل على هذه الشبكة¦DNSTT روی این شبکه کار می‌کند¦DNSTT работает в этой сети¦DNSTT 可在此网络使用
 It works. One thing: {0}¦يعمل. ملاحظة واحدة: {0}¦کار می‌کند. یک نکته: {0}¦Работает. Одно замечание: {0}¦可用。有一点：{0}
 AdGuard (blocks ads)¦AdGuard (يحظر الإعلانات)¦AdGuard (تبلیغات را می‌بندد)¦AdGuard (блокирует рекламу)¦AdGuard（屏蔽广告）
+HOME¦الرئيسية¦خانه¦ГЛАВНАЯ¦主页

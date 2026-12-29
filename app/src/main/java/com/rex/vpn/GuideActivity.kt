@@ -12,6 +12,7 @@ import android.widget.TextView
  * ([Node.V2_PAYLOADS] and so on). Opened from a form ("kind") each payload has a "Use" button too: it goes back into that form.
  */
 class GuideActivity : Base() {
+    override val turns = true
     private var kind = "v2"; private var form = ""
     private lateinit var pane: LinearLayout
 
@@ -20,37 +21,37 @@ class GuideActivity : Base() {
         form = intent.getStringExtra("kind") ?: ""
         kind = savedInstanceState?.getString("kind") ?: form.ifEmpty { "v2" }
         val root = LinearLayout(this); root.orientation = LinearLayout.VERTICAL; root.background = pageBg()
-        val bar = LinearLayout(this); bar.gravity = Gravity.CENTER_VERTICAL; bar.setPadding(dp(8), dp(8), dp(8), 0)
+        val bar = LinearLayout(this); bar.gravity = Gravity.CENTER_VERTICAL; bar.setPaddingRelative(dp(8), dp(8), dp(8), 0)
         bar.addView(Ico(this, "back").also { it.contentDescription = "Back"; it.background = press(0, dp(21).toFloat()); it.setOnClickListener { finish() } }, lp(dp(42), dp(42)))
         bar.addView(label(Words.t(TITLE), 18f, C.text, true), lp(0, WRAP, 1f)); root.addView(bar)
-        pane = LinearLayout(this); pane.orientation = LinearLayout.VERTICAL; pane.setPadding(dp(14), dp(2), dp(14), dp(30))
+        pane = LinearLayout(this); pane.orientation = LinearLayout.VERTICAL; pane.setPaddingRelative(dp(14), dp(2), dp(14), dp(30))
         val sv = ScrollView(this); sv.isVerticalScrollBarEnabled = false; sv.addView(pane); root.addView(sv, lp(MATCH, 0, 1f)); root.safeArea(); setContentView(root)
         draw()
     }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("kind", kind) }
 
     /** A line in the phone's language, in its reading direction. */
-    private fun said(v: TextView) = v.also { if (Words.rtl()) it.text = "\u200F" + it.text }   // the app is not mirrored (supportsRtl=false), so the first letter decides: an unseen right-to-left mark
+    private fun said(v: TextView) = v.also { if (Words.rtl()) it.text = "\u200F" + it.text }   // the first letter decides the reading direction: an unseen right-to-left mark
     private var no = 0
-    private fun head(t: String) { no++; pane.addView(said(label("$no. " + Words.t(t), 15f, C.accent, true)).also { it.setPadding(dp(4), dp(18), dp(4), dp(2)) }) }
-    private fun line(t: String) = pane.addView(said(label(t, 13.5f, C.text)).also { it.setPadding(dp(4), dp(6), dp(4), 0); it.setLineSpacing(0f, 1.12f) })
+    private fun head(t: String) { no++; pane.addView(said(label("$no. " + Words.t(t), 15f, C.accent, true)).also { it.setPaddingRelative(dp(4), dp(18), dp(4), dp(2)) }) }
+    private fun line(t: String) = pane.addView(said(label(t, 13.5f, C.text)).also { it.setPaddingRelative(dp(4), dp(6), dp(4), 0); it.setLineSpacing(0f, 1.12f) })
     private fun row(k: String, t: String) {
-        val r = LinearLayout(this); r.orientation = LinearLayout.VERTICAL; r.setPadding(dp(4), dp(8), dp(4), 0)
-        r.addView(said(label(if (k.startsWith("[")) "\u2066$k\u2069" else k, 12.5f, C.gold, true))); r.addView(said(label(t, 13.5f, C.text)).also { it.setPadding(0, dp(1), 0, 0); it.setLineSpacing(0f, 1.12f) }); pane.addView(r, lp(MATCH, WRAP))
+        val r = LinearLayout(this); r.orientation = LinearLayout.VERTICAL; r.setPaddingRelative(dp(4), dp(8), dp(4), 0)
+        r.addView(said(label(if (k.startsWith("[")) "\u2066$k\u2069" else k, 12.5f, C.gold, true))); r.addView(said(label(t, 13.5f, C.text)).also { it.setPaddingRelative(0, dp(1), 0, 0); it.setLineSpacing(0f, 1.12f) }); pane.addView(r, lp(MATCH, WRAP))
     }
     private fun payload(name: String, text: String, caption: String = "") {
-        val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.key, dp(14).toFloat(), C.ash, dp(1)); card.setPadding(dp(12), dp(9), dp(8), dp(10))
+        val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.key, dp(14).toFloat(), C.ash, dp(1)); card.setPaddingRelative(dp(12), dp(9), dp(8), dp(10))
         val top = LinearLayout(this); top.gravity = Gravity.CENTER_VERTICAL
         top.addView(label(name, 13.5f, C.text, true), lp(0, WRAP, 1f))
         fun act(t: String, main: Boolean, go: () -> Unit) = top.addView(label(t, 12.5f, if (main) C.onAccent else C.text, true).also {
-            it.gravity = Gravity.CENTER; it.background = if (main) press(C.fill, dp(10).toFloat()) else press(C.card, dp(10).toFloat(), C.ash, dp(1)); it.setPadding(dp(13), dp(7), dp(13), dp(7)); it.contentDescription = "$t $name"; it.setOnClickListener { go() } },
+            it.gravity = Gravity.CENTER; it.background = if (main) press(C.fill, dp(10).toFloat()) else press(C.card, dp(10).toFloat(), C.ash, dp(1)); it.setPaddingRelative(dp(13), dp(7), dp(13), dp(7)); it.contentDescription = "$t $name"; it.setOnClickListener { go() } },
             lp(WRAP, WRAP).also { it.marginStart = dp(7) })
         act("Copy", false) { (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("payload", text)); toast("Payload copied") }
         // an OpenVPN config takes a CONNECT only when it goes through a proxy
         if (form == kind && !(kind == "ovpn" && text.startsWith("CONNECT") && !intent.getBooleanExtra("proxy", false))) act("Use", true) { setResult(RESULT_OK, Intent().putExtra("payload", text)); finish() }
         card.addView(top, lp(MATCH, WRAP))
-        if (caption.isNotEmpty()) card.addView(said(label(caption, 12.5f, C.muted)).also { it.setPadding(0, dp(2), dp(4), 0) }, lp(MATCH, WRAP))
-        card.addView(label(text, 12f, C.muted).also { it.typeface = android.graphics.Typeface.MONOSPACE; it.setTextIsSelectable(true); it.setPadding(0, dp(7), dp(4), 0) }, lp(MATCH, WRAP))
+        if (caption.isNotEmpty()) card.addView(said(label(caption, 12.5f, C.muted)).also { it.setPaddingRelative(0, dp(2), dp(4), 0) }, lp(MATCH, WRAP))
+        card.addView(label(text, 12f, C.muted).also { it.typeface = android.graphics.Typeface.MONOSPACE; it.setTextIsSelectable(true); it.setPaddingRelative(0, dp(7), dp(4), 0) }, lp(MATCH, WRAP))
         pane.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(9) })
     }
     private fun draw() {
@@ -66,7 +67,7 @@ class GuideActivity : Base() {
         listOf("v2" to "V2Ray", "ssh" to "SSH", "ovpn" to "OpenVPN").forEachIndexed { i, (k, t) ->
             val on = k == kind
             tabs.addView(label(t, 13f, if (on) C.onAccent else C.text, true).also { b -> b.gravity = Gravity.CENTER; b.isSelected = on; b.contentDescription = t + if (on) ", on" else ""
-                b.background = if (on) press(C.fill, dp(12).toFloat()) else press(C.card, dp(12).toFloat(), C.ash, dp(1)); b.setPadding(dp(4), dp(10), dp(4), dp(10)); b.setOnClickListener { kind = k; draw() } }, lp(0, WRAP, 1f).also { if (i > 0) it.marginStart = dp(6) })
+                b.background = if (on) press(C.fill, dp(12).toFloat()) else press(C.card, dp(12).toFloat(), C.ash, dp(1)); b.setPaddingRelative(dp(4), dp(10), dp(4), dp(10)); b.setOnClickListener { kind = k; draw() } }, lp(0, WRAP, 1f).also { if (i > 0) it.marginStart = dp(6) })
         }
         pane.addView(tabs, lp(MATCH, WRAP).also { it.topMargin = dp(6) })
         row(Words.t("The path") + ":  \u2066" + path + "\u2069", Words.t("The path tells the server what comes after the payload. With the wrong path it does not connect."))

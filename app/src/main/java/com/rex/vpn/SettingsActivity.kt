@@ -29,6 +29,7 @@ internal object SettingCheck {
 
 /** Settings: general, DNS, Xray options. Changes are used on the next connect. */
 class SettingsActivity : Base() {
+    override val turns = true
     private lateinit var pane: LinearLayout
     private lateinit var sv: ScrollView
     /** Entrance animation only on the very first draw. Re-drawing after a
@@ -45,7 +46,7 @@ class SettingsActivity : Base() {
         root.background = pageBg()
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(8), dp(8), dp(8), 0)
+        bar.setPaddingRelative(dp(8), dp(8), dp(8), 0)
         val back = Ico(this, "back")
         back.background = press(0x00000000, dp(20).toFloat())
         back.setOnClickListener { finish() }
@@ -55,7 +56,7 @@ class SettingsActivity : Base() {
         root.addView(bar)
         pane = LinearLayout(this)
         pane.orientation = LinearLayout.VERTICAL
-        pane.setPadding(0, 0, 0, dp(110))
+        pane.setPaddingRelative(0, 0, 0, dp(110))
         sv = ScrollView(this)
         sv.isVerticalScrollBarEnabled = false
         sv.addView(pane)
@@ -82,9 +83,9 @@ class SettingsActivity : Base() {
     private fun sec(t: String, icon: String, tint: Int) {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.setPadding(dp(16), dp(if (pane.childCount == 0) 4 else 12), dp(16), dp(4))
+        r.setPaddingRelative(dp(16), dp(if (pane.childCount == 0) 4 else 12), dp(16), dp(4))
         r.addView(iconBox(icon, tint, 25))
-        r.addView(label(t, 13f, tint, true).also { it.setPadding(dp(8), 0, 0, 0) })
+        r.addView(label(t, 13f, tint, true).also { it.setPaddingRelative(dp(8), 0, 0, 0) })
         pane.addView(r, lp(MATCH, WRAP))
     }
 
@@ -93,7 +94,7 @@ class SettingsActivity : Base() {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
         r.background = press(C.card, dp(15).toFloat(), C.line, 1)
-        r.setPadding(dp(14), dp(7), dp(13), dp(8))
+        r.setPaddingRelative(dp(14), dp(7), dp(13), dp(8))
         r.minimumHeight = dp(46)
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
@@ -165,7 +166,7 @@ class SettingsActivity : Base() {
 
     /** Sidebar → Rules: what goes through the VPN, straight out, or nowhere. Used on the next connect (reconnects now if connected). */
     private fun drawRules() {
-        pane.addView(label("Connected? Tap Apply on the bar at the bottom to use the changes.", 11f, C.muted).also { it.setPadding(dp(18), dp(6), dp(18), 0) })
+        pane.addView(label("Connected? Tap Apply on the bar at the bottom to use the changes.", 11f, C.muted).also { it.setPaddingRelative(dp(18), dp(6), dp(18), 0) })
         sec("Block", "shield", C.red)
         val ads = Store.flag(this, "r_ads", true)
         row("🚫 Block ads", if (!Core.hasGeo(this)) "Ad and tracker sites, on the phone. Downloads the ad list once (~2 MB)" else "Ad and tracker sites, on the phone", ads) {
@@ -195,7 +196,7 @@ class SettingsActivity : Base() {
                 Thread { val err = Core.downloadGeo(this); runOnUiThread { if (!isFinishing) { toast(err?.let { "Download failed: $it" } ?: "Ad list updated"); applied() } } }.start()
             }
         }
-        pane.addView(label("Advanced: geosite:…, full:…, regexp:… and IP ranges work too.", 11f, C.muted).also { it.setPadding(dp(18), dp(14), dp(18), 0) })
+        pane.addView(label("Advanced: geosite:…, full:…, regexp:… and IP ranges work too.", 11f, C.muted).also { it.setPaddingRelative(dp(18), dp(14), dp(18), 0) })
     }
 
     /** A list of sites (comma or line separated), may be empty. */
@@ -242,7 +243,7 @@ class SettingsActivity : Base() {
         val chosen = Store.str(this, "apps", "").split(",").filter { it.isNotBlank() }.toMutableSet()
         val box = LinearLayout(this)
         box.orientation = LinearLayout.VERTICAL
-        box.setPadding(dp(16), dp(8), dp(16), 0)
+        box.setPaddingRelative(dp(16), dp(8), dp(16), 0)
         val q = input("Search apps")
         box.addView(q)
         val lv = android.widget.ListView(this)
@@ -256,11 +257,11 @@ class SettingsActivity : Base() {
                 // rows are used again while scrolling, and icons load in the background: no stutter
                 val r = (convertView as? LinearLayout) ?: LinearLayout(this@SettingsActivity).also { r ->
                     r.gravity = Gravity.CENTER_VERTICAL
-                    r.setPadding(0, dp(6), 0, dp(6))
+                    r.setPaddingRelative(0, dp(6), 0, dp(6))
                     r.addView(android.widget.ImageView(this@SettingsActivity), lp(dp(34), dp(34)))
                     val c = LinearLayout(this@SettingsActivity)
                     c.orientation = LinearLayout.VERTICAL
-                    c.setPadding(dp(12), 0, dp(6), 0)
+                    c.setPaddingRelative(dp(12), 0, dp(6), 0)
                     c.addView(label("", 14f, C.text)); c.addView(label("", 10f, C.muted))
                     r.addView(c, lp(0, WRAP, 1f))
                     r.addView(android.widget.CheckBox(this@SettingsActivity).also { it.isClickable = false; it.isFocusable = false })

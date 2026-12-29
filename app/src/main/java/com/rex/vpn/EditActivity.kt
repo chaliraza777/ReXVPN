@@ -16,6 +16,7 @@ import java.util.UUID
 
 /** Edit a config (or write a new one by hand). Host / SNI are free-form, NetMod / HTTP Custom style: any hostname may be entered. */
 class EditActivity : Base() {
+    override val turns = true
     private lateinit var n: Node
     private var pid: String? = null
     private var group = "default"
@@ -52,15 +53,15 @@ class EditActivity : Base() {
         root.background = pageBg()
         val bar = LinearLayout(this)
         bar.gravity = Gravity.CENTER_VERTICAL
-        bar.setPadding(dp(8), dp(8), dp(8), dp(2))
+        bar.setPaddingRelative(dp(8), dp(8), dp(8), dp(2))
         bar.addView(top("close") { finish() })
-        bar.addView(label(if (p == null) "New config" else "Edit config", 18f, C.text, true).also { it.setPadding(dp(4), 0, 0, 0) }, lp(0, WRAP, 1f))
+        bar.addView(label(if (p == null) "New config" else "Edit config", 18f, C.text, true).also { it.setPaddingRelative(dp(4), 0, 0, 0) }, lp(0, WRAP, 1f))
         bar.addView(top("paste") { pasteIn() })
         bar.addView(top("check") { save() })
         root.addView(bar)
         pane = LinearLayout(this)
         pane.orientation = LinearLayout.VERTICAL
-        pane.setPadding(dp(16), 0, dp(16), dp(40))
+        pane.setPaddingRelative(dp(16), 0, dp(16), dp(40))
         val sv = ScrollView(this)
         sv.addView(pane)
         root.addView(sv, lp(MATCH, 0, 1f))
@@ -164,7 +165,7 @@ class EditActivity : Base() {
 
     private fun title(t: String, compact: Boolean = false, highlight: Boolean = false) =
         pane.addView(label(t, 12.5f, if (highlight) C.accent else C.text, true)
-            .also { it.setPadding(dp(4), dp(if (compact) 8 else 10), 0, dp(4)) })
+            .also { it.setPaddingRelative(dp(4), dp(if (compact) 8 else 10), 0, dp(4)) })
     /** The fields that matter most: a soft violet ground; the ash border is the same as everywhere. */
     private fun hot() = glass(C.key, dp(13).toFloat(), C.ash, dp(1))
     /** The [parts] next to each other in one row. */
@@ -180,7 +181,7 @@ class EditActivity : Base() {
         }
         pane.addView(row, lp(MATCH, WRAP))
     }
-    private fun note(t: String) = pane.addView(label(t, 12f, C.muted).also { it.setPadding(dp(4), dp(4), 0, 0) })
+    private fun note(t: String) = pane.addView(label(t, 12f, C.muted).also { it.setPaddingRelative(dp(4), dp(4), 0, 0) })
 
     /** [compact]/[highlight] are the NetMod spacing/highlight (SSH editor, Address+Port pair); defaults keep other fields as before. */
     private fun field(k: String, title: String, v: String, num: Boolean = false, hint: String = "",
@@ -199,7 +200,7 @@ class EditActivity : Base() {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
         r.background = press(C.card, dp(13).toFloat(), C.ash, dp(1))
-        r.setPadding(dp(13), dp(9), dp(9), dp(9))
+        r.setPaddingRelative(dp(13), dp(9), dp(9), dp(9))
         r.addView(label(opts.firstOrNull { it.first == cur }?.second ?: cur, 15f, C.text), lp(0, WRAP, 1f))
         val chev = Ico(this, "down"); chev.glyphScale = 0.9f
         chev.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -218,7 +219,7 @@ class EditActivity : Base() {
     private fun toggle(title: String, sub: String, on: Boolean, set: (Boolean) -> Unit) {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.setPadding(dp(4), dp(11), dp(4), dp(3))
+        r.setPaddingRelative(dp(4), dp(11), dp(4), dp(3))
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
         c.addView(label(title, 14f, C.text, true))
@@ -234,7 +235,7 @@ class EditActivity : Base() {
         val hs = HorizontalScrollView(this)
         hs.isHorizontalScrollBarEnabled = false
         val r = LinearLayout(this)
-        r.setPadding(0, dp(6), 0, 0)
+        r.setPaddingRelative(0, dp(6), 0, 0)
         for (v in vals) {
             val cur = f[k]?.text?.toString()?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: listOf()
             val c = chip(v, if (multi) v in cur else f[k]?.text?.toString() == v)
@@ -315,7 +316,7 @@ class EditActivity : Base() {
             b.gravity = Gravity.CENTER; b.maxLines = 1; b.isSelected = on
             b.contentDescription = t + if (on) ", on" else ", off"
             b.background = if (on) press(C.fill, dp(13).toFloat()) else press(C.card, dp(13).toFloat(), C.ash, dp(1))
-            b.setPadding(dp(6), dp(11), dp(6), dp(11))
+            b.setPaddingRelative(dp(6), dp(11), dp(6), dp(11))
             b.setOnClickListener {
                 read()
                 // switched off: what was typed waits here for the case that it is switched on again
@@ -503,15 +504,15 @@ class EditActivity : Base() {
                 toggle("Skip TLS verification", "For a self-signed server certificate: its fingerprint is fetched and pinned on first connect.", n.insecure) { n.insecure = it }
         }
         msg = label("", 13f, C.red)
-        msg.setPadding(dp(4), dp(14), 0, 0)
+        msg.setPaddingRelative(dp(4), dp(14), 0, 0)
         pane.addView(msg)
         val raw = label("", 11f, C.muted)
         raw.typeface = android.graphics.Typeface.MONOSPACE
         raw.setTextIsSelectable(true)
-        raw.setPadding(dp(4), dp(14), 0, 0)
+        raw.setPaddingRelative(dp(4), dp(14), 0, 0)
         raw.text = try { n.toLink() } catch (e: Exception) { "" }
         linkView = raw
-        pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(16), 0, 0) })
+        pane.addView(label("Link", 12f, C.muted).also { it.setPaddingRelative(dp(4), dp(16), 0, 0) })
         pane.addView(raw)
         watchFields()
         if (takesPanel()) watchSame()
@@ -549,7 +550,7 @@ class EditActivity : Base() {
             val c = LinearLayout(this)
             c.orientation = LinearLayout.VERTICAL
             c.addView(label(t, 12.5f, if (highlight) C.accent else C.text, true)
-                .also { it.setPadding(dp(4), dp(8), 0, dp(4)) })
+                .also { it.setPaddingRelative(dp(4), dp(8), 0, dp(4)) })
             val e = input(hint, v, if (num) InputType.TYPE_CLASS_NUMBER
                 else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
             if (highlight) e.background = hot()
@@ -558,7 +559,7 @@ class EditActivity : Base() {
             row.addView(c, lp(0, WRAP, weight))
             return c
         }
-        col(k1, t1, v1, hint1, false, 2.2f).also { it.setPadding(0, 0, dp(8), 0) }
+        col(k1, t1, v1, hint1, false, 2.2f).also { it.setPaddingRelative(0, 0, dp(8), 0) }
         col(k2, t2, v2, "", true, 1f)
         pane.addView(row, lp(MATCH, WRAP))
     }
@@ -627,15 +628,15 @@ class EditActivity : Base() {
         if (proxy) proxyLogin(true)
         if (tls) field("sni", "SNI", n.sni, hint = "any host, empty = address", compact = true)
         msg = label("", 13f, C.red)
-        msg.setPadding(dp(4), dp(10), 0, 0)
+        msg.setPaddingRelative(dp(4), dp(10), 0, 0)
         pane.addView(msg)
         val raw = label("", 11f, C.muted)
         raw.typeface = android.graphics.Typeface.MONOSPACE
         raw.setTextIsSelectable(true)
-        raw.setPadding(dp(4), dp(6), 0, 0)
+        raw.setPaddingRelative(dp(4), dp(6), 0, 0)
         raw.text = try { n.toLink() } catch (e: Exception) { "" }
         linkView = raw
-        pane.addView(label("Link", 12f, C.muted).also { it.setPadding(dp(4), dp(12), 0, 0) })
+        pane.addView(label("Link", 12f, C.muted).also { it.setPaddingRelative(dp(4), dp(12), 0, 0) })
         pane.addView(raw)
         watchFields()
         val b = button("Save", true)
@@ -698,7 +699,7 @@ class EditActivity : Base() {
             field("wgkeep", "Persistent keepalive (seconds, 0 = off)", n.wgKeep.toString(), true)
         }
         msg = label("", 13f, C.red)
-        msg.setPadding(dp(4), dp(14), 0, 0)
+        msg.setPaddingRelative(dp(4), dp(14), 0, 0)
         pane.addView(msg)
         val b = button("Save", true)
         b.setOnClickListener { save() }
@@ -793,7 +794,7 @@ class EditActivity : Base() {
                     if (it != Node.ovpnPayload(n.payload, n.path, n.host)) { n.payload = it; n.path = ""; n.host = "" }
                 }
                 field("owpay", "Payload", now, highlight = true, lines = 2)
-                val hint = label("There is no /ovpn in this payload. Many servers need it to know OpenVPN from SSH.", 11.5f, C.gold).also { it.setPadding(dp(4), dp(4), dp(4), 0) }
+                val hint = label("There is no /ovpn in this payload. Many servers need it to know OpenVPN from SSH.", 11.5f, C.gold).also { it.setPaddingRelative(dp(4), dp(4), dp(4), 0) }
                 fun look(t: String) { hint.visibility = if ("/ovpn" in t) android.view.View.GONE else android.view.View.VISIBLE }
                 look(now); pane.addView(hint)
                 f["owpay"]?.addTextChangedListener(object : TextWatcher {
@@ -821,7 +822,7 @@ class EditActivity : Base() {
                 loadOvpn(m); pane.post { draw() }
             }
         })
-        pane.addView(label("The login is saved inside this config on the phone only. Lines that run programs or open files are left out when it connects.", 12.5f, C.muted).also { it.setPadding(dp(4), dp(10), dp(4), 0) })
+        pane.addView(label("The login is saved inside this config on the phone only. Lines that run programs or open files are left out when it connects.", 12.5f, C.muted).also { it.setPaddingRelative(dp(4), dp(10), dp(4), 0) })
         msg = label("", 13f, C.red)
         pane.addView(msg)
     }

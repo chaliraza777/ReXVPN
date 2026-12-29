@@ -597,12 +597,13 @@ class MainActivity : Base() {
     private fun menuRow(kind: String, t: String, sub: String = "", tint: Int = C.accent, go: () -> Unit): View {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.setPadding(dp(8), dp(6), dp(10), dp(6))
+        r.setPaddingRelative(dp(8), dp(6), dp(10), dp(6))
         r.background = press(0x00000000, dp(13).toFloat())
+        r.layoutDirection = side()
         r.addView(iconBox(kind, tint, 31))
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.setPadding(dp(12), 0, 0, 0)
+        c.setPaddingRelative(dp(12), 0, 0, 0)
         c.addView(label(t, 14.5f, if (tint == C.red && sub.isEmpty()) C.red else C.text))
         if (sub.isNotEmpty()) c.addView(label(sub, 11f, C.muted).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
         r.addView(c, lp(0, WRAP, 1f))
@@ -713,6 +714,7 @@ class MainActivity : Base() {
         st.orientation = LinearLayout.VERTICAL
         st.background = box(0x521E0A5A, dp(11).toFloat())
         st.setPadding(dp(11), dp(8), dp(11), dp(8))
+        st.layoutDirection = side()
         head.addView(st, lp(MATCH, WRAP).also { it.topMargin = dp(11) })
         drawerHead = st
         panel.addView(head, lp(MATCH, WRAP))
@@ -720,8 +722,9 @@ class MainActivity : Base() {
         val items = LinearLayout(this)
         items.orientation = LinearLayout.VERTICAL
         items.setPadding(0, dp(2), 0, 0)
+        items.layoutDirection = side()
         fun item(k: String, t: String, sub: String = "", tint: Int = C.accent, go: () -> Unit) = items.addView(menuRow(k, t, sub, tint) { drawer(false); go() }, lp(MATCH, WRAP))
-        fun sec(t: String) = items.addView(label(t, 11f, C.muted, true).also { it.setPadding(dp(8), dp(9), 0, dp(2)) })
+        fun sec(t: String) = items.addView(label(t, 11f, C.muted, true).also { it.setPaddingRelative(dp(8), dp(9), 0, dp(2)) })
         sec("Configs")
         item("link", "Subscriptions", "Update, share, edit, delete") { showSubs() }
         val er = menuRow("bolt", "SSH engine", engineText(), C.green) { setEngine(if (engine() == "Fast") "Classic" else "Fast") } as LinearLayout

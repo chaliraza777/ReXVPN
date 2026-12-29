@@ -15,6 +15,7 @@ import android.widget.TextView
  * It can be tried with the chosen config at once, copied, or put into the config's form.
  */
 class PayloadActivity : Base() {
+    override val turns = true
     private var kind = "ssh"; private var to = "server"
     private var method = "GET"; private var cut = ""
     private var upgrade = true; private var key = false; private var alive = false; private var agent = false; private var full = false; private var old = false; private var twice = false
@@ -28,10 +29,10 @@ class PayloadActivity : Base() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this); root.orientation = LinearLayout.VERTICAL; root.background = pageBg()
-        val bar = LinearLayout(this); bar.gravity = Gravity.CENTER_VERTICAL; bar.setPadding(dp(8), dp(8), dp(8), 0)
+        val bar = LinearLayout(this); bar.gravity = Gravity.CENTER_VERTICAL; bar.setPaddingRelative(dp(8), dp(8), dp(8), 0)
         bar.addView(Ico(this, "back").also { it.contentDescription = "Back"; it.background = press(0, dp(21).toFloat()); it.setOnClickListener { finish() } }, lp(dp(42), dp(42)))
         bar.addView(label("Payload generator", 18f, C.text, true), lp(0, WRAP, 1f)); root.addView(bar)
-        pane = LinearLayout(this); pane.orientation = LinearLayout.VERTICAL; pane.setPadding(dp(14), dp(2), dp(14), dp(30))
+        pane = LinearLayout(this); pane.orientation = LinearLayout.VERTICAL; pane.setPaddingRelative(dp(14), dp(2), dp(14), dp(30))
         val sv = ScrollView(this); sv.isVerticalScrollBarEnabled = false; sv.addView(pane); root.addView(sv, lp(MATCH, 0, 1f)); root.safeArea(); setContentView(root)
         config()
         node?.let { n -> kind = if (n.type in V2) "v2" else n.type; if (n.proxyHost.isNotEmpty()) { to = "proxy"; v["proxy"] = (if (n.proxyAuth.isEmpty()) "" else n.proxyAuth + "@") + (if (n.proxyHost.contains(':')) "[${n.proxyHost}]" else n.proxyHost) + ":" + n.proxyPort } else if (kind == "v2") to = "proxy" }
@@ -64,13 +65,13 @@ class PayloadActivity : Base() {
     private fun option(t: String, on: Boolean, tick: Boolean = false, go: () -> Unit) = label("", 13f, C.text, true).also { b -> b.gravity = Gravity.CENTER; b.maxLines = 1; paint(b, t, on, tick); b.setOnClickListener { go() } }
     private fun paint(b: TextView, t: String, on: Boolean, tick: Boolean) {
         b.text = (if (tick) (if (on) "✓ " else "+ ") else "") + t; b.setTextColor(if (on) C.onAccent else C.text); b.isSelected = on; b.contentDescription = t + if (on) ", on" else ""
-        b.background = if (on) press(C.fill, dp(12).toFloat()) else press(C.card, dp(12).toFloat(), C.ash, dp(1)); b.setPadding(dp(4), dp(10), dp(4), dp(10))
+        b.background = if (on) press(C.fill, dp(12).toFloat()) else press(C.card, dp(12).toFloat(), C.ash, dp(1)); b.setPaddingRelative(dp(4), dp(10), dp(4), dp(10))
     }
-    private fun title(t: String) = pane.addView(label(t, 12.5f, C.muted, true).also { it.setPadding(dp(4), dp(12), 0, 0) })
-    private fun note(t: String, c: Int = C.muted) = pane.addView(label(t, 12f, c).also { it.setPadding(dp(4), dp(7), dp(4), 0) })
+    private fun title(t: String) = pane.addView(label(t, 12.5f, C.muted, true).also { it.setPaddingRelative(dp(4), dp(12), 0, 0) })
+    private fun note(t: String, c: Int = C.muted) = pane.addView(label(t, 12f, c).also { it.setPaddingRelative(dp(4), dp(7), dp(4), 0) })
     private fun cell(k: String, t: String, hint: String): LinearLayout {
         val l = LinearLayout(this); l.orientation = LinearLayout.VERTICAL
-        l.addView(label(t, 12.5f, C.text, true).also { it.setPadding(dp(4), dp(10), 0, dp(4)) })
+        l.addView(label(t, 12.5f, C.text, true).also { it.setPaddingRelative(dp(4), dp(10), 0, dp(4)) })
         l.addView(input(hint, v[k] ?: "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI).also { e -> f[k] = e; e.isSingleLine = true
             e.addTextChangedListener(object : android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -80,8 +81,8 @@ class PayloadActivity : Base() {
     }
     private fun choose(t: String, now: String, all: List<Pair<String, String>>, set: (String) -> Unit): LinearLayout {
         val l = LinearLayout(this); l.orientation = LinearLayout.VERTICAL
-        l.addView(label(t, 12.5f, C.text, true).also { it.setPadding(dp(4), dp(10), 0, dp(4)) })
-        val b = LinearLayout(this); b.gravity = Gravity.CENTER_VERTICAL; b.background = press(C.card, dp(13).toFloat(), C.ash, dp(1)); b.setPadding(dp(12), dp(9), dp(6), dp(9))
+        l.addView(label(t, 12.5f, C.text, true).also { it.setPaddingRelative(dp(4), dp(10), 0, dp(4)) })
+        val b = LinearLayout(this); b.gravity = Gravity.CENTER_VERTICAL; b.background = press(C.card, dp(13).toFloat(), C.ash, dp(1)); b.setPaddingRelative(dp(12), dp(9), dp(6), dp(9))
         b.addView(label(all.first { it.first == now }.second, 15f, C.text).also { it.maxLines = 1 }, lp(0, WRAP, 1f)); b.addView(Ico(this, "down").also { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(dp(18), dp(18)))
         b.setOnClickListener { Dlg(this).setTitle(t).setSingleChoiceItems(all.map { it.second }.toTypedArray(), all.indexOfFirst { it.first == now }) { d, i -> d.dismiss(); keep(); set(all[i].first); draw() }.show() }
         l.addView(b, lp(MATCH, WRAP)); return l
@@ -89,7 +90,7 @@ class PayloadActivity : Base() {
     private fun pair(a: View, b: View) { val r = LinearLayout(this); r.addView(a, lp(0, WRAP, 1f)); r.addView(b, lp(0, WRAP, 1f).also { it.marginStart = dp(8) }); pane.addView(r, lp(MATCH, WRAP)) }
 
     private fun draw() {
-        trying++; pane.removeAllViews(); f.clear(); said = null; chip = null; last = ""
+        trying++; pane.removeAllViews(); f.clear(); said = null; chip = null; last = ""; result = null   // boxes that are being made already report changes
         title("For")
         row(listOf("ssh" to "SSH", "v2" to "V2Ray", "ovpn" to "OpenVPN"), kind) { kind = it; if (it == "v2") goesTo("proxy"); preset() }
         title("It goes to")
@@ -121,20 +122,20 @@ class PayloadActivity : Base() {
         if (to == "proxy") pane.addView(choose("Sent in parts", cut, CUTS) { cut = it })
         pane.addView(cell("extra", "Own headers (one on each line, may be empty)", "X-Online-Host: your.domain.com")); f["extra"]?.let { it.isSingleLine = false; it.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_TEXT_FLAG_MULTI_LINE; it.minLines = 2; it.gravity = Gravity.TOP or Gravity.START }
 
-        about = label(Words.panelProxy(), 12f, C.gold).also { it.setPadding(dp(4), dp(7), dp(4), 0); pane.addView(it) }
+        about = label(Words.panelProxy(), 12f, C.gold).also { it.setPaddingRelative(dp(4), dp(7), dp(4), 0); pane.addView(it) }
         node?.let { n -> if (to == "proxy" && kind == "v2" && n.type in V2 && n.sec == "none" && !(n.type == "vless" && n.venc.isNotEmpty() && n.venc != "none"))
             note(if (n.type == "vmess") "This config has no TLS: the proxy sees which server you use." else "This config has no TLS: the proxy can read your UUID / password and everything you open, in the test too.", C.gold) }
 
         title("Your payload")
-        val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.key, dp(14).toFloat(), C.ash, dp(1)); card.setPadding(dp(12), dp(10), dp(12), dp(11))
+        val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.key, dp(14).toFloat(), C.ash, dp(1)); card.setPaddingRelative(dp(12), dp(10), dp(12), dp(11))
         result = label("", 13.5f, C.text).also { it.setTextIsSelectable(true); card.addView(it) }
-        card.addView(label("What goes out", 11.5f, C.accent, true).also { it.setPadding(0, dp(9), 0, dp(2)) })
+        card.addView(label("What goes out", 11.5f, C.accent, true).also { it.setPaddingRelative(0, dp(9), 0, dp(2)) })
         shown = label("", 11.5f, C.muted).also { it.typeface = android.graphics.Typeface.MONOSPACE; card.addView(it) }
         pane.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(6) })
         val n = node; val fits = n != null && (if (n.type in V2) "v2" else n.type) == kind
         val name = n?.displayName?.take(22) ?: ""
         if (fits && kind != "ovpn") pane.addView(button("Test with: $name", true).also { b -> tryIt = b; b.setOnClickListener { test() } }, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
-        said = label("", 13f, C.text).also { it.setPadding(dp(13), dp(11), dp(13), dp(12)); it.visibility = View.GONE; pane.addView(it, lp(MATCH, WRAP).also { p -> p.topMargin = dp(10) }) }
+        said = label("", 13f, C.text).also { it.setPaddingRelative(dp(13), dp(11), dp(13), dp(12)); it.visibility = View.GONE; pane.addView(it, lp(MATCH, WRAP).also { p -> p.topMargin = dp(10) }) }
         val two = LinearLayout(this)
         two.addView(button("Copy", false).also { it.setOnClickListener { copy() } }, lp(0, WRAP, 1f))
         if (fits) two.addView(button("Use in my config", false).also { it.setOnClickListener { use() } }, lp(0, WRAP, 1.5f).also { it.marginStart = dp(8) })
