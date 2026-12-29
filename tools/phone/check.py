@@ -335,7 +335,7 @@ def sublist(n):
     host("sudo sh -c 'echo " + base64.b64encode("\n".join(l).encode()).decode() + " | base64 -d > /tmp/srv/sub.txt'")
 def loads(): return len(open("/tmp/srv/sub.count").read()) if os.path.exists("/tmp/srv/sub.count") else 0
 def subs(): r = do("subs", id="s1"); return r.split(" ")[0].count("="), r.split("selected=")[-1].split(" ")[0], r
-def subpage(): sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); return tapd("Menu") and tap("Subscriptions", 8) and (time.sleep(2) or True)
+def subpage(): sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); tapd("Back"); return tapd("Menu") and tap("Subscriptions", 8) and (time.sleep(2) or True)
 def ask(): time.sleep(4); return screen()
 pin = hashlib.sha256(_ssl.PEM_cert_to_DER_cert(open("/tmp/srv/web.crt").read())).hexdigest()
 sublist(20); do("sub", id="s1", name="MyPanel", url="https://10.0.2.2:20457/sub", pin=pin); ok = subpage() and tapd("Update"); time.sleep(4); a = subs()

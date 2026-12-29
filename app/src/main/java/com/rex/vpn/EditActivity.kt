@@ -321,7 +321,7 @@ class EditActivity : Base() {
                 // switched off: what was typed waits here for the case that it is switched on again
                 if (t == "Payload") {
                     payOn = !on
-                    if (on) { offPay = n.payload; n.payload = "" } else n.payload = offPay.ifBlank { if (sameServer(n.addr, n.proxyHost)) Node.PANEL_CONNECT else if (proxyIsOn()) Node.CONNECT_PAYLOAD else Node.V2_PAYLOADS.values.first() }
+                    if (on) { offPay = n.payload; n.payload = "" } else n.payload = (if (offPay == Node.PANEL_CONNECT && !sameServer(n.addr, n.proxyHost)) "" else offPay).ifBlank { if (sameServer(n.addr, n.proxyHost)) Node.PANEL_CONNECT else if (proxyIsOn()) Node.CONNECT_PAYLOAD else Node.V2_PAYLOADS.values.first() }
                 } else {
                     proxyOn = !on
                     if (on) { offProxy = n.proxyHost to n.proxyAuth; n.proxyHost = ""; n.proxyAuth = "" } else { n.proxyHost = offProxy.first; n.proxyAuth = offProxy.second }
