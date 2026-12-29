@@ -357,6 +357,42 @@ class EditActivity : Base() {
         if (proxy) l.addAll(0, Node.CONNECTS.toList() + (if (panel) listOf(Node.PANEL_CONNECT to Node.PANEL_CONNECT_NAME) else listOf()))
         if (l.none { it.first == now }) l.add(now to "Own")
         choice("Payload type", l, now, compact) { set(it) }
+        // "?" next to the box: the guide, and what is chosen there comes back into this form
+        val r = pane.getChildAt(pane.childCount - 1); pane.removeView(r)
+        val both = LinearLayout(this); both.gravity = Gravity.CENTER_VERTICAL; both.addView(r, lp(0, WRAP, 1f))
+        both.addView(label("?", 16f, C.accent, true).also { it.gravity = Gravity.CENTER; it.background = press(C.card, dp(13).toFloat(), C.ash, dp(1)); it.contentDescription = Words.t(GuideActivity.TITLE)
+            it.setOnClickListener { if (n.type == "ovpn") keepOvpn() else read()
+                @Suppress("DEPRECATION") startActivityForResult(android.content.Intent(this, GuideActivity::class.java).putExtra("kind", if (n.type == "ovpn") "ovpn" else coverKind(n.type)).putExtra("proxy", proxy), GUIDE) } },
+            lp(dp(42), MATCH).also { it.marginStart = dp(8) })
+        pane.addView(both, lp(MATCH, WRAP))
+    }
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        val x = data?.getStringExtra("payload")
+        if (requestCode == GUIDE && resultCode == RESULT_OK && x != null) usePayload(x)
+    }
+    /** "Use" in the guide: the payload stands in the form, saved is only with Save. A CONNECT is for a proxy, so its boxes open. */
+    private fun usePayload(x: String) {
+        val connect = x.startsWith("CONNECT")
+        when {
+            n.type == "ovpn" -> { keepOvpn(); if (n.way !in Node.SSH_WS_MODES) return; n.payload = x; n.path = ""; n.host = "" }
+            n.type == "ssh" -> {
+                read(); sshPayload(x)
+                if (connect && !Node.sshParts(n.sshMode).third) { val m = Node.sshModeFor(Node.sshWsAuto(n.payload), Node.sshParts(n.sshMode).second, true); if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m); n.sshMode = m }
+            }
+            coverKind(n.type) == "v2" -> {
+                read(); n.payload = x; payOn = true; typeByHand = true
+                if (connect && !proxyIsOn()) { proxyOn = true; n.proxyHost = offProxy.first; n.proxyAuth = offProxy.second }
+            }
+            else -> return
+        }
+        draw()
+    }
+    private fun sshPayload(x: String) {
+        val m = Node.sshModeWithPayload(n.sshMode, x)
+        if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
+        n.sshMode = m; n.payload = x; n.path = "/"; n.host = ""
     }
 
     /** A long payload wraps and the box grows downward (no sideways scrolling). */
@@ -552,11 +588,7 @@ class EditActivity : Base() {
             if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
             n.sshMode = m
         }
-        payTypes(linkedMapOf("None" to "") + Node.PAYLOADS, n.payload, Node.sshParts(n.sshMode).third, true) {
-            val m = Node.sshModeWithPayload(n.sshMode, it)
-            if (n.port == Node.sshDefaultPort(n.sshMode)) n.port = Node.sshDefaultPort(m)
-            n.sshMode = m; n.payload = it; n.path = "/"; n.host = ""
-        }
+        payTypes(linkedMapOf("None" to "") + Node.PAYLOADS, n.payload, Node.sshParts(n.sshMode).third, true) { sshPayload(it) }
         field("payload", "Payload", n.payload, hint = "GET / [protocol][crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]",
             compact = true, highlight = true, lines = 2)
         tall("payload")
@@ -916,6 +948,7 @@ class EditActivity : Base() {
     }
 
     companion object {
+        private const val GUIDE = 8
         /** Every protocol that can be made by hand: the + button and the form show the same list. */
         val PROTOCOLS = listOf("vless" to "VLESS", "vmess" to "VMess", "trojan" to "Trojan", "ss" to "Shadowsocks", "socks" to "SOCKS5", "http" to "HTTP proxy", "hy2" to "Hysteria2", "wg" to "WireGuard", "ovpn" to "OpenVPN (SSL/WS)", "udp" to "UDP Custom",
             "ssh" to "SSH (WS/TLS/PROXY)",

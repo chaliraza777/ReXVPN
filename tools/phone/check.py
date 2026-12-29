@@ -361,6 +361,13 @@ sh("input text 9"); time.sleep(3); y = screen(); sh("input keyevent 67"); time.s
 step("Panel proxy: chosen by itself when both addresses are the same, and only then", ok and "ReXUI panel proxy" in x and "127.0.0.1:443" in x and "ReXUI" not in y and "10.0.2.29" in y and "ReXUI panel proxy" in z, f"{ok} {'ReXUI' in x} {'ReXUI' in y} {'10.0.2.29' in y} {'ReXUI' in z}")
 do("edit", id="ppx3"); time.sleep(3); ok = tap("10.0.2.9"); sh("input keyevent 123"); sh("input keyevent 67"); sh("input text 2"); time.sleep(3); x = screen(); shot("panel-own"); step("Panel proxy: a payload of one's own is not touched", ok and "GET /mine" in x and "127.0.0.1:443" not in x and x.count("10.0.2.2") >= 2, f"{ok}")
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
+# The guide: from the side bar and from the form
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); tapd("Back"); ok = tapd("Menu") and tap("How to set up payloads", 8); time.sleep(2); x = screen(); shot("guide")
+ok = tapd("SSH") and ok; sh("input swipe 500 1500 500 900 300"); time.sleep(1); y = screen(); step("Payload guide: opens from the side bar, the path follows the choice", ok and "Before you start" in x and "/v2" in x and "GET / HTTP/1.1" in y and "/v2" not in y and "Use Simple" not in y and "Copy Simple" in y, f"{ok} {'/v2' in x} {'GET / HTTP/1.1' in y} {'/v2' in y}")
+was = do("full", id="ppx1"); do("edit", id="ppx1"); time.sleep(3); ok = tapd("How to set up payloads"); time.sleep(2); x = screen(); shot("guide-form"); sh("input swipe 500 1500 500 900 300"); time.sleep(1); ok = tapd("Use Browser") and ok; time.sleep(2); y = screen(); shot("guide-used")
+step("Payload guide: Use puts it into the open form, nothing is saved yet", ok and "V2Ray, on" in x and "Edit config" in y and "GET /v2 HTTP/1.1" in y and "User-Agent: [ua]" in y and do("full", id="ppx1") == was, f"{ok} {'V2Ray, on' in x} {'GET /v2' in y}")
+do("edit", id="ssh"); time.sleep(3); ok = tapd("How to set up payloads"); time.sleep(2); x = screen(); sh("input swipe 500 1500 500 900 300"); time.sleep(1); ok = tapd("Use Simple") and ok; time.sleep(2); y = screen(); step("Payload guide: from an SSH form it is SSH", ok and "SSH, on" in x and "GET / HTTP/1.1" in y, str(ok))
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
 # A config whose proxy address can not be read must not go straight to the server
 do("add", id="badpx", b64=base64.b64encode((open("/tmp/srv/v2.link").read().strip().split("#")[0] + "&proxy=10.0.2.2%3A99999#BADPX").encode()).decode())
 n = len(LOG); do("go", id="badpx"); time.sleep(4); told = logged("proxy address in this config is wrong", n, 10); up = logged(": Connected", n, 3)

@@ -97,6 +97,7 @@ class Ico(ctx: Context, kind: String) : View(ctx) {
             "apps" to ("${GRID}M14 14h6v6h-6z" to "${GRID}M14 14h6v6h-6z"),
             "gear" to ("M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0 -4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0 -4 0" to ""),
             "info" to ("${RING}M12 11v5M12 8h0.01" to RING),
+            "help" to ("${RING}M9.600 9.700a2.500 2.500 0 1 1 3.700 2.200c-0.900 0.500 -1.300 0.900 -1.300 1.900M12 16.500h0.01" to RING),
             "sort" to ("M4 7h16M4 12h10M4 17h5" to ""),
             "log" to ("${PAGE}M14 3v5h5M9 13h6M9 17h4" to PAGE),
             "share" to ("M12 15V4m-4 4 4 -4 4 4M5 12v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-6" to "M5 12h14v8H5z"),

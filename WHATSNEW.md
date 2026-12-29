@@ -4,6 +4,7 @@
 - **Payload types** to choose from, now for SSH and V2Ray too: Simple, Connection upgrade, Browser, Full WebSocket, Full address, Split, CONNECT. Or write your own
 - **V2Ray payloads go to the path /v2**, like OpenVPN to /ovpn, so a server knows that VLESS or Trojan comes next. SSH stays at /, saved configs stay as they are
 - **Payload generator** in the side menu: for an HTTP proxy (CONNECT), your own server or a CDN like Cloudflare. Choose what is in it, see what goes out, test it with your config, copy it or put it into the config. More ready CONNECT payloads and two CDN ones in the list
+- **How to set up payloads**: a guide in the side menu and behind the "?" next to Payload type, for V2Ray, SSH and OpenVPN, with the CDN, with an HTTP proxy, and what the errors mean. Copy, or Use in the open config. In English, Persian, Russian, Chinese and Arabic
 - **Subscription update asks** when the panel sends far fewer configs than before: Use new list or Keep old. No second tap, no second download, and the chosen config stays chosen. The automatic update is as careful as before
 - **CONNECT (ReXUI panel proxy)**: a new payload type for VLESS and Trojan through the panel's own HTTP proxy. It is chosen by itself when the proxy and the server have the same address; a payload of your own is not touched
 - **Proxy login**: username and password for the HTTP proxy, also for SSH and OpenVPN. `user:pass@host:port` can be pasted into the address box
