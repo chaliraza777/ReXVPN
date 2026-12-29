@@ -106,6 +106,7 @@ class MainActivity : Base() {
     private lateinit var timerChip: TextView
     private lateinit var pillDown: TextView
     private lateinit var pillUp: TextView
+    private var fitSpeeds: () -> Unit = {}   // both speeds stay whole: they get a little smaller together
     private lateinit var pillTotal: TextView
     private lateinit var cfgDot: View
     private lateinit var cfgBadge: TextView
@@ -382,7 +383,7 @@ class MainActivity : Base() {
         // like the config chip below: grows to the right when the time needs it, never over the power button
         // On a narrow phone or with big letters the word gets smaller: the time is never cut.
         val room = pillW + dp(CapsuleGeo.chipExtra(screenDp).toInt())
-        val word = CapsuleGeo.wordScale(room, status.paint.measureText("Connected"), timerChip.paint.measureText("00:00:00"), dp(8) + dp(7) * 2 + dp(3))
+        val word = CapsuleGeo.wordScale(room, status.paint.measureText(tr("Connected")), timerChip.paint.measureText("00:00:00"), dp(8) + dp(7) * 2 + dp(3))
         status.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, status.textSize * word)
         timerChip.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, timerChip.textSize * CapsuleGeo.timeScale(word))
         statusRow.addOnLayoutChangeListener { v, l, _, r, _, _, _, _, _ -> v.translationX = minOf((r - l - pillW) / 2f, (pillW + 2 * (room - pillW) - (r - l)) / 2f).coerceAtLeast(0f) }
@@ -392,19 +393,22 @@ class MainActivity : Base() {
         speedPill.orientation = LinearLayout.VERTICAL
         speedPill.gravity = Gravity.CENTER
         speedPill.background = box(0x1A000000.toInt(), dp(22).toFloat(), 0x80FFFFFF.toInt(), dp(1))
-        speedPill.setPadding(dp(14), dp(3), dp(14), dp(3))
+        speedPill.setPadding(dp(10), dp(3), dp(10), dp(3))
         val speedRow = LinearLayout(this)
         speedRow.orientation = LinearLayout.HORIZONTAL
         speedRow.gravity = Gravity.CENTER
         pillDown = label("↓ 0.0 KB/s", 10f, 0xFF5EEAD4.toInt(), true)
         pillDown.maxLines = 1
-        pillDown.setAutoSizeTextTypeUniformWithConfiguration(8, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         speedRow.addView(pillDown)
-        speedRow.addView(label("  |  ", 10f, 0x99FFFFFF.toInt()))
+        val line = label("  |  ", 10f, 0x99FFFFFF.toInt()); speedRow.addView(line)
         pillUp = label("↑ 0.0 KB/s", 10f, 0xFF5EEAD4.toInt(), true)
         pillUp.maxLines = 1
-        pillUp.setAutoSizeTextTypeUniformWithConfiguration(8, 10, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         speedRow.addView(pillUp)
+        val full = android.text.TextPaint(pillDown.paint); val fits = pillW - dp(22)
+        fitSpeeds = {
+            val need = full.measureText(pillDown.text.toString() + line.text + pillUp.text); val px = Math.round(full.textSize * minOf(1f, fits / need) * 4) / 4f - (if (need > fits) 0.25f else 0f)
+            if (px != pillUp.textSize) for (x in listOf(pillDown, line, pillUp)) x.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
+        }
         speedPill.addView(speedRow)
         pillTotal = label("TOTAL  0.0 MB", 10f, 0xFFFDE68A.toInt(), true)
         pillTotal.gravity = Gravity.CENTER
@@ -445,7 +449,7 @@ class MainActivity : Base() {
             Gravity.START or Gravity.CENTER_VERTICAL).also { it.leftMargin = dp(CapsuleGeo.stackLeft(screenDp).toInt()) - side })
         root.addView(pill, lp(MATCH, dp(CapsuleGeo.HEIGHT)).also { it.setMargins(dp(CapsuleGeo.EDGE), dp(2), dp(CapsuleGeo.EDGE), dp(CapsuleGeo.BOTTOM)) })
         drawSegments()
-        pill.enterAnim()
+        pill.translationY = 14f; pill.animate().translationY(0f).setDuration(260).start()   // comes up a little, but is there from the first picture on: on a slow phone it was missing for a moment
 
         // 🎮 Game mode inside the capsule, right beside LOGS (mirrors the power button on the left)
         val gm = Ico(this, "game")
@@ -729,7 +733,11 @@ class MainActivity : Base() {
         item("link", "Subscriptions", "Update, share, edit, delete") { showSubs() }
         val er = menuRow("bolt", "SSH engine", engineText(), C.green) { setEngine(if (engine() == "Fast") "Classic" else "Fast") } as LinearLayout
         engineSub = (er.getChildAt(1) as ViewGroup).getChildAt(1) as TextView
-        engineButton = twoWay("Fast", "Classic", engine()) { setEngine(it) }.also { er.addView(it, lp(WRAP, WRAP)) }
+        engineButton = twoWay("Fast", "Classic", engine()) { setEngine(it) }.also { b ->
+            val col = er.getChildAt(1) as LinearLayout; val t = col.getChildAt(0) as TextView; b.measure(0, 0)
+            // long words (Russian, big letters): the button goes under the title, in place of the small line
+            if (t.paint.measureText(t.text.toString()) + b.measuredWidth > dp(DRAWER_DP - 74)) { engineSub?.visibility = View.GONE; col.addView(b, lp(WRAP, WRAP).also { it.topMargin = dp(5) }) } else er.addView(b, lp(WRAP, WRAP))
+        }
         items.addView(er, lp(MATCH, WRAP))
         sec("Tools")
         item("pulse", "Network test", "Host, DNS, port, ping, SNI", C.accent) { startActivity(Intent(this, NetTestActivity::class.java)) }
@@ -1270,6 +1278,7 @@ class MainActivity : Base() {
     private fun drawSpeeds(down: Long, up: Long, total: Long) {
         pillDown.text = "↓ " + speed(down.toDouble())
         pillUp.text = "↑ " + speed(up.toDouble())
+        fitSpeeds()
         pillTotal.text = "TOTAL  " + size(total.toDouble())
     }
 

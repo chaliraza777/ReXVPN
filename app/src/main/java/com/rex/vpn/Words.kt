@@ -38,12 +38,14 @@ object Words {
         private fun look(s: String, parts: Boolean): String? {
             whole[s]?.let { return it }
             if ('\n' in s) { var any = false; val l = s.split('\n').map { x -> look(x, true)?.also { any = true }?.let { mark(it) } ?: x }; return if (any) l.joinToString("\n") else null }
+            // for screen readers: "Panel proxy, on"
+            for (e in listOf(", on", ", off")) if (s.endsWith(e)) look(s.removeSuffix(e), false)?.let { return it + ", " + (whole[if (e == ", on") "On" else "Off"] ?: "") }
             // a sign or a space in front or behind stays where it is
             val a = s.indexOfFirst { it.isLetterOrDigit() || it == '(' || it == '{' }; val b = s.trimEnd().length
             if (a > 0 || b < s.length) look(s.substring(a.coerceAtLeast(0), b), true)?.let { return s.substring(0, a.coerceAtLeast(0)) + it + s.substring(b) }
             if (parts && " · " in s) { var any = false; val l = s.split(" · ").map { x -> look(x, false)?.also { any = true } ?: x }; if (any && forms.none { " · " in it.to && it.rx.matches(s) }) return l.joinToString(" · ") }
             for (f in forms) { val m = f.rx.matchEntire(s) ?: continue
-                return Regex("""\{(\d)\}""").replace(f.to) { x -> val v = m.groupValues[x.groupValues[1].toInt() + 1]; whole[v] ?: if (rtl && v.any { it < '\u0590' && it.isLetterOrDigit() }) "\u2066$v\u2069" else v } }
+                return Regex("""\{(\d)\}""").replace(f.to) { x -> val v = m.groupValues[x.groupValues[1].toInt() + 1]; whole[v] ?: v.split("; ").map { p -> look(p, false) }.takeIf { p -> p.any { it != null } }?.let { p -> v.split("; ").mapIndexed { i, o -> p[i] ?: o }.joinToString("; ") } ?: if (rtl && v.any { it < '\u0590' && it.isLetterOrDigit() }) "\u2066$v\u2069" else v } }
             return null
         }
         /** The first letter would decide the reading direction: an unseen mark says "from right to left" when an Arabic line starts with an English word. */
@@ -126,11 +128,13 @@ fun tr(s: String): String = Words.tr(s)
 
 /** A text on the screen, in the chosen language. */
 open class Tx(c: android.content.Context) : android.widget.TextView(c) {
-    /** On a page that is turned around, numbers and English words start at the right side too, under their Arabic title. Payloads and links stay as they are. */
+    /** Everything starts at the side of its page: on a page that is turned around numbers and English words too, under their Arabic title; on the main screen Arabic words at the left, beside the others. Payloads and links stay as they are. */
     override fun onRtlPropertiesChanged(d: Int) {
         super.onRtlPropertiesChanged(d)
-        if (d == LAYOUT_DIRECTION_RTL && textAlignment == TEXT_ALIGNMENT_GRAVITY && !isTextSelectable && typeface != android.graphics.Typeface.MONOSPACE &&
-            gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK == android.view.Gravity.START) textAlignment = TEXT_ALIGNMENT_VIEW_START
+        if (Words.rtl() && textAlignment == TEXT_ALIGNMENT_GRAVITY && !isTextSelectable && typeface != android.graphics.Typeface.MONOSPACE) when (gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) {
+            android.view.Gravity.START -> textAlignment = TEXT_ALIGNMENT_VIEW_START
+            android.view.Gravity.END -> textAlignment = TEXT_ALIGNMENT_VIEW_END
+        }
     }
     override fun setText(t: CharSequence?, type: BufferType?) = super.setText(Words.tr(t), type)
     override fun setContentDescription(d: CharSequence?) = super.setContentDescription(Words.tr(d))
