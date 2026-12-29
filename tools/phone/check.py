@@ -326,29 +326,24 @@ x = paygen("sshws"); step("Payload generator: SSH WebSocket works, at /", "It wo
 x = paygen("sshws", "CDN"); step("Payload generator: the CDN payload works", "It works" in x and "Sec-WebSocket-Key" in x, x[-600:])
 x = paygen("sshws", "CDN", "2 requests"); step("Payload generator: the CDN payload with 2 requests works", "It works" in x and "cdn-cgi/trace" in x, x[-600:])
 ok = usein(); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN, 2 requests" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
-# The panel took inbounds away: the update button asks, the answer needs no second download, the chosen config stays chosen
+# The panel took inbounds away: one tap on Update takes the new list, the chosen config stays chosen
 import hashlib, ssl as _ssl
 def sublist(n):
     good = open("/tmp/srv/v2.link").read().strip().split("#")[0]
     l = [f"vless://11111111-2222-3333-4444-{i:012d}@10.9.0.{i}:443?encryption=none&security=none&type=tcp#Sub{i}" for i in range(1, n + 1)]
     if n > 2: l[2] = good + "#Sub3"
     host("sudo sh -c 'echo " + base64.b64encode("\n".join(l).encode()).decode() + " | base64 -d > /tmp/srv/sub.txt'")
-def loads(): return len(open("/tmp/srv/sub.count").read()) if os.path.exists("/tmp/srv/sub.count") else 0
 def subs(): r = do("subs", id="s1"); return r.split(" ")[0].count("="), r.split("selected=")[-1].split(" ")[0], r
 def subpage(): sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); tapd("Back"); return tapd("Menu") and tap("Subscriptions", 8) and (time.sleep(2) or True)
 def ask(): time.sleep(4); return screen()
 pin = hashlib.sha256(_ssl.PEM_cert_to_DER_cert(open("/tmp/srv/web.crt").read())).hexdigest()
 sublist(20); do("sub", id="s1", name="MyPanel", url="https://10.0.2.2:20457/sub", pin=pin); ok = subpage() and tapd("Update"); time.sleep(4); a = subs()
 sel = re.search(r"([\w-]+)=Sub3\b", a[2]); sel = sel[1] if sel else ""; c, why = connect(sel); step("Subscription: 20 configs arrive, one of them connects", ok and a[0] == 20 and bool(sel) and c, f"{ok} {a[0]} {why}")
-sublist(6); ok = subpage() and tapd("Update"); x = ask(); shot("sub-ask"); b = subs()
-step("Subscription: 6 in place of 20 asks first", ok and "The panel now sends 6 configs, you had 20. Use the new list?" in x and "Use new list" in x.replace("USE NEW LIST", "Use new list") and b[0] == 20, f"{b[0]} " + " | ".join(re.findall(r'text="([^"]+)"', x))[-300:])
-ok = tap("(?i:Keep old)", 5); time.sleep(2); b = subs(); step("Subscription: Keep old keeps all 20", ok and b[0] == 20 and b[1] == sel, b[2][-120:])
-ok = tapd("Update"); x = ask(); n1 = loads(); ok = "you had 20" in x and tap("(?i:Use new list)", 5); time.sleep(3); b = subs(); n2 = loads()
-step("Subscription: Use new list takes it at once, without a second download", ok and b[0] == 6 and n1 == n2, f"{ok} {b[0]} loads {n1} {n2}")
+sublist(6); ok = subpage() and tapd("Update"); x = ask(); shot("sub-new"); b = subs(); step("Subscription: 6 in place of 20 are there after one Update, no question", ok and b[0] == 6 and "Use the new list" not in x, f"{ok} {b[0]}")
 step("Subscription: the chosen config stays chosen and connected", b[1] == sel and page(15) is not None and do("state").startswith("on"), f"{sel} {b[1]}")
-sublist(2); r = do("subauto", 30, id="s1"); b = subs(); step("Subscription: the automatic update asks nothing and keeps the old ones", "kept the old ones" in r and b[0] == 6, r)
-sublist(0); ok = subpage() and tapd("Update"); x = ask(); b = subs(); step("Subscription: an empty answer keeps the old ones, no question", ok and b[0] == 6 and "Use the new list" not in x, str(b[0]))
-sublist(1); ok = subpage() and tap("Update all", 5); x = ask(); shot("sub-all"); ok = ok and "The panel now sends 1 config, you had 6" in x and tap("(?i:Use new list)", 5); time.sleep(3); b = subs(); step("Subscription: Update all asks too", ok and b[0] == 1, f"{ok} {b[0]}")
+sublist(2); r = do("subauto", 30, id="s1"); b = subs(); step("Subscription: the automatic update is careful and keeps the old ones", "kept the old ones" in r and b[0] == 6, r)
+sublist(0); ok = subpage() and tapd("Update"); time.sleep(4); b = subs(); step("Subscription: an empty answer keeps the old ones", ok and b[0] == 6, str(b[0]))
+sublist(1); ok = subpage() and tap("Update all", 5); time.sleep(5); b = subs(); step("Subscription: Update all takes the new list too", ok and b[0] == 1, f"{ok} {b[0]}")
 off()
 # The panel's own HTTP proxy: only 127.0.0.1:443
 tj = "trojan://trpass@10.0.2.2:443?security=tls&type=tcp&sni=web&allowInsecure=1&proxy=10.0.2.2%3A20447"; PC_ = "CONNECT 127.0.0.1:443 HTTP/1.1[crlf]Host: 127.0.0.1:443[crlf][crlf]"; OWN = "GET /mine HTTP/1.1[crlf]Host: x.com[crlf][crlf]"; CP_ = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"
