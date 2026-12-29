@@ -369,7 +369,7 @@ class SwitchActivity : Base() {
                 val c2 = LinearLayout(this@SwitchActivity)
                 c2.orientation = LinearLayout.VERTICAL
                 c2.gravity = Gravity.END
-                c2.addView(ping); c2.addView(state, lp(WRAP, WRAP).also { it.topMargin = dp(2) })
+                c2.addView(ping, lp(WRAP, WRAP)); c2.addView(state, lp(WRAP, WRAP).also { it.topMargin = dp(2) })
                 root.addView(c2, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
                 root.setOnClickListener { profile?.let { pick(it) } }
             }

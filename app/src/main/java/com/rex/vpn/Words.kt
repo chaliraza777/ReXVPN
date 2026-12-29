@@ -128,11 +128,13 @@ fun tr(s: String): String = Words.tr(s)
 
 /** A text on the screen, in the chosen language. */
 open class Tx(c: android.content.Context) : android.widget.TextView(c) {
-    /** On a page that is turned around, numbers and English words start at the right side too, under their Arabic title. Payloads and links stay as they are. */
+    /** Everything starts at the side of its page: on a page that is turned around numbers and English words too, under their Arabic title; on the main screen Arabic words at the left, beside the others. Payloads and links stay as they are. */
     override fun onRtlPropertiesChanged(d: Int) {
         super.onRtlPropertiesChanged(d)
-        if (d == LAYOUT_DIRECTION_RTL && textAlignment == TEXT_ALIGNMENT_GRAVITY && !isTextSelectable && typeface != android.graphics.Typeface.MONOSPACE &&
-            gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK == android.view.Gravity.START) textAlignment = TEXT_ALIGNMENT_VIEW_START
+        if (Words.rtl() && textAlignment == TEXT_ALIGNMENT_GRAVITY && !isTextSelectable && typeface != android.graphics.Typeface.MONOSPACE) when (gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK) {
+            android.view.Gravity.START -> textAlignment = TEXT_ALIGNMENT_VIEW_START
+            android.view.Gravity.END -> textAlignment = TEXT_ALIGNMENT_VIEW_END
+        }
     }
     override fun setText(t: CharSequence?, type: BufferType?) = super.setText(Words.tr(t), type)
     override fun setContentDescription(d: CharSequence?) = super.setContentDescription(Words.tr(d))
