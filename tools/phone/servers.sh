@@ -52,7 +52,7 @@ echo "$V:20037?encryption=none&security=reality&type=xhttp&path=%2Fx&sni=www.clo
 echo "trojan://trpass@$H:20038?security=tls&type=ws&path=%2Ft&sni=web&allowInsecure=1#TROJWS" > trojws.link
 # V2Ray through an HTTP proxy and / or after a payload. 127.0.0.1 = the server only exists behind the proxy, never from the phone itself
 PX="proxy=$H:20445"; PL="proxy=$H:20446&pauth=pxu%3Apx%3Ap"; CP="payload=CONNECT%20%5Bhost_port%5D%20HTTP%2F1.1%5Bcrlf%5DHost%3A%20%5Bhost_port%5D%5Bcrlf%5D%5Bcrlf%5D"
-GP="payload=GET%20%2F%20HTTP%2F1.1%5Bcrlf%5DHost%3A%20%5Bhost%5D%5Bcrlf%5DUpgrade%3A%20websocket%5Bcrlf%5D%5Bcrlf%5D"; SP="payload=GET%20%2F%20HTTP%2F1.1%5Bcrlf%5DHost%3A%20%5Bhost%5D%5Bcrlf%5D%5Bsplit%5DUpgrade%3A%20websocket%5Bcrlf%5D%5Bcrlf%5D"
+GP="payload=GET%20%2Fv2%20HTTP%2F1.1%5Bcrlf%5DHost%3A%20%5Bhost%5D%5Bcrlf%5DUpgrade%3A%20websocket%5Bcrlf%5D%5Bcrlf%5D"; SP="payload=GET%20%2Fv2%20HTTP%2F1.1%5Bcrlf%5DHost%3A%20%5Bhost%5D%5Bcrlf%5D%5Bsplit%5DUpgrade%3A%20websocket%5Bcrlf%5D%5Bcrlf%5D"
 W="vless://$U@127.0.0.1"; N="encryption=none&security=none"
 { echo "cv1 VLESS, payload|vless://$U@$H:20455?$N&type=tcp&$GP#cv1"
   echo "cv2 Trojan TLS, payload in two parts|trojan://trpass@$H:20456?security=tls&type=tcp&sni=web&allowInsecure=1&$SP#cv2"

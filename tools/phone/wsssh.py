@@ -50,11 +50,12 @@ def frames(c, port):
             if a & 15 in (0, 1, 2): s.sendall(d)
     finally: end(c, s)
 def v2(c, port):
-    """A V2Ray server behind a web front: only after a request with an upgrade is the way open. Without a payload: nothing."""
+    """A V2Ray server behind a web front: only after a request for /v2 with an upgrade is the way open. Without a payload: nothing."""
     if c.recv(1, socket.MSG_PEEK) != b'G': print('v2 front: no payload', flush=True); return
     h = b''
     while b'\r\n\r\n' not in h: h += rd(c, 1)
-    if b'upgrade: websocket' not in h.lower(): c.sendall(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); return
+    if b'/cdn-cgi/trace' in h.split(b'\r\n')[0]: c.sendall(b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nfl=1\nh=a.com\nx=1\r\n0\r\n\r\n'); return v2(c, port)   # like Cloudflare itself
+    if b'/v2 ' not in h.split(b'\r\n')[0] or b'upgrade: websocket' not in h.lower(): c.sendall(b'HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n'); return
     c.sendall(b'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n'); plain(c, b'', port)
 def anything(c, only=''):
     login = only == 'proxylogin'

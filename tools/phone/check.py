@@ -264,7 +264,7 @@ for k in ("cv4", "cv6"):
     if save: sh(f"input tap {(save[0] + save[2]) // 2} {(save[1] + save[3]) // 2}"); time.sleep(3)
     now = do("full", id=k); step(f"Form of {was[:8]} with payload and proxy: all there, saving changes nothing", bool(save) and same(now) == same(was) and all(x in xml for x in ("Payload, on", "HTTP proxy, on", "CONNECT (for a proxy)", "Proxy address", "Proxy password", "20445" if k == "cv6" else "20446")), f"{was} -> {now}")
 do("edit", id="v2"); time.sleep(4); was = do("full", id="v2"); a = screen(); ok = tapd("Payload, off"); b = screen(); ok = tapd("HTTP proxy, off") and ok; c = screen(); shot("form-both"); ok = tapd("Payload, on") and tapd("HTTP proxy, on") and ok; d = screen()
-step("Payload and HTTP proxy buttons open and close their boxes", ok and "Payload type" not in a and "GET / HTTP/1.1" in b and "Proxy address" not in b and "CONNECT [host_port]" in c and "Proxy address" in c and "Payload type" not in d and "Proxy address" not in d and do("full", id="v2") == was)
+step("Payload and HTTP proxy buttons open and close their boxes", ok and "Payload type" not in a and "GET /v2 HTTP/1.1" in b and "Proxy address" not in b and "CONNECT [host_port]" in c and "Proxy address" in c and "Payload type" not in d and "Proxy address" not in d and do("full", id="v2") == was)
 # Username and password in two boxes: filled in from the config, and saving without a change keeps the login
 for k, name in (("ssh", "SSH"), ("socks", "SOCKS5"), ("dnstt", "SlowDNS")):
     do("edit", id=k); time.sleep(3); xml = ""
@@ -318,7 +318,10 @@ def paygen(k, *taps):
     shot("pay-done-" + k); return re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)
 x = paygen("cv4"); step("Payload generator: CONNECT through the proxy of a VLESS config works", "It works" in x and "CONNECT" in x, x[-600:])
 x = paygen("cv4", "Keep alive", "User agent"); step("Payload generator: CONNECT with keep alive and user agent works", "It works" in x and "Proxy-Connection" in x, x[-600:])
-x = paygen("sshws"); step("Payload generator: SSH WebSocket works", "It works" in x and "websocket" in x, x[-600:])
+x = paygen("cv1", "My server"); step("Payload generator: VLESS to the own server goes to /v2 and works", "It works" in x and "GET /v2 HTTP" in x, x[-600:])
+x = paygen("cv2", "CDN", "2 requests"); step("Payload generator: Trojan TLS with the CDN payload goes to /v2 and works", "It works" in x and "GET /v2 HTTP" in x and "cdn-cgi/trace" in x, x[-600:])
+x = paygen("cvc", "My server"); ok = tap("Use in my config", 5); time.sleep(3); y = screen(); step("Payload generator: for the own server the old proxy goes out of the form", ok and "Edit config" in y and "GET /v2 HTTP" in y and "Proxy address" not in y, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", y)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
+x = paygen("sshws"); step("Payload generator: SSH WebSocket works, at /", "It works" in x and "GET / HTTP" in x and "websocket" in x, x[-600:])
 x = paygen("sshws", "CDN"); step("Payload generator: the CDN payload works", "It works" in x and "Sec-WebSocket-Key" in x, x[-600:])
 x = paygen("sshws", "CDN", "2 requests"); step("Payload generator: the CDN payload with 2 requests works", "It works" in x and "cdn-cgi/trace" in x, x[-600:])
 ok = tap("Use in my config", 5); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN, 2 requests" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)

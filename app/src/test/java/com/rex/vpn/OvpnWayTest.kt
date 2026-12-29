@@ -61,6 +61,9 @@ class OvpnWayTest {
         assertEquals("ali:p:w ", Node.login(" ali ", "p:w ")); assertEquals("ali:pw", Node.login("ali:pw", "")); assertEquals("ali", Node.login("ali", "")); assertEquals("", Node.login("", ""))
     }
     @Test fun payloadTypes() {
+        // V2Ray: the same ones with /v2; SSH stays at /
+        assertEquals(Node.OVPN_PAYLOADS.mapValues { it.value.replace("/ovpn", "/v2") }, Node.V2_PAYLOADS); assertEquals(Node.PAYLOADS.keys, Node.V2_PAYLOADS.keys)
+        for (v in Node.V2_PAYLOADS.values) assertTrue(v, Regex("GET (ws://\\[host])?/v2 HTTP/1.1").containsMatchIn(v)); assertTrue(Node.PAYLOADS.values.none { "/v2" in it }); assertTrue(Node.CONNECTS.keys.none { "/v2" in it })
         val p = Node.OVPN_PAYLOADS; assertEquals(8, p.size); assertEquals("GET /ovpn HTTP/1.1[crlf]Host: [host][crlf]Upgrade: websocket[crlf][crlf]", p["Simple"])
         for (v in p.values) { assertTrue(v, v.contains("/ovpn") && v.endsWith("[crlf][crlf]")); val t = Payload.expand(v, "a.com", 443, "", 0)
             assertTrue(t, t.endsWith("\r\n\r\n") && t.contains("\r\nHost: a.com\r\n") && !t.contains("[")); assertEquals(if ("cdn-cgi" in v) 2 else 1, Payload.requests(v)) }

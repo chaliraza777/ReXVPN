@@ -41,7 +41,7 @@ class EditActivity : Base() {
         if (n.locked || (p != null && Lock.isLockedLink(p.link))) { toast("Locked config: it can't be edited"); finish(); return }
         group = p?.group ?: (intent.getStringExtra("group") ?: "default")
         intent.getStringExtra("payload")?.let { x ->   // from the payload generator: it stands in the form, saved is only with Save
-            if (savedInstanceState == null && !n.takePayload(x, intent.getStringExtra("proxy")?.let { Node.proxyParts(it) }?.let { (a, h, q) -> Triple(a, h, q ?: 8080) }))
+            if (savedInstanceState == null && !n.takePayload(x, intent.getStringExtra("proxy")?.let { Node.proxyParts(it) }?.let { (a, h, q) -> Triple(a, h, q ?: 8080) }, intent.getBooleanExtra("direct", false)))
                 toast(if (n.type == "ovpn") "Choose WebSocket under Connection first, then paste the payload" else "This config takes no payload")
         }
 
@@ -271,12 +271,12 @@ class EditActivity : Base() {
                 // switched off: what was typed waits here for the case that it is switched on again
                 if (t == "Payload") {
                     payOn = !on
-                    if (on) { offPay = n.payload; n.payload = "" } else n.payload = offPay.ifBlank { if (proxyIsOn()) Node.CONNECT_PAYLOAD else Node.PAYLOADS.values.first() }
+                    if (on) { offPay = n.payload; n.payload = "" } else n.payload = offPay.ifBlank { if (proxyIsOn()) Node.CONNECT_PAYLOAD else Node.V2_PAYLOADS.values.first() }
                 } else {
                     proxyOn = !on
                     if (on) { offProxy = n.proxyHost to n.proxyAuth; n.proxyHost = ""; n.proxyAuth = "" } else { n.proxyHost = offProxy.first; n.proxyAuth = offProxy.second }
-                    if (!on && n.payload == Node.PAYLOADS.values.first()) n.payload = Node.CONNECT_PAYLOAD
-                    else if (on && n.payload in Node.CONNECTS) n.payload = Node.PAYLOADS.values.first()
+                    if (!on && n.payload == Node.V2_PAYLOADS.values.first()) n.payload = Node.CONNECT_PAYLOAD
+                    else if (on && n.payload in Node.CONNECTS) n.payload = Node.V2_PAYLOADS.values.first()
                 }
                 draw()
             }
@@ -284,7 +284,7 @@ class EditActivity : Base() {
         }
         pane.addView(row, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
         if (payIsOn()) {
-            payTypes(Node.PAYLOADS, n.payload, proxyIsOn(), false) { n.payload = it }
+            payTypes(Node.V2_PAYLOADS, n.payload, proxyIsOn(), false) { n.payload = it }
             field("payload", "Payload", n.payload, hint = Node.CONNECT_PAYLOAD, highlight = true, lines = 2)
             tall("payload")
         }
