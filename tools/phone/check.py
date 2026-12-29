@@ -304,7 +304,6 @@ sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3);
 step("A new config made while connected does not take the place of the running one", ok and "● Connected" in a and "(SOCKS5)" not in a, f"{ok} {'● Connected' in a} {'(SOCKS5)' in a}"); off()
 # Side bar -> Payload generator: the payload is made, tried with the real config, and put into its form
 def usein(): sh("input swipe 500 1500 500 500 300"); time.sleep(1); return tap("Use in my config", 5)
-PP = ("Panel proxy",)   # an ordinary proxy on the server itself: switched off by hand
 def paygen(k, *taps):
     do("go", id=k); time.sleep(2); off(); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
     if not (tapd("Menu") and tap("Payload generator")): return "did not open"
@@ -320,8 +319,8 @@ def paygen(k, *taps):
         time.sleep(2); x = screen()
         if "It works" in x or "does not work" in x: break
     shot("pay-done-" + k); return re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)
-x = paygen("cv4", *PP); step("Payload generator: CONNECT through the proxy of a VLESS config works", "It works" in x and "CONNECT" in x, x[-600:])
-x = paygen("cv4", *PP, "Keep alive", "User agent"); step("Payload generator: CONNECT with keep alive and user agent works", "It works" in x and "Proxy-Connection" in x, x[-600:])
+x = paygen("cv4"); step("Payload generator: CONNECT through the proxy of a VLESS config works", "It works" in x and "CONNECT" in x, x[-600:])
+x = paygen("cv4", "Keep alive", "User agent"); step("Payload generator: CONNECT with keep alive and user agent works", "It works" in x and "Proxy-Connection" in x, x[-600:])
 x = paygen("ppx1"); step("Payload generator: the panel's own proxy is seen by its address and works", "It works" in x and "CONNECT 127.0.0.1:443" in x and "port 3128" in x, x[-700:])
 x = paygen("cv1", "My server"); step("Payload generator: VLESS to the own server goes to /v2 and works", "It works" in x and "GET /v2 HTTP" in x, x[-600:])
 x = paygen("cv2", "CDN", "2 requests"); step("Payload generator: Trojan TLS with the CDN payload goes to /v2 and works", "It works" in x and "GET /v2 HTTP" in x and "cdn-cgi/trace" in x, x[-600:])

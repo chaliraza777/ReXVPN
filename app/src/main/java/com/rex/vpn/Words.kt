@@ -126,6 +126,12 @@ fun tr(s: String): String = Words.tr(s)
 
 /** A text on the screen, in the chosen language. */
 open class Tx(c: android.content.Context) : android.widget.TextView(c) {
+    /** On a page that is turned around, numbers and English words start at the right side too, under their Arabic title. Payloads and links stay as they are. */
+    override fun onRtlPropertiesChanged(d: Int) {
+        super.onRtlPropertiesChanged(d)
+        if (d == LAYOUT_DIRECTION_RTL && textAlignment == TEXT_ALIGNMENT_GRAVITY && !isTextSelectable && typeface != android.graphics.Typeface.MONOSPACE &&
+            gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK == android.view.Gravity.START) textAlignment = TEXT_ALIGNMENT_VIEW_START
+    }
     override fun setText(t: CharSequence?, type: BufferType?) = super.setText(Words.tr(t), type)
     override fun setContentDescription(d: CharSequence?) = super.setContentDescription(Words.tr(d))
 }
