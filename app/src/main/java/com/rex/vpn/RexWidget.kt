@@ -55,18 +55,20 @@ open class RexWidget : AppWidgetProvider() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         private fun view(c: Context): RemoteViews {
+            Words.use(c)
             val v = RemoteViews(c.packageName, R.layout.widget); val l = look()
             v.setImageViewResource(R.id.w_icon, l.icon)
-            v.setTextViewText(R.id.w_label, if (l == Look.OFF) "Rex Toggle" else l.word)
+            v.setTextViewText(R.id.w_label, if (l == Look.OFF) "Rex Toggle" else tr(l.word))
             v.setOnClickPendingIntent(R.id.w_root, tap(c))
             return v
         }
 
         private fun wide(c: Context): RemoteViews {
+            Words.use(c)
             val v = RemoteViews(c.packageName, R.layout.widget_wide); val l = look()
             v.setImageViewResource(R.id.w_icon, l.mark)
             v.setImageViewResource(R.id.w_power, l.power)
-            v.setTextViewText(R.id.w_label, l.word)
+            v.setTextViewText(R.id.w_label, tr(l.word))
             val name = (if (Core.state != Core.OFF && Core.name.isNotEmpty()) Core.name else Store.selected(c)?.node?.name ?: "").ifEmpty { "No config yet" }
             val ms = Core.tunnelPingNews?.takeIf { l == Look.ON && it.first == Core.runningId && it.second > 0 }?.second
             v.setTextViewText(R.id.w_line, name + (if (ms != null) " · $ms ms" else ""))

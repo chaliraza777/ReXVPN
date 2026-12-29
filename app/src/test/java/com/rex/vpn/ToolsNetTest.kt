@@ -17,55 +17,35 @@ class ToolsNetTest {
 
     // ---- ToolsNet.verdict ----
 
+    private val dns = listOf("1.1.1.1", "1.0.0.1")
+    private fun v(exit: String, server: String, own: String, seen: List<String> = listOf("1.1.1.1"), want: List<String> = dns, answered: Boolean = true) = ToolsNet.verdict(true, exit, server, own, seen, want, answered)
+
     @Test fun verdictDisconnected() {
-        val (ok, detail) = ToolsNet.verdict(false, "PK", "NL", listOf("1.1.1.1"), listOf("1.1.1.1"))
-        assertFalse(ok)
-        assertTrue(detail.contains("Not protected"))
-        assertTrue(detail.contains("real IP"))
+        val (ok, detail) = ToolsNet.verdict(false, "8.8.8.8", "", "", dns, dns)
+        assertFalse(ok); assertTrue(detail.contains("Not protected")); assertTrue(detail.contains("real IP"))
     }
 
-    @Test fun verdictCountryAndDnsMatch() {
-        val (ok, detail) = ToolsNet.verdict(true, "NL", "NL", listOf("1.1.1.1"), listOf("1.1.1.1", "1.0.0.1"))
-        assertTrue(ok)
-        assertTrue(detail.contains("No leak detected"))
+    @Test fun verdictComparesAddresses() {
+        // the server's own address: no leak, whatever country a website names
+        assertEquals(true to "✅ No leak detected: websites see your server", v("82.108.206.250", "82.108.206.250", ""))
+        // a server that goes out with another address (CDN, WARP, a second IP)
+        assertEquals(true to "✅ No leak detected: websites do not see your own address", v("104.28.1.1", "82.108.206.250", "39.40.1.2"))
+        // the phone's own address: a leak, also when the server is unknown (locked config)
+        for (s in listOf("82.108.206.250", "")) { val (ok, d) = v("39.40.1.2", s, "39.40.1.2"); assertFalse(ok); assertTrue(d, "Leak detected" in d && "your own address 39.40.1.2" in d) }
+        // one's own server at home: the same address is right
+        assertTrue(v("39.40.1.2", "39.40.1.2", "39.40.1.2").first); assertTrue("own network" in v("39.40.1.2", "192.168.1.5", "39.40.1.2").second)
+        assertTrue(ToolsNet.sameIp("2001:db8::1", "[2001:DB8:0:0::1]")); assertFalse(ToolsNet.sameIp("", "") || ToolsNet.sameIp("a.com", "a.com"))
     }
 
-    @Test fun verdictCountryMismatchIsLeak() {
-        val (ok, detail) = ToolsNet.verdict(true, "PK", "NL", listOf("1.1.1.1"), listOf("1.1.1.1"))
-        assertFalse(ok)
-        assertTrue(detail.contains("PK"))
-        assertTrue(detail.contains("NL"))
+    @Test fun verdictDns() {
+        val (ok, detail) = v("8.8.8.8", "8.8.8.8", "", listOf("203.0.113.53")); assertFalse(ok); assertTrue(detail.contains("203.0.113.53"))
+        assertTrue(v("8.8.8.8", "8.8.8.8", "", listOf("203.0.113.53", " 1.0.0.1 ")).first)   // one of several is enough
+        assertTrue(v("8.8.8.8", "8.8.8.8", "", listOf("203.0.113.53"), listOf()).first)
     }
 
-    @Test fun verdictDnsMismatchIsLeak() {
-        val (ok, detail) = ToolsNet.verdict(true, "NL", "NL", listOf("203.0.113.53"), listOf("1.1.1.1"))
-        assertFalse(ok)
-        assertTrue(detail.contains("203.0.113.53"))
-        // one matching resolver among several is enough
-        assertTrue(ToolsNet.verdict(true, "NL", "NL",
-            listOf("203.0.113.53", "1.0.0.1"), listOf("1.1.1.1", "1.0.0.1")).first)
-    }
-
-    @Test fun verdictUnknownServerCountryReliesOnDns() {
-        val (ok, detail) = ToolsNet.verdict(true, "NL", null, listOf("1.1.1.1"), listOf("1.1.1.1"))
-        assertTrue(ok)
-        assertTrue(detail.contains("server country unknown"))
-        // blank/garbage server codes are "unknown" too, and DNS can still convict
-        val (ok2, detail2) = ToolsNet.verdict(true, "NL", "?", listOf("203.0.113.53"), listOf("1.1.1.1"))
-        assertFalse(ok2)
-        assertTrue(detail2.contains("server country unknown"))
-    }
-
-    @Test fun verdictNormalizationAndMissingData() {
-        // case/whitespace-insensitive comparison
-        assertTrue(ToolsNet.verdict(true, " nl ", "NL", listOf(" 1.1.1.1 "), listOf("1.1.1.1")).first)
-        // no DNS observed / no expectation: nothing to convict on, but the detail says so
-        val (ok, detail) = ToolsNet.verdict(true, "NL", "NL", emptyList(), listOf("1.1.1.1"))
-        assertTrue(ok)
-        assertTrue(detail.contains("no DNS resolver reported")); assertFalse(detail.contains("No leak"))
-        assertFalse(ToolsNet.verdict(true, "", "NL", listOf("1.1.1.1"), listOf("1.1.1.1")).second.contains("No leak"))
-        assertFalse(ToolsNet.verdict(true, "NL", "NL", listOf("1.1.1.1"), listOf("1.1.1.1"), false).second.contains("No leak"))
-        assertTrue(ToolsNet.verdict(true, "NL", "NL", listOf("203.0.113.53"), emptyList()).first)
+    @Test fun verdictSaysWhatWasNotChecked() {
+        for ((d, w) in listOf(v("", "8.8.8.8", "") to "IP test", v("8.8.8.8", "", "") to "could not be compared", v("8.8.8.8", "8.8.8.8", "", listOf()) to "no DNS resolver", v("8.8.8.8", "8.8.8.8", "", answered = false) to "DNS test got no answer")) {
+            assertTrue(d.first); assertTrue(d.second, w in d.second); assertFalse(d.second.contains("No leak")) }
     }
 
     // ---- ToolsNet.dnsTxtQuery ----

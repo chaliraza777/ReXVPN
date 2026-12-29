@@ -69,7 +69,7 @@ class NetTestTest {
         assertEquals(own, Core.ovpnDns(listOf("8.8.8.8"), own, false, true)); assertEquals(own, Core.ovpnDns(listOf("10.8.0.1"), own, true, true)); assertEquals(own, Core.ovpnDns(listOf(), own, false, false))
         assertEquals(listOf("10.8.0.1"), Core.ovpnDns(listOf("10.8.0.1"), own, false, true)); assertEquals(listOf("8.8.8.8"), Core.ovpnDns(listOf("8.8.8.8"), own, true, false))
         assertEquals(own, ToolsNet.behind(listOf(Core.TUN_DNS), own)); assertEquals(listOf("9.9.9.9"), ToolsNet.behind(listOf("9.9.9.9"), own))
-        assertTrue(ToolsNet.verdict(true, "DE", "DE", ToolsNet.behind(listOf(Core.TUN_DNS), own), own).second.contains("No leak"))
+        assertTrue(ToolsNet.verdict(true, "8.8.8.8", "8.8.8.8", "", ToolsNet.behind(listOf(Core.TUN_DNS), own), own).second.contains("No leak"))
     }
 
     /** A small web server that keeps what it was asked. */

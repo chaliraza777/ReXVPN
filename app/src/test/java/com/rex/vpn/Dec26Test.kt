@@ -37,6 +37,20 @@ class Dec26Test {
         assertEquals(5, l.map { Words.panelProxy(it) }.toSet().size); assertEquals(Words.panelProxy("en"), Words.panelProxy("ur"))
         for (x in l) { assertTrue(Words.panelProxy(x).let { "3128" in it && "443" in it && "TLS" in it && "OpenVPN" in it }) }
     }
+    @Test fun wordsOfTheApp() {
+        val lines = java.io.File("src/main/res/raw/words.txt").readLines().filter { !it.startsWith("#") && it.isNotBlank() }; val put = Regex("""\{\d""")
+        for (l in lines) { val c = l.split('¦'); assertEquals(l, 5, c.size); assertTrue(l, c.all { it.isNotBlank() }); for (x in c) assertEquals(l, put.findAll(c[0]).map { it.value }.sorted().toList(), put.findAll(x).map { it.value }.sorted().toList()) }
+        assertEquals(lines.size, lines.map { it.substringBefore('¦') }.toSet().size)
+        val ar = Words.Table(lines.asSequence(), "ar"); val ru = Words.Table(lines.asSequence(), "ru")
+        assertEquals("متصل", ar.tr("Connected")); assertEquals("● Подключено · только часть адресов", ru.tr("● Connected · only some addresses"))
+        assertEquals("Удалить Berlin?\n\nОн из подписки и останется удалённым после обновления.", ru.tr("Delete Berlin?\n\nIt is from a subscription: it stays deleted when the subscription refreshes."))
+        assertEquals("Удалить этот конфиг?", ru.tr("Delete this config?")); assertEquals("Работает · 85 мс. Сайт ответил через него.", ru.tr("It works · 85 ms. A website answered through it."))
+        assertEquals("✅ Утечки нет: сайты видят ваш сервер", ru.tr("✅ No leak detected: websites see your server")); assertEquals("Конфигов: 5", ru.tr("5 configs"))
+        assertTrue(ar.tr("V2Ray: leave it").let { it == "V2Ray: leave it" }); assertTrue(ar.tr("Skip TLS verification").first() in 'ء'..'ي'); assertTrue(ar.tr("SHA-256 fingerprint:").isNotEmpty())
+        // names, addresses and payloads stay
+        for (s in listOf("Berlin config", "Greencloud 1", "10.0.0.1:443", "GET / HTTP/1.1[crlf]Host: [host][crlf][crlf]", "VLESS · tcp · tls", "", "•••")) for (t in listOf(ar, ru)) assertEquals(s, t.tr(s))
+        assertEquals("متصل", ar.tr("Connected"))
+    }
     @Test fun payloadGuide() {
         for ((en, l) in Words.GUIDE) { assertEquals(en, 4, l.size); assertTrue(en, l.all { it.isNotBlank() }); assertEquals(en, Words.t(en, "de")); assertEquals(l[3], Words.t(en, "ar")) }
         for (en in listOf(GuideActivity.TITLE, GuideActivity.ABOUT) + GuideActivity.WORDS.map { it.second } + GuideActivity.WRONG.map { it.second }) assertTrue(en, en in Words.GUIDE)

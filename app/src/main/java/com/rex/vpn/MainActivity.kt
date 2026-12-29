@@ -498,7 +498,7 @@ class MainActivity : Base() {
     }
 
     private fun gameInfo() {
-        AlertDialog.Builder(this).setTitle("🎮 Game mode").setMessage(
+        Dlg(this).setTitle("🎮 Game mode").setMessage(
             "Low ping first, for PUBG, Free Fire, COD…\n\n• SSH: a game packet does not wait behind a download or video (Fast engine)\n• Wi-Fi stays awake while you play\n• Mux off\n• Fragment off\n• UDP never blocked\n• Smaller packets (MTU 1400)\n• Live ping on the main screen\n\nBest: WireGuard, Hysteria2, UDP Custom. Good: VLESS, VMess, Trojan, Shadowsocks, SSH (the server needs UDPGW). SSH over DNS can not carry games.\n\nTurning it off brings back your own settings.")
             .setPositiveButton("OK", null).show()
     }
@@ -580,7 +580,7 @@ class MainActivity : Base() {
                 }
             }
         } catch (e: Exception) { }
-        AlertDialog.Builder(this).setTitle("Add Rex Toggle")
+        Dlg(this).setTitle("Add Rex Toggle")
             .setMessage("Your launcher did not accept the add request.\n\nAdd the Rex Toggle widget instead:\n1. Hold an empty spot on the home screen\n2. Tap Widgets\n3. Choose ReX VPN \u2192 Rex Toggle")
             .setPositiveButton("OK", null).show()
     }
@@ -644,7 +644,7 @@ class MainActivity : Base() {
         if (Store.tab == "default" && allInDefault()) {   // Default shows everything: sort everything
             val subs = all.count { it.group != "default" }
             val go = { Store.editProfiles(this) { l -> l.sortBy { if (it.ping > 0) it.ping else Int.MAX_VALUE } }; reload() }
-            if (subs == 0) go() else AlertDialog.Builder(this).setTitle("Sort all configs?")
+            if (subs == 0) go() else Dlg(this).setTitle("Sort all configs?")
                 .setMessage("Default shows every config right now, so this also sorts $subs config(s) from your subscriptions.")
                 .setPositiveButton("Sort all") { _, _ -> go() }.setNegativeButton("Cancel", null).show()
             return
@@ -665,7 +665,7 @@ class MainActivity : Base() {
         val bad = failed.filter { !inUse(it.id) }   // never the one the VPN is using
         if (bad.isEmpty()) { toast(if (failed.isEmpty()) "Run Ping all first" else "Only the connected config failed, it stays"); return }
         val subs = bad.count { it.group != "default" }
-        AlertDialog.Builder(this).setMessage("Delete " + bad.size + " config(s) that failed the ping test?" +
+        Dlg(this).setMessage("Delete " + bad.size + " config(s) that failed the ping test?" +
             if (subs > 0) "\n\n$subs of them are from subscriptions. They stay deleted when the subscription refreshes." else "")
             .setPositiveButton("Delete") { _, _ ->
             Store.deleteProfiles(this, bad.map { it.id }.toSet()); reload()
@@ -744,7 +744,7 @@ class MainActivity : Base() {
         item("apps", "App filter", "Which apps use the VPN", C.blue) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "apps")) }
         item("gear", "Settings", "Connection, network, look") { startActivity(Intent(this, SettingsActivity::class.java)) }
         item("info", "About", "Version and updates", C.gold) {
-            AlertDialog.Builder(this).setTitle("ReX VPN $v")
+            Dlg(this).setTitle("ReX VPN $v")
                 .setMessage("A simple VPN client for your own servers (any V2Ray panel).\nOpen source: github.com/chaliraza777/ReXVPN")
                 .setPositiveButton("OK", null).show()
         }
@@ -805,15 +805,15 @@ class MainActivity : Base() {
         if (isFinishing) return
         val lost = Store.lostNote(this)
         if (!Store.unreadable) lockedDlg?.let { try { it.dismiss() } catch (e: Exception) { }; lockedDlg = null; if (!lost) toast("Your configs are back") }
-        if (lost) AlertDialog.Builder(this).setTitle("Saved configs could not be opened")
+        if (lost) Dlg(this).setTitle("Saved configs could not be opened")
             .setMessage("The phone lost the key that locks your configs, so the old list can not be opened any more.\n\nPaste your subscription link again to get them back.")
             .setPositiveButton("OK", null).show()
         if (Store.unreadable) {
-            if (Store.unreadableLong && lockedDlg == null) lockedDlg = AlertDialog.Builder(this).setTitle("Your configs are safe")
+            if (Store.unreadableLong && lockedDlg == null) lockedDlg = Dlg(this).setTitle("Your configs are safe")
                 .setMessage("The phone's secure storage does not open them right now. ReX VPN keeps trying, and they come back by themselves.\n\nIf it takes long, restart the phone.")
                 .setPositiveButton("OK", null)
                 .setNeutralButton("Start with an empty list") { _, _ ->
-                    AlertDialog.Builder(this).setTitle("Start with an empty list?").setMessage("The saved configs and subscriptions can not be opened after this. Try restarting the phone first.")
+                    Dlg(this).setTitle("Start with an empty list?").setMessage("The saved configs and subscriptions can not be opened after this. Try restarting the phone first.")
                         .setPositiveButton("Start empty") { _, _ -> lockedDlg = null; Store.startFresh(applicationContext) }.setNegativeButton("Cancel", null).show()
                 }.show()
             return
@@ -821,7 +821,7 @@ class MainActivity : Base() {
         if (!Store.storageBroken) { storageTold = false; return }
         if (storageTold || isFinishing) return
         storageTold = true
-        AlertDialog.Builder(this).setTitle("Changes are not saved yet")
+        Dlg(this).setTitle("Changes are not saved yet")
             .setMessage("The phone's secure storage is not working right now. Your changes are kept only while ReX VPN stays open, and are saved by themselves as soon as it works again.\n\nKeep the app open, or restart the phone if this message comes back.")
             .setPositiveButton("OK", null).show()
     }
@@ -916,7 +916,7 @@ class MainActivity : Base() {
                     }
                 }
                 if (i.getStringExtra("rx_token") == Store.internalToken(this)) run()
-                else AlertDialog.Builder(this).setTitle("ReX VPN")
+                else Dlg(this).setTitle("ReX VPN")
                     .setMessage(if (act == PING) "Ping all configs?" else if (act == GAME) "Turn Game mode on or off?" else if (Core.state == Core.OFF) "Connect the VPN?" else "Disconnect the VPN?")
                     .setPositiveButton("Yes") { _, _ -> run() }.setNegativeButton("No", null).show()
                 return
@@ -934,7 +934,7 @@ class MainActivity : Base() {
         if (nodes.isEmpty()) { toast("No config found in that link"); return }
         val what = nodes.take(5).joinToString("\n") { "• " + it.name.ifEmpty { "(no name)" } + " " + it.label + if (it.locked) "" else " · " + it.addr + ":" + it.port } +
             (if (nodes.size > 5) "\n• …and " + (nodes.size - 5) + " more" else "")
-        AlertDialog.Builder(this).setTitle("Add " + nodes.size + " config(s)?")
+        Dlg(this).setTitle("Add " + nodes.size + " config(s)?")
             .setMessage(what + "\n\nOnly add configs from a server you own or trust: your traffic will go through it.")
             .setPositiveButton("Add") { _, _ -> importText(s) }.setNegativeButton("Cancel", null).show()
     }
@@ -1255,7 +1255,7 @@ class MainActivity : Base() {
         val pn = Core.tunnelPingNews
         val ms = if (Core.state == Core.ON && pn != null && pn.first == Core.runningId) pn.second else 0
         val t = if (ms > 0) "$ms ms" else ""
-        if (cfgPing.text.toString() != t) cfgPing.text = t
+        if (cfgPing.text.toString() != tr(t)) cfgPing.text = t
         val v = if (ms > 0) View.VISIBLE else View.GONE
         if (cfgPing.visibility != v) {
             cfgPing.visibility = v
@@ -1322,7 +1322,7 @@ class MainActivity : Base() {
                 fab.contentDescription = "Disconnect"
                 status.text = "Connected"
                 timerChip.visibility = View.VISIBLE
-                if (Core.partly && partTold != Core.sessNo) { partTold = Core.sessNo; android.widget.Toast.makeText(this, "This server takes only some addresses into the VPN. Everything else goes out directly.", android.widget.Toast.LENGTH_LONG).show() }
+                if (Core.partly && partTold != Core.sessNo) { partTold = Core.sessNo; android.widget.Toast.makeText(this, tr("This server takes only some addresses into the VPN. Everything else goes out directly."), android.widget.Toast.LENGTH_LONG).show() }
             }
         }
         if (drawerView?.visibility == View.VISIBLE) drawHead()
@@ -1482,7 +1482,7 @@ class MainActivity : Base() {
         val url = input("Subscription link (https://…/sub/…)", url0, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         box.addView(nm)
         box.addView(url, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
-        AlertDialog.Builder(this).setTitle("Add subscription").setView(box)
+        Dlg(this).setTitle("Add subscription").setView(box)
             .setPositiveButton("Add") { _, _ ->
                 val u = url.text.toString().trim()
                 if (!u.startsWith("https://")) { toast("The link must start with https://"); return@setPositiveButton }
@@ -1516,7 +1516,7 @@ class MainActivity : Base() {
                 if (res == null) { toast(g.name + " is already updating"); return@runOnUiThread }
                 val pin = res.certPin
                 if (pin != null) {
-                    AlertDialog.Builder(this).setTitle(if (g.pin.isEmpty()) "Trust this panel certificate?" else "The panel certificate has changed")
+                    Dlg(this).setTitle(if (g.pin.isEmpty()) "Trust this panel certificate?" else "The panel certificate has changed")
                         .setMessage((if (g.pin.isEmpty()) "" else "It is not the one you trusted before. This is normal after you renewed it on your panel. If you did not, tap Cancel.\n\n") + g.name + " uses a self-signed certificate.\n\nSHA-256 fingerprint:\n" + pin.chunked(8).joinToString(" ") +
                             "\n\nOnly trust it if this is your own panel and the fingerprint matches the one on your server. " +
                             "If you trust it, it is pinned: a different certificate later will be refused.")
@@ -1546,7 +1546,7 @@ class MainActivity : Base() {
         val url = input("Subscription link (https://…/sub/…)", g0.url, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI)
         box.addView(nm)
         box.addView(url, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
-        val dlg = AlertDialog.Builder(this).setTitle("Edit subscription").setView(box)
+        val dlg = Dlg(this).setTitle("Edit subscription").setView(box)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dlg.setOnShowListener {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -1558,7 +1558,7 @@ class MainActivity : Base() {
                 if (linkChanged) Store.setStr(this, "usage_at_" + g.id, "0")   // usage figures belong to the old link; refresh them
                 dlg.dismiss()
                 reload()
-                if (linkChanged) AlertDialog.Builder(this).setTitle("Link changed")
+                if (linkChanged) Dlg(this).setTitle("Link changed")
                     .setMessage("Update " + g.name + " from the new link now? Its configs stay until the update succeeds.")
                     .setPositiveButton("Update now") { _, _ -> update(g) }
                     .setNegativeButton("Later", null).show()
@@ -1695,7 +1695,7 @@ class MainActivity : Base() {
 
     private fun deleteSub(g: Group) {
         fun inUse() = Store.profiles(this).any { it.group == g.id && inUse(it.id) }
-        AlertDialog.Builder(this).setMessage("Delete " + g.name + " and its configs?" + if (inUse()) "\n\nThe VPN is using one of them now, so it will disconnect." else "").setPositiveButton("Delete") { _, _ ->
+        Dlg(this).setMessage("Delete " + g.name + " and its configs?" + if (inUse()) "\n\nThe VPN is using one of them now, so it will disconnect." else "").setPositiveButton("Delete") { _, _ ->
             if (inUse()) TunService.stop(this)
             Store.deleteGroup(this, g.id)
             Store.tab = "default"; reload()
@@ -1836,17 +1836,17 @@ class MainActivity : Base() {
 
     private fun lockInfo(n: Node) {
         val o = n.lock ?: run {
-            AlertDialog.Builder(this).setTitle("🔒 " + n.name.ifEmpty { "Locked config" })
+            Dlg(this).setTitle("🔒 " + n.name.ifEmpty { "Locked config" })
                 .setMessage(n.lockWhy.ifEmpty { Lock.ORIGINAL_WHY } + ". Its server details stay sealed in this build.")
                 .setPositiveButton("OK", null).show(); return
         }
         val t = Lock.rules(o).joinToString("\n") { "• $it" } + (if (o.optString("note").isNotEmpty()) "\n\nNote: " + o.optString("note") else "")
-        AlertDialog.Builder(this).setTitle("🔒 " + n.name.ifEmpty { "Locked config" }).setMessage(t).setPositiveButton("OK", null).show()
+        Dlg(this).setTitle("🔒 " + n.name.ifEmpty { "Locked config" }).setMessage(t).setPositiveButton("OK", null).show()
     }
 
     private fun showDeviceId() {
         val id = Lock.deviceId(this)
-        AlertDialog.Builder(this).setTitle("My device ID").setMessage(id + "\n\nSend this to the config owner if your config must be locked to this phone.")
+        Dlg(this).setTitle("My device ID").setMessage(id + "\n\nSend this to the config owner if your config must be locked to this phone.")
             .setPositiveButton("Copy") { _, _ -> copyText(id) }.setNegativeButton("Close", null).show()
     }
 
@@ -1861,7 +1861,7 @@ class MainActivity : Base() {
         val nm = input("Config name", n0.name); col.addView(nm)
         cap("LOCKS")
         fun cb(t: String, on: Boolean = false): android.widget.CheckBox {
-            val b = android.widget.CheckBox(this); b.text = t; b.isChecked = on; b.setTextColor(C.text); b.textSize = 15f
+            val b = android.widget.CheckBox(this); b.text = tr(t); b.isChecked = on; b.setTextColor(C.text); b.textSize = 15f
             b.buttonTintList = android.content.res.ColorStateList.valueOf(C.accent)
             col.addView(b); return b
         }
@@ -1882,7 +1882,7 @@ class MainActivity : Base() {
         val note = input("Shown to the user when connecting"); col.addView(note)
         col.addView(label("Stops normal users from seeing or copying your server. A skilled reverse engineer can still break it.", 11f, C.muted).also { it.setPadding(dp(2), dp(12), 0, 0) })
         val sv = android.widget.ScrollView(this); sv.addView(col)
-        AlertDialog.Builder(this).setTitle("Export locked config").setView(sv)
+        Dlg(this).setTitle("Export locked config").setView(sv)
             .setPositiveButton("Create") { _, _ ->
                 if (hwB.isChecked && hw.text.isBlank()) { toast("Write the device ID, or untick Lock to device ID"); return@setPositiveButton }
                 if (exB.isChecked && (days.text.toString().toIntOrNull() ?: 0) <= 0) { toast("Write the expiry in days (1 or more), or untick Set expiry"); return@setPositiveButton }
@@ -1914,7 +1914,7 @@ class MainActivity : Base() {
         iv.setImageBitmap(bm)
         iv.setBackgroundColor(-0x1)
         iv.setPadding(dp(12), dp(12), dp(12), dp(12))
-        AlertDialog.Builder(this).setView(iv).setPositiveButton("OK", null).show()
+        Dlg(this).setView(iv).setPositiveButton("OK", null).show()
     }
 
     /** IP + DNS leak test: public IP/country/ISP and the DNS actually used, with a verdict.
@@ -1926,7 +1926,7 @@ class MainActivity : Base() {
         val blocked = Core.state == Core.BLOCKED
         val viaTunnel = connected && Core.testProxyPort > 0 // OpenVPN has no test inbound; app traffic bypasses its own TUN
         if (connected && !viaTunnel) {   // asking from here would show, and send, the phone's own address
-            AlertDialog.Builder(this).setTitle("IP + DNS check")
+            Dlg(this).setTitle("IP + DNS check")
                 .setMessage("With OpenVPN this app itself is outside the VPN, so it can not check from here. Open a check page in your browser: that one goes through the VPN.")
                 .setPositiveButton("Open browser") { _, _ -> try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://ipleak.net"))) } catch (e: Exception) { toast("No browser found") } }
                 .setNegativeButton("Close", null).show()
@@ -1944,8 +1944,11 @@ class MainActivity : Base() {
                 ToolsNet.behind(cm.getLinkProperties(net)?.dnsServers?.mapNotNull { it.hostAddress } ?: listOf(), Core.dns(this))
             } catch (e: Exception) { listOf<String>() }
             val sel = selectedProfile ?: Store.selected(this)
-            val serverCode = sel?.let { p -> flagCode(p, p.node) ?: p.node?.takeIf { !it.locked && viaTunnel }?.let { Geo.lookupCode(it.addr) } }
-            val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.countryCode, serverCode, dnsServers, Core.dns(this), r.dnsEgressIp.isNotEmpty())
+            // a locked config's server is not looked up or named; then the phone's own address decides alone
+            val server = sel?.node?.takeIf { viaTunnel && !it.locked && !Lock.isLockedLink(sel.link) }?.let { try { Geo.resolve(it.addr.trim().trim('[', ']')) } catch (e: Exception) { null } } ?: ""
+            val own = if (viaTunnel && r.ip.isNotEmpty() && !ToolsNet.sameIp(r.ip, server)) ToolsNet.ownIp(r.ip.contains(':')) else ""
+            val otherFlag = viaTunnel && r.countryCode.isNotEmpty() && sel?.let { flagCode(it, it.node) }?.let { it != r.countryCode.uppercase() } == true
+            val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.ip, server, own, dnsServers, Core.dns(this), r.dnsEgressIp.isNotEmpty())
             val ok = vOk
             val failed = connected && r.ip.isEmpty()   // no answer is not "no leak"
             val detail = if (failed) "⚠ The check did not work, so it says nothing about a leak. Try again in a moment." else vDetail
@@ -1960,10 +1963,11 @@ class MainActivity : Base() {
                 append("\nDNS servers: " + dnsServers.ifEmpty { listOf("unknown") }.joinToString(", "))
                 if (r.dnsEgressIp.isNotEmpty()) append("\nDNS resolver seen as: " + Geo.flag(r.dnsEgressCountryCode.ifEmpty { null }) + " " + r.dnsEgressIp)
                 append("\n\n" + detail)
+                if (otherFlag && ok && !failed) append("\n\nThe list can show another flag: websites do not agree about the country of an address. That is no leak.")
                 append(if (viaTunnel) "\n(Checked through the VPN tunnel.)" else if (connected) "" else "\n(VPN is off — this is your real connection.)")
             }
             runOnUiThread {
-                if (!isFinishing) AlertDialog.Builder(this)
+                if (!isFinishing) Dlg(this)
                     .setTitle(if (failed) "Could not check" else if (ok && vDetail.startsWith("⚠")) "⚠ Only partly checked" else if (ok) "✅ No leak detected" else "❌ Leak test")
                     .setMessage(msg).setPositiveButton("OK", null)
                     .setNeutralButton("Copy") { _, _ -> copyText(msg) }.show()
@@ -2190,7 +2194,7 @@ class MainActivity : Base() {
                 val p = holder.profile ?: return@setOnClickListener
                 val cur = fresh(p) ?: run { toast("This config was already removed"); reload(); return@setOnClickListener }
                 val nm = cur.node?.name ?: "this config"
-                AlertDialog.Builder(c).setMessage("Delete $nm?" + if (cur.group != "default") "\n\nIt is from a subscription: it stays deleted when the subscription refreshes." else "")
+                Dlg(c).setMessage("Delete $nm?" + if (cur.group != "default") "\n\nIt is from a subscription: it stays deleted when the subscription refreshes." else "")
                     .setPositiveButton("Delete") { _, _ ->
                     if (inUse(cur.id)) TunService.stop(c)   // never keep running a deleted config
                     Store.deleteProfiles(c, setOf(cur.id)); reload()

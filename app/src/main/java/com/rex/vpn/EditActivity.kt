@@ -207,7 +207,7 @@ class EditActivity : Base() {
         r.setOnClickListener {
             read()
             val names = opts.map { it.second }.toTypedArray()
-            AlertDialog.Builder(this).setTitle(title)
+            Dlg(this).setTitle(title)
                 .setSingleChoiceItems(names, opts.indexOfFirst { it.first == cur }) { d, w -> d.dismiss(); set(opts[w].first); draw() }
                 .show()
         }
@@ -880,7 +880,7 @@ class EditActivity : Base() {
         val m = Node.ovpnConf(covered, name) ?: run { err("This is not a working .ovpn file (it needs client, remote and ca)"); return }
         if (Node.ovpnNeedsAuth(cfg) && user.isEmpty()) { err("This file asks for a login: write the username and password"); return }
         m.extra = Node.ovpnWithCreds(m.extra, user, pass)
-        if (n.way.isNotEmpty() && Node.ovpnOwnProxy(cfg)) android.widget.Toast.makeText(this, "The proxy in this file is not used with SSL / WebSocket", android.widget.Toast.LENGTH_LONG).show()
+        if (n.way.isNotEmpty() && Node.ovpnOwnProxy(cfg)) android.widget.Toast.makeText(this, tr("The proxy in this file is not used with SSL / WebSocket"), android.widget.Toast.LENGTH_LONG).show()
         if (name.isNotEmpty()) m.name = name
         n = m
         val link = n.toLink()

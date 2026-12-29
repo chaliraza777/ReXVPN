@@ -93,12 +93,12 @@ object SubSync {
     /** A panel with a problem can send 1 config of 50: the others would be gone for good. The list that was not taken (its number, when) is remembered. By itself such a
      *  list is taken only when it comes again after 6 hours. The update button always takes what the panel has now. */
     private fun tooShort(c: Context, g: Group, nodes: List<Node>, auto: Boolean): Boolean {
-        val had = Store.profiles(c).count { it.group == g.id }
+        val had = Store.profiles(c).count { it.group == g.id }; val got = Store.wanted(c, g.id, nodes)   // without the ones the user deleted
         val now = System.currentTimeMillis()
         val list = nodes.map { it.name + "|" + it.addr + ":" + it.port }.sorted().hashCode()
         val key = "short_" + g.id; val was = Store.str(c, key, "").split('@')
         val before = was.getOrNull(1)?.toLongOrNull()?.takeIf { was[0] == "$list" }
-        if (g.updated == 0L || !looksCut(had, nodes.size) || !auto || (before != null && now - before > 6 * 3600_000L)) { if (was.size == 2) Store.setStr(c, key, ""); return false }
+        if (g.updated == 0L || !looksCut(had, got) || !auto || (before != null && now - before > 6 * 3600_000L)) { if (was.size == 2) Store.setStr(c, key, ""); return false }
         if (before == null) Store.setStr(c, key, "$list@$now")
         return true
     }

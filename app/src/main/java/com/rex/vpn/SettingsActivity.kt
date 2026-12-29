@@ -150,7 +150,7 @@ class SettingsActivity : Base() {
     private fun txt(k: String, d: String, t: String, num: Boolean = false, restart: Boolean = false, range: IntRange? = null, sub: String = "", unit: String = "",
                     show: (String) -> String = { it }) = row(t, sub, null, show(Store.str(this, k, d)) + unit) {
         val e = input(t, Store.str(this, k, d), if (num) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT)
-        val dlg = AlertDialog.Builder(this).setTitle(t).setView(e)
+        val dlg = Dlg(this).setTitle(t).setView(e)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create()
         dlg.setOnShowListener {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
@@ -205,7 +205,7 @@ class SettingsActivity : Base() {
         row(t, if (n == 0) hint else "$n: " + v.replace(Regex("\\s+"), " ").take(60), null) {
             val e = input(hint, v, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE)
             e.minLines = 3
-            AlertDialog.Builder(this).setTitle(t).setView(e)
+            Dlg(this).setTitle(t).setView(e)
                 .setPositiveButton("Save") { _, _ -> Store.setStr(this, k, e.text.toString().trim()); applied() }
                 .setNeutralButton("Clear") { _, _ -> Store.setStr(this, k, ""); applied() }
                 .setNegativeButton("Cancel", null).show()
@@ -217,7 +217,7 @@ class SettingsActivity : Base() {
     /** This phone's addresses on Wi-Fi / hotspot (what other devices type as the proxy). */
     private fun myIps(): List<String> = Core.hotspotIps()
     private fun pick(k: String, d: String, t: String, opts: List<String>, sub: String = "") = row(t, sub, null, Store.str(this, k, d)) {
-        AlertDialog.Builder(this).setTitle(t).setSingleChoiceItems(opts.toTypedArray(), opts.indexOf(Store.str(this, k, d))) { di, w -> Store.setStr(this, k, opts[w]); di.dismiss(); applyNow(k); draw() }.show()
+        Dlg(this).setTitle(t).setSingleChoiceItems(opts.toTypedArray(), opts.indexOf(Store.str(this, k, d))) { di, w -> Store.setStr(this, k, opts[w]); di.dismiss(); applyNow(k); draw() }.show()
     }
 
     /** App list with search and checkboxes (apps that use the internet). */
@@ -294,7 +294,7 @@ class SettingsActivity : Base() {
                 ad.notifyDataSetChanged()
             }
         })
-        AlertDialog.Builder(this).setTitle("Choose apps").setView(box)
+        Dlg(this).setTitle("Choose apps").setView(box)
             .setPositiveButton("Save") { _, _ -> Store.setStr(this, "apps", chosen.joinToString(",")); changedConn(); draw() }
             .setNegativeButton("Cancel", null).show()
     }
@@ -318,7 +318,7 @@ class SettingsActivity : Base() {
         row("Per-app mode", mapOf("off" to "All apps use the VPN", "only" to "Only selected apps use the VPN", "bypass" to "Selected apps skip the VPN")[mode] ?: "", null,
             mapOf("off" to "Off", "only" to "Only", "bypass" to "Skip")[mode] ?: "") {
             val keys = arrayOf("off", "only", "bypass")
-            AlertDialog.Builder(this).setTitle("Per-app proxy")
+            Dlg(this).setTitle("Per-app proxy")
                 .setSingleChoiceItems(arrayOf("Off (all apps)", "Only selected apps", "Bypass selected apps"), keys.indexOf(mode).coerceAtLeast(0)) { d, w -> Store.setStr(this, "apps_mode", keys[w]); d.dismiss(); changedConn(); draw() }
                 .show()
         }
@@ -391,7 +391,7 @@ class SettingsActivity : Base() {
         pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"), "Auto, 1.3 or 1.2")
         row("UDPGW port", "Games, voice and video over SSH and SOCKS (badvpn-udpgw on the server)", null, Core.udpgwPort(this).toString()) {
             val e = input("UDPGW port", Core.udpgwPort(this).toString(), InputType.TYPE_CLASS_NUMBER)
-            AlertDialog.Builder(this).setTitle("UDPGW port").setView(e)
+            Dlg(this).setTitle("UDPGW port").setView(e)
                 .setPositiveButton("Save") { _, _ ->
                     val v = e.text.toString().trim().toIntOrNull()
                     if (v == null || v !in 1..65535) toast("Port must be 1–65535")
@@ -423,11 +423,15 @@ class SettingsActivity : Base() {
 
         sec("Look and data", "moon", C.gold)
         row("Theme", "Pure white or pure black", null, if (C.light) "Light" else "Dark") { Store.setFlag(this, "light", !C.light); recreate() }
+        row("Language", "Language of the app", null, Words.CHOICES.first { it.first == Store.str(this, "lang", "") }.second) {
+            Dlg(this).setTitle("Language").setSingleChoiceItems(Words.CHOICES.map { it.second }.toTypedArray(), Words.CHOICES.indexOfFirst { it.first == Store.str(this, "lang", "") }) { d, i ->
+                d.dismiss(); Store.setStr(this, "lang", Words.CHOICES[i].first); Words.use(this); recreate() }.show()
+        }
         tog("nspeed", true, "Speed in notification", "Proxy, Direct, total and flag (pauses while the screen is off)")
         val used = Store.profiles(this).sumOf { it.used }
         row("Data used on all configs", "Since the last reset", null, Store.size(used)) { }
         row("Reset data usage", "Every config back to 0", null, "Reset") {
-            AlertDialog.Builder(this).setMessage("Reset data usage of all configs?").setPositiveButton("Reset") { _, _ ->
+            Dlg(this).setMessage("Reset data usage of all configs?").setPositiveButton("Reset") { _, _ ->
                 Store.editProfiles(this) { l -> l.forEach { it.used = 0; it.usedUp = 0; it.usedDown = 0 } }; Store.clearUsageHist(this); draw()
             }.setNegativeButton("Cancel", null).show()
         }

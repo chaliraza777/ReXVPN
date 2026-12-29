@@ -403,6 +403,8 @@ object Store {
     }
 
     /** Same config across refreshes even if one field changed: protocol + name + server. */
+    /** How many of [nodes] would come into the list: the ones the user deleted stay away. */
+    fun wanted(c: Context, group: String, nodes: List<Node>): Int { val hid = groups(c).firstOrNull { it.id == group }?.hidden ?: return nodes.size; return nodes.count { val l = it.toLink(); l !in hid && subKey(l) !in hid } }
     internal fun subKey(link: String): String =
         try { Node.parse(link)?.let { n -> n.type + "|" + n.name + "|" + n.addr + ":" + n.port } } catch (e: Exception) { null } ?: link
 

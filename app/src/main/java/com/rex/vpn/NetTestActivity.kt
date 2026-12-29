@@ -105,7 +105,7 @@ class NetTestActivity : Base() {
                 val box = LinearLayout(this); box.gravity = Gravity.CENTER_VERTICAL; box.background = press(C.card, dp(13).toFloat(), C.ash, dp(1)); box.setPadding(dp(12), dp(9), dp(6), dp(9))
                 val t = label(now, 15f, C.text).also { it.maxLines = 1 }; box.addView(t, lp(0, WRAP, 1f)); box.addView(Ico(this, "down").also { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(dp(18), dp(18)))
                 val all = arrayOf("GET", "HEAD", "POST", "PUT", "OPTIONS", "CONNECT", "PATCH", "DELETE", "TRACE")
-                box.setOnClickListener { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Method").setSingleChoiceItems(all, all.indexOf(v["method"] ?: "GET")) { d, i -> v["method"] = all[i]; t.text = all[i]; d.dismiss() }.show() }
+                box.setOnClickListener { Dlg(this).setTitle("Method").setSingleChoiceItems(all, all.indexOf(v["method"] ?: "GET")) { d, i -> v["method"] = all[i]; t.text = all[i]; d.dismiss() }.show() }
                 m.addView(box, lp(MATCH, WRAP)); pair(cell("url", "Address", "example.com/path"), m)
                 pane.addView(cell("head", "Own headers (one on each line, may be empty)", "Host: custom.com")); f["head"]?.let { it.isSingleLine = false; it.inputType = text or InputType.TYPE_TEXT_FLAG_MULTI_LINE; it.minLines = 2; it.gravity = Gravity.TOP or Gravity.START }
                 pane.addView(cell("proxy", "HTTP proxy (empty = none)", "user:pass@host:port"))

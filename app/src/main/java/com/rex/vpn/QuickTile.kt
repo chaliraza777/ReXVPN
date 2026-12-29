@@ -30,15 +30,15 @@ class QuickTile : TileService() {
     override fun onStopListening() { Core.unlisten(onCore); super.onStopListening() }
 
     private fun draw() {
-        val t = qsTile ?: return
+        val t = qsTile ?: return; Words.use(this)
         val p = Store.selected(this)?.node
         t.state = when (Core.state) { Core.OFF -> Tile.STATE_INACTIVE; else -> Tile.STATE_ACTIVE }
         t.label = "ReX VPN"
         if (Build.VERSION.SDK_INT >= 29) t.subtitle = when (Core.state) {
-            Core.ON -> if (Core.noNet) "No internet, stays on" else p?.name?.ifEmpty { "Connected" } ?: "Connected"
-            Core.CONNECTING -> "Connecting…"
-            Core.BLOCKED -> "🛡 Blocked"
-            else -> p?.name?.ifEmpty { "Off" } ?: "No config"
+            Core.ON -> if (Core.noNet) tr("No internet, stays on") else p?.name?.ifEmpty { tr("Connected") } ?: tr("Connected")
+            Core.CONNECTING -> tr("Connecting…")
+            Core.BLOCKED -> tr("🛡 Blocked")
+            else -> p?.name?.ifEmpty { tr("Off") } ?: tr("No config")
         }
         t.icon = Icon.createWithResource(this, when (Core.state) {
             Core.OFF -> R.drawable.ic_stat_off

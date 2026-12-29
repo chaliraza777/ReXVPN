@@ -12,6 +12,7 @@ import androidx.core.graphics.PathParser
  * width, drawn in code so they are clear on every screen.
  */
 class Ico(ctx: Context, kind: String) : View(ctx) {
+    override fun setContentDescription(d: CharSequence?) = super.setContentDescription(Words.tr(d))
     var kind: String = kind
         set(v) { if (field != v) { field = v; invalidate() } }
     var color = C.accent
