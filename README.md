@@ -37,15 +37,15 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
   <img src="docs/screenshots/settings.jpg" width="19%" alt="Settings">
 </p>
 
-## 🆕 What's new in v1.0.35
+## 🆕 What's new in v1.0.36
 
-- ⚡ **SSH: full speed on mobile data** — on 4G and 5G lines that stop and jump, the fast engine now uses the whole line
-- 🎮 **Better Game mode** — over SSH a game packet no longer waits behind a download or a video, and Wi-Fi stays awake while you play
-- ➕ **New + window** — all protocols at a glance, SSH and OpenVPN first
-- 🔀 **SSH engine button** — Fast or Classic with one tap in the side menu
-- 📝 **Clearer config forms** — username and password side by side, the important boxes in colour
-- 🔒 **OpenVPN** — a login never goes into another server's file
-- 📦 **Smaller again** — about 28 MB
+- 🌍 **Five languages** — English, Arabic, Persian, Russian and Chinese, in Settings → Language
+- 🧩 **V2Ray with payload and HTTP proxy** — VLESS, VMess and Trojan, on every TCP transport
+- 🛠️ **Payload generator and guide** — make a payload, see what goes out, test it, put it into your config
+- 📡 **Network test** — host, DNS, port, ping, SNI and TLS, DNSTT, route, speed and more
+- 🔑 **HTTP proxy with login** — for V2Ray, SSH and OpenVPN
+- 🔄 **Subscriptions** — one tap takes exactly the list your panel has now
+- ✅ **Leak test without false alarms** — it compares addresses, not countries
 
 Everything in this version: [release notes](https://github.com/chaliraza777/ReXVPN/releases/latest)
 
@@ -59,7 +59,8 @@ Everything in this version: [release notes](https://github.com/chaliraza777/ReXV
 - **Fast SSH** — its own engine that follows the speed of your line, fast ciphers first, and one slow app never holds up the others
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
 - **Game mode**, per-app proxy, proxy tethering, rules, home screen toggles, Quick Settings tile, Switch popup
-- **IP + DNS leak test** built in
+- **IP + DNS leak test**, **network test** and **payload generator** built in
+- **Five languages**: English, Arabic, Persian, Russian and Chinese
 - **Private by default** — configs encrypted on the phone, IPv6 tunnelled or blocked, no trackers
 
 ## 🔌 Protocols
