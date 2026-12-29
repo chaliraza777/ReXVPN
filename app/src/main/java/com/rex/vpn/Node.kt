@@ -87,13 +87,14 @@ class Node {
 
     /** VLESS / VMess / Trojan through an HTTP proxy and / or after a payload ([CoverHelper]). mKCP is UDP: neither fits. */
     val covered: Boolean get() = type in COVERED && net != "kcp" && (payload.isNotBlank() || proxyHost.isNotEmpty())
-    /** This config with another payload, and another [proxy] (login, host, port) when there is one. False = its kind takes none. */
-    fun takePayload(p: String, proxy: Triple<String, String, Int>?): Boolean {
+    /** This config with another payload, and another [proxy] (login, host, port) when there is one. [direct]: the payload is for the server itself, so a proxy in the config is taken out. False = its kind takes none. */
+    fun takePayload(p: String, proxy: Triple<String, String, Int>?, direct: Boolean = false): Boolean {
         if (type !in COVERED && type != "ssh" && (type != "ovpn" || way.isEmpty())) return false
         if (proxy != null) { proxyAuth = proxy.first; proxyHost = proxy.second; proxyPort = proxy.third }
+        else if (direct) { proxyHost = ""; proxyAuth = "" }
         payload = p
-        if (type == "ssh") { val (_, tls, px) = sshParts(sshMode); sshMode = sshModeFor(true, tls, proxy != null || px); path = "/"; host = "" }
-        if (type == "ovpn") { val (_, tls, px) = sshParts(way); way = sshModeFor(true, tls, proxy != null || px); sshMode = way; path = ""; host = "" }
+        if (type == "ssh") { val (_, tls, px) = sshParts(sshMode); sshMode = sshModeFor(true, tls, proxy != null || px && !direct); path = "/"; host = "" }
+        if (type == "ovpn") { val (_, tls, px) = sshParts(way); way = sshModeFor(true, tls, proxy != null || px && !direct); sshMode = way; path = ""; host = "" }
         return true
     }
     private val wantsCover: Boolean get() = type in COVERED && (payload.isNotBlank() || proxyHost.isNotEmpty())
@@ -1003,7 +1004,9 @@ class Node {
 
         /** The payload types of OpenVPN in WebSocket, the first is there from the start. "/ovpn" tells the server that it is not SSH. */
         val OVPN_PAYLOADS: Map<String, String> = payloads("/ovpn")
-        /** The payload types of SSH and V2Ray. */
+        /** The payload types of V2Ray. "/v2" tells the server that VLESS or Trojan comes after the payload, not SSH. */
+        val V2_PAYLOADS: Map<String, String> = payloads("/v2")
+        /** The payload types of SSH. */
         val PAYLOADS: Map<String, String> = payloads("/")
         /** Asks a proxy for the way to the server. */
         const val CONNECT_PAYLOAD = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"

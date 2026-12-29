@@ -43,7 +43,7 @@ class PayloadActivity : Base() {
     override fun onDestroy() { trying++; super.onDestroy() }
 
     /** The switches that fit where the payload goes. */
-    private fun preset() { method = "GET"; cut = ""; full = false; old = false; twice = false; upgrade = to != "proxy"; key = to == "cdn"; agent = to == "cdn"; alive = false; v["path"] = if (kind == "ovpn") "/ovpn" else "/" }
+    private fun preset() { method = "GET"; cut = ""; full = false; old = false; twice = false; upgrade = to != "proxy"; key = to == "cdn"; agent = to == "cdn"; alive = false; v["path"] = if (kind == "ovpn") "/ovpn" else if (kind == "v2" && to != "proxy") "/v2" else "/" }
 
     private fun keep() { for ((k, e) in f) v[k] = e.text.toString() }
     private fun text() = Payload.make(Payload.Make(to, method, v["path"].orEmpty(), v["host"].orEmpty(), upgrade, key, alive, agent, full, old, cut, v["extra"].orEmpty(), twice))
@@ -85,15 +85,14 @@ class PayloadActivity : Base() {
         row(listOf("ssh" to "SSH", "v2" to "V2Ray", "ovpn" to "OpenVPN"), kind) { kind = it; if (it == "v2") to = "proxy"; preset() }
         title("It goes to")
         row(listOf("proxy" to "HTTP proxy", "server" to "My server", "cdn" to "CDN"), to) { to = it; preset() }
-        val cdnV2 = kind == "v2" && to == "cdn"
         when {
-            cdnV2 -> note("V2Ray needs no payload for a CDN. In the config choose Transport: WebSocket (or gRPC, XHTTP), Security: TLS, and write your own domain as Host and SNI. The address is your domain or an address of the CDN.", C.gold)
             to == "proxy" -> note("The proxy gets this and opens the way to your server.")
+            to == "cdn" && kind == "v2" -> note("Port 80 in the config: the payload goes out before TLS, so 443 does not work with a CDN. The address is your own domain, switched on (orange cloud) at Cloudflare or another CDN, and the path is /v2. A CDN config with WebSocket, gRPC or XHTTP needs no payload.", C.gold)
             to == "cdn" -> note("Your own domain, switched on (orange cloud) at Cloudflare or another CDN. The address in the config is that domain; port 80, or 443 with TLS and SNI = your domain.")
-            kind == "v2" -> note("A normal V2Ray server closes the connection on a payload. This is only for a server with a payload program in front of it.", C.gold)
+            kind == "v2" -> note("For VLESS and Trojan on a server that takes payloads, with the path /v2. A normal V2Ray server closes the connection on a payload.")
             else -> note("For a server with a WebSocket or payload program (your panel's SSH WS and OpenVPN WS have it).")
         }
-        if (!cdnV2) form()
+        form()
     }
 
     private fun form() {
@@ -126,6 +125,7 @@ class PayloadActivity : Base() {
         two.addView(button("Copy", false).also { it.setOnClickListener { copy() } }, lp(0, WRAP, 1f))
         if (fits) two.addView(button("Use in my config", false).also { it.setOnClickListener { use() } }, lp(0, WRAP, 1.5f).also { it.marginStart = dp(8) })
         pane.addView(two, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
+        if (fits && kind != "ovpn") note("The test goes out directly, not through a running VPN: the " + (if (to == "proxy") "proxy" else "server") + " sees your real IP.")
         if (!fits) note("Choose " + (if (kind == "ssh") "an SSH" else if (kind == "v2") "a VLESS, VMess or Trojan" else "an OpenVPN WebSocket") + " config on the main screen, then you can " + (if (kind == "ovpn") "put it in" else "test it and put it in") + " from here.")
         show()
     }
@@ -135,7 +135,7 @@ class PayloadActivity : Base() {
         val r = result ?: return; val t = text(); if (r.text.toString() == t) return
         r.text = t; said?.visibility = View.GONE; trying++; tryIt?.let { if (it.text == "Testing…") it.text = "Test again" }
         val n = node; val (h, p) = if (n == null) "your.server" to 443 else n.addr to n.port; val px = proxy()
-        shown?.text = Payload.parts(t).joinToString("\n— then —\n") { Payload.expand(it.text, h, p, px?.second ?: "", px?.third ?: 0).replace("\r\n", "\n").trimEnd('\n') }
+        shown?.text = Payload.parts(t).joinToString("\n— then —\n") { Payload.expand(it.text, h, p, px?.second ?: "", px?.third ?: 0).let { x -> if (px == null || px.first.isEmpty()) x else Payload.withLine(x, "Proxy-Authorization: Basic •••\r\n") }.replace("\r\n", "\n").trimEnd('\n') }
     }
 
     /** The proxy box is needed and not right? Then say it. */
@@ -148,9 +148,7 @@ class PayloadActivity : Base() {
     private fun test() {
         if (badProxy()) return
         val p = mine ?: return; val n = Node.parse(p.link) ?: return
-        if (to != "proxy" && n.type in V2) n.proxyHost = ""
-        if (!n.takePayload(text(), proxy())) return
-        if (to != "proxy" && n.type == "ssh") { n.sshMode = Node.sshModeFor(true, Node.sshParts(n.sshMode).second, false); n.proxyHost = ""; n.proxyAuth = "" }
+        if (!n.takePayload(text(), proxy(), to != "proxy")) return   // the same as "Use in my config" does
         val me = ++trying; tryIt?.text = "Testing…"; said?.visibility = View.GONE
         val c = applicationContext
         Thread {
@@ -159,6 +157,7 @@ class PayloadActivity : Base() {
                 tryIt?.text = "Test again"; val s = said ?: return@runOnUiThread; s.visibility = View.VISIBLE
                 s.background = box(C.soft(if (ms > 0) C.green else C.red), dp(14).toFloat())
                 s.text = if (ms > 0) "It works · $ms ms. A website answered through it." else "It does not work: $why\n" + hint(why)
+                s.post { s.requestRectangleOnScreen(android.graphics.Rect(0, 0, s.width, s.height + dp(70)), false) }   // the answer may be below the screen
             } }
         }.apply { isDaemon = true }.start()
     }
@@ -174,7 +173,8 @@ class PayloadActivity : Base() {
     private fun use() {
         if (badProxy()) return
         val p = mine ?: return
-        startActivity(Intent(this, EditActivity::class.java).putExtra("id", p.id).putExtra("payload", text()).also { i -> if (to == "proxy") i.putExtra("proxy", v["proxy"].orEmpty().trim()) })
+        if (to != "proxy" && node?.let { it.proxyHost.isNotEmpty() && (it.type in V2 || it.type == "ssh" && it.sshMode in Node.SSH_PROXY_MODES || it.type == "ovpn" && it.way in Node.SSH_PROXY_MODES) } == true) toast("The HTTP proxy of this config is taken out: this payload is for the server")
+        startActivity(Intent(this, EditActivity::class.java).putExtra("id", p.id).putExtra("payload", text()).putExtra("direct", to != "proxy").also { i -> if (to == "proxy") i.putExtra("proxy", v["proxy"].orEmpty().trim()) })
     }
 
     private fun copy() {

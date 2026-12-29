@@ -79,12 +79,12 @@ class CoverTest {
     }
     @Test fun payloadThenServer() {
         val s = server(1) { _, _ -> "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n" }
-        for (p in Node.PAYLOADS.values.filter { Payload.requests(it) == 1 }) { asked.clear(); talk(node("127.0.0.1", s.localPort, null, p)); assertEquals(1, asked.size); assertTrue(asked[0], asked[0].contains("Host: 127.0.0.1\r\n") && asked[0].contains("Upgrade: websocket\r\n")) }
+        for (p in Node.V2_PAYLOADS.values.filter { Payload.requests(it) == 1 }) { asked.clear(); talk(node("127.0.0.1", s.localPort, null, p)); assertEquals(1, asked.size); assertTrue(asked[0], asked[0].contains("Host: 127.0.0.1\r\n") && asked[0].contains("Upgrade: websocket\r\n")) }
     }
     @Test fun cloudflareAnswersTheFirstItself() {
         val s = server(2) { k, _ -> if (k == 1) "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n10\r\nfl=1\nh=a.com\nx=1\r\n0\r\n\r\n" else "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n" }
-        talk(node("127.0.0.1", s.localPort, null, Node.PAYLOADS["CDN, 2 requests"]!!)); assertEquals(2, asked.size)
-        assertTrue(asked[0].startsWith("GET /cdn-cgi/trace HTTP/1.1\r\nHost: 127.0.0.1\r\n")); assertTrue(asked[1], asked[1].startsWith("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n") && asked[1].contains("Upgrade: websocket"))
+        talk(node("127.0.0.1", s.localPort, null, Node.V2_PAYLOADS["CDN, 2 requests"]!!)); assertEquals(2, asked.size)
+        assertTrue(asked[0].startsWith("GET /cdn-cgi/trace HTTP/1.1\r\nHost: 127.0.0.1\r\n")); assertTrue(asked[1], asked[1].startsWith("GET /v2 HTTP/1.1\r\nHost: 127.0.0.1\r\n") && asked[1].contains("Upgrade: websocket"))
     }
     @Test fun payloadForTheProxy() {
         val p = server(1) { _, r -> if (r.startsWith("CONNECT my.server:80 ") && r.contains("Basic dTpw")) ok else "HTTP/1.1 403 Forbidden\r\n\r\n" }
@@ -95,7 +95,7 @@ class CoverTest {
     }
     @Test fun payloadBehindTheProxy() {   // a strict proxy refuses a GET: CONNECT first, then the payload for the server
         val p = server(2) { k, r -> if (k == 1) (if (r.startsWith("CONNECT")) ok else null) else "HTTP/1.1 101 Switching Protocols\r\n\r\n" }
-        val n = node("my.server", 80, p, Node.PAYLOADS.values.first())
+        val n = node("my.server", 80, p, Node.V2_PAYLOADS.values.first())
         talk(n); assertEquals(listOf("GET", "CONNECT", "GET"), asked.map { it.substringBefore(' ') })
         asked.clear(); talk(n); assertEquals(listOf("CONNECT", "GET"), asked.map { it.substringBefore(' ') })   // remembered
     }

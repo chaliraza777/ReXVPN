@@ -81,6 +81,10 @@ class PayloadTest {
     @Test fun configTakesAPayload() {
         val s = Node.parse("rexssh://tls/u:p@a.com:443?sni=x#S")!!; assertTrue(s.takePayload("P", null)); assertEquals("wstls" to "P", s.sshMode to s.payload)
         assertTrue(s.takePayload("P", Triple("l:q", "p.com", 3128))); assertEquals(listOf("wsproxytls", "p.com", 3128, "l:q"), listOf(s.sshMode, s.proxyHost, s.proxyPort, s.proxyAuth)); assertEquals("P", Node.parse(s.toLink())!!.payload)
+        // for the server itself: a proxy that was in the config goes out, with its login
+        assertTrue(s.takePayload("Q", null)); assertEquals("wsproxytls" to "p.com", s.sshMode to s.proxyHost)
+        assertTrue(s.takePayload("Q", null, true)); Node.parse(s.toLink())!!.let { assertEquals(listOf("wstls", "", "", "Q"), listOf(it.sshMode, it.proxyHost, it.proxyAuth, it.payload)) }
+        val w = Node.parse("vless://11111111-2222-3333-4444-555555555555@a.com:80?type=tcp&proxy=p.com%3A80&pauth=a%3Ab")!!; assertTrue(w.takePayload("Q", null, true)); assertFalse(w.toLink(), "p.com" in w.toLink() || "pauth" in w.toLink())
         val v = Node.parse("trojan://p@a.com:443?type=tcp")!!; assertTrue(v.takePayload("P", null) && v.covered); assertFalse(Node.parse("ss://YWVzLTI1Ni1nY206cA@a.com:1")!!.takePayload("P", null))
         assertFalse(Node.ovpnConf("client\nremote a.com 1194\n<ca>\nA\n</ca>\n", "")!!.takePayload("P", null))
     }
