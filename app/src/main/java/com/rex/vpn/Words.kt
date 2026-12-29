@@ -3,6 +3,8 @@ package com.rex.vpn
 /** Words in five languages: English, Persian, Russian, Chinese, Arabic. The phone's language (or the one chosen for this app) decides; every other one gets English. */
 object Words {
     private val lang: String get() = java.util.Locale.getDefault().language
+    /** Persian and Arabic are read from right to left, also a line that starts with an English word. */
+    fun rtl(l: String = lang) = l == "fa" || l == "ar"
     internal fun pick(l: String, en: String, fa: String, ru: String, zh: String, ar: String) = when (l) { "fa" -> fa; "ru" -> ru; "zh" -> zh; "ar" -> ar; else -> en }
 
     /** A line of the payload guide in the phone's language, by its English text. */

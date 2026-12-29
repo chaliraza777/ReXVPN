@@ -30,12 +30,14 @@ class GuideActivity : Base() {
     }
     override fun onSaveInstanceState(o: Bundle) { super.onSaveInstanceState(o); o.putString("kind", kind) }
 
+    /** A line in the phone's language, in its reading direction. */
+    private fun said(v: TextView) = v.also { it.textDirection = if (Words.rtl()) View.TEXT_DIRECTION_RTL else View.TEXT_DIRECTION_LTR }
     private var no = 0
-    private fun head(t: String) { no++; pane.addView(label("$no. " + Words.t(t), 15f, C.accent, true).also { it.setPadding(dp(4), dp(18), dp(4), dp(2)) }) }
-    private fun line(t: String) = pane.addView(label(t, 13.5f, C.text).also { it.setPadding(dp(4), dp(6), dp(4), 0); it.setLineSpacing(0f, 1.12f) })
+    private fun head(t: String) { no++; pane.addView(said(label("$no. " + Words.t(t), 15f, C.accent, true)).also { it.setPadding(dp(4), dp(18), dp(4), dp(2)) }) }
+    private fun line(t: String) = pane.addView(said(label(t, 13.5f, C.text)).also { it.setPadding(dp(4), dp(6), dp(4), 0); it.setLineSpacing(0f, 1.12f) })
     private fun row(k: String, t: String) {
         val r = LinearLayout(this); r.orientation = LinearLayout.VERTICAL; r.setPadding(dp(4), dp(8), dp(4), 0)
-        r.addView(label(k, 12.5f, C.gold, true)); r.addView(label(t, 13.5f, C.text).also { it.setPadding(0, dp(1), 0, 0); it.setLineSpacing(0f, 1.12f) }); pane.addView(r, lp(MATCH, WRAP))
+        r.addView(said(label(if (k.startsWith("[")) "\u2066$k\u2069" else k, 12.5f, C.gold, true))); r.addView(said(label(t, 13.5f, C.text)).also { it.setPadding(0, dp(1), 0, 0); it.setLineSpacing(0f, 1.12f) }); pane.addView(r, lp(MATCH, WRAP))
     }
     private fun payload(name: String, text: String, caption: String = "") {
         val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.key, dp(14).toFloat(), C.ash, dp(1)); card.setPadding(dp(12), dp(9), dp(8), dp(10))
@@ -48,7 +50,7 @@ class GuideActivity : Base() {
         // an OpenVPN config takes a CONNECT only when it goes through a proxy
         if (form == kind && !(kind == "ovpn" && text.startsWith("CONNECT") && !intent.getBooleanExtra("proxy", false))) act("Use", true) { setResult(RESULT_OK, Intent().putExtra("payload", text)); finish() }
         card.addView(top, lp(MATCH, WRAP))
-        if (caption.isNotEmpty()) card.addView(label(caption, 12.5f, C.muted).also { it.setPadding(0, dp(2), dp(4), 0) }, lp(MATCH, WRAP))
+        if (caption.isNotEmpty()) card.addView(said(label(caption, 12.5f, C.muted)).also { it.setPadding(0, dp(2), dp(4), 0) }, lp(MATCH, WRAP))
         card.addView(label(text, 12f, C.muted).also { it.typeface = android.graphics.Typeface.MONOSPACE; it.setTextIsSelectable(true); it.setPadding(0, dp(7), dp(4), 0); ltr(it) }, lp(MATCH, WRAP))
         pane.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(9) })
     }
