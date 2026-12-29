@@ -306,7 +306,10 @@ step("A new config made while connected does not take the place of the running o
 def usein(): sh("input swipe 500 1500 500 500 300"); time.sleep(1); return tap("Use in my config", 5)
 def paygen(k, *taps):
     do("go", id=k); time.sleep(2); off(); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
-    if not (tapd("Menu") and tap("Payload generator")): return "did not open"
+    tapd("Back")   # the Subscriptions page may still be open from the steps before
+    if not (tapd("Menu") and tap("Payload generator", 8)):
+        sh("am force-stop com.rex.vpn"); sh("am start -n com.rex.vpn/.MainActivity"); time.sleep(6)
+        if not (tapd("Menu") and tap("Payload generator")): return "did not open"
     time.sleep(2)
     for t in taps: tap(t, 5); time.sleep(1)
     shot("pay-" + k); x = screen()
