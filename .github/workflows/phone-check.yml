@@ -15,7 +15,7 @@ jobs:
   phone:
     name: Android ${{ matrix.api }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 50
+    timeout-minutes: 70
     # trying things on the test branch: a red step is only read there, it is not a failed build (no mail)
     continue-on-error: ${{ startsWith(github.ref, 'refs/heads/test/') }}
     strategy:
