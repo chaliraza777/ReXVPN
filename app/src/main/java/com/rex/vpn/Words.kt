@@ -10,14 +10,6 @@ object Words {
     /** A line of the payload guide in the phone's language, by its English text. */
     fun t(en: String, l: String = lang): String = GUIDE[en]!!.let { pick(l, en, it[0], it[1], it[2], it[3]) }
 
-    fun useNew(l: String = lang) = pick(l, "Use new list", "استفاده از فهرست جدید", "Взять новый список", "使用新列表", "استخدام القائمة الجديدة")
-    fun keepOld(l: String = lang) = pick(l, "Keep old", "نگه داشتن قبلی", "Оставить старый", "保留旧列表", "الإبقاء على القديمة")
-    fun fewer(got: Int, had: Int, l: String = lang) = pick(l,
-        "The panel now sends $got config${if (got == 1) "" else "s"}, you had $had. Use the new list?",
-        "پنل اکنون $got کانفیگ می\u200cفرستد، شما $had کانفیگ داشتید. از فهرست جدید استفاده شود؟",
-        "Панель теперь отправляет конфигов: $got, у вас было: $had. Взять новый список?",
-        "面板现在发送 $got 个配置，您之前有 $had 个。要使用新列表吗？",
-        "عدد الإعدادات التي ترسلها اللوحة الآن: $got، وكان لديك: $had. هل تريد استخدام القائمة الجديدة؟")
     fun panelProxy(l: String = lang) = pick(l,
         "For the ReXUI panel's own proxy, port 3128. OpenVPN must be on in the panel. The config must use port 443 with TLS.",
         "برای پروکسی خود پنل ReXUI، پورت 3128. OpenVPN باید در پنل روشن باشد. کانفیگ باید از پورت 443 با TLS استفاده کند.",
