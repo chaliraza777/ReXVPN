@@ -1,0 +1,847 @@
+# The app's words: English ¦ Arabic ¦ Persian ¦ Russian ¦ Chinese. {0} stands for something put in, {0#} only for a number. A line break ends a text; longer texts are looked up line by line.
+Connected¦متصل¦متصل¦Подключено¦已连接
+Not connected¦غير متصل¦متصل نیست¦Не подключено¦未连接
+Not Connected¦غير متصل¦متصل نیست¦Не подключено¦未连接
+Connecting…¦جارٍ الاتصال…¦در حال اتصال…¦Подключение…¦正在连接…
+Switching…¦جارٍ التبديل…¦در حال تعویض…¦Переключение…¦正在切换…
+Reconnecting…¦جارٍ إعادة الاتصال…¦اتصال دوباره…¦Переподключение…¦正在重新连接…
+Reconnecting¦إعادة الاتصال¦اتصال دوباره¦Переподключение¦重新连接中
+Reconnecting… (try {0})¦جارٍ إعادة الاتصال… (المحاولة {0})¦اتصال دوباره… (تلاش {0})¦Переподключение… (попытка {0})¦正在重新连接…（第 {0} 次）
+Disconnected¦انقطع الاتصال¦قطع شد¦Отключено¦已断开
+Blocked¦محظور¦مسدود¦Заблокировано¦已阻止
+kill switch¦مفتاح الإيقاف¦قطع اضطراری¦kill switch¦断网保护
+only some addresses¦بعض العناوين فقط¦فقط بعضی آدرس‌ها¦только часть адресов¦仅部分地址
+Note¦ملاحظة¦یادداشت¦Примечание¦备注
+No config¦لا يوجد إعداد¦کانفیگی نیست¦Нет конфига¦没有配置
+No name¦بلا اسم¦بدون نام¦Без имени¦无名称
+(no name)¦(بلا اسم)¦(بدون نام)¦(без имени)¦（无名称）
+No config selected¦لم يتم اختيار إعداد¦کانفیگی انتخاب نشده¦Конфиг не выбран¦未选择配置
+No internet¦لا يوجد إنترنت¦اینترنت نیست¦Нет интернета¦没有网络
+No network¦لا توجد شبكة¦شبکه‌ای نیست¦Нет сети¦没有网络
+New config¦إعداد جديد¦کانفیگ جدید¦Новый конфиг¦新建配置
+Edit config¦تعديل الإعداد¦ویرایش کانفیگ¦Изменить конфиг¦编辑配置
+Protocol¦البروتوكول¦پروتکل¦Протокол¦协议
+Remarks¦الاسم¦نام¦Название¦名称
+Name¦الاسم¦نام¦Имя¦名称
+My server¦خادمي¦سرور من¦Мой сервер¦我的服务器
+Address¦العنوان¦آدرس¦Адрес¦地址
+Port¦المنفذ¦پورت¦Порт¦端口
+Username¦اسم المستخدم¦نام کاربری¦Имя пользователя¦用户名
+Password¦كلمة المرور¦رمز عبور¦Пароль¦密码
+Password (user:password)¦كلمة المرور (user:password)¦رمز (user:password)¦Пароль (user:password)¦密码 (user:password)
+if needed¦عند الحاجة¦در صورت نیاز¦если нужно¦如需要
+None¦بدون¦هیچ¦Нет¦无
+Own¦خاص¦دلخواه¦Свой¦自定义
+Auto¦تلقائي¦خودکار¦Авто¦自动
+Security¦الأمان¦امنیت¦Безопасность¦安全
+Transport¦النقل¦انتقال¦Транспорт¦传输
+Method¦الطريقة¦روش¦Метод¦方法
+Path¦المسار¦مسیر¦Путь¦路径
+Service name¦اسم الخدمة¦نام سرویس¦Имя сервиса¦服务名
+Public key¦المفتاح العام¦کلید عمومی¦Публичный ключ¦公钥
+Private key¦المفتاح الخاص¦کلید خصوصی¦Приватный ключ¦私钥
+Peer public key¦المفتاح العام للخادم¦کلید عمومی سرور¦Публичный ключ сервера¦对端公钥
+Preshared key (optional)¦المفتاح المشترك (اختياري)¦کلید مشترک (اختیاری)¦Общий ключ (необязательно)¦预共享密钥（可选）
+Link¦الرابط¦لینک¦Ссылка¦链接
+Save¦حفظ¦ذخیره¦Сохранить¦保存
+Saved¦تم الحفظ¦ذخیره شد¦Сохранено¦已保存
+Cancel¦إلغاء¦لغو¦Отмена¦取消
+Close¦إغلاق¦بستن¦Закрыть¦关闭
+Back¦رجوع¦بازگشت¦Назад¦返回
+Yes¦نعم¦بله¦Да¦是
+No¦لا¦خیر¦Нет¦否
+Add¦إضافة¦افزودن¦Добавить¦添加
+Edit¦تعديل¦ویرایش¦Изменить¦编辑
+Share¦مشاركة¦اشتراک‌گذاری¦Поделиться¦分享
+Delete¦حذف¦حذف¦Удалить¦删除
+Copy¦نسخ¦کپی¦Копировать¦复制
+Use¦استخدام¦استفاده¦Взять¦使用
+Copied¦تم النسخ¦کپی شد¦Скопировано¦已复制
+Copied: {0}¦تم النسخ: {0}¦کپی شد: {0}¦Скопировано: {0}¦已复制：{0}
+Paste¦لصق¦چسباندن¦Вставить¦粘贴
+Accept¦قبول¦قبول¦Принять¦接受
+Open¦فتح¦باز کردن¦Открыть¦打开
+Later¦لاحقاً¦بعداً¦Позже¦稍后
+Start¦ابدأ¦شروع¦Начать¦开始
+Stop¦إيقاف¦توقف¦Стоп¦停止
+Stopped¦توقف¦متوقف شد¦Остановлено¦已停止
+Check¦فحص¦بررسی¦Проверить¦检查
+Clear¦مسح¦پاک کردن¦Очистить¦清空
+Off¦إيقاف¦خاموش¦Выкл¦关
+On¦تشغيل¦روشن¦Вкл¦开
+Allow¦سماح¦اجازه¦Разрешить¦允许
+Allowed¦مسموح¦مجاز¦Разрешено¦已允许
+Home¦الرئيسية¦خانه¦Главная¦主页
+CONNECT¦اتصال¦اتصال¦ПОДКЛЮЧИТЬ¦连接
+STOP¦إيقاف¦توقف¦СТОП¦停止
+LOGS¦السجل¦گزارش¦ЛОГИ¦日志
+TOTAL  {0}¦المجموع  {0}¦مجموع  {0}¦ВСЕГО  {0}¦总计  {0}
+Total¦المجموع¦مجموع¦Всего¦总计
+Locked config: it can't be edited¦إعداد مقفل: لا يمكن تعديله¦کانفیگ قفل است: قابل ویرایش نیست¦Конфиг закрыт: его нельзя изменить¦配置已锁定：无法编辑
+Choose WebSocket under Connection first, then paste the payload¦اختر WebSocket من الاتصال أولاً، ثم الصق البايلود¦اول در «اتصال» WebSocket را انتخاب کنید، بعد پیلود را بچسبانید¦Сначала выберите WebSocket в «Соединение», потом вставьте payload¦请先在“连接”中选择 WebSocket，再粘贴载荷
+This config takes no payload¦هذا الإعداد لا يقبل بايلود¦این کانفیگ پیلود نمی‌گیرد¦Этот конфиг не принимает payload¦此配置不支持载荷
+Proxy address¦عنوان البروكسي¦آدرس پروکسی¦Адрес прокси¦代理地址
+Proxy port¦منفذ البروكسي¦پورت پروکسی¦Порт прокси¦代理端口
+Proxy host¦مضيف البروكسي¦هاست پروکسی¦Хост прокси¦代理主机
+Proxy username¦اسم مستخدم البروكسي¦نام کاربری پروکسی¦Имя для прокси¦代理用户名
+Proxy password¦كلمة مرور البروكسي¦رمز پروکسی¦Пароль прокси¦代理密码
+Proxy type¦نوع البروكسي¦نوع پروکسی¦Тип прокси¦代理类型
+Payload type¦نوع البايلود¦نوع پیلود¦Тип payload¦载荷类型
+Without TLS the proxy sees which server you use. TLS is safer.¦بدون TLS يرى البروكسي الخادم الذي تستخدمه. TLS أكثر أماناً.¦بدون TLS پروکسی می‌بیند از کدام سرور استفاده می‌کنید. TLS امن‌تر است.¦Без TLS прокси видит, какой у вас сервер. С TLS безопаснее.¦没有 TLS 时代理能看到你用的服务器。TLS 更安全。
+Without TLS the proxy can read your UUID / password and everything you open. Choose TLS or Reality below, if your server has it.¦بدون TLS يستطيع البروكسي قراءة UUID أو كلمة المرور وكل ما تفتحه. اختر TLS أو Reality بالأسفل إن كان خادمك يدعمه.¦بدون TLS پروکسی می‌تواند UUID یا رمز و هر چه باز می‌کنید را بخواند. اگر سرورتان دارد، پایین TLS یا Reality را انتخاب کنید.¦Без TLS прокси может прочитать ваш UUID / пароль и всё, что вы открываете. Выберите ниже TLS или Reality, если они есть на сервере.¦没有 TLS 时代理能读到你的 UUID / 密码和你打开的一切。如果服务器支持，请在下面选择 TLS 或 Reality。
+Flow (empty or xtls-rprx-vision)¦Flow (فارغ أو xtls-rprx-vision)¦Flow (خالی یا xtls-rprx-vision)¦Flow (пусто или xtls-rprx-vision)¦Flow（留空或 xtls-rprx-vision）
+Encryption (none, or the VLESS Encryption key from your panel)¦التشفير (none أو مفتاح VLESS Encryption من لوحتك)¦رمزنگاری (none یا کلید VLESS Encryption از پنل)¦Шифрование (none или ключ VLESS Encryption из панели)¦加密（none，或面板中的 VLESS Encryption 密钥）
+Security (auto, aes-128-gcm, chacha20-poly1305, none)¦الأمان (auto, aes-128-gcm, chacha20-poly1305, none)¦امنیت (auto, aes-128-gcm, chacha20-poly1305, none)¦Шифр (auto, aes-128-gcm, chacha20-poly1305, none)¦加密方式 (auto, aes-128-gcm, chacha20-poly1305, none)
+SNI (any host, empty = address)¦SNI (أي مضيف، فارغ = العنوان)¦SNI (هر هاست، خالی = آدرس)¦SNI (любой хост, пусто = адрес)¦SNI（任意主机，空 = 地址）
+Host (any host, empty = address)¦Host (أي مضيف، فارغ = العنوان)¦Host (هر هاست، خالی = آدرس)¦Host (любой хост, пусто = адрес)¦Host（任意主机，空 = 地址）
+any host, empty = address¦أي مضيف، فارغ = العنوان¦هر هاست، خالی = آدرس¦любой хост, пусто = адрес¦任意主机，空 = 地址
+any host¦أي مضيف¦هر هاست¦любой хост¦任意主机
+Plugin (SIP003, empty = none; kept for sharing)¦الإضافة (SIP003، فارغ = بدون)¦پلاگین (SIP003، خالی = هیچ)¦Плагин (SIP003, пусто = нет)¦插件（SIP003，空 = 无）
+gRPC mode (empty or multi)¦وضع gRPC (فارغ أو multi)¦حالت gRPC (خالی یا multi)¦Режим gRPC (пусто или multi)¦gRPC 模式（空或 multi）
+Header type (empty/none, http, wechat-video…)¦نوع الترويسة (فارغ/none, http, wechat-video…)¦نوع هدر (خالی/none, http, wechat-video…)¦Тип заголовка (пусто/none, http, wechat-video…)¦头部类型（空/none, http, wechat-video…）
+Fingerprint (chrome, firefox, safari…)¦البصمة (chrome, firefox, safari…)¦اثر انگشت (chrome, firefox, safari…)¦Отпечаток (chrome, firefox, safari…)¦指纹 (chrome, firefox, safari…)
+Certificate pin SHA-256 (self-signed server)¦بصمة الشهادة SHA-256 (خادم موقّع ذاتياً)¦پین گواهی SHA-256 (سرور خودامضا)¦Отпечаток сертификата SHA-256 (самоподписанный)¦证书指纹 SHA-256（自签名服务器）
+SpiderX (empty = /)¦SpiderX (فارغ = /)¦SpiderX (خالی = /)¦SpiderX (пусто = /)¦SpiderX（空 = /）
+Skip TLS verification¦تخطي التحقق من TLS¦رد کردن بررسی TLS¦Не проверять TLS¦跳过 TLS 验证
+For a self-signed server certificate: its fingerprint is fetched and pinned on first connect.¦لشهادة خادم موقّعة ذاتياً: تُؤخذ بصمتها وتُثبّت عند أول اتصال.¦برای گواهی خودامضا: اثر انگشت آن در اولین اتصال گرفته و ثابت می‌شود.¦Для самоподписанного сертификата: его отпечаток запоминается при первом подключении.¦用于自签名证书：首次连接时获取并固定其指纹。
+UDP Custom line¦سطر UDP Custom¦خط UDP Custom¦Строка UDP Custom¦UDP Custom 配置行
+Response status¦حالة الرد¦وضعیت پاسخ¦Статус ответа¦响应状态
+Response position¦موضع الرد¦جایگاه پاسخ¦Позиция ответа¦响应位置
+Port hopping (empty = off, e.g. 20000-30000)¦تنقّل المنافذ (فارغ = إيقاف، مثل 20000-30000)¦پرش پورت (خالی = خاموش، مثل 20000-30000)¦Смена портов (пусто = выкл, напр. 20000-30000)¦端口跳跃（空 = 关，例如 20000-30000）
+Obfuscation password (salamander, empty = off)¦كلمة مرور التمويه (salamander، فارغ = إيقاف)¦رمز مبهم‌سازی (salamander، خالی = خاموش)¦Пароль маскировки (salamander, пусто = выкл)¦混淆密码（salamander，空 = 关）
+Paste the whole UDP Custom line from your panel — server, ports and login all in one. Speed is in Settings → UDP Custom.¦الصق سطر UDP Custom كاملاً من لوحتك: الخادم والمنافذ والدخول معاً. السرعة في الإعدادات ← UDP Custom.¦خط کامل UDP Custom را از پنل بچسبانید: سرور، پورت‌ها و ورود با هم. سرعت در تنظیمات ← UDP Custom است.¦Вставьте всю строку UDP Custom из панели: сервер, порты и вход вместе. Скорость в Настройки → UDP Custom.¦粘贴面板中完整的 UDP Custom 行：服务器、端口和登录信息都在内。速度在 设置 → UDP Custom。
+Tunnel domain¦نطاق النفق¦دامنه تونل¦Домен туннеля¦隧道域名
+{0} domain (the NS record of your server)¦نطاق {0} (سجل NS لخادمك)¦دامنه {0} (رکورد NS سرور شما)¦Домен {0} (NS-запись вашего сервера)¦{0} 域名（服务器的 NS 记录）
+The server's public key (your panel: Settings → DNS)¦المفتاح العام للخادم (لوحتك: الإعدادات ← DNS)¦کلید عمومی سرور (پنل: تنظیمات ← DNS)¦Публичный ключ сервера (панель: Настройки → DNS)¦服务器公钥（面板：设置 → DNS）
+Resolver¦محلّل DNS¦ریزالور¦Резолвер¦解析器
+Parallel tunnels¦أنفاق متوازية¦تونل‌های موازی¦Параллельные туннели¦并行隧道
+IP or domain (host:port). Tap to add / remove: several resolvers, comma separated — Slipstream uses them all at once (multipath).¦IP أو نطاق (host:port). اضغط للإضافة / الحذف: عدة محلّلات مفصولة بفواصل، Slipstream يستخدمها كلها معاً (multipath).¦IP یا دامنه (host:port). برای افزودن / حذف بزنید: چند ریزالور با ویرگول، Slipstream همه را با هم استفاده می‌کند (multipath).¦IP или домен (host:port). Нажмите, чтобы добавить / убрать: несколько через запятую, Slipstream использует все сразу (multipath).¦IP 或域名 (host:port)。点按添加 / 移除：多个解析器用逗号分隔，Slipstream 会同时使用全部（multipath）。
+IP or domain (host:port). Tap to add / remove: several resolvers, comma separated — parallel tunnels use them in turn.¦IP أو نطاق (host:port). اضغط للإضافة / الحذف: عدة محلّلات مفصولة بفواصل، الأنفاق المتوازية تستخدمها بالتناوب.¦IP یا دامنه (host:port). برای افزودن / حذف بزنید: چند ریزالور با ویرگول، تونل‌های موازی به نوبت استفاده می‌کنند.¦IP или домен (host:port). Нажмите, чтобы добавить / убрать: несколько через запятую, параллельные туннели берут их по очереди.¦IP 或域名 (host:port)。点按添加 / 移除：多个解析器用逗号分隔，并行隧道轮流使用。
+More tunnels at once = more speed for browsing and downloads (Xray spreads the connections).¦أنفاق أكثر معاً = سرعة أكبر للتصفح والتنزيل.¦تونل بیشتر = سرعت بیشتر برای وب و دانلود.¦Больше туннелей = выше скорость сайтов и загрузок.¦隧道越多，浏览和下载越快。
+Each tunnel is one more SSH login: your user's connection limit must allow it.¦كل نفق هو دخول SSH إضافي: يجب أن يسمح حد الاتصالات للمستخدم بذلك.¦هر تونل یک ورود SSH دیگر است: محدودیت اتصال کاربر باید اجازه دهد.¦Каждый туннель это ещё один вход SSH: лимит подключений должен это позволять.¦每条隧道都是一次 SSH 登录：用户的连接数限制必须允许。
+Fast engine¦المحرّك السريع¦موتور سریع¦Быстрый движок¦快速引擎
+Often much faster, works with the same server. If it does not connect, turn it off.¦أسرع بكثير غالباً ومع الخادم نفسه. إذا لم يتصل فأوقفه.¦اغلب خیلی سریع‌تر و با همان سرور. اگر وصل نشد خاموشش کنید.¦Часто намного быстрее, с тем же сервером. Если не подключается, выключите.¦通常快得多，服务器不变。连不上就关掉。
+Query length¦طول الاستعلام¦طول پرس‌وجو¦Длина запроса¦查询长度
+Response record type¦نوع سجل الرد¦نوع رکورد پاسخ¦Тип записи ответа¦响应记录类型
+Must match the server. Try CNAME or A if TXT is blocked.¦يجب أن يطابق الخادم. جرّب CNAME أو A إذا كان TXT محجوباً.¦باید با سرور یکی باشد. اگر TXT بسته است CNAME یا A را امتحان کنید.¦Должен совпадать с сервером. Если TXT закрыт, попробуйте CNAME или A.¦必须与服务器一致。TXT 被屏蔽时试 CNAME 或 A。
+Longer queries carry more data each; lower it if the resolver drops them.¦الاستعلامات الأطول تحمل بيانات أكثر؛ قلّلها إذا أسقطها المحلّل.¦پرس‌وجوی بلندتر داده بیشتری می‌برد؛ اگر ریزالور آن را رد می‌کند کمش کنید.¦Длинные запросы несут больше данных; уменьшите, если резолвер их отбрасывает.¦查询越长携带数据越多；解析器丢弃时请调低。
+Query rate limit (q/s, 0 = unlimited)¦حد معدل الاستعلام (q/s، ‏0 = بلا حد)¦حد نرخ پرس‌وجو (q/s، ‏0 = نامحدود)¦Лимит запросов (в секунду, 0 = без лимита)¦查询速率限制（次/秒，0 = 不限）
+Record type: TXT (dnstt uses only TXT)¦نوع السجل: TXT (‏dnstt يستخدم TXT فقط)¦نوع رکورد: TXT (‏dnstt فقط TXT دارد)¦Тип записи: TXT (dnstt использует только TXT)¦记录类型：TXT（dnstt 只用 TXT）
+Keep-alive interval (ms)¦فترة إبقاء الاتصال (ms)¦فاصله زنده نگه داشتن (ms)¦Интервал keep-alive (мс)¦保活间隔（毫秒）
+Congestion control¦التحكم بالازدحام¦کنترل ازدحام¦Контроль перегрузки¦拥塞控制
+Authoritative mode¦الوضع المرجعي¦حالت مرجع¦Авторитетный режим¦权威模式
+The resolver above is your server itself (--authoritative)¦المحلّل أعلاه هو خادمك نفسه (--authoritative)¦ریزالور بالا خود سرور شماست (--authoritative)¦Резолвер выше это сам ваш сервер (--authoritative)¦上面的解析器就是你的服务器 (--authoritative)
+Generic Segmentation Offload, faster on some phones (--gso)¦أسرع على بعض الهواتف (--gso)¦در بعضی گوشی‌ها سریع‌تر (--gso)¦Быстрее на некоторых телефонах (--gso)¦在部分手机上更快 (--gso)
+The V2Ray UUID of your DNS user. Tip: copy its vless:// link and tap the paste icon at the top.¦UUID الخاص بمستخدم DNS. نصيحة: انسخ رابط vless:// واضغط أيقونة اللصق بالأعلى.¦UUID کاربر DNS شما. نکته: لینک vless:// را کپی کنید و آیکن چسباندن بالا را بزنید.¦UUID вашего DNS-пользователя. Совет: скопируйте ссылку vless:// и нажмите значок вставки вверху.¦DNS 用户的 V2Ray UUID。提示：复制 vless:// 链接，再点顶部的粘贴图标。
+Address (e.g. 10.66.0.2/32)¦العنوان (مثل 10.66.0.2/32)¦آدرس (مثل 10.66.0.2/32)¦Адрес (напр. 10.66.0.2/32)¦地址（例如 10.66.0.2/32）
+Reserved bytes (WARP, e.g. 1,2,3; empty = none)¦البايتات المحجوزة (WARP، مثل 1,2,3؛ فارغ = بدون)¦بایت‌های رزرو (WARP، مثل 1,2,3؛ خالی = هیچ)¦Reserved (WARP, напр. 1,2,3; пусто = нет)¦保留字节（WARP，例如 1,2,3；空 = 无）
+Persistent keepalive (seconds, 0 = off)¦إبقاء الاتصال (ثوانٍ، 0 = إيقاف)¦زنده نگه داشتن (ثانیه، 0 = خاموش)¦Keepalive (секунды, 0 = выкл)¦持续保活（秒，0 = 关）
+The clipboard is empty¦الحافظة فارغة¦کلیپ‌بورد خالی است¦Буфер обмена пуст¦剪贴板为空
+Locked configs can't be opened here¦لا يمكن فتح الإعدادات المقفلة هنا¦کانفیگ قفل‌شده اینجا باز نمی‌شود¦Закрытые конфиги здесь не открываются¦锁定的配置无法在此打开
+This is an OpenVPN config: add it as a new one¦هذا إعداد OpenVPN: أضفه كإعداد جديد¦این کانفیگ OpenVPN است: به‌عنوان جدید اضافه کنید¦Это конфиг OpenVPN: добавьте его как новый¦这是 OpenVPN 配置：请新建添加
+UUID filled from the V2Ray link¦تم أخذ UUID من رابط V2Ray¦UUID از لینک V2Ray پر شد¦UUID взят из ссылки V2Ray¦已从 V2Ray 链接填入 UUID
+Loaded {0}¦تم تحميل {0}¦{0} بارگذاری شد¦Загружено: {0}¦已载入 {0}
+Public key pasted¦تم لصق المفتاح العام¦کلید عمومی چسبانده شد¦Публичный ключ вставлен¦已粘贴公钥
+No config, UUID or key in the clipboard¦لا يوجد إعداد أو UUID أو مفتاح في الحافظة¦در کلیپ‌بورد کانفیگ، UUID یا کلیدی نیست¦В буфере нет конфига, UUID или ключа¦剪贴板中没有配置、UUID 或密钥
+Connection¦الاتصال¦اتصال¦Соединение¦连接
+Normal (as in the file)¦عادي (كما في الملف)¦معمولی (مثل فایل)¦Обычное (как в файле)¦普通（按文件）
+For a server with its own certificate. OpenVPN checks the server itself too, inside.¦لخادم له شهادته الخاصة. OpenVPN يتحقق من الخادم أيضاً في الداخل.¦برای سروری با گواهی خودش. OpenVPN هم در داخل سرور را بررسی می‌کند.¦Для сервера со своим сертификатом. OpenVPN внутри тоже проверяет сервер.¦用于自有证书的服务器。OpenVPN 内部也会验证服务器。
+There is no /ovpn in this payload. Many servers need it to know OpenVPN from SSH.¦لا يوجد /ovpn في هذا البايلود. تحتاجه خوادم كثيرة لتمييز OpenVPN عن SSH.¦در این پیلود /ovpn نیست. خیلی از سرورها با آن OpenVPN را از SSH جدا می‌کنند.¦В этом payload нет /ovpn. Многим серверам он нужен, чтобы отличить OpenVPN от SSH.¦此载荷中没有 /ovpn。很多服务器靠它区分 OpenVPN 和 SSH。
+OpenVPN config (.ovpn)¦إعداد OpenVPN (.ovpn)¦کانفیگ OpenVPN (.ovpn)¦Конфиг OpenVPN (.ovpn)¦OpenVPN 配置 (.ovpn)
+Paste the .ovpn file here (button at the top)¦الصق ملف ‎.ovpn هنا (الزر بالأعلى)¦فایل ‎.ovpn را اینجا بچسبانید (دکمه بالا)¦Вставьте сюда файл .ovpn (кнопка вверху)¦在此粘贴 .ovpn 文件（顶部按钮）
+The login is saved inside this config on the phone only. Lines that run programs or open files are left out when it connects.¦يُحفظ الدخول داخل هذا الإعداد على الهاتف فقط. الأسطر التي تشغّل برامج أو تفتح ملفات تُتجاهل عند الاتصال.¦ورود فقط در همین کانفیگ روی گوشی ذخیره می‌شود. خط‌هایی که برنامه اجرا یا فایل باز می‌کنند هنگام اتصال کنار گذاشته می‌شوند.¦Вход хранится только в этом конфиге на телефоне. Строки, которые запускают программы или открывают файлы, при подключении пропускаются.¦登录信息只保存在手机的此配置中。运行程序或打开文件的行在连接时会被忽略。
+This file is for another server: write the username and password for it¦هذا الملف لخادم آخر: اكتب اسم المستخدم وكلمة المرور له¦این فایل برای سرور دیگری است: نام کاربری و رمز آن را بنویسید¦Этот файл для другого сервера: введите имя и пароль для него¦此文件用于另一台服务器：请填写它的用户名和密码
+Write the server's address and port¦اكتب عنوان الخادم ومنفذه¦آدرس و پورت سرور را بنویسید¦Введите адрес и порт сервера¦请填写服务器地址和端口
+Write the server address¦اكتب عنوان الخادم¦آدرس سرور را بنویسید¦Введите адрес сервера¦请填写服务器地址
+Write the proxy's address and port¦اكتب عنوان البروكسي ومنفذه¦آدرس و پورت پروکسی را بنویسید¦Введите адрес и порт прокси¦请填写代理地址和端口
+Address and SNI are only a name or IP (no https://, no spaces)¦العنوان و SNI اسم أو IP فقط (بدون https:// وبدون مسافات)¦آدرس و SNI فقط نام یا IP است (بدون https:// و فاصله)¦Адрес и SNI это только имя или IP (без https:// и пробелов)¦地址和 SNI 只能是域名或 IP（不要 https://，不要空格）
+Address is a hostname or IP only (no https://, no path)¦العنوان اسم مضيف أو IP فقط (بدون https:// وبدون مسار)¦آدرس فقط هاست یا IP است (بدون https:// و مسیر)¦Адрес это только хост или IP (без https:// и пути)¦地址只能是主机名或 IP（不要 https://，不要路径）
+This is not a working .ovpn file (it needs client, remote and ca)¦هذا ليس ملف ‎.ovpn صالحاً (يحتاج client و remote و ca)¦این فایل ‎.ovpn درست نیست (client، remote و ca لازم دارد)¦Это не рабочий файл .ovpn (нужны client, remote и ca)¦这不是可用的 .ovpn 文件（需要 client、remote 和 ca）
+This file asks for a login: write the username and password¦هذا الملف يطلب الدخول: اكتب اسم المستخدم وكلمة المرور¦این فایل ورود می‌خواهد: نام کاربری و رمز را بنویسید¦Файл требует вход: введите имя и пароль¦此文件需要登录：请填写用户名和密码
+The proxy in this file is not used with SSL / WebSocket¦البروكسي في هذا الملف لا يُستخدم مع SSL / WebSocket¦پروکسی این فایل با SSL / WebSocket استفاده نمی‌شود¦Прокси из файла не используется с SSL / WebSocket¦使用 SSL / WebSocket 时不会用文件里的代理
+Something in the form is not right¦شيء ما في النموذج غير صحيح¦چیزی در فرم درست نیست¦Что-то в форме неверно¦表单中有错误
+Write a valid number: {0}¦اكتب رقماً صحيحاً: {0}¦عدد درست بنویسید: {0}¦Введите верное число: {0}¦请填写有效数字：{0}
+{0}: port hopping is only numbers, like 20000-30000¦{0}: تنقّل المنافذ أرقام فقط، مثل 20000-30000¦{0}: پرش پورت فقط عدد است، مثل 20000-30000¦{0}: смена портов это только числа, напр. 20000-30000¦{0}：端口跳跃只能是数字，例如 20000-30000
+Write the UDP Custom line: host:port@username:password¦اكتب سطر UDP Custom: ‏host:port@username:password¦خط UDP Custom را بنویسید: host:port@username:password¦Введите строку UDP Custom: host:port@username:password¦请填写 UDP Custom 行：host:port@username:password
+Write the tunnel domain¦اكتب نطاق النفق¦دامنه تونل را بنویسید¦Введите домен туннеля¦请填写隧道域名
+Port must be 1 to 65535¦يجب أن يكون المنفذ من 1 إلى 65535¦پورت باید 1 تا 65535 باشد¦Порт от 1 до 65535¦端口必须是 1 到 65535
+Port must be 1–65535¦يجب أن يكون المنفذ من 1 إلى 65535¦پورت باید 1 تا 65535 باشد¦Порт от 1 до 65535¦端口必须是 1–65535
+Write the Shadowsocks method¦اكتب طريقة Shadowsocks¦روش Shadowsocks را بنویسید¦Введите метод Shadowsocks¦请填写 Shadowsocks 加密方法
+MTU must be 576 to 9000¦يجب أن يكون MTU من 576 إلى 9000¦MTU باید 576 تا 9000 باشد¦MTU от 576 до 9000¦MTU 必须是 576 到 9000
+Write the UUID¦اكتب UUID¦UUID را بنویسید¦Введите UUID¦请填写 UUID
+Write the private key¦اكتب المفتاح الخاص¦کلید خصوصی را بنویسید¦Введите приватный ключ¦请填写私钥
+Write the public key¦اكتب المفتاح العام¦کلید عمومی را بنویسید¦Введите публичный ключ¦请填写公钥
+Write the password¦اكتب كلمة المرور¦رمز را بنویسید¦Введите пароль¦请填写密码
+Write the address and the peer public key¦اكتب العنوان والمفتاح العام للخادم¦آدرس و کلید عمومی سرور را بنویسید¦Введите адрес и публичный ключ сервера¦请填写地址和对端公钥
+Write the username and password¦اكتب اسم المستخدم وكلمة المرور¦نام کاربری و رمز را بنویسید¦Введите имя и пароль¦请填写用户名和密码
+Write the username too¦اكتب اسم المستخدم أيضاً¦نام کاربری را هم بنویسید¦Введите и имя пользователя¦还需填写用户名
+Write the payload, or turn Payload off¦اكتب البايلود أو أوقفه¦پیلود را بنویسید یا خاموشش کنید¦Введите payload или выключите его¦请填写载荷，或关闭载荷
+mKCP uses UDP: Payload and HTTP proxy do not work with it¦‏mKCP يستخدم UDP: لا يعمل معه البايلود وبروكسي HTTP¦mKCP از UDP استفاده می‌کند: پیلود و پروکسی HTTP با آن کار نمی‌کنند¦mKCP работает по UDP: payload и HTTP-прокси с ним не работают¦mKCP 使用 UDP：载荷和 HTTP 代理不适用
+Host and SNI must be a hostname without spaces (any domain is allowed)¦يجب أن يكون Host و SNI اسم مضيف بلا مسافات¦Host و SNI باید نام هاست بدون فاصله باشند¦Host и SNI это имя хоста без пробелов¦Host 和 SNI 必须是不含空格的主机名
+Ping all¦فحص الكل¦پینگ همه¦Пинг всех¦全部测速
+Continuous ping¦فحص مستمر¦پینگ مداوم¦Постоянный пинг¦持续测速
+Add subscription¦إضافة اشتراك¦افزودن اشتراک¦Добавить подписку¦添加订阅
+Add config¦إضافة إعداد¦افزودن کانفیگ¦Добавить конфиг¦添加配置
+Logs¦السجل¦گزارش‌ها¦Логи¦日志
+Close logs¦إغلاق السجل¦بستن گزارش¦Закрыть логи¦关闭日志
+Connect¦اتصال¦اتصال¦Подключить¦连接
+Disconnect¦قطع الاتصال¦قطع اتصال¦Отключить¦断开
+Settings¦الإعدادات¦تنظیمات¦Настройки¦设置
+Game mode¦وضع الألعاب¦حالت بازی¦Игровой режим¦游戏模式
+Update failed: {0}¦فشل التحديث: {0}¦به‌روزرسانی نشد: {0}¦Не удалось обновить: {0}¦更新失败：{0}
+Not saved, please try again¦لم يُحفظ، حاول مرة أخرى¦ذخیره نشد، دوباره امتحان کنید¦Не сохранено, попробуйте ещё раз¦未保存，请重试
+Could not save: {0}¦تعذّر الحفظ: {0}¦ذخیره نشد: {0}¦Не удалось сохранить: {0}¦无法保存：{0}
+No logs yet.¦لا يوجد سجل بعد.¦هنوز گزارشی نیست.¦Логов пока нет.¦还没有日志。
+Connect a config and the connection log will appear here.¦اتصل بإعداد وسيظهر السجل هنا.¦یک کانفیگ وصل کنید تا گزارش اینجا بیاید.¦Подключитесь, и лог появится здесь.¦连接配置后，日志会显示在这里。
+Home, back to Default¦الرئيسية، العودة إلى Default¦خانه، برگشت به Default¦Главная, назад к Default¦主页，返回 Default
+Game mode off¦وضع الألعاب متوقف¦حالت بازی خاموش¦Игровой режим выключен¦游戏模式已关闭
+Game mode on: low ping¦وضع الألعاب يعمل: بنج منخفض¦حالت بازی روشن: پینگ کم¦Игровой режим включён: низкий пинг¦游戏模式已开启：低延迟
+this SSH DNS config can not carry games: use WireGuard / Hysteria2¦إعداد SSH DNS هذا لا يصلح للألعاب: استخدم WireGuard أو Hysteria2¦این کانفیگ SSH DNS برای بازی نیست: از WireGuard یا Hysteria2 استفاده کنید¦этот SSH DNS не подходит для игр: возьмите WireGuard / Hysteria2¦此 SSH DNS 配置不适合游戏：请用 WireGuard / Hysteria2
+Low ping first, for PUBG, Free Fire, COD…¦بنج منخفض أولاً، لـ PUBG و Free Fire و COD…¦اول پینگ کم، برای PUBG، Free Fire، COD…¦Главное низкий пинг: PUBG, Free Fire, COD…¦低延迟优先，适合 PUBG、Free Fire、COD…
+• SSH: a game packet does not wait behind a download or video (Fast engine)¦• SSH: حزمة اللعبة لا تنتظر خلف تنزيل أو فيديو (المحرّك السريع)¦• SSH: بسته بازی پشت دانلود یا ویدیو نمی‌ماند (موتور سریع)¦• SSH: пакет игры не ждёт за загрузкой или видео (быстрый движок)¦• SSH：游戏数据包不会排在下载或视频后面（快速引擎）
+• Wi-Fi stays awake while you play¦• يبقى Wi-Fi نشطاً أثناء اللعب¦• وای‌فای هنگام بازی بیدار می‌ماند¦• Wi-Fi не засыпает во время игры¦• 游戏时 Wi-Fi 保持唤醒
+• Mux off¦• إيقاف Mux¦• Mux خاموش¦• Mux выключен¦• 关闭 Mux
+• Fragment off¦• إيقاف Fragment¦• Fragment خاموش¦• Fragment выключен¦• 关闭 Fragment
+• UDP never blocked¦• لا يُحظر UDP أبداً¦• UDP هرگز بسته نمی‌شود¦• UDP никогда не блокируется¦• 不屏蔽 UDP
+• Smaller packets (MTU 1400)¦• حزم أصغر (MTU 1400)¦• بسته‌های کوچک‌تر (MTU 1400)¦• Пакеты меньше (MTU 1400)¦• 更小的数据包 (MTU 1400)
+• Live ping on the main screen¦• بنج مباشر على الشاشة الرئيسية¦• پینگ زنده در صفحه اصلی¦• Живой пинг на главном экране¦• 主屏幕显示实时延迟
+Best: WireGuard, Hysteria2, UDP Custom. Good: VLESS, VMess, Trojan, Shadowsocks, SSH (the server needs UDPGW). SSH over DNS can not carry games.¦الأفضل: WireGuard و Hysteria2 و UDP Custom. جيد: VLESS و VMess و Trojan و Shadowsocks و SSH (يحتاج الخادم UDPGW). SSH عبر DNS لا يصلح للألعاب.¦بهترین: WireGuard، Hysteria2، UDP Custom. خوب: VLESS، VMess، Trojan، Shadowsocks، SSH (سرور باید UDPGW داشته باشد). SSH روی DNS برای بازی نیست.¦Лучше всего: WireGuard, Hysteria2, UDP Custom. Хорошо: VLESS, VMess, Trojan, Shadowsocks, SSH (на сервере нужен UDPGW). SSH через DNS для игр не подходит.¦最佳：WireGuard、Hysteria2、UDP Custom。良好：VLESS、VMess、Trojan、Shadowsocks、SSH（服务器需要 UDPGW）。DNS 上的 SSH 不适合游戏。
+Turning it off brings back your own settings.¦إيقافه يعيد إعداداتك.¦با خاموش کردن، تنظیمات خودتان برمی‌گردد.¦При выключении вернутся ваши настройки.¦关闭后恢复你自己的设置。
+Turn on¦تشغيل¦روشن کردن¦Включить¦开启
+Turn off¦إيقاف¦خاموش کردن¦Выключить¦关闭
+Connect / Stop¦اتصال / إيقاف¦اتصال / توقف¦Подключить / Стоп¦连接 / 停止
+Switch config¦تبديل الإعداد¦تعویض کانفیگ¦Сменить конфиг¦切换配置
+Rex Toggle is already on your home screen¦زر Rex Toggle موجود على شاشتك الرئيسية¦Rex Toggle از قبل در صفحه اصلی شماست¦Rex Toggle уже на главном экране¦Rex Toggle 已在主屏幕上
+Rex Toggle: tap Add on the launcher prompt¦‏Rex Toggle: اضغط إضافة في رسالة المشغّل¦Rex Toggle: در پیام لانچر «افزودن» را بزنید¦Rex Toggle: нажмите «Добавить» в окне лаунчера¦Rex Toggle：在桌面提示中点添加
+Add Rex Toggle¦إضافة Rex Toggle¦افزودن Rex Toggle¦Добавить Rex Toggle¦添加 Rex Toggle
+Your launcher did not accept the add request.¦لم يقبل المشغّل طلب الإضافة.¦لانچر درخواست افزودن را نپذیرفت.¦Лаунчер не принял запрос.¦桌面没有接受添加请求。
+Add the Rex Toggle widget instead:¦أضف أداة Rex Toggle بدلاً من ذلك:¦به‌جای آن ویجت Rex Toggle را اضافه کنید:¦Добавьте виджет Rex Toggle:¦请改为添加 Rex Toggle 小组件：
+1. Hold an empty spot on the home screen¦1. اضغط مطولاً على مكان فارغ في الشاشة الرئيسية¦1. جای خالی صفحه اصلی را نگه دارید¦1. Удерживайте пустое место на главном экране¦1. 长按主屏幕空白处
+2. Tap Widgets¦2. اضغط الأدوات¦2. ویجت‌ها را بزنید¦2. Нажмите «Виджеты»¦2. 点小组件
+3. Choose ReX VPN → Rex Toggle¦3. اختر ReX VPN ← Rex Toggle¦3. ReX VPN ← Rex Toggle را انتخاب کنید¦3. Выберите ReX VPN → Rex Toggle¦3. 选择 ReX VPN → Rex Toggle
+Sort by ping¦ترتيب حسب البنج¦مرتب‌سازی با پینگ¦Сортировать по пингу¦按延迟排序
+Update subscription¦تحديث الاشتراك¦به‌روزرسانی اشتراک¦Обновить подписку¦更新订阅
+Import from file¦استيراد من ملف¦وارد کردن از فایل¦Импорт из файла¦从文件导入
+Export this tab to file¦تصدير هذا التبويب إلى ملف¦خروجی این زبانه به فایل¦Экспорт этой вкладки в файл¦导出此标签页到文件
+Nothing to export here¦لا يوجد ما يُصدَّر هنا¦چیزی برای خروجی نیست¦Здесь нечего экспортировать¦这里没有可导出的内容
+Delete configs that failed¦حذف الإعدادات الفاشلة¦حذف کانفیگ‌های ناموفق¦Удалить нерабочие конфиги¦删除测速失败的配置
+Sort all configs?¦ترتيب كل الإعدادات؟¦همه کانفیگ‌ها مرتب شود؟¦Сортировать все конфиги?¦给所有配置排序？
+Default shows every config right now, so this also sorts {0} config(s) from your subscriptions.¦يعرض Default كل الإعدادات الآن، لذلك سيُرتَّب أيضاً {0} من اشتراكاتك.¦Default الان همه کانفیگ‌ها را نشان می‌دهد، پس {0} کانفیگ اشتراک‌ها هم مرتب می‌شود.¦Default сейчас показывает все конфиги, поэтому сортируются и {0} из подписок.¦Default 现在显示所有配置，所以也会给订阅中的 {0} 个配置排序。
+Sort all¦ترتيب الكل¦مرتب کردن همه¦Сортировать все¦全部排序
+Run Ping all first¦شغّل فحص الكل أولاً¦اول «پینگ همه» را بزنید¦Сначала запустите пинг всех¦请先运行全部测速
+Only the connected config failed, it stays¦فشل الإعداد المتصل فقط، وسيبقى¦فقط کانفیگ متصل ناموفق بود، می‌ماند¦Не прошёл только подключённый конфиг, он остаётся¦只有已连接的配置失败，保留它
+Delete {0} config(s) that failed the ping test?¦حذف {0} من الإعدادات التي فشلت في الفحص؟¦{0} کانفیگ ناموفق در پینگ حذف شود؟¦Удалить конфиги без пинга: {0}?¦删除 {0} 个测速失败的配置？
+{0#} of them are from subscriptions. They stay deleted when the subscription refreshes.¦{0} منها من الاشتراكات، وتبقى محذوفة عند تحديث الاشتراك.¦{0} تای آن‌ها از اشتراک است و با به‌روزرسانی هم حذف می‌ماند.¦Из подписок: {0}. Они останутся удалёнными и после обновления.¦其中 {0} 个来自订阅。订阅刷新后仍保持删除。
+Configs¦الإعدادات¦کانفیگ‌ها¦Конфиги¦配置
+Subscriptions¦الاشتراكات¦اشتراک‌ها¦Подписки¦订阅
+Update, share, edit, delete¦تحديث، مشاركة، تعديل، حذف¦به‌روزرسانی، اشتراک، ویرایش، حذف¦Обновить, поделиться, изменить¦更新、分享、编辑、删除
+SSH engine¦محرّك SSH¦موتور SSH¦Движок SSH¦SSH 引擎
+Fast¦سريع¦سریع¦Быстрый¦快速
+Classic¦كلاسيكي¦کلاسیک¦Классический¦经典
+Full speed¦سرعة كاملة¦سرعت کامل¦Полная скорость¦全速
+The old one¦القديم¦قدیمی¦Прежний¦旧版
+Tools¦الأدوات¦ابزارها¦Инструменты¦工具
+Network test¦فحص الشبكة¦تست شبکه¦Тест сети¦网络测试
+Host, DNS, port, ping, SNI¦المضيف، DNS، المنفذ، البنج، SNI¦هاست، DNS، پورت، پینگ، SNI¦Хост, DNS, порт, пинг, SNI¦主机、DNS、端口、延迟、SNI
+Payload generator¦مولّد البايلود¦سازنده پیلود¦Генератор payload¦载荷生成器
+IP + DNS leak test¦فحص تسرّب IP + DNS¦تست نشت IP + DNS¦Тест утечки IP + DNS¦IP + DNS 泄漏测试
+IP, country, ISP and DNS¦‏IP والدولة والمزوّد و DNS¦IP، کشور، ISP و DNS¦IP, страна, провайдер и DNS¦IP、国家、运营商和 DNS
+Add quick toggle¦إضافة زر سريع¦افزودن دکمه سریع¦Добавить быструю кнопку¦添加快捷开关
+Connect from the quick panel¦الاتصال من اللوحة السريعة¦اتصال از پنل سریع¦Подключение из шторки¦从快捷面板连接
+Shortcut on the home screen¦اختصار على الشاشة الرئيسية¦میانبر در صفحه اصلی¦Ярлык на главном экране¦主屏幕快捷方式
+What the VPN is doing¦ما يفعله VPN¦کارهای VPN¦Что делает VPN¦VPN 正在做什么
+Usage¦الاستهلاك¦مصرف¦Трафик¦用量
+Day, week and month¦اليوم والأسبوع والشهر¦روز، هفته و ماه¦День, неделя и месяц¦日、周和月
+My device ID¦معرّف جهازي¦شناسه دستگاه من¦ID моего устройства¦我的设备 ID
+For configs locked to this phone¦للإعدادات المقفلة على هذا الهاتف¦برای کانفیگ‌های قفل‌شده به این گوشی¦Для конфигов, привязанных к телефону¦用于锁定到此手机的配置
+App¦التطبيق¦برنامه¦Приложение¦应用
+Dark theme¦مظهر داكن¦تم تیره¦Тёмная тема¦深色主题
+Light theme¦مظهر فاتح¦تم روشن¦Светлая тема¦浅色主题
+Pure black background¦خلفية سوداء¦پس‌زمینه سیاه¦Чёрный фон¦纯黑背景
+White background¦خلفية بيضاء¦پس‌زمینه سفید¦Белый фон¦白色背景
+Rules¦القواعد¦قوانین¦Правила¦规则
+Block ads, choose sites¦حظر الإعلانات واختيار المواقع¦بستن تبلیغات، انتخاب سایت‌ها¦Блокировка рекламы, выбор сайтов¦屏蔽广告，选择网站
+App filter¦فلتر التطبيقات¦فیلتر برنامه‌ها¦Фильтр приложений¦应用过滤
+Which apps use the VPN¦أي التطبيقات تستخدم VPN¦کدام برنامه‌ها از VPN استفاده کنند¦Какие приложения идут через VPN¦哪些应用使用 VPN
+Connection, network, look¦الاتصال والشبكة والمظهر¦اتصال، شبکه، ظاهر¦Соединение, сеть, вид¦连接、网络、外观
+About¦حول¦درباره¦О программе¦关于
+Version and updates¦الإصدار والتحديثات¦نسخه و به‌روزرسانی¦Версия и обновления¦版本和更新
+A simple VPN client for your own servers (any V2Ray panel).¦عميل VPN بسيط لخوادمك (أي لوحة V2Ray).¦یک کلاینت ساده VPN برای سرورهای خودتان (هر پنل V2Ray).¦Простой VPN-клиент для ваших серверов (любая панель V2Ray).¦用于你自己服务器的简单 VPN 客户端（任何 V2Ray 面板）。
+Open source: github.com/chaliraza777/ReXVPN¦مفتوح المصدر: github.com/chaliraza777/ReXVPN¦متن‌باز: github.com/chaliraza777/ReXVPN¦Открытый код: github.com/chaliraza777/ReXVPN¦开源：github.com/chaliraza777/ReXVPN
+For your own servers only¦لخوادمك أنت فقط¦فقط برای سرورهای خودتان¦Только для ваших серверов¦仅限自己的服务器
+Your configs are back¦عادت إعداداتك¦کانفیگ‌های شما برگشت¦Ваши конфиги вернулись¦你的配置已恢复
+Saved configs could not be opened¦تعذّر فتح الإعدادات المحفوظة¦کانفیگ‌های ذخیره‌شده باز نشد¦Не удалось открыть конфиги¦无法打开已保存的配置
+The phone lost the key that locks your configs, so the old list can not be opened any more.¦فقد الهاتف المفتاح الذي يقفل إعداداتك، لذلك لا يمكن فتح القائمة القديمة.¦گوشی کلید قفل کانفیگ‌ها را از دست داده و فهرست قدیمی دیگر باز نمی‌شود.¦Телефон потерял ключ от ваших конфигов, старый список больше не открыть.¦手机丢失了锁定配置的密钥，旧列表无法再打开。
+Paste your subscription link again to get them back.¦الصق رابط اشتراكك مرة أخرى لاستعادتها.¦برای برگرداندن، لینک اشتراک را دوباره بچسبانید.¦Вставьте ссылку подписки ещё раз, чтобы вернуть их.¦重新粘贴订阅链接即可恢复。
+Your configs are safe¦إعداداتك بأمان¦کانفیگ‌های شما سالم است¦Ваши конфиги целы¦你的配置是安全的
+The phone's secure storage does not open them right now. ReX VPN keeps trying, and they come back by themselves.¦التخزين الآمن في الهاتف لا يفتحها الآن. يواصل ReX VPN المحاولة وستعود وحدها.¦حافظه امن گوشی الان آن‌ها را باز نمی‌کند. ReX VPN ادامه می‌دهد و خودشان برمی‌گردند.¦Защищённое хранилище телефона сейчас их не открывает. ReX VPN пробует дальше, они вернутся сами.¦手机的安全存储现在打不开它们。ReX VPN 会继续尝试，它们会自动恢复。
+If it takes long, restart the phone.¦إذا طال الأمر فأعد تشغيل الهاتف.¦اگر طول کشید گوشی را دوباره روشن کنید.¦Если долго, перезагрузите телефон.¦如果很久没恢复，请重启手机。
+Start with an empty list¦البدء بقائمة فارغة¦شروع با فهرست خالی¦Начать с пустого списка¦从空列表开始
+Start with an empty list?¦البدء بقائمة فارغة؟¦با فهرست خالی شروع شود؟¦Начать с пустого списка?¦从空列表开始？
+The saved configs and subscriptions can not be opened after this. Try restarting the phone first.¦لن يمكن فتح الإعدادات والاشتراكات المحفوظة بعد ذلك. جرّب إعادة تشغيل الهاتف أولاً.¦بعد از این کانفیگ‌ها و اشتراک‌های ذخیره‌شده باز نمی‌شوند. اول گوشی را دوباره روشن کنید.¦После этого сохранённые конфиги и подписки не открыть. Сначала перезагрузите телефон.¦此后将无法打开已保存的配置和订阅。请先尝试重启手机。
+Start empty¦البدء فارغاً¦شروع خالی¦Начать заново¦清空开始
+Changes are not saved yet¦لم تُحفظ التغييرات بعد¦تغییرات هنوز ذخیره نشده¦Изменения ещё не сохранены¦更改尚未保存
+The phone's secure storage is not working right now. Your changes are kept only while ReX VPN stays open, and are saved by themselves as soon as it works again.¦التخزين الآمن في الهاتف لا يعمل الآن. تبقى تغييراتك ما دام ReX VPN مفتوحاً، وتُحفظ وحدها عندما يعود للعمل.¦حافظه امن گوشی الان کار نمی‌کند. تغییرات فقط تا وقتی ReX VPN باز است می‌ماند و بعد خودش ذخیره می‌شود.¦Защищённое хранилище сейчас не работает. Изменения хранятся, пока ReX VPN открыт, и сохранятся сами, когда оно заработает.¦手机的安全存储现在不可用。只有 ReX VPN 保持打开时更改才会保留，恢复后会自动保存。
+Keep the app open, or restart the phone if this message comes back.¦أبقِ التطبيق مفتوحاً، أو أعد تشغيل الهاتف إذا عادت الرسالة.¦برنامه را باز نگه دارید، یا اگر پیام برگشت گوشی را دوباره روشن کنید.¦Держите приложение открытым или перезагрузите телефон, если сообщение вернётся.¦请保持应用打开；如果此消息再次出现，请重启手机。
+OK¦موافق¦باشه¦ОК¦确定
+Panel certificate changed for {0} — refresh the subscription to confirm it¦تغيّرت شهادة اللوحة لـ {0}، حدّث الاشتراك لتأكيدها¦گواهی پنل {0} عوض شده، برای تأیید اشتراک را به‌روز کنید¦Сертификат панели {0} изменился, обновите подписку, чтобы подтвердить¦{0} 的面板证书已更改，请刷新订阅确认
+Ping all configs?¦فحص كل الإعدادات؟¦همه کانفیگ‌ها پینگ شود؟¦Проверить пинг всех?¦给所有配置测速？
+Turn Game mode on or off?¦تشغيل وضع الألعاب أو إيقافه؟¦حالت بازی روشن یا خاموش شود؟¦Включить или выключить игровой режим?¦开启或关闭游戏模式？
+Connect the VPN?¦تشغيل VPN؟¦VPN وصل شود؟¦Подключить VPN?¦连接 VPN？
+Disconnect the VPN?¦قطع VPN؟¦VPN قطع شود؟¦Отключить VPN?¦断开 VPN？
+No config found in that link¦لا يوجد إعداد في هذا الرابط¦در این لینک کانفیگی نیست¦В ссылке нет конфига¦链接中没有配置
+Add {0} config(s)?¦إضافة {0} من الإعدادات؟¦{0} کانفیگ اضافه شود؟¦Добавить конфигов: {0}?¦添加 {0} 个配置？
+Only add configs from a server you own or trust: your traffic will go through it.¦أضف فقط إعدادات خادم تملكه أو تثق به: سيمر اتصالك عبره.¦فقط کانفیگ سروری را اضافه کنید که مال شماست یا به آن اعتماد دارید: ترافیک شما از آن می‌گذرد.¦Добавляйте конфиги только своего или надёжного сервера: ваш трафик пойдёт через него.¦只添加你拥有或信任的服务器的配置：你的流量会经过它。
+The file is too big (more than 8 MB)¦الملف كبير جداً (أكثر من 8 MB)¦فایل خیلی بزرگ است (بیش از 8 MB)¦Файл слишком большой (больше 8 МБ)¦文件太大（超过 8 MB）
+Could not read the file¦تعذّرت قراءة الملف¦فایل خوانده نشد¦Не удалось прочитать файл¦无法读取文件
+No configs yet.¦لا توجد إعدادات بعد.¦هنوز کانفیگی نیست.¦Конфигов пока нет.¦还没有配置。
+No configs yet¦لا توجد إعدادات بعد¦هنوز کانفیگی نیست¦Конфигов пока нет¦还没有配置
+Copy a link (vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom) or a WireGuard file and tap 📋,¦انسخ رابطاً (vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom) أو ملف WireGuard واضغط 📋،¦یک لینک (vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom) یا فایل WireGuard را کپی کنید و 📋 را بزنید،¦Скопируйте ссылку (vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom) или файл WireGuard и нажмите 📋,¦复制链接（vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom）或 WireGuard 文件，然后点 📋，
+scan a QR (▦), or add a subscription with ＋.¦أو امسح رمز QR (▦)، أو أضف اشتراكاً بـ ＋.¦یا QR (▦) را اسکن کنید، یا با ＋ اشتراک اضافه کنید.¦отсканируйте QR (▦) или добавьте подписку через ＋.¦或扫描二维码 (▦)，或用 ＋ 添加订阅。
+This subscription is empty. Long press its tab to update it.¦هذا الاشتراك فارغ. اضغط مطولاً على تبويبه لتحديثه.¦این اشتراک خالی است. زبانه‌اش را نگه دارید تا به‌روز شود.¦Подписка пуста. Удерживайте вкладку, чтобы обновить.¦此订阅为空。长按标签页更新。
+Connecting, tap to stop¦جارٍ الاتصال، اضغط للإيقاف¦در حال اتصال، برای توقف بزنید¦Подключение, нажмите для остановки¦正在连接，点按停止
+Disconnect and restore internet¦قطع الاتصال واستعادة الإنترنت¦قطع و برگشت اینترنت¦Отключить и вернуть интернет¦断开并恢复网络
+This server takes only some addresses into the VPN. Everything else goes out directly.¦هذا الخادم يأخذ بعض العناوين فقط إلى VPN. الباقي يخرج مباشرة.¦این سرور فقط بعضی آدرس‌ها را به VPN می‌برد. بقیه مستقیم می‌رود.¦Сервер берёт в VPN только часть адресов. Остальное идёт напрямую.¦此服务器只让部分地址走 VPN，其他直接连接。
+Choose a config first¦اختر إعداداً أولاً¦اول کانفیگ را انتخاب کنید¦Сначала выберите конфиг¦请先选择配置
+No config found (vless, vmess, trojan, ss, hysteria2, wireguard, .ovpn)¦لا يوجد إعداد (vless, vmess, trojan, ss, hysteria2, wireguard, .ovpn)¦کانفیگی پیدا نشد (vless, vmess, trojan, ss, hysteria2, wireguard, .ovpn)¦Конфиг не найден (vless, vmess, trojan, ss, hysteria2, wireguard, .ovpn)¦未找到配置（vless, vmess, trojan, ss, hysteria2, wireguard, .ovpn）
+Imported {0} config(s)¦تم استيراد {0} من الإعدادات¦{0} کانفیگ وارد شد¦Импортировано конфигов: {0}¦已导入 {0} 个配置
+Imported: {0}¦تم الاستيراد: {0}¦وارد شد: {0}¦Импортировано: {0}¦已导入：{0}
+This OpenVPN file needs a username and password¦ملف OpenVPN هذا يحتاج اسم مستخدم وكلمة مرور¦این فایل OpenVPN نام کاربری و رمز می‌خواهد¦Для этого файла OpenVPN нужны имя и пароль¦此 OpenVPN 文件需要用户名和密码
+OpenVPN config¦إعداد OpenVPN¦کانفیگ OpenVPN¦Конфиг OpenVPN¦OpenVPN 配置
+Scan a config or subscription QR¦امسح رمز QR لإعداد أو اشتراك¦QR کانفیگ یا اشتراک را اسکن کنید¦Отсканируйте QR конфига или подписки¦扫描配置或订阅二维码
+Subscription¦اشتراك¦اشتراک¦Подписка¦订阅
+Clipboard¦الحافظة¦کلیپ‌بورد¦Буфер¦剪贴板
+File¦ملف¦فایل¦Файл¦文件
+Choose the protocol¦اختر البروتوكول¦پروتکل را انتخاب کنید¦Выберите протокол¦选择协议
+Name (for example Greencloud)¦الاسم (مثل Greencloud)¦نام (مثلاً Greencloud)¦Имя (например Greencloud)¦名称（例如 Greencloud）
+Subscription link (https://…/sub/…)¦رابط الاشتراك (https://…/sub/…)¦لینک اشتراک (https://…/sub/…)¦Ссылка подписки (https://…/sub/…)¦订阅链接 (https://…/sub/…)
+The link must start with https://¦يجب أن يبدأ الرابط بـ https://¦لینک باید با https:// شروع شود¦Ссылка должна начинаться с https://¦链接必须以 https:// 开头
+Already added: {0}¦مضاف من قبل: {0}¦قبلاً اضافه شده: {0}¦Уже добавлено: {0}¦已添加过：{0}
+{0} is already updating¦{0} قيد التحديث بالفعل¦{0} در حال به‌روزرسانی است¦{0} уже обновляется¦{0} 正在更新
+Updating {0}…¦جارٍ تحديث {0}…¦به‌روزرسانی {0}…¦Обновление {0}…¦正在更新 {0}…
+Updating…¦جارٍ التحديث…¦در حال به‌روزرسانی…¦Обновление…¦正在更新…
+Trust this panel certificate?¦هل تثق بشهادة هذه اللوحة؟¦به گواهی این پنل اعتماد دارید؟¦Доверять сертификату панели?¦信任此面板证书？
+The panel certificate has changed¦تغيّرت شهادة اللوحة¦گواهی پنل عوض شده¦Сертификат панели изменился¦面板证书已更改
+It is not the one you trusted before. This is normal after you renewed it on your panel. If you did not, tap Cancel.¦ليست الشهادة التي وثقت بها من قبل. هذا طبيعي بعد تجديدها في لوحتك. إن لم تجددها فاضغط إلغاء.¦این همان گواهی قبلی نیست. اگر در پنل تمدیدش کرده‌اید طبیعی است. اگر نه، لغو را بزنید.¦Это не тот, которому вы доверяли. После обновления на панели это нормально. Если вы его не меняли, нажмите «Отмена».¦这不是你之前信任的证书。在面板上续期后这是正常的。如果没有续期，请点取消。
+{0} uses a self-signed certificate.¦{0} تستخدم شهادة موقّعة ذاتياً.¦{0} گواهی خودامضا دارد.¦{0} использует самоподписанный сертификат.¦{0} 使用自签名证书。
+SHA-256 fingerprint:¦بصمة SHA-256:¦اثر انگشت SHA-256:¦Отпечаток SHA-256:¦SHA-256 指纹：
+Only trust it if this is your own panel and the fingerprint matches the one on your server. If you trust it, it is pinned: a different certificate later will be refused.¦ثق بها فقط إذا كانت لوحتك وكانت البصمة مطابقة لما في خادمك. إذا وثقت بها ثُبّتت: وأي شهادة أخرى لاحقاً ستُرفض.¦فقط اگر پنل خودتان است و اثر انگشت با سرور یکی است اعتماد کنید. بعد از آن ثابت می‌شود: گواهی دیگر رد خواهد شد.¦Доверяйте, только если это ваша панель и отпечаток совпадает с сервером. Он закрепится: другой сертификат потом будет отклонён.¦只有这是你自己的面板且指纹与服务器一致时才信任。信任后会固定：以后不同的证书会被拒绝。
+Trust and update¦ثق وحدّث¦اعتماد و به‌روزرسانی¦Доверять и обновить¦信任并更新
+Edit subscription¦تعديل الاشتراك¦ویرایش اشتراک¦Изменить подписку¦编辑订阅
+Write a valid subscription link (https://…)¦اكتب رابط اشتراك صحيحاً (https://…)¦لینک اشتراک درست بنویسید (https://…)¦Введите верную ссылку подписки (https://…)¦请填写有效的订阅链接 (https://…)
+Link changed¦تغيّر الرابط¦لینک عوض شد¦Ссылка изменена¦链接已更改
+Update {0} from the new link now? Its configs stay until the update succeeds.¦تحديث {0} من الرابط الجديد الآن؟ تبقى إعداداته حتى ينجح التحديث.¦{0} الان از لینک جدید به‌روز شود؟ کانفیگ‌ها تا موفقیت می‌مانند.¦Обновить {0} по новой ссылке? Конфиги останутся, пока обновление не удастся.¦现在用新链接更新 {0} 吗？更新成功前保留原配置。
+Update now¦حدّث الآن¦همین حالا به‌روز شود¦Обновить сейчас¦立即更新
+Update all¦تحديث الكل¦به‌روزرسانی همه¦Обновить все¦全部更新
+Update¦تحديث¦به‌روزرسانی¦Обновить¦更新
+Already updating¦قيد التحديث بالفعل¦در حال به‌روزرسانی است¦Уже обновляется¦正在更新中
+No subscriptions yet¦لا توجد اشتراكات بعد¦هنوز اشتراکی نیست¦Подписок пока нет¦还没有订阅
+No subscriptions yet.¦لا توجد اشتراكات بعد.¦هنوز اشتراکی نیست.¦Подписок пока нет.¦还没有订阅。
+Tap + to add one.¦اضغط + لإضافة واحد.¦برای افزودن + را بزنید.¦Нажмите +, чтобы добавить.¦点 + 添加。
+Updating all subscriptions…¦جارٍ تحديث كل الاشتراكات…¦به‌روزرسانی همه اشتراک‌ها…¦Обновление всех подписок…¦正在更新所有订阅…
+All {0} updated¦تم تحديث الكل ({0})¦همه به‌روز شد ({0})¦Обновлены все: {0}¦全部 {0} 个已更新
+{0#} updated, failed: {1} (tap its update icon)¦تم تحديث {0}، وفشل: {1} (اضغط أيقونة تحديثه)¦{0} به‌روز شد، ناموفق: {1} (آیکن به‌روزرسانی آن را بزنید)¦Обновлено: {0}, не удалось: {1} (нажмите значок обновления)¦已更新 {0} 个，失败：{1}（点它的更新图标）
+Auto update¦تحديث تلقائي¦به‌روزرسانی خودکار¦Автообновление¦自动更新
+Turn on Auto update subscription in Settings first¦فعّل تحديث الاشتراك تلقائياً من الإعدادات أولاً¦اول در تنظیمات به‌روزرسانی خودکار اشتراک را روشن کنید¦Сначала включите автообновление подписок в Настройках¦请先在设置中开启订阅自动更新
+Updated {0}¦تم التحديث {0}¦به‌روز شد {0}¦Обновлено {0}¦更新于 {0}
+Not updated yet¦لم يُحدَّث بعد¦هنوز به‌روز نشده¦Ещё не обновлялось¦尚未更新
+Unlimited¦غير محدود¦نامحدود¦Без лимита¦不限
+Delete {0} and its configs?¦حذف {0} وإعداداته؟¦{0} و کانفیگ‌هایش حذف شود؟¦Удалить {0} и его конфиги?¦删除 {0} 及其配置？
+The VPN is using one of them now, so it will disconnect.¦يستخدم VPN أحدها الآن، لذلك سينقطع.¦VPN الان یکی از آن‌ها را استفاده می‌کند و قطع می‌شود.¦VPN сейчас использует один из них и отключится.¦VPN 正在使用其中一个，将会断开。
+{0}: {1} config(s)¦{0}: ‏{1} من الإعدادات¦{0}: ‏{1} کانفیگ¦{0}: конфигов {1}¦{0}：{1} 个配置
+{0#} config(s)¦{0} من الإعدادات¦{0} کانفیگ¦Конфигов: {0}¦{0} 个配置
+{0#} configs¦{0} من الإعدادات¦{0} کانفیگ¦Конфигов: {0}¦{0} 个配置
+{0#} config¦{0} من الإعدادات¦{0} کانفیگ¦Конфигов: {0}¦{0} 个配置
+your chosen config is no longer in it, picked the first one¦إعدادك المختار لم يعد فيه، تم اختيار الأول¦کانفیگ انتخابی شما دیگر در آن نیست، اولی انتخاب شد¦выбранного конфига там больше нет, взят первый¦你选的配置已不在其中，已选第一个
+{0}: the panel sent no configs, kept the old ones¦{0}: لم ترسل اللوحة إعدادات، بقيت القديمة¦{0}: پنل کانفیگی نفرستاد، قبلی‌ها ماند¦{0}: панель не прислала конфигов, старые остались¦{0}：面板没有发送配置，已保留旧的
+{0}: the panel sent only {1} config(s), kept the old ones. Tap Update to take the new list now¦{0}: أرسلت اللوحة {1} فقط، بقيت القديمة. اضغط تحديث لأخذ القائمة الجديدة الآن¦{0}: پنل فقط {1} کانفیگ فرستاد، قبلی‌ها ماند. برای فهرست جدید «به‌روزرسانی» را بزنید¦{0}: панель прислала только {1}, старые остались. Нажмите «Обновить», чтобы взять новый список¦{0}：面板只发送了 {1} 个配置，已保留旧的。点更新立即使用新列表
+{0}: subscription was removed, update ignored¦{0}: حُذف الاشتراك، تم تجاهل التحديث¦{0}: اشتراک حذف شده، به‌روزرسانی نادیده گرفته شد¦{0}: подписка удалена, обновление пропущено¦{0}：订阅已删除，忽略更新
+Copy link¦نسخ الرابط¦کپی لینک¦Копировать ссылку¦复制链接
+This config was removed¦تم حذف هذا الإعداد¦این کانفیگ حذف شده¦Этот конфиг удалён¦此配置已删除
+This config was already removed¦تم حذف هذا الإعداد من قبل¦این کانفیگ قبلاً حذف شده¦Этот конфиг уже удалён¦此配置已被删除
+Locked config: it can't be shared from this build¦إعداد مقفل: لا يمكن مشاركته من هذه النسخة¦کانفیگ قفل است: از این نسخه به اشتراک گذاشته نمی‌شود¦Конфиг закрыт: из этой сборки им нельзя поделиться¦配置已锁定：此版本无法分享
+Edit (login, config)¦تعديل (الدخول، الإعداد)¦ویرایش (ورود، کانفیگ)¦Изменить (вход, конфиг)¦编辑（登录、配置）
+Save as .ovpn file¦حفظ كملف ‎.ovpn¦ذخیره به‌صورت فایل ‎.ovpn¦Сохранить как файл .ovpn¦保存为 .ovpn 文件
+Share link¦مشاركة الرابط¦اشتراک لینک¦Поделиться ссылкой¦分享链接
+Show QR¦عرض QR¦نمایش QR¦Показать QR¦显示二维码
+Save to file¦حفظ في ملف¦ذخیره در فایل¦Сохранить в файл¦保存到文件
+Export locked config¦تصدير إعداد مقفل¦خروجی کانفیگ قفل‌شده¦Экспорт закрытого конфига¦导出锁定配置
+Rex Toggle: stop¦‏Rex Toggle: إيقاف¦Rex Toggle: توقف¦Rex Toggle: стоп¦Rex Toggle：停止
+Rex Toggle: connect this¦‏Rex Toggle: اتصل بهذا¦Rex Toggle: اتصال این¦Rex Toggle: подключить этот¦Rex Toggle：连接此配置
+Move up¦تحريك للأعلى¦بالا بردن¦Выше¦上移
+Move down¦تحريك للأسفل¦پایین بردن¦Ниже¦下移
+Move to top¦نقل إلى الأعلى¦بردن به بالا¦В самый верх¦移到顶部
+Config¦إعداد¦کانفیگ¦Конфиг¦配置
+Already at the top¦في الأعلى بالفعل¦همین حالا بالاست¦Уже вверху¦已在顶部
+Already at the bottom¦في الأسفل بالفعل¦همین حالا پایین است¦Уже внизу¦已在底部
+Locked configs can only be created in the original ReX VPN app¦تُنشأ الإعدادات المقفلة فقط في تطبيق ReX VPN الأصلي¦کانفیگ قفل‌شده فقط در برنامه اصلی ReX VPN ساخته می‌شود¦Закрытые конфиги создаются только в оригинальном ReX VPN¦只有原版 ReX VPN 才能创建锁定配置
+Send this to the config owner if your config must be locked to this phone.¦أرسل هذا إلى صاحب الإعداد إذا كان يجب قفله على هذا الهاتف.¦اگر کانفیگ باید به این گوشی قفل شود، این را برای صاحبش بفرستید.¦Отправьте это владельцу, если конфиг нужно привязать к этому телефону.¦如果配置需要锁定到此手机，请把它发给配置所有者。
+NAME¦الاسم¦نام¦ИМЯ¦名称
+LOCKS¦الأقفال¦قفل‌ها¦ОГРАНИЧЕНИЯ¦限制
+Config name¦اسم الإعداد¦نام کانفیگ¦Имя конфига¦配置名称
+Hide server details from normal users — obfuscation, not strong secrecy (always on)¦إخفاء بيانات الخادم عن المستخدم العادي: تمويه وليس سرية قوية (دائماً)¦پنهان کردن اطلاعات سرور از کاربر عادی: مبهم‌سازی است، نه رمز قوی (همیشه روشن)¦Скрыть данные сервера от обычных пользователей: маскировка, а не сильная защита (всегда)¦对普通用户隐藏服务器信息：只是混淆，并非强加密（始终开启）
+Original app only: modded APKs are refused by the check, but a skilled reverse engineer can patch it (always on)¦التطبيق الأصلي فقط: تُرفض النسخ المعدّلة، لكن الخبير يستطيع تجاوز ذلك (دائماً)¦فقط برنامه اصلی: نسخه‌های تغییریافته رد می‌شوند، ولی فرد ماهر می‌تواند دورش بزند (همیشه روشن)¦Только оригинал: изменённые APK отклоняются, но опытный взломщик это обойдёт (всегда)¦仅限原版：改版 APK 会被拒绝，但高手仍可绕过（始终开启）
+Block rooted phones¦حظر الهواتف ذات الروت¦بستن گوشی‌های روت‌شده¦Запретить телефоны с root¦禁止已 root 的手机
+Block packet sniffers (HttpCanary, PCAPdroid…)¦حظر برامج التقاط الحزم (HttpCanary, PCAPdroid…)¦بستن برنامه‌های شنود (HttpCanary, PCAPdroid…)¦Запретить снифферы (HttpCanary, PCAPdroid…)¦禁止抓包工具（HttpCanary, PCAPdroid…）
+Block virtual apps (VMOS, Parallel Space, emulators)¦حظر التطبيقات الافتراضية (VMOS, Parallel Space والمحاكيات)¦بستن برنامه‌های مجازی (VMOS, Parallel Space، شبیه‌ساز)¦Запретить виртуальные среды (VMOS, Parallel Space, эмуляторы)¦禁止虚拟环境（VMOS、Parallel Space、模拟器）
+Hide logs¦إخفاء السجل¦پنهان کردن گزارش¦Скрыть логи¦隐藏日志
+Mobile data only (block Wi-Fi)¦بيانات الهاتف فقط (حظر Wi-Fi)¦فقط اینترنت همراه (بستن وای‌فای)¦Только мобильный интернет (без Wi-Fi)¦仅移动数据（禁止 Wi-Fi）
+Lock to device ID¦قفل على معرّف جهاز¦قفل به شناسه دستگاه¦Привязать к ID устройства¦锁定到设备 ID
+Device ID(s), comma separated¦معرّفات الأجهزة مفصولة بفواصل¦شناسه دستگاه‌ها با ویرگول¦ID устройств через запятую¦设备 ID，用逗号分隔
+Set expiry¦تحديد انتهاء¦تعیین انقضا¦Задать срок¦设置到期
+Days from today¦أيام من اليوم¦روز از امروز¦Дней от сегодня¦从今天起的天数
+Shown to the user when connecting¦يظهر للمستخدم عند الاتصال¦هنگام اتصال به کاربر نشان داده می‌شود¦Показывается при подключении¦连接时显示给用户
+Stops normal users from seeing or copying your server. A skilled reverse engineer can still break it.¦يمنع المستخدم العادي من رؤية خادمك أو نسخه. الخبير ما زال يستطيع كسره.¦کاربر عادی سرور شما را نمی‌بیند و کپی نمی‌کند. فرد ماهر هنوز می‌تواند بشکند.¦Обычный пользователь не увидит и не скопирует сервер. Опытный взломщик всё же сможет.¦普通用户无法看到或复制你的服务器，但高手仍可能破解。
+Create¦إنشاء¦ساختن¦Создать¦创建
+Write the device ID, or untick Lock to device ID¦اكتب معرّف الجهاز، أو ألغِ القفل على الجهاز¦شناسه دستگاه را بنویسید یا تیک قفل دستگاه را بردارید¦Введите ID устройства или снимите привязку¦请填写设备 ID，或取消锁定到设备
+Write the expiry in days (1 or more), or untick Set expiry¦اكتب عدد الأيام (1 أو أكثر)، أو ألغِ تحديد الانتهاء¦انقضا را به روز بنویسید (1 یا بیشتر) یا تیک آن را بردارید¦Введите срок в днях (от 1) или снимите галочку¦请填写到期天数（至少 1），或取消设置到期
+Copy locked link¦نسخ الرابط المقفل¦کپی لینک قفل‌شده¦Копировать закрытую ссылку¦复制锁定链接
+This config is too long for a QR code; copy or save it instead¦هذا الإعداد أطول من رمز QR؛ انسخه أو احفظه¦این کانفیگ برای QR خیلی بلند است؛ کپی یا ذخیره کنید¦Конфиг слишком длинный для QR; скопируйте или сохраните¦此配置太长，无法生成二维码；请复制或保存
+IP + DNS check¦فحص IP + DNS¦بررسی IP + DNS¦Проверка IP + DNS¦IP + DNS 检查
+With OpenVPN this app itself is outside the VPN, so it can not check from here. Open a check page in your browser: that one goes through the VPN.¦مع OpenVPN يكون هذا التطبيق نفسه خارج VPN، فلا يمكنه الفحص من هنا. افتح صفحة فحص في متصفحك: فهو يمر عبر VPN.¦با OpenVPN خود این برنامه بیرون VPN است و از اینجا نمی‌تواند بررسی کند. یک صفحه تست در مرورگر باز کنید: آن از VPN می‌گذرد.¦С OpenVPN само приложение вне VPN и не может проверить отсюда. Откройте страницу проверки в браузере: он идёт через VPN.¦使用 OpenVPN 时本应用不在 VPN 内，无法从这里检查。请在浏览器中打开检测页面：浏览器走 VPN。
+Open browser¦فتح المتصفح¦باز کردن مرورگر¦Открыть браузер¦打开浏览器
+No browser found¦لا يوجد متصفح¦مرورگری پیدا نشد¦Браузер не найден¦未找到浏览器
+Checking IP + DNS…¦جارٍ فحص IP + DNS…¦در حال بررسی IP + DNS…¦Проверка IP + DNS…¦正在检查 IP + DNS…
+The check did not work, so it says nothing about a leak. Try again in a moment.¦لم ينجح الفحص، فلا يدل على تسرّب. حاول بعد قليل.¦بررسی انجام نشد، پس چیزی درباره نشت نمی‌گوید. کمی بعد دوباره امتحان کنید.¦Проверка не удалась и ничего не говорит об утечке. Попробуйте чуть позже.¦检查未成功，不能说明是否泄漏。请稍后再试。
+Kill switch is holding traffic blocked.¦مفتاح الإيقاف يحظر الاتصال.¦قطع اضطراری ترافیک را بسته نگه داشته است.¦Kill switch удерживает трафик заблокированным.¦断网保护正在阻止流量。
+Could not check: {0}¦تعذّر الفحص: {0}¦بررسی نشد: {0}¦Не удалось проверить: {0}¦无法检查：{0}
+DNS servers: {0}¦خوادم DNS: ‏{0}¦سرورهای DNS: ‏{0}¦DNS-серверы: {0}¦DNS 服务器：{0}
+DNS resolver seen as: {0}¦يظهر محلّل DNS كـ: {0}¦ریزالور DNS دیده می‌شود: {0}¦DNS-резолвер виден как: {0}¦看到的 DNS 解析器：{0}
+unknown¦غير معروف¦نامعلوم¦неизвестно¦未知
+No leak detected: websites see your server¦لا يوجد تسرّب: المواقع ترى خادمك¦نشتی نیست: سایت‌ها سرور شما را می‌بینند¦Утечки нет: сайты видят ваш сервер¦未发现泄漏：网站看到的是你的服务器
+No leak detected: websites do not see your own address¦لا يوجد تسرّب: المواقع لا ترى عنوانك¦نشتی نیست: سایت‌ها آدرس خود شما را نمی‌بینند¦Утечки нет: сайты не видят ваш адрес¦未发现泄漏：网站看不到你自己的地址
+Leak detected — {0}¦تم اكتشاف تسرّب: {0}¦نشت پیدا شد: {0}¦Обнаружена утечка: {0}¦发现泄漏：{0}
+Nothing wrong found, but not everything could be checked: {0}¦لم توجد مشكلة، لكن لم يمكن فحص كل شيء: {0}¦مشکلی پیدا نشد، ولی همه چیز بررسی نشد: {0}¦Проблем нет, но проверить удалось не всё: {0}¦未发现问题，但有些无法检查：{0}
+Not protected — VPN is off, this is your real IP/DNS¦غير محمي: VPN متوقف، وهذا عنوانك الحقيقي¦محافظت نشده: VPN خاموش است، این IP/DNS واقعی شماست¦Нет защиты: VPN выключен, это ваши настоящие IP/DNS¦未受保护：VPN 已关闭，这是你真实的 IP/DNS
+websites see your own address {0}¦المواقع ترى عنوانك {0}¦سایت‌ها آدرس خود شما را می‌بینند {0}¦сайты видят ваш адрес {0}¦网站看到你自己的地址 {0}
+the server is in your own network, so both have the same address¦الخادم في شبكتك، لذلك العنوان واحد¦سرور در شبکه خود شماست، پس آدرس یکی است¦сервер в вашей сети, поэтому адрес один¦服务器在你自己的网络中，所以地址相同
+your own address could not be compared¦تعذّرت مقارنة عنوانك¦آدرس خودتان مقایسه نشد¦не удалось сравнить с вашим адресом¦无法与你自己的地址比较
+the IP test got no answer¦لم يصل رد لفحص IP¦تست IP پاسخی نگرفت¦тест IP без ответа¦IP 测试没有响应
+the DNS test got no answer¦لم يصل رد لفحص DNS¦تست DNS پاسخی نگرفت¦тест DNS без ответа¦DNS 测试没有响应
+no DNS resolver reported¦لم يظهر محلّل DNS¦ریزالور DNS گزارش نشد¦DNS-резолвер не указан¦未报告 DNS 解析器
+The list can show another flag: websites do not agree about the country of an address. That is no leak.¦قد تعرض القائمة علماً آخر: المواقع تختلف في تحديد دولة العنوان. هذا ليس تسرّباً.¦فهرست ممکن است پرچم دیگری نشان دهد: سایت‌ها درباره کشور یک آدرس یک‌نظر نیستند. این نشت نیست.¦В списке может быть другой флаг: сайты по-разному определяют страну адреса. Это не утечка.¦列表可能显示另一面国旗：各网站对地址所属国家的判断不同。这不是泄漏。
+(Checked through the VPN tunnel.)¦(تم الفحص عبر نفق VPN.)¦(از داخل تونل VPN بررسی شد.)¦(Проверено через туннель VPN.)¦（通过 VPN 隧道检查。）
+(VPN is off — this is your real connection.)¦(VPN متوقف: هذا اتصالك الحقيقي.)¦(VPN خاموش است: این اتصال واقعی شماست.)¦(VPN выключен: это ваше настоящее соединение.)¦（VPN 已关闭：这是你的真实连接。）
+Could not check¦تعذّر الفحص¦بررسی نشد¦Не удалось проверить¦无法检查
+Only partly checked¦فُحص جزئياً فقط¦فقط بخشی بررسی شد¦Проверено не всё¦仅部分检查
+No leak detected¦لا يوجد تسرّب¦نشتی پیدا نشد¦Утечки нет¦未发现泄漏
+Leak test¦فحص التسرّب¦تست نشت¦Тест утечки¦泄漏测试
+ends today¦ينتهي اليوم¦امروز تمام می‌شود¦заканчивается сегодня¦今天到期
+{0#} days left¦بقي {0} يوم¦{0} روز مانده¦осталось дней: {0}¦剩余 {0} 天
+{0#}d left¦بقي {0} يوم¦{0} روز مانده¦осталось дней: {0}¦剩余 {0} 天
+Ping this config¦فحص هذا الإعداد¦پینگ این کانفیگ¦Пинг этого конфига¦给此配置测速
+Share config¦مشاركة الإعداد¦اشتراک کانفیگ¦Поделиться конфигом¦分享配置
+Locked config info¦معلومات الإعداد المقفل¦اطلاعات کانفیگ قفل‌شده¦О закрытом конфиге¦锁定配置信息
+Delete config¦حذف الإعداد¦حذف کانفیگ¦Удалить конфиг¦删除配置
+Server country unknown¦دولة الخادم غير معروفة¦کشور سرور نامعلوم¦Страна сервера неизвестна¦服务器国家未知
+Delete {0}?¦حذف {0}؟¦{0} حذف شود؟¦Удалить {0}?¦删除 {0}？
+this config¦هذا الإعداد¦این کانفیگ¦этот конфиг¦此配置
+It is from a subscription: it stays deleted when the subscription refreshes.¦هو من اشتراك: يبقى محذوفاً عند تحديث الاشتراك.¦از یک اشتراک است: با به‌روزرسانی هم حذف می‌ماند.¦Он из подписки и останется удалённым после обновления.¦它来自订阅：订阅刷新后仍保持删除。
+Already connected¦متصل بالفعل¦همین حالا وصل است¦Уже подключено¦已连接
+Already connecting¦جارٍ الاتصال بالفعل¦در حال اتصال است¦Уже подключается¦正在连接中
+Switching to {0}¦التبديل إلى {0}¦تعویض به {0}¦Переключение на {0}¦正在切换到 {0}
+Connecting {0}¦الاتصال بـ {0}¦اتصال {0}¦Подключение {0}¦正在连接 {0}
+Unknown link¦رابط غير معروف¦لینک ناشناخته¦Неизвестная ссылка¦未知链接
+Locked config¦إعداد مقفل¦کانفیگ قفل‌شده¦Закрытый конфиг¦锁定配置
+locked config¦إعداد مقفل¦کانفیگ قفل‌شده¦закрытый конфиг¦锁定配置
+Server message: {0}¦رسالة الخادم: {0}¦پیام سرور: {0}¦Сообщение сервера: {0}¦服务器消息：{0}
+Proxy tethering¦مشاركة البروكسي¦اشتراک پروکسی¦Раздача через прокси¦代理共享
+Proxy copied¦تم نسخ البروكسي¦پروکسی کپی شد¦Прокси скопирован¦代理已复制
+For¦لأجل¦برای¦Для¦用于
+It goes to¦يذهب إلى¦می‌رود به¦Куда идёт¦发往
+HTTP proxy¦بروكسي HTTP¦پروکسی HTTP¦HTTP-прокси¦HTTP 代理
+The proxy gets this and opens the way to your server.¦يستلمه البروكسي ويفتح الطريق إلى خادمك.¦پروکسی این را می‌گیرد و راه سرور شما را باز می‌کند.¦Прокси получает это и открывает путь к вашему серверу.¦代理收到它并打开通往你服务器的通道。
+Port 80 in the config: the payload goes out before TLS, so 443 does not work with a CDN. The address is your own domain, switched on (orange cloud) at Cloudflare or another CDN, and the path is /v2. A CDN config with WebSocket, gRPC or XHTTP needs no payload.¦المنفذ 80 في الإعداد: يخرج البايلود قبل TLS، لذلك لا يعمل 443 مع CDN. العنوان هو نطاقك المفعّل (السحابة البرتقالية) في Cloudflare أو CDN آخر، والمسار /v2. إعداد CDN بـ WebSocket أو gRPC أو XHTTP لا يحتاج بايلود.¦در کانفیگ پورت 80: پیلود پیش از TLS می‌رود، پس 443 با CDN کار نمی‌کند. آدرس، دامنه خودتان است که در Cloudflare یا CDN دیگر روشن است (ابر نارنجی) و مسیر /v2 است. کانفیگ CDN با WebSocket، gRPC یا XHTTP پیلود نمی‌خواهد.¦Порт 80 в конфиге: payload идёт до TLS, поэтому 443 с CDN не работает. Адрес это ваш домен, включённый (оранжевое облако) в Cloudflare или другом CDN, путь /v2. Конфигу CDN с WebSocket, gRPC или XHTTP payload не нужен.¦配置中用 80 端口：载荷在 TLS 之前发出，所以 443 不能配合 CDN。地址是你自己在 Cloudflare 或其他 CDN 开启（橙色云）的域名，路径为 /v2。使用 WebSocket、gRPC 或 XHTTP 的 CDN 配置不需要载荷。
+Your own domain, switched on (orange cloud) at Cloudflare or another CDN. The address in the config is that domain; port 80, or 443 with TLS and SNI = your domain.¦نطاقك المفعّل (السحابة البرتقالية) في Cloudflare أو CDN آخر. العنوان في الإعداد هو هذا النطاق؛ المنفذ 80، أو 443 مع TLS و SNI = نطاقك.¦دامنه خودتان که در Cloudflare یا CDN دیگر روشن است (ابر نارنجی). آدرس کانفیگ همان دامنه است؛ پورت 80، یا 443 با TLS و SNI = دامنه شما.¦Ваш домен, включённый (оранжевое облако) в Cloudflare или другом CDN. Адрес в конфиге это он; порт 80 или 443 с TLS и SNI = ваш домен.¦你自己在 Cloudflare 或其他 CDN 开启（橙色云）的域名。配置中的地址就是该域名；端口 80，或 443 加 TLS 且 SNI = 你的域名。
+For VLESS and Trojan on a server that takes payloads, with the path /v2. A normal V2Ray server closes the connection on a payload.¦لـ VLESS و Trojan على خادم يقبل البايلود، بالمسار /v2. خادم V2Ray العادي يغلق الاتصال عند البايلود.¦برای VLESS و Trojan روی سروری که پیلود می‌گیرد، با مسیر /v2. سرور معمولی V2Ray با پیلود اتصال را می‌بندد.¦Для VLESS и Trojan на сервере, который принимает payload, с путём /v2. Обычный сервер V2Ray закрывает соединение.¦用于支持载荷的服务器上的 VLESS 和 Trojan，路径 /v2。普通 V2Ray 服务器收到载荷会断开。
+For a server with a WebSocket or payload program (your panel's SSH WS and OpenVPN WS have it).¦لخادم فيه برنامج WebSocket أو بايلود (موجود في SSH WS و OpenVPN WS بلوحتك).¦برای سروری با برنامه WebSocket یا پیلود (SSH WS و OpenVPN WS پنل شما دارند).¦Для сервера с программой WebSocket или payload (есть в SSH WS и OpenVPN WS вашей панели).¦用于带 WebSocket 或载荷程序的服务器（面板的 SSH WS 和 OpenVPN WS 已有）。
+Host (empty = address)¦Host (فارغ = العنوان)¦Host (خالی = آدرس)¦Host (пусто = адрес)¦Host（空 = 地址）
+Sent in parts¦الإرسال على أجزاء¦ارسال بخش‌بخش¦Отправка частями¦分段发送
+Two parts¦جزءان¦دو بخش¦Две части¦两段
+At once¦مباشرة¦یک‌باره¦Сразу¦立即
+After 1 s¦بعد 1 ث¦بعد از 1 ث¦Через 1 с¦1 秒后
+In it¦المحتوى¦محتوا¦Содержимое¦内容
+Keep alive¦إبقاء الاتصال¦زنده نگه‌دار¦Keep alive¦保持连接
+User agent¦اسم المتصفح¦نام مرورگر¦User agent¦浏览器标识
+Full address¦عنوان كامل¦آدرس کامل¦Полный адрес¦完整地址
+Panel proxy¦بروكسي اللوحة¦پروکسی پنل¦Прокси панели¦面板代理
+2 requests¦طلبان¦2 درخواست¦2 запроса¦2 个请求
+First a test page that Cloudflare answers itself, then the real request on the same connection. Both on your own domain. Only for Cloudflare.¦أولاً صفحة اختبار يجيب عنها Cloudflare نفسه، ثم الطلب الحقيقي على الاتصال نفسه. كلاهما على نطاقك. لـ Cloudflare فقط.¦اول صفحه تستی که خود Cloudflare جواب می‌دهد، بعد درخواست واقعی روی همان اتصال. هر دو روی دامنه شما. فقط برای Cloudflare.¦Сначала тестовая страница, на которую отвечает сам Cloudflare, потом настоящий запрос по тому же соединению. Оба на вашем домене. Только для Cloudflare.¦先请求由 Cloudflare 自己响应的测试页，再在同一连接上发真正的请求。都用你自己的域名。仅限 Cloudflare。
+Own headers (one on each line, may be empty)¦ترويسات خاصة (واحدة في كل سطر، يمكن تركها فارغة)¦هدرهای دلخواه (هر خط یکی، می‌تواند خالی باشد)¦Свои заголовки (по одному в строке, можно пусто)¦自定义头部（每行一个，可留空）
+This config has no TLS: the proxy sees which server you use.¦هذا الإعداد بلا TLS: يرى البروكسي الخادم الذي تستخدمه.¦این کانفیگ TLS ندارد: پروکسی می‌بیند از کدام سرور استفاده می‌کنید.¦В конфиге нет TLS: прокси видит ваш сервер.¦此配置没有 TLS：代理能看到你用的服务器。
+This config has no TLS: the proxy can read your UUID / password and everything you open, in the test too.¦هذا الإعداد بلا TLS: يستطيع البروكسي قراءة UUID أو كلمة المرور وكل ما تفتحه، حتى في الاختبار.¦این کانفیگ TLS ندارد: پروکسی می‌تواند UUID یا رمز و هر چه باز می‌کنید را بخواند، در تست هم.¦В конфиге нет TLS: прокси может прочитать UUID / пароль и всё, что вы открываете, в тесте тоже.¦此配置没有 TLS：代理能读到你的 UUID / 密码和你打开的一切，测试时也一样。
+Your payload¦البايلود الخاص بك¦پیلود شما¦Ваш payload¦你的载荷
+What goes out¦ما يُرسل¦آنچه فرستاده می‌شود¦Что отправится¦实际发送
+Test with: {0}¦اختبار مع: {0}¦تست با: {0}¦Тест с: {0}¦测试：{0}
+Testing…¦جارٍ الاختبار…¦در حال تست…¦Проверка…¦测试中…
+Test again¦اختبار مرة أخرى¦تست دوباره¦Ещё раз¦再次测试
+Test¦اختبار¦تست¦Тест¦测试
+Use in my config¦استخدام في إعدادي¦استفاده در کانفیگ من¦Взять в мой конфиг¦用于我的配置
+The test goes out directly, not through a running VPN: the proxy sees your real IP.¦يخرج الاختبار مباشرة وليس عبر VPN العامل: يرى البروكسي عنوانك الحقيقي.¦تست مستقیم می‌رود، نه از VPN روشن: پروکسی IP واقعی شما را می‌بیند.¦Тест идёт напрямую, не через VPN: прокси видит ваш настоящий IP.¦测试直接发出，不经过正在运行的 VPN：代理会看到你的真实 IP。
+The test goes out directly, not through a running VPN: the server sees your real IP.¦يخرج الاختبار مباشرة وليس عبر VPN العامل: يرى الخادم عنوانك الحقيقي.¦تست مستقیم می‌رود، نه از VPN روشن: سرور IP واقعی شما را می‌بیند.¦Тест идёт напрямую, не через VPN: сервер видит ваш настоящий IP.¦测试直接发出，不经过正在运行的 VPN：服务器会看到你的真实 IP。
+Choose an SSH config on the main screen, then you can test it and put it in from here.¦اختر إعداد SSH من الشاشة الرئيسية، ثم يمكنك اختباره ووضعه من هنا.¦در صفحه اصلی یک کانفیگ SSH انتخاب کنید، بعد از اینجا تست و وارد کنید.¦Выберите конфиг SSH на главном экране, тогда отсюда можно проверить и вставить.¦在主屏幕选择一个 SSH 配置，就可以从这里测试并填入。
+Choose a VLESS, VMess or Trojan config on the main screen, then you can test it and put it in from here.¦اختر إعداد VLESS أو VMess أو Trojan من الشاشة الرئيسية، ثم يمكنك اختباره ووضعه من هنا.¦در صفحه اصلی یک کانفیگ VLESS، VMess یا Trojan انتخاب کنید، بعد از اینجا تست و وارد کنید.¦Выберите конфиг VLESS, VMess или Trojan на главном экране, тогда отсюда можно проверить и вставить.¦在主屏幕选择一个 VLESS、VMess 或 Trojan 配置，就可以从这里测试并填入。
+Choose an OpenVPN WebSocket config on the main screen, then you can put it in from here.¦اختر إعداد OpenVPN WebSocket من الشاشة الرئيسية، ثم يمكنك وضعه من هنا.¦در صفحه اصلی یک کانفیگ OpenVPN WebSocket انتخاب کنید، بعد از اینجا وارد کنید.¦Выберите конфиг OpenVPN WebSocket на главном экране, тогда его можно вставить отсюда.¦在主屏幕选择一个 OpenVPN WebSocket 配置，就可以从这里填入。
+Write the HTTP proxy first, like host:port¦اكتب بروكسي HTTP أولاً، مثل host:port¦اول پروکسی HTTP را بنویسید، مثل host:port¦Сначала введите HTTP-прокси, как host:port¦请先填写 HTTP 代理，例如 host:port
+Write the proxy like host:port or user:pass@host:port¦اكتب البروكسي مثل host:port أو user:pass@host:port¦پروکسی را مثل host:port یا user:pass@host:port بنویسید¦Введите прокси как host:port или user:pass@host:port¦请按 host:port 或 user:pass@host:port 填写代理
+Write the proxy like host:port¦اكتب البروكسي مثل host:port¦پروکسی را مثل host:port بنویسید¦Введите прокси как host:port¦请按 host:port 填写代理
+It works · {0} ms. A website answered through it.¦يعمل · {0} ms. أجاب موقع من خلاله.¦کار می‌کند · {0} ms. یک سایت از آن جواب داد.¦Работает · {0} мс. Сайт ответил через него.¦可用 · {0} ms。已有网站通过它响应。
+It does not work: {0}¦لا يعمل: {0}¦کار نمی‌کند: {0}¦Не работает: {0}¦不可用：{0}
+Check the login of the proxy.¦تحقق من دخول البروكسي.¦ورود پروکسی را بررسی کنید.¦Проверьте вход прокси.¦请检查代理的登录信息。
+The proxy does not allow your server's port. Is it the ReXUI panel's own proxy? Then switch Panel proxy on.¦لا يسمح البروكسي بمنفذ خادمك. هل هو بروكسي لوحة ReXUI؟ إذن فعّل بروكسي اللوحة.¦پروکسی پورت سرور شما را اجازه نمی‌دهد. پروکسی خود پنل ReXUI است؟ پس «پروکسی پنل» را روشن کنید.¦Прокси не разрешает порт вашего сервера. Это прокси самой панели ReXUI? Тогда включите «Прокси панели».¦代理不允许你的服务器端口。是 ReXUI 面板自带的代理吗？请开启“面板代理”。
+The proxy does not allow your server's port.¦لا يسمح البروكسي بمنفذ خادمك.¦پروکسی پورت سرور شما را اجازه نمی‌دهد.¦Прокси не разрешает порт вашего сервера.¦代理不允许你的服务器端口。
+The server or CDN refuses this request: check host and path.¦يرفض الخادم أو CDN هذا الطلب: تحقق من المضيف والمسار.¦سرور یا CDN این درخواست را رد می‌کند: هاست و مسیر را بررسی کنید.¦Сервер или CDN отклоняет запрос: проверьте хост и путь.¦服务器或 CDN 拒绝此请求：请检查主机和路径。
+The other side does not understand it. Try fewer headers, or WS key.¦الطرف الآخر لا يفهمه. جرّب ترويسات أقل أو WS key.¦طرف مقابل آن را نمی‌فهمد. هدر کمتر یا WS key را امتحان کنید.¦Другая сторона его не понимает. Уберите заголовки или включите WS key.¦对方无法识别。请减少头部，或加上 WS key。
+The path is not the one of your server.¦المسار ليس مسار خادمك.¦مسیر، مسیر سرور شما نیست.¦Путь не тот, что на сервере.¦路径与你的服务器不符。
+The CDN does not reach your server: check the port and that the server runs.¦لا يصل CDN إلى خادمك: تحقق من المنفذ وأن الخادم يعمل.¦CDN به سرور شما نمی‌رسد: پورت و روشن بودن سرور را بررسی کنید.¦CDN не достаёт до сервера: проверьте порт и работу сервера.¦CDN 无法到达你的服务器：请检查端口以及服务器是否运行。
+Check the proxy's address, and that it allows your server's port.¦تحقق من عنوان البروكسي وأنه يسمح بمنفذ خادمك.¦آدرس پروکسی را بررسی کنید و اینکه پورت سرور را اجازه می‌دهد.¦Проверьте адрес прокси и что он разрешает порт сервера.¦请检查代理地址，以及它是否允许你的服务器端口。
+Is there a program for payloads on this port of your server?¦هل يوجد برنامج بايلود على هذا المنفذ في خادمك؟¦آیا روی این پورت سرور برنامه پیلود هست؟¦Есть ли на этом порту сервера программа для payload?¦服务器的这个端口上有载荷程序吗？
+The HTTP proxy of this config is taken out: this payload is for the server¦أُزيل بروكسي HTTP من هذا الإعداد: هذا البايلود للخادم¦پروکسی HTTP این کانفیگ برداشته شد: این پیلود برای سرور است¦HTTP-прокси убран из конфига: этот payload для сервера¦已移除此配置的 HTTP 代理：该载荷是发给服务器的
+Payload copied¦تم نسخ البايلود¦پیلود کپی شد¦Payload скопирован¦已复制载荷
+Pull down the quick panel, tap the pencil (edit) and drag "ReX VPN" up¦اسحب اللوحة السريعة واضغط القلم (تعديل) واسحب "ReX VPN" للأعلى¦پنل سریع را پایین بکشید، مداد (ویرایش) را بزنید و "ReX VPN" را بالا ببرید¦Откройте шторку, нажмите карандаш и перетащите «ReX VPN» вверх¦下拉快捷面板，点铅笔（编辑），把“ReX VPN”拖上去
+Already in the quick panel¦موجود في اللوحة السريعة¦از قبل در پنل سریع است¦Уже в шторке¦已在快捷面板中
+Added to the quick panel¦أُضيف إلى اللوحة السريعة¦به پنل سریع اضافه شد¦Добавлено в шторку¦已添加到快捷面板
+Not added¦لم يُضف¦اضافه نشد¦Не добавлено¦未添加
+No config yet¦لا يوجد إعداد بعد¦هنوز کانفیگی نیست¦Конфига пока нет¦还没有配置
+Write a link that starts with https://¦اكتب رابطاً يبدأ بـ https://¦لینکی بنویسید که با https:// شروع شود¦Введите ссылку, начинающуюся с https://¦请填写以 https:// 开头的链接
+Write an IP address, like 1.1.1.1¦اكتب عنوان IP مثل 1.1.1.1¦یک آدرس IP بنویسید، مثل 1.1.1.1¦Введите IP-адрес, напр. 1.1.1.1¦请填写 IP 地址，例如 1.1.1.1
+Write a number¦اكتب رقماً¦یک عدد بنویسید¦Введите число¦请填写数字
+Must be {0} to {1}¦يجب أن يكون من {0} إلى {1}¦باید {0} تا {1} باشد¦От {0} до {1}¦必须是 {0} 到 {1}
+Must be {0}–{1}¦يجب أن يكون من {0} إلى {1}¦باید {0} تا {1} باشد¦От {0} до {1}¦必须是 {0}–{1}
+Connected? Tap Apply on the bar at the bottom to use the changes.¦متصل؟ اضغط تطبيق في الشريط بالأسفل لتفعيل التغييرات.¦وصل هستید؟ برای اعمال تغییرات «اعمال» را در نوار پایین بزنید.¦Подключены? Нажмите «Применить» внизу, чтобы изменения заработали.¦已连接？点底部的“应用”使更改生效。
+Connected? Tap Apply on the bar at the bottom after a change. Works while the VPN is connected.¦متصل؟ اضغط تطبيق في الشريط بالأسفل بعد أي تغيير. يعمل أثناء اتصال VPN.¦وصل هستید؟ بعد از تغییر «اعمال» را در نوار پایین بزنید. فقط هنگام اتصال VPN کار می‌کند.¦Подключены? После изменения нажмите «Применить» внизу. Работает при включённом VPN.¦已连接？更改后点底部的“应用”。VPN 连接时有效。
+Block¦حظر¦بستن¦Блокировка¦屏蔽
+Block ads¦حظر الإعلانات¦بستن تبلیغات¦Блокировать рекламу¦屏蔽广告
+Ad and tracker sites, on the phone. Downloads the ad list once (~2 MB)¦مواقع الإعلانات والتتبع، على الهاتف. تُنزَّل القائمة مرة واحدة (~2 MB)¦سایت‌های تبلیغ و ردیاب، روی گوشی. فهرست یک بار دانلود می‌شود (~2 MB)¦Реклама и трекеры, прямо на телефоне. Список скачивается один раз (~2 МБ)¦广告和跟踪网站，在手机上屏蔽。广告列表只下载一次（约 2 MB）
+Ad and tracker sites, on the phone¦مواقع الإعلانات والتتبع، على الهاتف¦سایت‌های تبلیغ و ردیاب، روی گوشی¦Реклама и трекеры, прямо на телефоне¦广告和跟踪网站，在手机上屏蔽
+Downloading the ad list…¦جارٍ تنزيل قائمة الإعلانات…¦دانلود فهرست تبلیغات…¦Загрузка списка рекламы…¦正在下载广告列表…
+Download failed: {0}¦فشل التنزيل: {0}¦دانلود نشد: {0}¦Не удалось скачать: {0}¦下载失败：{0}
+Block torrent¦حظر التورنت¦بستن تورنت¦Блокировать торренты¦屏蔽种子下载
+Torrent downloads (TCP) are blocked. Games are not affected¦يُحظر تنزيل التورنت (TCP). لا تتأثر الألعاب¦دانلود تورنت (TCP) بسته می‌شود. بازی‌ها تغییری نمی‌کنند¦Торренты (TCP) блокируются. На игры не влияет¦屏蔽种子下载（TCP）。不影响游戏
+Block these sites¦احظر هذه المواقع¦این سایت‌ها بسته شود¦Блокировать эти сайты¦屏蔽这些网站
+Straight out (not through the VPN)¦مباشرة (ليس عبر VPN)¦مستقیم (نه از VPN)¦Напрямую (не через VPN)¦直连（不走 VPN）
+Saudi sites direct¦المواقع السعودية مباشرة¦سایت‌های عربستان مستقیم¦Саудовские сайты напрямую¦沙特网站直连
+All .sa sites and bank apps go out directly: faster, no VPN warnings¦كل مواقع ‎.sa وتطبيقات البنوك تخرج مباشرة: أسرع وبلا تحذيرات VPN¦همه سایت‌های ‎.sa و برنامه‌های بانکی مستقیم می‌روند: سریع‌تر، بدون هشدار VPN¦Все сайты .sa и банки идут напрямую: быстрее, без предупреждений о VPN¦所有 .sa 网站和银行应用直连：更快，没有 VPN 警告
+Pakistan sites direct¦المواقع الباكستانية مباشرة¦سایت‌های پاکستان مستقیم¦Пакистанские сайты напрямую¦巴基斯坦网站直连
+All .pk sites go out directly¦كل مواقع ‎.pk تخرج مباشرة¦همه سایت‌های ‎.pk مستقیم می‌روند¦Все сайты .pk идут напрямую¦所有 .pk 网站直连
+Direct sites¦مواقع مباشرة¦سایت‌های مستقیم¦Сайты напрямую¦直连网站
+Always through the VPN¦دائماً عبر VPN¦همیشه از VPN¦Всегда через VPN¦始终走 VPN
+Wins over the rules above, e.g. a .sa site you want through the VPN¦يتقدم على القواعد أعلاه، مثل موقع ‎.sa تريده عبر VPN¦از قوانین بالا مهم‌تر است، مثلاً سایت ‎.sa که می‌خواهید از VPN برود¦Важнее правил выше, напр. сайт .sa, который нужен через VPN¦优先于上面的规则，例如你想走 VPN 的 .sa 网站
+Lists¦القوائم¦فهرست‌ها¦Списки¦列表
+Update the ad list¦تحديث قائمة الإعلانات¦به‌روزرسانی فهرست تبلیغات¦Обновить список рекламы¦更新广告列表
+Download the newest list¦تنزيل أحدث قائمة¦دانلود جدیدترین فهرست¦Скачать новый список¦下载最新列表
+Downloading…¦جارٍ التنزيل…¦در حال دانلود…¦Загрузка…¦正在下载…
+Downloading…  {0}%¦جارٍ التنزيل…  {0}%¦در حال دانلود…  {0}%¦Загрузка…  {0}%¦正在下载…  {0}%
+Ad list updated¦تم تحديث قائمة الإعلانات¦فهرست تبلیغات به‌روز شد¦Список рекламы обновлён¦广告列表已更新
+Advanced: geosite:…, full:…, regexp:… and IP ranges work too.¦متقدم: يعمل أيضاً geosite:… و full:… و regexp:… ونطاقات IP.¦پیشرفته: geosite:…، full:…، regexp:… و بازه IP هم کار می‌کند.¦Дополнительно: работают и geosite:…, full:…, regexp:… и диапазоны IP.¦高级：也支持 geosite:…、full:…、regexp:… 和 IP 段。
+Loading apps…¦جارٍ تحميل التطبيقات…¦بارگذاری برنامه‌ها…¦Загрузка приложений…¦正在加载应用…
+Search apps¦بحث عن التطبيقات¦جستجوی برنامه¦Поиск приложений¦搜索应用
+Choose apps¦اختر التطبيقات¦انتخاب برنامه‌ها¦Выбрать приложения¦选择应用
+Per-app mode¦وضع التطبيقات¦حالت برنامه‌ها¦Режим по приложениям¦分应用模式
+Per-app proxy¦بروكسي لكل تطبيق¦پروکسی هر برنامه¦Прокси по приложениям¦分应用代理
+All apps use the VPN¦كل التطبيقات تستخدم VPN¦همه برنامه‌ها از VPN استفاده می‌کنند¦Все приложения через VPN¦所有应用使用 VPN
+Only selected apps use the VPN¦التطبيقات المختارة فقط تستخدم VPN¦فقط برنامه‌های انتخابی از VPN استفاده می‌کنند¦Только выбранные через VPN¦仅所选应用使用 VPN
+Selected apps skip the VPN¦التطبيقات المختارة تتخطى VPN¦برنامه‌های انتخابی از VPN نمی‌روند¦Выбранные идут мимо VPN¦所选应用不走 VPN
+Only¦فقط¦فقط¦Только¦仅
+Skip¦تخطي¦رد کردن¦Мимо¦跳过
+Off (all apps)¦إيقاف (كل التطبيقات)¦خاموش (همه برنامه‌ها)¦Выкл (все приложения)¦关（所有应用）
+Only selected apps¦التطبيقات المختارة فقط¦فقط برنامه‌های انتخابی¦Только выбранные¦仅所选应用
+Bypass selected apps¦استثناء التطبيقات المختارة¦رد کردن برنامه‌های انتخابی¦Мимо выбранных¦绕过所选应用
+None selected¦لم يُختر شيء¦چیزی انتخاب نشده¦Не выбрано¦未选择
+{0#} selected¦تم اختيار {0}¦{0} انتخاب شده¦Выбрано: {0}¦已选 {0} 个
+Apps on the list¦التطبيقات في القائمة¦برنامه‌های فهرست¦Приложения в списке¦列表中的应用
+Connect on start¦الاتصال عند التشغيل¦اتصال هنگام روشن شدن¦Подключать при запуске¦开机连接
+Connect when the phone starts (after an app update only if it was connected)¦الاتصال عند تشغيل الهاتف (بعد تحديث التطبيق فقط إن كان متصلاً)¦اتصال هنگام روشن شدن گوشی (بعد از به‌روزرسانی فقط اگر وصل بود)¦Подключаться при включении телефона (после обновления, только если было подключено)¦手机启动时连接（应用更新后仅在之前已连接时）
+Low ping: short queues, Wi-Fi stays awake, Mux and Fragment off, MTU 1400, live ping¦بنج منخفض: طوابير قصيرة، Wi-Fi نشط، إيقاف Mux و Fragment، ‏MTU 1400، بنج مباشر¦پینگ کم: صف کوتاه، وای‌فای بیدار، Mux و Fragment خاموش، MTU 1400، پینگ زنده¦Низкий пинг: короткие очереди, Wi-Fi не спит, Mux и Fragment выключены, MTU 1400, живой пинг¦低延迟：短队列、Wi-Fi 保持唤醒、关闭 Mux 和 Fragment、MTU 1400、实时延迟
+Auto reconnect¦إعادة الاتصال تلقائياً¦اتصال دوباره خودکار¦Автопереподключение¦自动重连
+After an error or a network change, or when the server stops answering. A connection that worked is never given up¦بعد خطأ أو تغيّر الشبكة أو عند توقف الخادم عن الرد. لا يُترك اتصال كان يعمل¦بعد از خطا، تغییر شبکه یا پاسخ ندادن سرور. اتصالی که کار کرده رها نمی‌شود¦После ошибки, смены сети или если сервер молчит. Рабочее соединение не бросается¦出错、网络变化或服务器无响应后重连。曾成功的连接不会放弃
+Reconnect tries¦محاولات إعادة الاتصال¦تعداد تلاش¦Попытки подключения¦重连次数
+Only when a server never answered¦فقط عندما لا يرد الخادم أبداً¦فقط وقتی سرور هرگز پاسخ نداده¦Только если сервер ни разу не ответил¦仅当服务器从未响应时
+Wait between tries¦الانتظار بين المحاولات¦فاصله بین تلاش‌ها¦Пауза между попытками¦重试间隔
+Time before the next try¦الوقت قبل المحاولة التالية¦زمان تا تلاش بعدی¦Время до следующей попытки¦下次重试前的时间
+The VPN does not drop with the screen off. Turn off to save battery¦لا ينقطع VPN مع إطفاء الشاشة. أوقفه لتوفير البطارية¦با خاموش شدن صفحه VPN قطع نمی‌شود. برای صرفه‌جویی باتری خاموش کنید¦VPN не отключается с погасшим экраном. Выключите для экономии батареи¦熄屏时 VPN 不断开。关闭可省电
+Battery optimization¦تحسين البطارية¦بهینه‌سازی باتری¦Оптимизация батареи¦电池优化
+The phone lets the VPN run while it is locked¦يسمح الهاتف لـ VPN بالعمل وهو مقفل¦گوشی اجازه می‌دهد VPN در حالت قفل کار کند¦Телефон разрешает VPN работать в блокировке¦手机允许 VPN 在锁屏时运行
+The phone may stop the VPN when it is locked. Tap to allow¦قد يوقف الهاتف VPN وهو مقفل. اضغط للسماح¦گوشی ممکن است در حالت قفل VPN را ببندد. برای اجازه بزنید¦Телефон может остановить VPN в блокировке. Нажмите, чтобы разрешить¦锁屏时手机可能停止 VPN。点按允许
+Always-on VPN¦‏VPN دائم التشغيل¦VPN همیشه روشن¦Постоянный VPN¦始终开启的 VPN
+Android setting: keep the VPN on, block without VPN¦إعداد أندرويد: إبقاء VPN يعمل والحظر بدونه¦تنظیم اندروید: VPN همیشه روشن، بستن بدون VPN¦Настройка Android: VPN всегда включён, без него блокировать¦安卓设置：保持 VPN 开启，无 VPN 时阻止
+Quick toggle¦زر سريع¦دکمه سریع¦Быстрая кнопка¦快捷开关
+Add ReX VPN to the quick settings panel¦إضافة ReX VPN إلى اللوحة السريعة¦افزودن ReX VPN به پنل سریع¦Добавить ReX VPN в шторку¦把 ReX VPN 添加到快捷设置面板
+Apps and routing¦التطبيقات والتوجيه¦برنامه‌ها و مسیریابی¦Приложения и маршруты¦应用和路由
+Bypass LAN¦تجاوز الشبكة المحلية¦رد کردن شبکه محلی¦Мимо локальной сети¦绕过局域网
+Reach your router, printer and camera directly¦الوصول إلى الراوتر والطابعة والكاميرا مباشرة¦دسترسی مستقیم به مودم، چاپگر و دوربین¦Роутер, принтер и камера напрямую¦直接访问路由器、打印机和摄像头
+Enable IPv6¦تفعيل IPv6¦روشن کردن IPv6¦Включить IPv6¦启用 IPv6
+Your server must support it. Off = IPv6 is blocked inside the VPN, never leaked¦يجب أن يدعمه خادمك. إيقاف = يُحظر IPv6 داخل VPN ولا يتسرّب¦سرور باید پشتیبانی کند. خاموش = IPv6 داخل VPN بسته است و نشت نمی‌کند¦Сервер должен его поддерживать. Выкл = IPv6 заблокирован внутри VPN, утечки нет¦服务器必须支持。关 = IPv6 在 VPN 内被阻止，不会泄漏
+Block QUIC (UDP 443)¦حظر QUIC (UDP 443)¦بستن QUIC (UDP 443)¦Блокировать QUIC (UDP 443)¦屏蔽 QUIC (UDP 443)
+Apps fall back to TCP: often faster on SSH and DNS tunnels¦تعود التطبيقات إلى TCP: أسرع غالباً على أنفاق SSH و DNS¦برنامه‌ها به TCP برمی‌گردند: اغلب روی SSH و DNS سریع‌تر¦Приложения перейдут на TCP: часто быстрее через SSH и DNS¦应用回退到 TCP：在 SSH 和 DNS 隧道上通常更快
+Domain strategy¦استراتيجية النطاقات¦روش دامنه¦Стратегия доменов¦域名策略
+How names are matched¦كيفية مطابقة الأسماء¦روش تطبیق نام‌ها¦Как сопоставляются имена¦域名匹配方式
+Hotspot sharing¦المشاركة عبر نقطة الاتصال¦اشتراک هات‌اسپات¦Раздача через точку доступа¦热点共享
+Devices on your hotspot use this phone's VPN through its proxy¦الأجهزة على نقطة اتصالك تستخدم VPN هذا الهاتف عبر البروكسي¦دستگاه‌های هات‌اسپات از VPN این گوشی با پروکسی استفاده می‌کنند¦Устройства вашей точки доступа идут через VPN телефона по прокси¦热点上的设备通过代理使用本机的 VPN
+SOCKS5 port¦منفذ SOCKS5¦پورت SOCKS5¦Порт SOCKS5¦SOCKS5 端口
+For apps with SOCKS5¦للتطبيقات التي تدعم SOCKS5¦برای برنامه‌های دارای SOCKS5¦Для приложений с SOCKS5¦用于支持 SOCKS5 的应用
+HTTP proxy port¦منفذ بروكسي HTTP¦پورت پروکسی HTTP¦Порт HTTP-прокси¦HTTP 代理端口
+For Wi-Fi proxy settings¦لإعدادات بروكسي Wi-Fi¦برای تنظیم پروکسی وای‌فای¦Для настроек прокси Wi-Fi¦用于 Wi-Fi 代理设置
+Turn on the hotspot¦شغّل نقطة الاتصال¦هات‌اسپات را روشن کنید¦Включите точку доступа¦打开热点
+No hotspot / Wi-Fi address found yet (tap to check again)¦لم يوجد عنوان بعد (اضغط للفحص مجدداً)¦هنوز آدرسی پیدا نشد (برای بررسی دوباره بزنید)¦Адрес точки доступа / Wi-Fi не найден (нажмите ещё раз)¦尚未找到热点 / Wi-Fi 地址（点按重新检查）
+Ports moved¦تغيّرت المنافذ¦پورت‌ها عوض شد¦Порты изменены¦端口已更换
+Your ports were used by another app (another VPN?), so free ones are used now¦كانت منافذك مستخدمة من تطبيق آخر (VPN آخر؟)، لذلك تُستخدم منافذ حرة¦پورت‌های شما را برنامه دیگری (VPN دیگر؟) گرفته بود، حالا پورت آزاد استفاده می‌شود¦Ваши порты заняло другое приложение (другой VPN?), взяты свободные¦你的端口被其他应用（其他 VPN？）占用，现改用空闲端口
+Tethering is off right now¦المشاركة متوقفة الآن¦اشتراک الان خاموش است¦Раздача сейчас выключена¦共享目前已关闭
+Its ports are busy. Close the other VPN/proxy app or change the ports, then reconnect¦منافذها مشغولة. أغلق تطبيق VPN أو البروكسي الآخر أو غيّر المنافذ، ثم أعد الاتصال¦پورت‌هایش اشغال است. برنامه VPN/پروکسی دیگر را ببندید یا پورت را عوض کنید، بعد دوباره وصل شوید¦Порты заняты. Закройте другой VPN/прокси или смените порты и переподключитесь¦端口被占用。请关闭其他 VPN/代理应用或更换端口，然后重新连接
+Both¦كلاهما¦هر دو¦Оба¦两者
+For sending to the other device¦للإرسال إلى الجهاز الآخر¦برای فرستادن به دستگاه دیگر¦Чтобы отправить на другое устройство¦用于发送到另一台设备
+Network and DNS¦الشبكة و DNS¦شبکه و DNS¦Сеть и DNS¦网络和 DNS
+Used first, with every protocol¦يُستخدم أولاً مع كل بروتوكول¦اول استفاده می‌شود، با همه پروتکل‌ها¦Первый, со всеми протоколами¦优先使用，适用于所有协议
+Used when the first fails¦يُستخدم إذا فشل الأول¦وقتی اولی کار نکند¦Если первый не отвечает¦第一个失败时使用
+Ping test URL¦رابط اختبار البنج¦لینک تست پینگ¦Адрес для пинга¦测速网址
+Page used to measure ping¦صفحة لقياس البنج¦صفحه برای اندازه‌گیری پینگ¦Страница для измерения пинга¦用于测量延迟的网页
+Fast: more speed, lower ping. Classic: the one from before, if a server does not work¦سريع: سرعة أكبر وبنج أقل. كلاسيكي: السابق، إذا لم يعمل خادم¦سریع: سرعت بیشتر، پینگ کمتر. کلاسیک: قبلی، اگر سروری کار نکرد¦Быстрый: выше скорость, ниже пинг. Классический: прежний, если сервер не работает¦快速：更快、延迟更低。经典：旧版，服务器不兼容时使用
+Games, voice and video over SSH and SOCKS (badvpn-udpgw on the server)¦الألعاب والصوت والفيديو عبر SSH و SOCKS (‏badvpn-udpgw على الخادم)¦بازی، صدا و تصویر روی SSH و SOCKS (‏badvpn-udpgw روی سرور)¦Игры, голос и видео через SSH и SOCKS (badvpn-udpgw на сервере)¦通过 SSH 和 SOCKS 进行游戏、语音和视频（服务器需 badvpn-udpgw）
+UDP Custom upload¦رفع UDP Custom¦آپلود UDP Custom¦UDP Custom отдача¦UDP Custom 上传
+UDP Custom download¦تنزيل UDP Custom¦دانلود UDP Custom¦UDP Custom загрузка¦UDP Custom 下载
+Speed hint for the engine¦تلميح سرعة للمحرّك¦راهنمای سرعت برای موتور¦Подсказка скорости для движка¦给引擎的速度提示
+HTTP Custom uses 10. Set your real speed (e.g. 100) for faster downloads¦يستخدم HTTP Custom القيمة 10. ضع سرعتك الحقيقية (مثل 100) لتنزيل أسرع¦HTTP Custom مقدار 10 دارد. سرعت واقعی خود (مثلاً 100) را بگذارید¦В HTTP Custom стоит 10. Укажите свою скорость (напр. 100)¦HTTP Custom 用 10。填写你的真实速度（如 100）下载更快
+Disable Path MTU discovery¦تعطيل اكتشاف Path MTU¦خاموش کردن Path MTU discovery¦Отключить Path MTU discovery¦禁用 Path MTU 发现
+Only if UDP Custom stalls on some networks: more stable, can be slower¦فقط إذا تعلّق UDP Custom على بعض الشبكات: أثبت وقد يكون أبطأ¦فقط اگر UDP Custom در بعضی شبکه‌ها گیر می‌کند: پایدارتر، شاید کندتر¦Только если UDP Custom зависает: стабильнее, но может быть медленнее¦仅当 UDP Custom 在某些网络卡住时：更稳定，但可能更慢
+Content sniffing¦كشف المحتوى¦شنود محتوا¦Определение содержимого¦内容嗅探
+Better routing by domain name¦توجيه أفضل حسب النطاق¦مسیریابی بهتر با نام دامنه¦Лучше маршруты по домену¦按域名更好地路由
+Enable Mux¦تفعيل Mux¦روشن کردن Mux¦Включить Mux¦启用 Mux
+Many connections in one tunnel (not with Vision or XHTTP)¦اتصالات كثيرة في نفق واحد (ليس مع Vision أو XHTTP)¦چند اتصال در یک تونل (نه با Vision یا XHTTP)¦Много соединений в одном туннеле (не с Vision или XHTTP)¦一条隧道多个连接（不适用于 Vision 或 XHTTP）
+Enable Fragment¦تفعيل Fragment¦روشن کردن Fragment¦Включить Fragment¦启用 Fragment
+Split the TLS hello: can help on strict networks¦تقسيم بداية TLS: قد يساعد على الشبكات المتشددة¦تکه کردن شروع TLS: در شبکه‌های سخت‌گیر کمک می‌کند¦Делит TLS hello: помогает в строгих сетях¦拆分 TLS hello：在严格的网络上可能有用
+Fragment packets¦حزم Fragment¦بسته‌های Fragment¦Пакеты Fragment¦Fragment 数据包
+Fragment length¦طول Fragment¦طول Fragment¦Длина Fragment¦Fragment 长度
+Fragment interval (ms)¦فاصل Fragment (ms)¦فاصله Fragment (ms)¦Интервал Fragment (мс)¦Fragment 间隔（毫秒）
+Log level¦مستوى السجل¦سطح گزارش¦Уровень логов¦日志级别
+How much is written in Logs¦مقدار ما يُكتب في السجل¦مقدار نوشتن در گزارش¦Сколько писать в логи¦日志记录的详细程度
+Auto update subscription¦تحديث الاشتراك تلقائياً¦به‌روزرسانی خودکار اشتراک¦Автообновление подписок¦自动更新订阅
+Download them again by themselves (each one can be turned off on the Subscriptions screen)¦تُنزَّل من جديد وحدها (يمكن إيقاف كل واحد من شاشة الاشتراكات)¦خودشان دوباره دانلود می‌شوند (هر کدام در صفحه اشتراک‌ها خاموش می‌شود)¦Скачиваются сами (каждую можно выключить на экране подписок)¦自动重新下载（可在订阅页面单独关闭）
+Update every¦التحديث كل¦به‌روزرسانی هر¦Обновлять каждые¦更新间隔
+All configs in Default¦كل الإعدادات في Default¦همه کانفیگ‌ها در Default¦Все конфиги в Default¦Default 显示所有配置
+Default also shows every subscription's configs, with the subscription name under each¦يعرض Default أيضاً إعدادات كل الاشتراكات مع اسم الاشتراك تحتها¦Default کانفیگ همه اشتراک‌ها را هم با نام اشتراک نشان می‌دهد¦Default показывает и конфиги подписок, с именем под каждым¦Default 也显示每个订阅的配置，并注明订阅名称
+Look and data¦المظهر والبيانات¦ظاهر و داده¦Вид и данные¦外观和数据
+Theme¦المظهر¦تم¦Тема¦主题
+Pure white or pure black¦أبيض أو أسود بالكامل¦سفید یا سیاه کامل¦Чисто белая или чёрная¦纯白或纯黑
+Light¦فاتح¦روشن¦Светлая¦浅色
+Dark¦داكن¦تیره¦Тёмная¦深色
+Speed in notification¦السرعة في الإشعار¦سرعت در اعلان¦Скорость в уведомлении¦通知中显示速度
+Proxy, Direct, total and flag (pauses while the screen is off)¦البروكسي والمباشر والمجموع والعلم (يتوقف عند إطفاء الشاشة)¦پروکسی، مستقیم، مجموع و پرچم (با خاموشی صفحه می‌ایستد)¦Прокси, напрямую, всего и флаг (пауза при выключенном экране)¦代理、直连、总计和国旗（熄屏时暂停）
+Data used on all configs¦البيانات المستخدمة في كل الإعدادات¦داده مصرفی همه کانفیگ‌ها¦Трафик по всем конфигам¦所有配置已用流量
+Since the last reset¦منذ آخر تصفير¦از آخرین صفر کردن¦С последнего сброса¦自上次重置以来
+Reset data usage¦تصفير الاستهلاك¦صفر کردن مصرف¦Сбросить трафик¦重置用量
+Every config back to 0¦كل الإعدادات إلى 0¦همه کانفیگ‌ها به 0¦Все конфиги на 0¦所有配置归零
+Reset¦تصفير¦صفر کردن¦Сброс¦重置
+Reset data usage of all configs?¦تصفير استهلاك كل الإعدادات؟¦مصرف همه کانفیگ‌ها صفر شود؟¦Сбросить трафик всех конфигов?¦重置所有配置的用量？
+About and updates¦حول والتحديثات¦درباره و به‌روزرسانی¦О программе и обновления¦关于和更新
+Check for updates¦البحث عن تحديثات¦بررسی به‌روزرسانی¦Проверить обновления¦检查更新
+Look for a newer version on GitHub¦البحث عن إصدار أحدث على GitHub¦جستجوی نسخه جدیدتر در GitHub¦Искать новую версию на GitHub¦在 GitHub 上查找新版本
+Test updates¦تحديثات تجريبية¦به‌روزرسانی آزمایشی¦Тестовые обновления¦测试版更新
+Off: only public releases are offered. On: test builds too¦إيقاف: الإصدارات العامة فقط. تشغيل: التجريبية أيضاً¦خاموش: فقط نسخه‌های عمومی. روشن: آزمایشی هم¦Выкл: только публичные версии. Вкл: и тестовые¦关：仅正式版。开：也包括测试版
+Checking…¦جارٍ الفحص…¦در حال بررسی…¦Проверка…¦正在检查…
+Could not check. Look at your internet and try again¦تعذّر الفحص. تحقق من الإنترنت وحاول مجدداً¦بررسی نشد. اینترنت را نگاه کنید و دوباره امتحان کنید¦Не удалось проверить. Посмотрите интернет и попробуйте снова¦无法检查。请检查网络后重试
+You're on the latest version (v{0})¦لديك أحدث إصدار (v{0})¦آخرین نسخه را دارید (v{0})¦У вас последняя версия (v{0})¦已是最新版本 (v{0})
+Language¦اللغة¦زبان¦Язык¦语言
+Language of the app¦لغة التطبيق¦زبان برنامه¦Язык приложения¦应用语言
+Same as the phone¦مثل الهاتف¦مثل گوشی¦Как в телефоне¦跟随手机
+Rex Toggle added to your home screen¦أُضيف Rex Toggle إلى شاشتك الرئيسية¦Rex Toggle به صفحه اصلی اضافه شد¦Rex Toggle добавлен на главный экран¦Rex Toggle 已添加到主屏幕
+Switch¦تبديل¦تعویض¦Сменить¦切换
+Slide left or right¦اسحب يميناً أو يساراً¦به چپ یا راست بکشید¦Листайте влево или вправо¦左右滑动
+Add one in ReX VPN, then tap Switch again.¦أضف واحداً في ReX VPN ثم اضغط تبديل مرة أخرى.¦در ReX VPN یکی اضافه کنید، بعد دوباره «تعویض» را بزنید.¦Добавьте в ReX VPN и нажмите «Сменить» снова.¦请在 ReX VPN 中添加，然后再点切换。
+No configs here¦لا توجد إعدادات هنا¦اینجا کانفیگی نیست¦Здесь нет конфигов¦这里没有配置
+Selected¦مختار¦انتخاب شده¦Выбран¦已选择
+Reconnect to apply changes¦أعد الاتصال لتطبيق التغييرات¦برای اعمال تغییرات دوباره وصل شوید¦Переподключитесь, чтобы применить¦重新连接以应用更改
+Apply¦تطبيق¦اعمال¦Применить¦应用
+Reconnecting with the new settings¦إعادة الاتصال بالإعدادات الجديدة¦اتصال دوباره با تنظیمات جدید¦Переподключение с новыми настройками¦正在用新设置重新连接
+New update available¦يتوفر تحديث جديد¦به‌روزرسانی جدید موجود است¦Доступно обновление¦有新版本
+you have v{0}¦لديك v{0}¦شما v{0} دارید¦у вас v{0}¦当前 v{0}
+Skip this version¦تخطي هذا الإصدار¦رد کردن این نسخه¦Пропустить версию¦跳过此版本
+What's new¦الجديد¦تازه‌ها¦Что нового¦新功能
+Your Highlights¦أبرز ما لديك¦نکات برجسته شما¦Ваши рекорды¦你的亮点
+Longest Session¦أطول جلسة¦طولانی‌ترین نشست¦Самая долгая сессия¦最长会话
+Peak Speed¦أعلى سرعة¦بیشترین سرعت¦Пиковая скорость¦最高速度
+Active Streak¦أيام متتالية¦روزهای پیاپی¦Дней подряд¦连续使用
+Connection Summary¦ملخص الاتصال¦خلاصه اتصال¦Сводка¦连接摘要
+Download¦تنزيل¦دانلود¦Загрузка¦下载
+Upload¦رفع¦آپلود¦Отдача¦上传
+Active session¦جلسة نشطة¦نشست فعال¦Активная сессия¦当前会话
+Offline¦غير متصل¦آفلاین¦Не в сети¦离线
+Total session time¦مجموع وقت الجلسات¦مجموع زمان نشست‌ها¦Общее время¦总会话时间
+Usage Breakdown¦تفاصيل الاستهلاك¦جزئیات مصرف¦Трафик по конфигам¦用量明细
+No usage yet in this period.¦لا استهلاك في هذه الفترة بعد.¦در این بازه هنوز مصرفی نیست.¦За этот период трафика нет.¦此期间还没有用量。
+Connect and use the VPN — your usage will appear here.¦اتصل واستخدم VPN وسيظهر استهلاكك هنا.¦وصل شوید و از VPN استفاده کنید تا مصرف اینجا بیاید.¦Подключитесь, и трафик появится здесь.¦连接并使用 VPN 后，用量会显示在这里。
+Today¦اليوم¦امروز¦Сегодня¦今天
+Yesterday¦أمس¦دیروز¦Вчера¦昨天
+Day¦يوم¦روز¦День¦日
+Week¦أسبوع¦هفته¦Неделя¦周
+Month¦شهر¦ماه¦Месяц¦月
+All¦الكل¦همه¦Все¦全部
+Other¦أخرى¦دیگر¦Другое¦其他
+Reconnect¦إعادة الاتصال¦اتصال دوباره¦Переподключить¦重新连接
+Ping¦بنج¦پینگ¦Пинг¦测速
+Direct¦مباشر¦مستقیم¦Напрямую¦直连
+Proxy¦بروكسي¦پروکسی¦Прокси¦代理
+Connected, game mode¦متصل، وضع الألعاب¦متصل، حالت بازی¦Подключено, игровой режим¦已连接，游戏模式
+Disconnected by user¦قطعه المستخدم¦توسط کاربر قطع شد¦Отключено вами¦已由用户断开
+Switching config…¦جارٍ تبديل الإعداد…¦تعویض کانفیگ…¦Смена конфига…¦正在切换配置…
+VPN permission was taken by another app¦أخذ تطبيق آخر إذن VPN¦برنامه دیگری اجازه VPN را گرفت¦Разрешение VPN забрало другое приложение¦VPN 权限被其他应用占用
+The config was removed (subscription refresh): choose another one¦حُذف الإعداد (تحديث الاشتراك): اختر غيره¦کانفیگ حذف شد (به‌روزرسانی اشتراک): یکی دیگر انتخاب کنید¦Конфиг удалён (обновление подписки): выберите другой¦配置已移除（订阅刷新）：请选择另一个
+Could not connect after {0} tries. Tap connect to try again (Settings → Reconnect tries).¦تعذّر الاتصال بعد {0} محاولات. اضغط اتصال للمحاولة مجدداً (الإعدادات ← محاولات إعادة الاتصال).¦بعد از {0} تلاش وصل نشد. برای تلاش دوباره اتصال را بزنید (تنظیمات ← تعداد تلاش).¦Не удалось подключиться, попыток: {0}. Нажмите «Подключить» (Настройки → Попытки подключения).¦尝试 {0} 次后仍无法连接。点连接重试（设置 → 重连次数）。
+Could not reconnect after {0} tries. Tap connect to try again (Settings → Reconnect tries).¦تعذّرت إعادة الاتصال بعد {0} محاولات. اضغط اتصال للمحاولة مجدداً (الإعدادات ← محاولات إعادة الاتصال).¦بعد از {0} تلاش دوباره وصل نشد. برای تلاش دوباره اتصال را بزنید (تنظیمات ← تعداد تلاش).¦Не удалось переподключиться, попыток: {0}. Нажмите «Подключить» (Настройки → Попытки подключения).¦重连 {0} 次后仍失败。点连接重试（设置 → 重连次数）。
+The server did not answer after {0} reconnects. Tap connect to try again (Settings → Reconnect tries).¦لم يرد الخادم بعد {0} محاولات. اضغط اتصال للمحاولة مجدداً (الإعدادات ← محاولات إعادة الاتصال).¦سرور بعد از {0} تلاش پاسخ نداد. برای تلاش دوباره اتصال را بزنید (تنظیمات ← تعداد تلاش).¦Сервер не ответил, попыток: {0}. Нажмите «Подключить» (Настройки → Попытки подключения).¦重连 {0} 次后服务器仍无响应。点连接重试（设置 → 重连次数）。
+Could not find the server's address (DNS)¦تعذّر إيجاد عنوان الخادم (DNS)¦آدرس سرور پیدا نشد (DNS)¦Адрес сервера не найден (DNS)¦找不到服务器地址 (DNS)
+Per-app proxy: none of the selected apps is installed. Choose apps in Settings, or set per-app proxy to Off.¦بروكسي لكل تطبيق: لا يوجد أي من التطبيقات المختارة. اختر تطبيقات من الإعدادات أو أوقفه.¦پروکسی هر برنامه: هیچ‌کدام از برنامه‌های انتخابی نصب نیست. در تنظیمات برنامه انتخاب کنید یا خاموش کنید.¦Прокси по приложениям: ни одно из выбранных не установлено. Выберите в Настройках или выключите.¦分应用代理：所选应用均未安装。请在设置中选择应用，或将其关闭。
+Waiting for internet…¦بانتظار الإنترنت…¦منتظر اینترنت…¦Ожидание интернета…¦等待网络…
+Network changed and auto reconnect is off: disconnected¦تغيّرت الشبكة وإعادة الاتصال متوقفة: انقطع الاتصال¦شبکه عوض شد و اتصال خودکار خاموش است: قطع شد¦Сеть сменилась, автопереподключение выключено: отключено¦网络已更改且自动重连已关闭：已断开
+Network changed, reconnecting…¦تغيّرت الشبكة، جارٍ إعادة الاتصال…¦شبکه عوض شد، اتصال دوباره…¦Сеть сменилась, переподключение…¦网络已更改，正在重连…
+Reconnecting with the new settings…¦إعادة الاتصال بالإعدادات الجديدة…¦اتصال دوباره با تنظیمات جدید…¦Переподключение с новыми настройками…¦正在用新设置重新连接…
+Phone woke up, connection was lost: reconnecting…¦استيقظ الهاتف وكان الاتصال مقطوعاً: جارٍ إعادة الاتصال…¦گوشی بیدار شد و اتصال قطع بود: اتصال دوباره…¦Телефон проснулся, связь потеряна: переподключение…¦手机唤醒后连接已丢失：正在重连…
+Connection lost, reconnecting…¦انقطع الاتصال، جارٍ إعادة الاتصال…¦اتصال قطع شد، اتصال دوباره…¦Связь потеряна, переподключение…¦连接丢失，正在重连…
+Connection lost and auto reconnect is off: disconnected¦انقطع الاتصال وإعادة الاتصال متوقفة¦اتصال قطع شد و اتصال خودکار خاموش است¦Связь потеряна, автопереподключение выключено¦连接丢失且自动重连已关闭
+No reply from the server, reconnecting…¦لا رد من الخادم، جارٍ إعادة الاتصال…¦سرور پاسخ نمی‌دهد، اتصال دوباره…¦Сервер молчит, переподключение…¦服务器无响应，正在重连…
+VPN stays on¦يبقى VPN يعمل¦VPN روشن می‌ماند¦VPN остаётся включённым¦VPN 保持开启
+Goes on by itself when it is back¦يتابع وحده عند عودته¦با برگشت اینترنت خودش ادامه می‌دهد¦Продолжит сам, когда сеть вернётся¦恢复后自动继续
+No internet. The VPN stays on¦لا إنترنت. يبقى VPN يعمل¦اینترنت نیست. VPN روشن می‌ماند¦Нет интернета. VPN остаётся включённым¦没有网络。VPN 保持开启
+No internet, stays on¦لا إنترنت، يبقى يعمل¦اینترنت نیست، روشن می‌ماند¦Нет интернета, остаётся¦没有网络，保持开启
+Allow ReX VPN to install updates, then tap Update again¦اسمح لـ ReX VPN بتثبيت التحديثات، ثم اضغط تحديث مجدداً¦به ReX VPN اجازه نصب بدهید، بعد دوباره به‌روزرسانی را بزنید¦Разрешите ReX VPN устанавливать обновления и нажмите ещё раз¦请允许 ReX VPN 安装更新，然后再点更新
+the downloaded file is damaged¦الملف المنزّل تالف¦فایل دانلودشده خراب است¦скачанный файл повреждён¦下载的文件已损坏
+the downloaded file is not signed by ReX VPN¦الملف المنزّل غير موقّع من ReX VPN¦فایل دانلودشده امضای ReX VPN ندارد¦скачанный файл не подписан ReX VPN¦下载的文件没有 ReX VPN 签名
+Checking the file in Download…¦جارٍ فحص الملف في التنزيلات…¦بررسی فایل در Download…¦Проверка файла в «Загрузках»…¦正在检查下载文件夹中的文件…
+Checking the file…¦جارٍ فحص الملف…¦بررسی فایل…¦Проверка файла…¦正在检查文件…
+The file was damaged, downloading it again…¦كان الملف تالفاً، يُنزَّل مجدداً…¦فایل خراب بود، دوباره دانلود می‌شود…¦Файл повреждён, скачивается снова…¦文件损坏，正在重新下载…
+Connection lost, going on in a moment…¦انقطع الاتصال، سيتابع بعد لحظة…¦اتصال قطع شد، کمی بعد ادامه می‌دهد…¦Связь потеряна, сейчас продолжится…¦连接中断，稍后继续…
+Saved in Download¦حُفظ في التنزيلات¦در Download ذخیره شد¦Сохранено в «Загрузках»¦已保存到下载
+installing…¦جارٍ التثبيت…¦در حال نصب…¦установка…¦正在安装…
+Installing…¦جارٍ التثبيت…¦در حال نصب…¦Установка…¦正在安装…
+The update file was damaged and was removed. Tap Update again to download it fresh.¦كان ملف التحديث تالفاً وحُذف. اضغط تحديث لتنزيله من جديد.¦فایل به‌روزرسانی خراب بود و حذف شد. دوباره به‌روزرسانی را بزنید.¦Файл обновления был повреждён и удалён. Нажмите «Обновить» снова.¦更新文件已损坏并删除。请再点更新重新下载。
+Update not installed¦لم يُثبَّت التحديث¦به‌روزرسانی نصب نشد¦Обновление не установлено¦更新未安装
+This config expired on {0}¦انتهى هذا الإعداد في {0}¦این کانفیگ در {0} منقضی شد¦Срок конфига истёк {0}¦此配置已于 {0} 到期
+This config is locked to another device¦هذا الإعداد مقفل على جهاز آخر¦این کانفیگ به دستگاه دیگری قفل است¦Конфиг привязан к другому устройству¦此配置已锁定到其他设备
+This config does not run on rooted phones¦لا يعمل هذا الإعداد على هواتف الروت¦این کانفیگ روی گوشی روت‌شده کار نمی‌کند¦Конфиг не работает на телефонах с root¦此配置不能在已 root 的手机上运行
+This config works on mobile data only¦يعمل هذا الإعداد على بيانات الهاتف فقط¦این کانفیگ فقط با اینترنت همراه کار می‌کند¦Конфиг работает только через мобильный интернет¦此配置仅限移动数据
+This config only runs in the original ReX VPN app¦يعمل هذا الإعداد فقط في تطبيق ReX VPN الأصلي¦این کانفیگ فقط در برنامه اصلی ReX VPN کار می‌کند¦Конфиг работает только в оригинальном ReX VPN¦此配置只能在原版 ReX VPN 中运行
+This locked file is from an old version and does not run in ReX VPN. Ask the owner to export it again from the new ReX VPN app¦هذا الملف المقفل من إصدار قديم ولا يعمل. اطلب من صاحبه تصديره من تطبيق ReX VPN الجديد¦این فایل قفل‌شده از نسخه قدیمی است و کار نمی‌کند. از صاحبش بخواهید از ReX VPN جدید خروجی بگیرد¦Этот файл из старой версии и не работает. Попросите владельца экспортировать его из нового ReX VPN¦此锁定文件来自旧版本，无法运行。请所有者用新版 ReX VPN 重新导出
+Server details hidden¦بيانات الخادم مخفية¦اطلاعات سرور پنهان است¦Данные сервера скрыты¦服务器信息已隐藏
+Original app only¦التطبيق الأصلي فقط¦فقط برنامه اصلی¦Только оригинал¦仅限原版
+No virtual / cloned apps¦بلا تطبيقات افتراضية أو مستنسخة¦بدون برنامه مجازی / کپی¦Без виртуальных сред и клонов¦禁止虚拟 / 分身应用
+Locked to device¦مقفل على جهاز¦قفل به دستگاه¦Привязан к устройству¦已锁定到设备
+Expires {0}¦ينتهي {0}¦انقضا {0}¦До {0}¦到期 {0}
+No rooted phones¦بلا روت¦بدون روت¦Без root¦禁止 root
+No packet sniffers¦بلا برامج التقاط¦بدون برنامه شنود¦Без снифферов¦禁止抓包
+Logs hidden¦السجل مخفي¦گزارش پنهان¦Логи скрыты¦日志已隐藏
+Mobile data only¦بيانات الهاتف فقط¦فقط اینترنت همراه¦Только мобильный интернет¦仅移动数据
+Server¦الخادم¦سرور¦Сервер¦服务器
+Host¦المضيف¦هاست¦Хост¦主机
+Test all¦فحص الكل¦تست همه¦Проверить всё¦全部测试
+every step¦كل خطوة¦همه مراحل¦все шаги¦每一步
+Response¦الرد¦پاسخ¦Ответ¦响应
+one or many¦واحد أو أكثر¦یکی یا چندتا¦один или много¦一个或多个
+Route¦المسار¦مسیر¦Маршрут¦路由
+every hop¦كل محطة¦همه گام‌ها¦все узлы¦每一跳
+packet size¦حجم الحزمة¦اندازه بسته¦размер пакета¦包大小
+Speed¦السرعة¦سرعت¦Скорость¦速度
+open or not¦مفتوح أم لا¦باز یا بسته¦открыт или нет¦是否开放
+The tests use this network, not the VPN¦تستخدم الاختبارات هذه الشبكة وليس VPN¦تست‌ها از این شبکه استفاده می‌کنند، نه VPN¦Тесты идут по этой сети, не через VPN¦测试使用此网络，不走 VPN
+Name to look up (empty = google.com)¦الاسم للبحث (فارغ = google.com)¦نام برای جستجو (خالی = google.com)¦Имя для поиска (пусто = google.com)¦要查询的域名（空 = google.com）
+Download and upload of your own line, without the VPN. It uses up to 80 MB of data.¦تنزيل ورفع خطك دون VPN. يستهلك حتى 80 MB.¦دانلود و آپلود خط خودتان، بدون VPN. تا 80 MB مصرف دارد.¦Загрузка и отдача вашей линии без VPN. Расходует до 80 МБ.¦你自己线路的下载和上传，不走 VPN。最多使用 80 MB 流量。
+Host or IP¦مضيف أو IP¦هاست یا IP¦Хост или IP¦主机或 IP
+Ports (empty = the usual ones of a VPN server)¦المنافذ (فارغ = المعتادة لخادم VPN)¦پورت‌ها (خالی = پورت‌های معمول سرور VPN)¦Порты (пусто = обычные для VPN-сервера)¦端口（空 = VPN 服务器常用端口）
+Tunnel domain (NS)¦نطاق النفق (NS)¦دامنه تونل (NS)¦Домен туннеля (NS)¦隧道域名 (NS)
+Resolvers (empty = the known ones and your network's)¦المحلّلات (فارغ = المعروفة ومحلّل شبكتك)¦ریزالورها (خالی = شناخته‌شده‌ها و شبکه شما)¦Резолверы (пусто = известные и вашей сети)¦解析器（空 = 常见的和你网络的）
+Use my config: {0}¦استخدم إعدادي: {0}¦استفاده از کانفیگ من: {0}¦Мой конфиг: {0}¦使用我的配置：{0}
+Mobile data¦بيانات الهاتف¦اینترنت همراه¦Мобильный интернет¦移动数据
+Network¦الشبكة¦شبکه¦Сеть¦网络
+No network: turn on Wi-Fi or mobile data¦لا توجد شبكة: شغّل Wi-Fi أو بيانات الهاتف¦شبکه نیست: وای‌فای یا اینترنت همراه را روشن کنید¦Нет сети: включите Wi-Fi или мобильный интернет¦没有网络：请打开 Wi-Fi 或移动数据
+Write a host or an IP address¦اكتب مضيفاً أو عنوان IP¦هاست یا آدرس IP بنویسید¦Введите хост или IP¦请填写主机或 IP 地址
+Write ports like 443 or 22, 80, 8000-8010¦اكتب المنافذ مثل 443 أو 22, 80, 8000-8010¦پورت را مثل 443 یا 22, 80, 8000-8010 بنویسید¦Введите порты: 443 или 22, 80, 8000-8010¦请填写端口，如 443 或 22, 80, 8000-8010
+Its server answers¦خادمه يرد¦سرورش پاسخ می‌دهد¦Его сервер отвечает¦其服务器有响应
+It connects, and a website answers through it¦يتصل، ويجيب موقع من خلاله¦وصل می‌شود و یک سایت از آن جواب می‌دهد¦Подключается, сайт через него отвечает¦可以连接，且网站通过它响应
+Show less¦عرض أقل¦نمایش کمتر¦Меньше¦收起
+Show all¦عرض الكل¦نمایش همه¦Показать всё¦显示全部
+Your config¦إعدادك¦کانفیگ شما¦Ваш конфиг¦你的配置
+Copy report¦نسخ التقرير¦کپی گزارش¦Копировать отчёт¦复制报告
+Report copied¦تم نسخ التقرير¦گزارش کپی شد¦Отчёт скопирован¦已复制报告
+Run a test first¦شغّل اختباراً أولاً¦اول یک تست بزنید¦Сначала запустите тест¦请先运行测试
+All fine¦كل شيء سليم¦همه چیز خوب است¦Всё в порядке¦一切正常
+Nothing to fix here.¦لا شيء لإصلاحه هنا.¦چیزی برای درست کردن نیست.¦Исправлять нечего.¦无需修复。
+Here it stops: {0}¦يتوقف هنا: {0}¦اینجا می‌ایستد: {0}¦Останавливается здесь: {0}¦在此中断：{0}
+It works, but packets get lost¦يعمل، لكن بعض الحزم تضيع¦کار می‌کند، ولی بسته‌ها گم می‌شوند¦Работает, но теряются пакеты¦可用，但有丢包
+Fastest: {0}¦الأسرع: {0}¦سریع‌ترین: {0}¦Быстрее всех: {0}¦最快：{0}
+Your network¦شبكتك¦شبکه شما¦Ваша сеть¦你的网络
+no answer¦لا رد¦بدون پاسخ¦нет ответа¦无响应
+No DNS server answers¦لا يرد أي خادم DNS¦هیچ سرور DNS پاسخ نمی‌دهد¦Ни один DNS не отвечает¦没有 DNS 服务器响应
+DNS is now {0}¦أصبح DNS الآن {0}¦DNS حالا {0} است¦DNS теперь {0}¦DNS 现为 {0}
+tap Apply on the main screen¦اضغط تطبيق في الشاشة الرئيسية¦در صفحه اصلی «اعمال» را بزنید¦нажмите «Применить» на главном экране¦在主屏幕点应用
+Game mode on¦وضع الألعاب يعمل¦حالت بازی روشن¦Игровой режим включён¦游戏模式已开启
+Game mode, on¦وضع الألعاب، يعمل¦حالت بازی، روشن¦Игровой режим, включён¦游戏模式，已开启
+strict networks¦شبكات متشددة¦شبکه‌های سخت‌گیر¦строгие сети¦严格的网络
+Default (200¦الافتراضي (200¦پیش‌فرض (200¦По умолчанию (200¦默认 (200
+recommended)¦موصى به)¦پیشنهادی)¦рекомендуется)¦推荐）
+Default (101)¦الافتراضي (101)¦پیش‌فرض (101)¦По умолчанию (101)¦默认 (101)
+IP or domain (host:port). Tap to add / remove: several resolvers, comma separated¦IP أو نطاق (host:port). اضغط للإضافة / الحذف: عدة محلّلات مفصولة بفواصل¦IP یا دامنه (host:port). برای افزودن / حذف بزنید: چند ریزالور با ویرگول¦IP или домен (host:port). Нажмите, чтобы добавить / убрать: несколько через запятую¦IP 或域名 (host:port)。点按添加 / 移除：多个解析器用逗号分隔
+{0}. Tap Update now to go on.¦{0}. اضغط «حدّث الآن» للمتابعة.¦{0}. برای ادامه «همین حالا به‌روز شود» را بزنید.¦{0}. Нажмите «Обновить сейчас», чтобы продолжить.¦{0}。点“立即更新”继续。
+The update was started again in another window¦بدأ التحديث من جديد في نافذة أخرى¦به‌روزرسانی در پنجره دیگری شروع شد¦Обновление запущено в другом окне¦更新已在另一个窗口重新开始
+no internet¦لا يوجد إنترنت¦اینترنت نیست¦нет интернета¦没有网络
+not possible through this VPN config right now (OpenVPN)¦غير ممكن عبر إعداد VPN هذا الآن (OpenVPN)¦با این کانفیگ VPN الان ممکن نیست (OpenVPN)¦сейчас невозможно через этот конфиг (OpenVPN)¦目前无法通过此 VPN 配置进行（OpenVPN）
+the VPN is still connecting¦ما زال VPN يتصل¦VPN هنوز در حال اتصال است¦VPN ещё подключается¦VPN 仍在连接
+download cut off¦انقطع التنزيل¦دانلود قطع شد¦загрузка прервана¦下载中断
+the download took too long¦استغرق التنزيل وقتاً طويلاً¦دانلود خیلی طول کشید¦загрузка слишком долгая¦下载时间过长
+the file is too large¦الملف كبير جداً¦فایل خیلی بزرگ است¦файл слишком большой¦文件太大
+This config does not run in {0}¦لا يعمل هذا الإعداد في {0}¦این کانفیگ در {0} کار نمی‌کند¦Конфиг не работает в {0}¦此配置不能在 {0} 中运行
+Remove {0} to use this config¦احذف {0} لاستخدام هذا الإعداد¦برای استفاده، {0} را حذف کنید¦Удалите {0}, чтобы использовать конфиг¦移除 {0} 才能使用此配置
+a cloned / virtual app space¦مساحة تطبيقات مستنسخة / افتراضية¦فضای برنامه مجازی / کپی¦клон / виртуальная среда¦分身 / 虚拟空间
+a virtual phone / emulator¦هاتف افتراضي / محاكٍ¦گوشی مجازی / شبیه‌ساز¦виртуальный телефон / эмулятор¦虚拟手机 / 模拟器
+This build has no lock key: locked configs are off¦هذه النسخة بلا مفتاح قفل: الإعدادات المقفلة متوقفة¦این نسخه کلید قفل ندارد: کانفیگ قفل‌شده خاموش است¦В этой сборке нет ключа: закрытые конфиги выключены¦此版本没有锁定密钥：锁定配置不可用
+Locked config: {0}¦إعداد مقفل: {0}¦کانفیگ قفل‌شده: {0}¦Закрытый конфиг: {0}¦锁定配置：{0}
+bad link¦رابط خاطئ¦لینک نادرست¦неверная ссылка¦链接无效
+Payload¦بايلود¦پیلود¦Payload¦载荷
+Usage  ↓ {0}¦الاستهلاك  ↓ {0}¦مصرف  ↓ {0}¦Трафик  ↓ {0}¦用量  ↓ {0}
+Auto, 1.3 or 1.2¦تلقائي أو 1.3 أو 1.2¦خودکار، 1.3 یا 1.2¦Авто, 1.3 или 1.2¦自动、1.3 或 1.2
+No answer from {0}¦لا رد من {0}¦پاسخی از {0} نیست¦Нет ответа от {0}¦{0} 无响应
+OpenVPN failed: {0}¦فشل OpenVPN: ‏{0}¦OpenVPN نشد: {0}¦Ошибка OpenVPN: {0}¦OpenVPN 失败：{0}
+Xray did not start¦لم يبدأ Xray¦Xray شروع نشد¦Xray не запустился¦Xray 未启动
+{0#} to {1#} minutes¦من {0} إلى {1} دقيقة¦{0} تا {1} دقیقه¦от {0} до {1} минут¦{0} 到 {1} 分钟
+History is recorded on this phone from v1.0.14 onwards. Earlier usage stays in each config's all-time total.¦يُسجَّل السجل على هذا الهاتف بدءاً من v1.0.14. الاستهلاك الأقدم يبقى في مجموع كل إعداد.¦تاریخچه از v1.0.14 روی این گوشی ثبت می‌شود. مصرف قدیمی در مجموع هر کانفیگ می‌ماند.¦История ведётся на телефоне с v1.0.14. Более ранний трафик остаётся в общем итоге конфига.¦历史记录从 v1.0.14 起保存在此手机。更早的用量计入各配置的总量。
+Can not be measured¦لا يمكن القياس¦قابل اندازه‌گیری نیست¦Не удаётся измерить¦无法测量
+1500: full size, nothing to change¦1500: الحجم الكامل، لا حاجة للتغيير¦1500: اندازه کامل، نیازی به تغییر نیست¦1500: полный размер, менять не нужно¦1500：完整大小，无需更改
+{0#}: larger packets do not get through whole¦{0}: الحزم الأكبر لا تمر كاملة¦{0}: بسته‌های بزرگ‌تر کامل رد نمی‌شوند¦{0}: пакеты больше не проходят целиком¦{0}：更大的数据包无法完整通过
+This host does not answer a ping. Try 1.1.1.1 to measure your own network.¦هذا المضيف لا يرد على البنج. جرّب 1.1.1.1 لقياس شبكتك.¦این هاست به پینگ پاسخ نمی‌دهد. برای شبکه خودتان 1.1.1.1 را امتحان کنید.¦Этот хост не отвечает на пинг. Для своей сети попробуйте 1.1.1.1.¦此主机不响应 ping。可用 1.1.1.1 测量你自己的网络。
+Settings → MTU: write {0} if pages hang with WireGuard or OpenVPN.¦الإعدادات ← MTU: اكتب {0} إذا تعلّقت الصفحات مع WireGuard أو OpenVPN.¦تنظیمات ← MTU: اگر صفحه‌ها با WireGuard یا OpenVPN گیر می‌کنند {0} بنویسید.¦Настройки → MTU: поставьте {0}, если страницы зависают с WireGuard или OpenVPN.¦设置 → MTU：如果 WireGuard 或 OpenVPN 下网页卡住，请填 {0}。
+Self-signed: no known authority stands behind it¦موقّعة ذاتياً: لا تقف خلفها جهة معروفة¦خودامضا: مرجع شناخته‌شده‌ای پشت آن نیست¦Самоподписанный: за ним нет известного центра¦自签名：没有已知机构担保
+No known authority stands behind it¦لا تقف خلفها جهة معروفة¦مرجع شناخته‌شده‌ای پشت آن نیست¦За ним нет известного центра¦没有已知机构担保
+It is for another name, not for {0}¦هي لاسم آخر وليس {0}¦برای نام دیگری است، نه {0}¦Он для другого имени, не для {0}¦它属于其他域名，不是 {0}
+No TLS on this port (not needed for a plain port)¦لا يوجد TLS على هذا المنفذ (غير مطلوب لمنفذ عادي)¦روی این پورت TLS نیست (برای پورت ساده لازم نیست)¦На порту нет TLS (для обычного порта не нужно)¦此端口没有 TLS（普通端口不需要）
+No web server here (a VPN port does not need one)¦لا يوجد خادم ويب هنا (منفذ VPN لا يحتاجه)¦اینجا وب‌سرور نیست (پورت VPN لازم ندارد)¦Здесь нет веб-сервера (порту VPN не нужен)¦这里没有网页服务器（VPN 端口不需要）
+If all steps above are fine, it is the config: username, password or UUID, path, SNI or payload. Connect once and look in the Logs.¦إذا كانت كل الخطوات أعلاه سليمة فالسبب الإعداد: اسم المستخدم أو كلمة المرور أو UUID أو المسار أو SNI أو البايلود. اتصل مرة وانظر السجل.¦اگر همه مراحل بالا خوب است، مشکل از کانفیگ است: نام کاربری، رمز یا UUID، مسیر، SNI یا پیلود. یک بار وصل شوید و گزارش را ببینید.¦Если шаги выше в порядке, дело в конфиге: имя, пароль или UUID, путь, SNI или payload. Подключитесь и посмотрите логи.¦如果以上步骤都正常，问题在配置：用户名、密码或 UUID、路径、SNI 或载荷。请连接一次并查看日志。
+Route to {0}¦المسار إلى {0}¦مسیر تا {0}¦Маршрут до {0}¦到 {0} 的路由
+Nobody on the way answers¦لا أحد في الطريق يرد¦هیچ‌کس در مسیر پاسخ نمی‌دهد¦По пути никто не отвечает¦途中没有节点响应
+Your network hides the way. That is common on mobile data and says nothing about the server.¦شبكتك تخفي المسار. هذا شائع في بيانات الهاتف ولا يعني شيئاً عن الخادم.¦شبکه شما مسیر را پنهان می‌کند. در اینترنت همراه معمول است و ربطی به سرور ندارد.¦Ваша сеть скрывает путь. Это обычно для мобильного интернета и ничего не говорит о сервере.¦你的网络隐藏了路径。这在移动数据上很常见，与服务器无关。
+Seen up to hop {0}, silent after that¦ظهر حتى المحطة {0} ثم صمت¦تا گام {0} دیده شد، بعد بی‌پاسخ¦Видно до узла {0}, дальше тишина¦可见到第 {0} 跳，之后无响应
+The server or a firewall in front of it does not answer a ping. If the port test says open, all is well.¦الخادم أو جدار الحماية أمامه لا يرد على البنج. إذا كان فحص المنفذ مفتوحاً فكل شيء سليم.¦سرور یا فایروال جلوی آن به پینگ پاسخ نمی‌دهد. اگر تست پورت باز است، همه چیز خوب است.¦Сервер или файрвол перед ним не отвечает на пинг. Если порт открыт, всё хорошо.¦服务器或其防火墙不响应 ping。只要端口测试显示开放就没问题。
+The test servers send nothing¦خوادم الاختبار لا ترسل شيئاً¦سرورهای تست چیزی نمی‌فرستند¦Тестовые серверы ничего не шлют¦测试服务器没有发送数据
+There is no internet on this network, or it blocks the test server.¦لا يوجد إنترنت على هذه الشبكة، أو أنها تحظر خادم الاختبار.¦این شبکه اینترنت ندارد یا سرور تست را می‌بندد.¦В этой сети нет интернета или она блокирует тестовый сервер.¦此网络没有互联网，或屏蔽了测试服务器。
+Ping while it loads¦البنج أثناء التحميل¦پینگ هنگام بارگذاری¦Пинг под нагрузкой¦加载时的延迟
+Ping times¦أزمنة البنج¦زمان‌های پینگ¦Время пинга¦延迟时间
+While something loads, games and calls on this line wait. Game mode helps for what goes through the VPN; the rest is up to the router.¦أثناء التحميل تنتظر الألعاب والمكالمات على هذا الخط. وضع الألعاب يساعد ما يمر عبر VPN، والباقي على الراوتر.¦هنگام بارگذاری، بازی و تماس روی این خط منتظر می‌مانند. حالت بازی برای ترافیک VPN کمک می‌کند؛ بقیه با مودم است.¦Пока что-то грузится, игры и звонки ждут. Игровой режим помогает тому, что идёт через VPN; остальное зависит от роутера.¦加载时，此线路上的游戏和通话会等待。游戏模式对走 VPN 的流量有帮助，其余取决于路由器。
+Only normal DNS (port 53) is tested here¦يُفحص هنا DNS العادي فقط (المنفذ 53)¦اینجا فقط DNS معمولی (پورت 53) تست می‌شود¦Здесь проверяется только обычный DNS (порт 53)¦这里只测试普通 DNS（端口 53）
+Your network blocks DNS on port 53, or there is no internet.¦شبكتك تحظر DNS على المنفذ 53، أو لا يوجد إنترنت.¦شبکه شما DNS روی پورت 53 را می‌بندد یا اینترنت نیست.¦Сеть блокирует DNS на порту 53 или нет интернета.¦你的网络屏蔽了 53 端口的 DNS，或没有网络。
+With the VPN on, the lookups go through the VPN, so the times there are different.¦مع تشغيل VPN تمر الاستعلامات عبره، فتختلف الأزمنة.¦با VPN روشن، پرس‌وجوها از آن می‌گذرند و زمان‌ها فرق دارد.¦С включённым VPN запросы идут через него, поэтому время другое.¦开启 VPN 时查询走 VPN，所以时间会不同。
+DNSTT works on this network¦‏DNSTT يعمل على هذه الشبكة¦DNSTT روی این شبکه کار می‌کند¦DNSTT работает в этой сети¦DNSTT 可在此网络使用
+It works. One thing: {0}¦يعمل. ملاحظة واحدة: {0}¦کار می‌کند. یک نکته: {0}¦Работает. Одно замечание: {0}¦可用。有一点：{0}
+AdGuard (blocks ads)¦AdGuard (يحظر الإعلانات)¦AdGuard (تبلیغات را می‌بندد)¦AdGuard (блокирует рекламу)¦AdGuard（屏蔽广告）
+HOME¦الرئيسية¦خانه¦ДОМ¦主页
+fastest¦الأسرع¦سریع‌ترین¦быстрейший¦最快
+headers¦الترويسات¦هدرها¦заголовки¦头部
+web, owner¦الموقع، المالك¦وب، مالک¦сайт, владелец¦网站、归属
+loss, jitter¦الفقد، التذبذب¦افت، نوسان¦потери, джиттер¦丢包、抖动
+certificate¦الشهادة¦گواهی¦сертификат¦证书
+resolvers¦المحلّلات¦ریزالورها¦резолверы¦解析器
+up, down¦رفع، تنزيل¦آپلود، دانلود¦отдача, загрузка¦上传、下载
+SNI (empty = host)¦SNI (فارغ = المضيف)¦SNI (خالی = هاست)¦SNI (пусто = хост)¦SNI（空 = 主机）
+DAY¦يوم¦روز¦ДЕНЬ¦日
+WEEK¦أسبوع¦هفته¦НЕДЕЛЯ¦周
+MONTH¦شهر¦ماه¦МЕСЯЦ¦月
+SERVER¦الخادم¦سرور¦СЕРВЕР¦服务器
+PROTOCOL¦البروتوكول¦پروتکل¦ПРОТОКОЛ¦协议
+TOTAL TRAFFIC¦إجمالي الاستهلاك¦کل مصرف¦ВСЕГО ТРАФИКА¦总流量
+↑ {0} Upload¦↑ {0} رفع¦↑ {0} آپلود¦↑ {0} отдача¦↑ {0} 上传
+↓ {0} Download¦↓ {0} تنزيل¦↓ {0} دانلود¦↓ {0} загрузка¦↓ {0} 下载

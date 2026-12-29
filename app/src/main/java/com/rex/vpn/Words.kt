@@ -1,8 +1,66 @@
 package com.rex.vpn
 
-/** Words in five languages: English, Persian, Russian, Chinese, Arabic. The phone's language (or the one chosen for this app) decides; every other one gets English. */
+/**
+ * Words in five languages: English, Arabic, Persian, Russian, Chinese. The phone's language decides, or the one chosen in Settings; every other one gets English.
+ * The code is written in English. [tr] is asked where a text goes to the screen ([Tx], [Dlg], toast, input, notification) and looks it up in res/raw/words.txt;
+ * a text that is not there (names, addresses, logs) stays as it is.
+ */
 object Words {
-    private val lang: String get() = java.util.Locale.getDefault().language
+    /** What can be chosen: "" = like the phone. */
+    val CHOICES = listOf("" to "Same as the phone", "en" to "English", "ar" to "العربية", "fa" to "فارسی", "ru" to "Русский", "zh" to "中文")
+    @Volatile private var chosen = ""
+    @Volatile private var app: android.content.Context? = null
+    val lang: String get() = chosen.ifEmpty { java.util.Locale.getDefault().language }
+    /** Called by every screen and service before its first text. */
+    fun use(c: android.content.Context) { app = c.applicationContext; chosen = Store.str(c, "lang", "") }
+
+    /** One language: whole texts, and texts with something put in. Pure, unit-tested. */
+    class Table(lines: Sequence<String>, lang: String) {
+        private class Form(val rx: Regex, val to: String, val size: Int)
+        private val whole = HashMap<String, String>(); private val forms = ArrayList<Form>()
+        private val known = object : LinkedHashMap<String, String>(256, 0.75f, true) { override fun removeEldestEntry(e: MutableMap.MutableEntry<String, String>?) = size > 400 }
+        private val rtl = rtl(lang)
+        init {
+            val k = listOf("ar", "fa", "ru", "zh").indexOf(lang) + 1
+            for (l in lines) {
+                if (l.startsWith("#") || l.isBlank()) continue
+                val c = l.split('¦'); if (c.size != 5) continue
+                if (!c[0].contains("{0")) { whole[c[0]] = c[k]; continue }
+                val rx = StringBuilder(); var at = 0
+                for (m in Regex("""\{(\d)(#?)\}""").findAll(c[0])) { rx.append(Regex.escape(c[0].substring(at, m.range.first))).append(if (m.groupValues[2] == "#") "([\\d.,]+)" else "(.+?)"); at = m.range.last + 1 }
+                forms.add(Form(Regex(rx.append(Regex.escape(c[0].substring(at))).toString()), c[k], c[0].length))
+            }
+            forms.sortByDescending { it.size }   // the most exact one first
+        }
+        fun tr(s: String): String { if (s.length > 1500 || s.none { it.isLetter() }) return s
+            return synchronized(known) { known[s] } ?: (look(s, true)?.let { mark(it) } ?: s).also { synchronized(known) { known[s] = it } } }
+        /** null = not known. */
+        private fun look(s: String, parts: Boolean): String? {
+            whole[s]?.let { return it }
+            if ('\n' in s) { var any = false; val l = s.split('\n').map { x -> look(x, true)?.also { any = true }?.let { mark(it) } ?: x }; return if (any) l.joinToString("\n") else null }
+            // a sign or a space in front or behind stays where it is
+            val a = s.indexOfFirst { it.isLetterOrDigit() || it == '(' || it == '{' }; val b = s.trimEnd().length
+            if (a > 0 || b < s.length) look(s.substring(a.coerceAtLeast(0), b), true)?.let { return s.substring(0, a.coerceAtLeast(0)) + it + s.substring(b) }
+            if (parts && " · " in s) { var any = false; val l = s.split(" · ").map { x -> look(x, false)?.also { any = true } ?: x }; if (any && forms.none { " · " in it.to && it.rx.matches(s) }) return l.joinToString(" · ") }
+            for (f in forms) { val m = f.rx.matchEntire(s) ?: continue
+                return Regex("""\{(\d)\}""").replace(f.to) { x -> val v = m.groupValues[x.groupValues[1].toInt() + 1]; whole[v] ?: if (rtl && v.any { it < '\u0590' && it.isLetterOrDigit() }) "\u2066$v\u2069" else v } }
+            return null
+        }
+        /** The first letter would decide the reading direction: an unseen mark says "from right to left" when an Arabic line starts with an English word. */
+        private fun mark(s: String): String { if (!rtl || '\n' in s) return s
+            val first = s.firstOrNull { it.isLetter() } ?: return s
+            return if (first < '\u0590' && s.any { it in '\u0590'..'\u08ff' }) "\u200F" + s else s }
+    }
+    @Volatile private var table: Pair<String, Table>? = null
+    fun tr(s: String): String {
+        val l = lang; if (l != "ar" && l != "fa" && l != "ru" && l != "zh") return s
+        val c = app ?: return s
+        val t = table?.takeIf { it.first == l }?.second ?: synchronized(this) { table?.takeIf { it.first == l }?.second ?: try {
+            c.resources.openRawResource(R.raw.words).bufferedReader().use { Table(it.lineSequence(), l) }.also { table = l to it } } catch (e: Throwable) { return s } }
+        return t.tr(s)
+    }
+    /** Styled text and other kinds stay as they are. */
+    fun tr(s: CharSequence?): CharSequence? = if (s is String) tr(s) else s
     /** Persian and Arabic are read from right to left, also a line that starts with an English word. */
     fun rtl(l: String = lang) = l == "fa" || l == "ar"
     internal fun pick(l: String, en: String, fa: String, ru: String, zh: String, ar: String) = when (l) { "fa" -> fa; "ru" -> ru; "zh" -> zh; "ar" -> ar; else -> en }
@@ -62,4 +120,30 @@ object Words {
         "Nothing works" to listOf("هیچ چیز کار نمی‌کند", "Ничего не работает", "全都不行", "لا شيء يعمل"),
         "Try the config without payload and proxy. When that fails too, the payload is not the reason." to listOf("کانفیگ را بدون پیلود و پروکسی امتحان کنید. اگر آن هم وصل نشد، مشکل از پیلود نیست.", "Проверьте конфиг без payload и прокси. Если и так не работает, дело не в payload.", "先不用载荷和代理测试配置。如果也不行，问题就不在载荷。", "جرّب الإعداد بدون بايلود وبروكسي. إذا فشل أيضاً، فالسبب ليس البايلود."),
         "What do you connect with?" to listOf("با چه چیزی وصل می‌شوید؟", "Чем вы подключаетесь?", "你用什么连接？", "بماذا تتصل؟"))
+}
+
+fun tr(s: String): String = Words.tr(s)
+
+/** A text on the screen, in the chosen language. */
+open class Tx(c: android.content.Context) : android.widget.TextView(c) {
+    /** On a page that is turned around, numbers and English words start at the right side too, under their Arabic title. Payloads and links stay as they are. */
+    override fun onRtlPropertiesChanged(d: Int) {
+        super.onRtlPropertiesChanged(d)
+        if (d == LAYOUT_DIRECTION_RTL && textAlignment == TEXT_ALIGNMENT_GRAVITY && !isTextSelectable && typeface != android.graphics.Typeface.MONOSPACE &&
+            gravity and android.view.Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK == android.view.Gravity.START) textAlignment = TEXT_ALIGNMENT_VIEW_START
+    }
+    override fun setText(t: CharSequence?, type: BufferType?) = super.setText(Words.tr(t), type)
+    override fun setContentDescription(d: CharSequence?) = super.setContentDescription(Words.tr(d))
+}
+
+/** A dialog in the chosen language. */
+class Dlg(c: android.content.Context) : androidx.appcompat.app.AlertDialog.Builder(c) {
+    override fun create(): androidx.appcompat.app.AlertDialog = super.create().also { it.window?.decorView?.layoutDirection = side() }
+    override fun setTitle(t: CharSequence?) = super.setTitle(Words.tr(t))
+    override fun setMessage(t: CharSequence?) = super.setMessage(Words.tr(t))
+    override fun setPositiveButton(t: CharSequence?, l: android.content.DialogInterface.OnClickListener?) = super.setPositiveButton(Words.tr(t), l)
+    override fun setNegativeButton(t: CharSequence?, l: android.content.DialogInterface.OnClickListener?) = super.setNegativeButton(Words.tr(t), l)
+    override fun setNeutralButton(t: CharSequence?, l: android.content.DialogInterface.OnClickListener?) = super.setNeutralButton(Words.tr(t), l)
+    override fun setItems(t: Array<out CharSequence>?, l: android.content.DialogInterface.OnClickListener?) = super.setItems(t?.map { Words.tr(it) ?: "" }?.toTypedArray<CharSequence>(), l)
+    override fun setSingleChoiceItems(t: Array<out CharSequence>?, at: Int, l: android.content.DialogInterface.OnClickListener?) = super.setSingleChoiceItems(t?.map { Words.tr(it) ?: "" }?.toTypedArray<CharSequence>(), at, l)
 }

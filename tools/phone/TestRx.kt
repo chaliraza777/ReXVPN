@@ -32,8 +32,10 @@ class TestRx : BroadcastReceiver() {
                 val r = ToolsNet.leak(true, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass, Core.dns(c)); val cm = c.getSystemService(android.net.ConnectivityManager::class.java) // new
                 val vpn = cm.allNetworks.firstOrNull { cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true } // new
                 val d = ToolsNet.behind(cm.getLinkProperties(vpn)?.dnsServers?.mapNotNull { it.hostAddress } ?: listOf(), Core.dns(c)) // new
-                say("leak " + ToolsNet.verdict(true, r.countryCode, r.countryCode, d, Core.dns(c), r.dnsEgressIp.isNotEmpty()).second + " dns=" + d + " seen=" + r.dnsEgressIp) // new
+                val at = Store.selected(c)?.node?.addr ?: ""; val own = ToolsNet.ownIp(r.ip.contains(":")) // new
+                say("leak " + ToolsNet.verdict(true, r.ip, at, own, d, Core.dns(c), r.dnsEgressIp.isNotEmpty()).second + " dns=" + d + " seen=" + r.dnsEgressIp + " own=" + own.isNotEmpty() + " other=" + ToolsNet.verdict(true, r.ip, "9.9.9.9", own, d, Core.dns(c)).first) // new
             }.start() // new
+            "open" -> { c.startActivity(android.content.Intent().setClassName(c, "com.rex.vpn." + x("act")).addFlags(268435456 or 67108864)); say("open") } // new
             "sub" -> { Store.editGroups(c) { l -> l.removeAll { it.id == x("id") }; l.add(Group(x("id"), x("name"), x("url"), pin = x("pin"))) }; say("sub") } // new
             "subs" -> say("subs " + Store.profiles(c).filter { it.group == x("id") }.joinToString(",") { it.id + "=" + (it.node?.name ?: "?") } + " selected=" + Store.selected(c)?.id + " updated=" + Store.groups(c).firstOrNull { it.id == x("id") }?.updated) // new
             "subauto" -> Thread { val r = SubSync.run(c, Store.groups(c).first { it.id == x("id") }, auto = true); say("subauto " + r?.message) }.start() // new

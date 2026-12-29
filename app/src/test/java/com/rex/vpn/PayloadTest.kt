@@ -73,6 +73,7 @@ class PayloadTest {
         assertEquals("GET /my%20ws HTTP/1.1[crlf]Upgrade: websocket[crlf][split]Connection: Upgrade[crlf]Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf]User-Agent: [ua][crlf]X-A: 1[crlf]Host: b.com[crlf][crlf]", c)
         assertEquals(2, Payload.parts(c).size); assertEquals("POST http://a.com/ HTTP/1.0[crlf]Host: a.com[crlf]Content-Length: 0[crlf][crlf]", Payload.make(Payload.Make("server", "POST", host = "a.com", upgrade = false, full = true, old = true)))
     }
+    @Test fun generatorForThePanelProxy() { assertEquals(Node.PANEL_CONNECT, Payload.make(Payload.Make("proxy", target = "127.0.0.1:443"))); assertTrue("127.0.0.1" !in Payload.make(Payload.Make("server", target = "127.0.0.1:443"))) }
     @Test fun cdnWithTwoRequests() {
         val p = Payload.make(Payload.Make("cdn", host = "a.com", twice = true)); assertTrue(p, p.startsWith("GET /cdn-cgi/trace HTTP/1.1[crlf]Host: a.com[crlf][crlf]GET / HTTP/1.1[crlf]Host: a.com[crlf]Upgrade")); assertEquals(2, Payload.requests(p))
         assertTrue(Payload.make(Payload.Make("cdn", extra = "Host: b.com", twice = true)).startsWith("GET /cdn-cgi/trace HTTP/1.1[crlf]Host: b.com[crlf]")); assertFalse("trace" in Payload.make(Payload.Make("server", twice = true)))

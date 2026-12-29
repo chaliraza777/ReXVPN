@@ -23,7 +23,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:supportsRtl="false"
+        android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@style/Theme.RT">
         <activity android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation" android:name=".MainActivity" android:exported="true" android:launchMode="singleTask">

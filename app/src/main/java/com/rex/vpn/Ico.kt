@@ -12,6 +12,9 @@ import androidx.core.graphics.PathParser
  * width, drawn in code so they are clear on every screen.
  */
 class Ico(ctx: Context, kind: String) : View(ctx) {
+    /** The back arrow points the other way on a page that is turned around. */
+    override fun onRtlPropertiesChanged(d: Int) { super.onRtlPropertiesChanged(d); if (kind == "back") scaleX = if (d == LAYOUT_DIRECTION_RTL) -1f else 1f }
+    override fun setContentDescription(d: CharSequence?) = super.setContentDescription(Words.tr(d))
     var kind: String = kind
         set(v) { if (field != v) { field = v; invalidate() } }
     var color = C.accent

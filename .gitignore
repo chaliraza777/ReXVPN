@@ -5,3 +5,4 @@ app/libs/
 local.properties
 *.jks
 __pycache__/
+.kotlin/

@@ -77,50 +77,47 @@ object ToolsNet {
     }
 
     /**
-     * Pure verdict over a [leak] result. Returns (protected, human detail).
-     * [serverCountryCode] is the country the selected server is supposed to be in
-     * (null/blank = unknown, then only the DNS check decides and the detail says
-     * so). [dnsServers] are the resolver IPs observed/configured for the tunnel,
-     * [expectedDns] the ones the tunnel is configured to use; a DNS leak is
-     * flagged when resolvers were observed, an expectation exists, and none match.
+     * Pure verdict. Returns (protected, human detail). A leak is: websites see the phone's own address. So addresses are compared, never countries:
+     * two websites often name two countries for one and the same address. [exit] = what websites see, [server] = the address of the config's server
+     * ("" = unknown), [own] = the phone's own address without the VPN ("" = not asked or no answer). [dnsServers] are the resolvers of the VPN network,
+     * [expectedDns] the ones it should have; none of them = a DNS leak.
      */
-    fun verdict(
-        connected: Boolean,
-        ipCountryCode: String,
-        serverCountryCode: String?,
-        dnsServers: List<String>,
-        expectedDns: List<String>,
-        dnsAnswered: Boolean = true
-    ): Pair<Boolean, String> {
+    fun verdict(connected: Boolean, exit: String, server: String, own: String, dnsServers: List<String>, expectedDns: List<String>, dnsAnswered: Boolean = true): Pair<Boolean, String> {
         if (!connected) return false to "❌ Not protected — VPN is off, this is your real IP/DNS"
-        val ipCode = ipCountryCode.trim().uppercase()
-        val serverCode = serverCountryCode?.trim()?.uppercase().orEmpty()
-            .takeIf { it.length == 2 && it.all { c -> c in 'A'..'Z' } } ?: ""
         val dns = dnsServers.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
         val expected = expectedDns.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
-
-        val problems = mutableListOf<String>()
-        if (serverCode.isNotEmpty() && ipCode.isNotEmpty() && ipCode != serverCode)
-            problems += "IP country $ipCode ≠ server country $serverCode"
-        if (dns.isNotEmpty() && expected.isNotEmpty() && dns.none { it in expected })
-            problems += "DNS resolver ${dns.joinToString(", ")} is not the tunnel DNS (${expected.joinToString(", ")})"
-
-        val notes = mutableListOf<String>()
-        if (serverCode.isEmpty()) notes += "server country unknown — country check skipped"
-        if (ipCode.isEmpty()) notes += "IP country unknown"
+        val problems = mutableListOf<String>(); val notes = mutableListOf<String>(); var how = ""
+        when {
+            exit.isBlank() -> notes += "the IP test got no answer"
+            sameIp(exit, server) -> how = "websites see your server"
+            sameIp(exit, own) && server.isNotBlank() && !Geo.isPublicIp(server) -> notes += "the server is in your own network, so both have the same address"
+            sameIp(exit, own) -> problems += "websites see your own address $exit"
+            own.isBlank() -> notes += "your own address could not be compared"
+            else -> how = "websites do not see your own address"
+        }
         if (dns.isEmpty()) notes += "no DNS resolver reported"
-        else if (expected.isEmpty()) notes += "no expected DNS to compare against"
-
+        else if (expected.isNotEmpty() && dns.none { it in expected }) problems += "DNS resolver ${dns.joinToString(", ")} is not the tunnel DNS (${expected.joinToString(", ")})"
         if (!dnsAnswered) notes += "the DNS test got no answer"
         // a part that did not answer is not "no leak"
-        return if (problems.isEmpty() && (ipCode.isEmpty() || serverCode.isEmpty() || dns.isEmpty() || !dnsAnswered)) {
-            true to "⚠ Nothing wrong found, but not everything could be checked: " + notes.joinToString("; ")
-        } else if (problems.isEmpty()) {
-            true to "✅ No leak detected" +
-                if (notes.isEmpty()) "" else " (${notes.joinToString("; ")})"
-        } else {
-            false to "❌ Leak detected — " + (problems + notes).joinToString("; ")
-        }
+        return if (problems.isNotEmpty()) false to "❌ Leak detected — " + (problems + notes).joinToString("; ")
+        else if (notes.isNotEmpty()) true to "⚠ Nothing wrong found, but not everything could be checked: " + notes.joinToString("; ")
+        else true to "✅ No leak detected: $how"
+    }
+
+    /** One address, written in two ways? */
+    internal fun sameIp(a: String, b: String): Boolean {
+        val x = a.trim().trim('[', ']'); val y = b.trim().trim('[', ']')
+        if (!looksLikeIp(x) || !looksLikeIp(y)) return false
+        return try { java.net.InetAddress.getByName(x) == java.net.InetAddress.getByName(y) } catch (e: Exception) { false }
+    }
+
+    /** The phone's own address, asked outside the VPN at Cloudflare; [v6]: the IPv6 one. "" = no answer. Only needed when websites see another address than the server's. */
+    fun ownIp(v6: Boolean): String {
+        for (at in if (v6) listOf("2606:4700:4700::1111", "2606:4700:4700::1001") else listOf("1.1.1.1", "1.0.0.1")) try {
+            val ip = Regex("(?m)^ip=(\\S+)").find(httpsGet(Route(false, 0, "", ""), "one.one.one.one", "/cdn-cgi/trace", 5000, at))?.groupValues?.get(1) ?: ""
+            if (looksLikeIp(ip)) return ip
+        } catch (e: Exception) { }
+        return ""
     }
 
     /** The DNS servers behind what Android shows: the app's own address inside the VPN stands for the ones from Settings, which it asks through the VPN. */
@@ -288,8 +285,8 @@ object ToolsNet {
     }
 
     /** TLS connection to [host]:443 (SNI + hostname verification) over the routed TCP connection. */
-    private fun openTls(route: Route, host: String, timeoutMs: Int): Conn {
-        val plain = openTcp(route, host, 443, timeoutMs)
+    private fun openTls(route: Route, host: String, timeoutMs: Int, at: String = host): Conn {
+        val plain = openTcp(route, at, 443, timeoutMs)
         try {
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
             val tls = factory.createSocket(plain, host, 443, true) as SSLSocket
@@ -329,8 +326,8 @@ object ToolsNet {
         } catch (e: Exception) { -1 }
     }
 
-    private fun httpsGet(route: Route, host: String, path: String, timeoutMs: Int): String {
-        openTls(route, host, timeoutMs).use { conn ->
+    private fun httpsGet(route: Route, host: String, path: String, timeoutMs: Int, at: String = host): String {
+        openTls(route, host, timeoutMs, at).use { conn ->
             val r = exchange(conn, host, path)
             if (r.status != 200) throw IOException("$host answered HTTP ${r.status}")
             return String(r.body, Charsets.UTF_8)

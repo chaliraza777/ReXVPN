@@ -193,7 +193,7 @@ for k in DNSK: ok, why = connect(k); a, s = look(); step(f"DNS from Settings, {d
 do("set", k="dns1", v="44.128.0.66")
 for k in ("ssh", "ovpn", "v2", "hy2"): ok, why = connect(k); a, s = look(); a2, s2 = look(); step(f"The first DNS server is dead, {dict(KINDS)[k]}: the second answers soon", a == a2 == "44.128.8.8" and (s < 3 or s2 < 3 or k == "ovpn"), f"{a} {s:.1f} s, {a2} {s2:.1f} s"); off()
 for x in ("dns1", "dns2"): do("set", k=x, v={"dns1": "1.1.1.1", "dns2": "1.0.0.1"}[x])
-for k in ("ssh", "v2"): ok, why = connect(k); r = do("leak", 60); step(f"Leak test, {dict(KINDS)[k]}: no false alarm, the DNS part gets an answer", "No leak detected" in r, r); off()
+for k in ("ssh", "v2"): ok, why = connect(k); r = do("leak", 60); step(f"Leak test, {dict(KINDS)[k]}: no false alarm, the DNS part gets an answer, one's own address is a leak", "the server is in your own network" in r and "DNS" not in r.split(" dns=")[0] and "own=true other=false" in r, r); off()
 do("flag", k="game", v="1")
 for k in ("ssh", "sshwst"):
     ok, why = connect(k); time.sleep(3); w = "ReXVPN:game" in sh("dumpsys wifi | grep ReXVPN"); d, r = data(); step(f"Game mode, {dict(KINDS).get(k, k)}: UDP for games, every byte right", ok and udp() and d, f"{why}, {r}, Wi-Fi awake {w}")
@@ -321,6 +321,7 @@ def paygen(k, *taps):
     shot("pay-done-" + k); return re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)
 x = paygen("cv4"); step("Payload generator: CONNECT through the proxy of a VLESS config works", "It works" in x and "CONNECT" in x, x[-600:])
 x = paygen("cv4", "Keep alive", "User agent"); step("Payload generator: CONNECT with keep alive and user agent works", "It works" in x and "Proxy-Connection" in x, x[-600:])
+x = paygen("ppx1"); step("Payload generator: the panel's own proxy is seen by its address and works", "It works" in x and "CONNECT 127.0.0.1:443" in x and "port 3128" in x, x[-700:])
 x = paygen("cv1", "My server"); step("Payload generator: VLESS to the own server goes to /v2 and works", "It works" in x and "GET /v2 HTTP" in x, x[-600:])
 x = paygen("cv2", "CDN", "2 requests"); step("Payload generator: Trojan TLS with the CDN payload goes to /v2 and works", "It works" in x and "GET /v2 HTTP" in x and "cdn-cgi/trace" in x, x[-600:])
 x = paygen("cvc", "My server"); ok = usein(); time.sleep(3); y = screen(); step("Payload generator: for the own server the old proxy goes out of the form", ok and "Edit config" in y and "GET /v2 HTTP" in y and "Proxy address" not in y, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", y)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
@@ -426,14 +427,27 @@ sh("cmd locale set-app-locales com.rex.vpn --locales ar-EG"); sh("am force-stop 
 arabic = do("num"); xml = ""
 for _ in range(4):
     xml = screen()
-    if "HOME" in xml and "LOGS" in xml: break
+    if "الرئيسية" in xml and "السجل" in xml: break
     time.sleep(3)
 def left(t): m = re.search(r'text="' + t + r'"[^>]*bounds="\[(\d+),', xml); return int(m[1]) if m else -1
-step("Arabic phone: the bar at the bottom is not turned around, no Arabic digits", "1.5" not in arabic and 0 <= left("HOME") < left("LOGS") and not re.search("[\u0660-\u0669]", xml), f"{arabic}, HOME {left('HOME')}, LOGS {left('LOGS')}")
+step("Arabic phone: the bar at the bottom is not turned around, no Arabic digits", "1.5" not in arabic and 0 <= left("الرئيسية") < left("السجل") and not re.search("[\u0660-\u0669]", xml), f"{arabic}, home {left('الرئيسية')}, logs {left('السجل')}")
 for k, name in (("ssh", "SSH"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS"), ("wg", "WireGuard"), ("ovpn", "OpenVPN"), ("v2dns", "V2Ray + DNS")):
     ok, why = connect(k); step(f"Arabic phone: {name}", ok, why)
 off(); do("edit", id="ppx1"); time.sleep(4); x = screen(); shot("panel-arabic"); step("Arabic phone: the new words are in Arabic", "لبروكسي" in x and "3128" in x)
 sh("cmd locale set-app-locales com.rex.vpn --locales ''")
+# The languages of the app: every screen, and back to English
+def texts(x): return [t for t in re.findall(r'text="([^"]+)"', x) if t.strip()]
+def see(name, act="MainActivity", menu=False, wait=3):
+    sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(wait)
+    if act != "MainActivity": do("open", act=act); time.sleep(3)
+    if menu: tapd(menu); time.sleep(1)
+    x = screen(); shot(name); return x
+WORD = {"ar": ("غير متصل", "الاشتراكات"), "fa": ("متصل نیست", "اشتراک‌ها"), "ru": ("Не подключено", "Подписки"), "zh": ("未连接", "订阅")}; MENU = {"ar": "Menu", "fa": "Menu", "ru": "Menu", "zh": "Menu"}
+for lang, (off_, subs_) in WORD.items():
+    do("set", k="lang", v=lang); sh("am force-stop com.rex.vpn"); x = see(f"lang-{lang}-main", wait=6); y = see(f"lang-{lang}-menu", menu=MENU[lang], wait=1); sh("input keyevent 4"); step(f"Language {lang}: main screen and menu", off_ in x and subs_ in y and "Not Connected" not in x, " | ".join(texts(x) + texts(y))[:300])
+    do("edit"); time.sleep(3); shot(f"lang-{lang}-form"); x = texts(screen()); sh("input keyevent 4"); time.sleep(1); step(f"Language {lang}: the form", not {"Address", "Port", "Password", "Security", "Save"} & set(x), str(x)[:300])
+do("set", k="lang", v="ar"); do("go", id="ssh"); time.sleep(8); x = see("lang-ar-on"); step("Language ar: connected, in words of the language", "متصل" in x and do("state").startswith("on"), " | ".join(texts(x))[:300]); off()
+do("set", k="lang", v=""); sh("am force-stop com.rex.vpn")
 step("no crash", not any("FATAL EXCEPTION" in l for l in LOG))
 say(f"===== {len(DONE) - len(BAD)} of {len(DONE)} steps passed" + (". FAILED: " + "; ".join(BAD) if BAD else ""))
 f = os.environ.get("GITHUB_STEP_SUMMARY")

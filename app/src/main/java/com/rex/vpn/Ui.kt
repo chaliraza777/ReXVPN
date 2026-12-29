@@ -58,21 +58,28 @@ object C {
 
 /** Every screen: the chosen theme. A screen opened before a theme change redraws itself when it comes back. */
 open class Base : androidx.appcompat.app.AppCompatActivity() {
-    private var shown = false
+    private var shown = false; private var spoken = ""
     /** A see-through screen over other apps (the Switch sheet). */
     open val sheet = false
+    /** Turned around in Arabic and Persian: the pages with rows and forms. The main screen (bar at the bottom, swiping, list) stays as it is and turns only its menus. */
+    open val turns = false
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         Lock.arm(this)   // signature gate before any locked config is parsed
+        Words.use(this); spoken = Words.lang
         shown = Store.flag(this, "light", false)
         C.set(shown)
         setTheme(if (sheet) (if (shown) R.style.Theme_RT_Sheet_Light else R.style.Theme_RT_Sheet) else if (shown) R.style.Theme_RT_Light else R.style.Theme_RT)
         super.onCreate(savedInstanceState)
+        window.decorView.layoutDirection = if (turns) side() else View.LAYOUT_DIRECTION_LTR
     }
     override fun onResume() {
         super.onResume()
-        if (Store.flag(this, "light", false) != shown) recreate()
+        if (Store.flag(this, "light", false) != shown || Words.lang != spoken) recreate()
     }
 }
+
+/** The side a row starts at, in the chosen language. */
+fun side(): Int = if (Words.rtl()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
 
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -109,7 +116,7 @@ fun View.morphBg(from: Int, to: Int, radius: Float) {
 }
 
 fun Context.label(text: CharSequence, size: Float, color: Int, bold: Boolean = false): TextView {
-    val t = TextView(this)
+    val t = Tx(this)
     t.text = text
     t.textSize = compact(size)
     t.setTextColor(color)
@@ -142,7 +149,7 @@ fun Context.chipLook(t: TextView, on: Boolean) {
 
 fun Context.input(hint: String, value: String = "", type: Int = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS): android.widget.EditText {
     val e = android.widget.EditText(this)
-    e.hint = hint
+    e.hint = tr(hint)
     e.inputType = type
     e.setText(value)
     e.setTextColor(C.text)
@@ -341,7 +348,7 @@ fun LinearLayout.paintTwoWay(cur: String) {
     }
 }
 
-fun Context.toast(t: String) = android.widget.Toast.makeText(this, t, android.widget.Toast.LENGTH_SHORT).show()
+fun Context.toast(t: String) = android.widget.Toast.makeText(this, tr(t), android.widget.Toast.LENGTH_SHORT).show()
 
 /**
  * The bar that slides up from the bottom after a connection setting changed while the VPN is

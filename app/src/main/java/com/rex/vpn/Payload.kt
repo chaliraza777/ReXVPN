@@ -59,14 +59,14 @@ object Payload {
 
     /** What the payload generator's switches say. [to]: "proxy" (a CONNECT for an HTTP proxy), "server" (your own server) or "cdn" (Cloudflare and others). */
     class Make(val to: String, val method: String = "GET", val path: String = "/", val host: String = "", val upgrade: Boolean = true, val key: Boolean = false, val alive: Boolean = false,
-               val agent: Boolean = false, val full: Boolean = false, val old: Boolean = false, val cut: String = "", val extra: String = "", val twice: Boolean = false)
+               val agent: Boolean = false, val full: Boolean = false, val old: Boolean = false, val cut: String = "", val extra: String = "", val twice: Boolean = false, val target: String = "[host_port]")
 
     /** Payload text out of the switches. Pure, unit-tested. */
     fun make(m: Make): String {
         val proxy = m.to == "proxy"; val host = m.host.trim().ifEmpty { "[host]" }
         val path = m.path.trim().let { if (it.startsWith("/")) it else "/$it" }.replace(" ", "%20")
-        val first = if (proxy) "CONNECT [host_port]" else m.method + " " + (if (m.full) (if (m.upgrade) "ws://" else "http://") + host else "") + path
-        val h = mutableListOf("Host: " + if (proxy) "[host_port]" else host)
+        val first = if (proxy) "CONNECT ${m.target}" else m.method + " " + (if (m.full) (if (m.upgrade) "ws://" else "http://") + host else "") + path
+        val h = mutableListOf("Host: " + if (proxy) m.target else host)
         if (!proxy && m.upgrade) { h.add("Upgrade: websocket"); h.add("Connection: Upgrade") } else if (m.alive && !proxy) h.add("Connection: Keep-Alive")
         if (proxy && m.alive) h.add("Proxy-Connection: Keep-Alive")
         if (!proxy && m.upgrade && m.key) { h.add("Sec-WebSocket-Version: 13"); h.add("Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==") }

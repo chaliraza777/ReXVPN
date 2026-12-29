@@ -88,7 +88,7 @@ object Installer {
     /** false = the phone first needs "Install unknown apps" for this app (settings opened). */
     fun allowed(a: Activity): Boolean {
         if (Build.VERSION.SDK_INT >= 26 && !a.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(a, "Allow ReX VPN to install updates, then tap Update again", Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(a, tr("Allow ReX VPN to install updates, then tap Update again"), Toast.LENGTH_LONG).show()
             try { a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.packageName))) } catch (e: Exception) { }
             return false
         }
@@ -315,10 +315,10 @@ object Installer {
                 PackageInstaller.STATUS_FAILURE_INVALID -> {
                     // Android could not read the file: throw it away, the next Update downloads a new one
                     Installer.forget(c)
-                    Toast.makeText(c, "The update file was damaged and was removed. Tap Update again to download it fresh.", Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(c, tr("The update file was damaged and was removed. Tap Update again to download it fresh."), Toast.LENGTH_LONG).show()
                 }
                 else -> if (st != PackageInstaller.STATUS_FAILURE_ABORTED)
-                    Toast.makeText(c, "Update not installed" + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: ""), Toast.LENGTH_LONG).show()
+                    Toast.makeText(c, tr("Update not installed") + (i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)?.let { ": $it" } ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }

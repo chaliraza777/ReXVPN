@@ -22,6 +22,7 @@ import java.security.cert.X509Certificate
  * Wi-Fi or mobile data, also while the VPN is on. The tests themselves are in [NetTest].
  */
 class NetTestActivity : Base() {
+    override val turns = true
     private class Tool(val key: String, val name: String, val sub: String, val icon: String, val color: () -> Int)
     private val tools = listOf(
         Tool("all", "Test all", "every step", "check") { C.accent }, Tool("resp", "Response", "headers", "log") { C.gold }, Tool("host", "Host", "web, owner", "globe") { C.blue }, Tool("dns", "DNS", "fastest", "hot") { C.green },
@@ -42,13 +43,13 @@ class NetTestActivity : Base() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root = LinearLayout(this); root.orientation = LinearLayout.VERTICAL; root.background = pageBg()
-        val bar = LinearLayout(this); bar.gravity = Gravity.CENTER_VERTICAL; bar.setPadding(dp(8), dp(8), dp(8), 0)
+        val bar = LinearLayout(this); bar.gravity = Gravity.CENTER_VERTICAL; bar.setPaddingRelative(dp(8), dp(8), dp(8), 0)
         fun top(icon: String, act: () -> Unit) = Ico(this, icon).also { it.background = press(0, dp(21).toFloat()); it.setOnClickListener { act() } }
         bar.addView(top("back") { finish() }, lp(dp(42), dp(42)))
         bar.addView(label("Network test", 18f, C.text, true), lp(0, WRAP, 1f))
         bar.addView(top("copy") { copyReport() }, lp(dp(42), dp(42)))
         root.addView(bar)
-        pane = LinearLayout(this); pane.orientation = LinearLayout.VERTICAL; pane.setPadding(dp(14), dp(2), dp(14), dp(30))
+        pane = LinearLayout(this); pane.orientation = LinearLayout.VERTICAL; pane.setPaddingRelative(dp(14), dp(2), dp(14), dp(30))
         val sv = ScrollView(this); sv.isVerticalScrollBarEnabled = false; sv.addView(pane); root.addView(sv, lp(MATCH, 0, 1f))
         root.safeArea(); setContentView(root)
         val n = Store.selected(this)?.node?.takeIf { !it.locked }
@@ -78,9 +79,9 @@ class NetTestActivity : Base() {
         test?.cancel(); test = null
         pane.removeAllViews(); f.clear(); found = listOf()
         val (net, name) = network()
-        val strip = LinearLayout(this); strip.gravity = Gravity.CENTER_VERTICAL; strip.background = box(C.row, dp(13).toFloat()); strip.setPadding(dp(12), dp(9), dp(12), dp(9))
+        val strip = LinearLayout(this); strip.gravity = Gravity.CENTER_VERTICAL; strip.background = box(C.row, dp(13).toFloat()); strip.setPaddingRelative(dp(12), dp(9), dp(12), dp(9))
         strip.addView(iconBox(if (net == null) "cross" else "globe", if (net == null) C.red else C.green, 30))
-        val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.setPadding(dp(10), 0, 0, 0)
+        val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.setPaddingRelative(dp(10), 0, 0, 0)
         c.addView(label(name, 13.5f, C.text, true)); c.addView(label("The tests use this network, not the VPN", 11.5f, C.muted))
         strip.addView(c); pane.addView(strip, lp(MATCH, WRAP))
         for (part in tools.chunked(4)) {
@@ -91,21 +92,21 @@ class NetTestActivity : Base() {
         val text = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         fun cell(k: String, t: String, hint: String, num: Boolean = false): LinearLayout {
             val l = LinearLayout(this); l.orientation = LinearLayout.VERTICAL
-            l.addView(label(t, 12.5f, C.text, true).also { it.setPadding(dp(4), dp(10), 0, dp(4)) })
+            l.addView(label(t, 12.5f, C.text, true).also { it.setPaddingRelative(dp(4), dp(10), 0, dp(4)) })
             l.addView(input(hint, v[k] ?: "", if (num) InputType.TYPE_CLASS_NUMBER else text).also { f[k] = it; it.isSingleLine = true })
             return l
         }
         fun pair(a: View, b: View) { val r = LinearLayout(this); r.addView(a, lp(0, WRAP, 2.2f)); r.addView(b, lp(0, WRAP, 1f).also { it.marginStart = dp(8) }); pane.addView(r, lp(MATCH, WRAP)) }
         when (tool) {
             "dns" -> pane.addView(cell("name", "Name to look up (empty = google.com)", "google.com"))
-            "speed" -> pane.addView(label("Download and upload of your own line, without the VPN. It uses up to 80 MB of data.", 12.5f, C.muted).also { it.setPadding(dp(4), dp(10), dp(4), 0) })
+            "speed" -> pane.addView(label("Download and upload of your own line, without the VPN. It uses up to 80 MB of data.", 12.5f, C.muted).also { it.setPaddingRelative(dp(4), dp(10), dp(4), 0) })
             "resp" -> {
                 val m = LinearLayout(this); m.orientation = LinearLayout.VERTICAL; val now = v["method"] ?: "GET"
-                m.addView(label("Method", 12.5f, C.text, true).also { it.setPadding(dp(4), dp(10), 0, dp(4)) })
-                val box = LinearLayout(this); box.gravity = Gravity.CENTER_VERTICAL; box.background = press(C.card, dp(13).toFloat(), C.ash, dp(1)); box.setPadding(dp(12), dp(9), dp(6), dp(9))
+                m.addView(label("Method", 12.5f, C.text, true).also { it.setPaddingRelative(dp(4), dp(10), 0, dp(4)) })
+                val box = LinearLayout(this); box.gravity = Gravity.CENTER_VERTICAL; box.background = press(C.card, dp(13).toFloat(), C.ash, dp(1)); box.setPaddingRelative(dp(12), dp(9), dp(6), dp(9))
                 val t = label(now, 15f, C.text).also { it.maxLines = 1 }; box.addView(t, lp(0, WRAP, 1f)); box.addView(Ico(this, "down").also { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, lp(dp(18), dp(18)))
                 val all = arrayOf("GET", "HEAD", "POST", "PUT", "OPTIONS", "CONNECT", "PATCH", "DELETE", "TRACE")
-                box.setOnClickListener { androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Method").setSingleChoiceItems(all, all.indexOf(v["method"] ?: "GET")) { d, i -> v["method"] = all[i]; t.text = all[i]; d.dismiss() }.show() }
+                box.setOnClickListener { Dlg(this).setTitle("Method").setSingleChoiceItems(all, all.indexOf(v["method"] ?: "GET")) { d, i -> v["method"] = all[i]; t.text = all[i]; d.dismiss() }.show() }
                 m.addView(box, lp(MATCH, WRAP)); pair(cell("url", "Address", "example.com/path"), m)
                 pane.addView(cell("head", "Own headers (one on each line, may be empty)", "Host: custom.com")); f["head"]?.let { it.isSingleLine = false; it.inputType = text or InputType.TYPE_TEXT_FLAG_MULTI_LINE; it.minLines = 2; it.gravity = Gravity.TOP or Gravity.START }
                 pane.addView(cell("proxy", "HTTP proxy (empty = none)", "user:pass@host:port"))
@@ -127,9 +128,9 @@ class NetTestActivity : Base() {
     private fun tile(t: Tool): View {
         val on = t.key == tool
         val b = LinearLayout(this); b.orientation = LinearLayout.VERTICAL; b.gravity = Gravity.CENTER
-        b.background = press(if (on) C.key else C.card, dp(13).toFloat(), if (on) C.accent else C.ash, dp(1)); b.setPadding(dp(3), dp(8), dp(3), dp(7))
+        b.background = press(if (on) C.key else C.card, dp(13).toFloat(), if (on) C.accent else C.ash, dp(1)); b.setPaddingRelative(dp(3), dp(8), dp(3), dp(7))
         b.addView(iconBox(t.icon, t.color(), 26))
-        b.addView(label(t.name, 11.5f, C.text, true).also { it.gravity = Gravity.CENTER; it.maxLines = 1; it.setPadding(0, dp(4), 0, 0) })
+        b.addView(label(t.name, 11.5f, C.text, true).also { it.gravity = Gravity.CENTER; it.maxLines = 1; it.setPaddingRelative(0, dp(4), 0, 0) })
         b.addView(label(t.sub, 9f, C.muted).also { it.gravity = Gravity.CENTER; it.maxLines = 1 })
         b.contentDescription = t.name + if (on) ", chosen" else ""; b.isSelected = on
         b.setOnClickListener { keep(); tool = t.key; draw() }
@@ -192,9 +193,9 @@ class NetTestActivity : Base() {
         val proxy = v["proxy"].orEmpty().let { x -> if (tool != "resp" || x.isEmpty()) null else Node.proxyParts(x)?.let { (a, h, p) -> Triple(a, h, p ?: 8080) } ?: run { toast("Write the proxy like host:port"); return } }
         val t = NetTest(way(net)); test = t; found = listOf(); go.text = "Stop"; out.removeAllViews()
         title = tools.first { it.key == tool }.name + (if (host.isEmpty()) "" else " · $host") + " · " + name
-        val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.card, dp(16).toFloat(), C.ash, dp(1)); card.setPadding(dp(12), dp(3), dp(12), dp(3))
+        val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.card, dp(16).toFloat(), C.ash, dp(1)); card.setPaddingRelative(dp(12), dp(3), dp(12), dp(3))
         out.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
-        val wait = label("Testing…", 13f, C.muted).also { it.setPadding(dp(2), dp(9), 0, dp(9)) }; card.addView(wait); waiting = wait
+        val wait = label("Testing…", 13f, C.muted).also { it.setPaddingRelative(dp(2), dp(9), 0, dp(9)) }; card.addView(wait); waiting = wait
         fun live(act: () -> Unit) = runOnUiThread { if (test === t && !isFinishing) act() }
         fun add(x: Finding) { live { found = found + x; if (card.childCount > 1) card.addView(View(this).also { it.setBackgroundColor(C.line) }, card.childCount - 1, lp(MATCH, 1)); card.addView(line(x), card.childCount - 1) } }
         val which = tool; val sni = v["sni"].orEmpty()
@@ -343,17 +344,17 @@ class NetTestActivity : Base() {
     /** The details of one line. Long ones show their beginning; a tap opens all of it. The report always has everything. */
     private fun details(all: String): View {
         val l = all.lines(); val short = l.take(7).joinToString("\n") { if (it.length > 130) it.take(130) + "…" else it }
-        val b = LinearLayout(this); b.orientation = LinearLayout.VERTICAL; b.background = box(C.row, dp(9).toFloat()); b.setPadding(dp(9), dp(6), dp(9), dp(7))
+        val b = LinearLayout(this); b.orientation = LinearLayout.VERTICAL; b.background = box(C.row, dp(9).toFloat()); b.setPaddingRelative(dp(9), dp(6), dp(9), dp(7))
         val t = label(if (short == all) all else short, 11.5f, C.text).also { it.setTextIsSelectable(true); it.setLineSpacing(dp(2).toFloat(), 1f) }; b.addView(t)
         if (short != all) { var open = false; fun say() = if (open) "Show less" else "Show all" + (if (l.size > 7) " (${l.size})" else "")
-            b.addView(label(say(), 12f, C.accent, true).also { m -> m.setPadding(0, dp(6), dp(10), dp(2)); m.setOnClickListener { open = !open; t.text = if (open) all else short; m.text = say() } }) }
+            b.addView(label(say(), 12f, C.accent, true).also { m -> m.setPaddingRelative(0, dp(6), dp(10), dp(2)); m.setOnClickListener { open = !open; t.text = if (open) all else short; m.text = say() } }) }
         return b
     }
 
     private fun line(x: Finding): View {
-        val r = LinearLayout(this); r.gravity = if (x.more.isEmpty()) Gravity.CENTER_VERTICAL else Gravity.TOP; r.setPadding(0, dp(8), 0, dp(8))
+        val r = LinearLayout(this); r.gravity = if (x.more.isEmpty()) Gravity.CENTER_VERTICAL else Gravity.TOP; r.setPaddingRelative(0, dp(8), 0, dp(8))
         r.addView(iconBox(when (x.state) { Finding.OK -> "check"; Finding.BAD -> "close"; Finding.WARN -> "info"; else -> "right" }, col(x.state), 26))
-        val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.setPadding(dp(10), 0, dp(6), 0)
+        val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.setPaddingRelative(dp(10), 0, dp(6), 0)
         c.addView(label(x.title, 14f, C.text, true)); c.addView(label(x.detail, 12f, C.muted).also { it.setTextIsSelectable(true); if (x.detail.isEmpty()) it.visibility = View.GONE })
         if (x.more.isNotEmpty()) c.addView(details(x.more), lp(MATCH, WRAP).also { it.topMargin = dp(5) })
         r.addView(c, lp(0, WRAP, 1f))
@@ -363,7 +364,7 @@ class NetTestActivity : Base() {
 
     /** One bar for each ping: green, gold = slow, red = lost. */
     private fun bars(l: List<Double?>): View {
-        val r = LinearLayout(this); r.gravity = Gravity.BOTTOM; r.setPadding(0, dp(10), 0, dp(8))
+        val r = LinearLayout(this); r.gravity = Gravity.BOTTOM; r.setPaddingRelative(0, dp(10), 0, dp(8))
         val top = (l.filterNotNull().maxOrNull() ?: 1.0).coerceAtLeast(1.0); val mid = l.filterNotNull().sorted().let { if (it.isEmpty()) 0.0 else it[it.size / 2] }
         l.forEachIndexed { i, p -> r.addView(View(this).also { it.background = box(if (p == null) C.red else if (p > mid * 1.5 + 10) C.gold else C.green, dp(3).toFloat()) },
             lp(0, if (p == null) dp(60) else (dp(60) * p / top).toInt().coerceAtLeast(dp(4)), 1f).also { if (i > 0) it.marginStart = dp(3) }) }
@@ -386,8 +387,8 @@ class NetTestActivity : Base() {
             bad != null -> Triple((if (which == "all") "Here it stops: " else "") + bad.title, bad.help, C.red)
             else -> Triple(if (which == "all" && x.title == "Ping") "It works, but packets get lost" else if (works) "It works. One thing: " + x.title else x.title, x.help, C.gold)
         }
-        val b = LinearLayout(this); b.orientation = LinearLayout.VERTICAL; b.background = box(C.soft(color), dp(14).toFloat()); b.setPadding(dp(13), dp(11), dp(13), dp(12))
-        b.addView(label(head, 14f, color, true)); b.addView(label(text, 13f, C.text).also { it.setPadding(0, dp(3), 0, 0) })
+        val b = LinearLayout(this); b.orientation = LinearLayout.VERTICAL; b.background = box(C.soft(color), dp(14).toFloat()); b.setPaddingRelative(dp(13), dp(11), dp(13), dp(12))
+        b.addView(label(head, 14f, color, true)); b.addView(label(text, 13f, C.text).also { it.setPaddingRelative(0, dp(3), 0, 0) })
         out.addView(b, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
         val s = best
         if (which == "dns" && s != null) out.addView(button("Use " + s.name.substringBefore(" (") + " in the app", true).also { it.setOnClickListener {

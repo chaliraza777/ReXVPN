@@ -1288,8 +1288,8 @@ class TunService : VpnService() {
         val night = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
         fun c(dark: Long, light: Long) = (if (night) dark else light).toInt()
-        rv.setTextViewText(R.id.n_title, name)
-        rv.setTextViewText(R.id.n_text, text)
+        rv.setTextViewText(R.id.n_title, name)   // the config's own name
+        rv.setTextViewText(R.id.n_text, tr(text))
         rv.setTextColor(R.id.n_title, c(0xFFFFFFFF, 0xFF000000))
         rv.setTextColor(R.id.n_text, if (open) (if (hasNet) c(0xFF5EEAD4, 0xFF0B7566) else c(0xFFFCD34D, 0xFFA34700)) else c(0xFFD9D9E2, 0xFF35353F))
         if (small && total.isNotEmpty()) {
@@ -1299,7 +1299,8 @@ class TunService : VpnService() {
         }
         if (open) {
             rv.setViewVisibility(R.id.n_boxes, android.view.View.VISIBLE)
-            fun put(id: Int, title: String, down: String, up: String, ink: Int, back: Int) {
+            fun put(id: Int, title0: String, down: String, up: String, ink: Int, back: Int) {
+                val title = tr(title0)
                 val t = android.text.SpannableString("$title\n↓ $down\n↑ $up")
                 t.setSpan(android.text.style.ForegroundColorSpan(ink), 0, title.length, 0)
                 rv.setTextViewText(id, t); rv.setTextColor(id, c(0xFFFFFFFF, 0xFF000000)); rv.setInt(id, "setBackgroundResource", back)
@@ -1360,8 +1361,8 @@ class TunService : VpnService() {
         val sp = maxOf(dn, up); if (sp > peak) peak = sp
         val speed = Store.flag(this, "nspeed", true)
         val net = hasNet
-        val px = if (!net) "No internet · VPN stays on" else if (!speed) saySo(shown().n?.takeIf { !it.locked }?.label ?: "", false) else notifSpeedLine("Proxy", Store.size(up) + "/s", Store.size(dn) + "/s")
-        val dc = if (!net) "Goes on by itself when it is back" else if (!speed) "" else notifSpeedLine("Direct", Store.size(directTx) + "/s", Store.size(directRx) + "/s")
+        val px = if (!net) "No internet · VPN stays on" else if (!speed) saySo(shown().n?.takeIf { !it.locked }?.label ?: "", false) else notifSpeedLine(tr("Proxy"), Store.size(up) + "/s", Store.size(dn) + "/s")
+        val dc = if (!net) "Goes on by itself when it is back" else if (!speed) "" else notifSpeedLine(tr("Direct"), Store.size(directTx) + "/s", Store.size(directRx) + "/s")
         // the ping of this connection, the same number as in the app
         val sub = Core.tunnelPingNews?.takeIf { net && it.first == Core.runningId && it.second > 0 }?.let { "" + it.second + " ms" } ?: ""
         val say = if (!net) "No internet. The VPN stays on" else saySo(shown().n?.takeIf { !it.locked }?.label ?: "", Core.game(this))
@@ -1474,6 +1475,7 @@ class TunService : VpnService() {
     }
 
     private fun builder(title: String, text: String): Notification.Builder {
+        Words.use(this)
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         channel(nm)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
@@ -1482,11 +1484,11 @@ class TunService : VpnService() {
         val re = PendingIntent.getService(this, 3, Intent(this, TunService::class.java).setAction(RESTART), PendingIntent.FLAG_IMMUTABLE)
         val look = StatusLook.of(Core.state == Core.ON, hasNet, Core.game(this), text)
         val nb = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, CH) else @Suppress("DEPRECATION") Notification.Builder(this)
-        nb.setSmallIcon(look.icon).setContentTitle(title).setContentText(text).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
+        nb.setSmallIcon(look.icon).setContentTitle(title).setContentText(tr(text)).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true)
             .setShowWhen(Core.state == Core.ON).setWhen(Core.since).setUsesChronometer(Core.state == Core.ON).setColor(look.color)
-            .addAction(Notification.Action.Builder(null, "Switch", sw).build())
-            .addAction(Notification.Action.Builder(null, "Reconnect", re).build())
-            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
+            .addAction(Notification.Action.Builder(null, tr("Switch"), sw).build())
+            .addAction(Notification.Action.Builder(null, tr("Reconnect"), re).build())
+            .addAction(Notification.Action.Builder(null, tr("Stop"), stop).build())
             .setCategory(Notification.CATEGORY_SERVICE).setLocalOnly(true)
             .setDeleteIntent(PendingIntent.getService(this, 4, Intent(this, TunService::class.java).setAction(NOTIF), PendingIntent.FLAG_IMMUTABLE))
         if (Build.VERSION.SDK_INT >= 31) nb.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
