@@ -157,6 +157,7 @@ class PayloadActivity : Base() {
                 tryIt?.text = "Test again"; val s = said ?: return@runOnUiThread; s.visibility = View.VISIBLE
                 s.background = box(C.soft(if (ms > 0) C.green else C.red), dp(14).toFloat())
                 s.text = if (ms > 0) "It works · $ms ms. A website answered through it." else "It does not work: $why\n" + hint(why)
+                s.post { s.requestRectangleOnScreen(android.graphics.Rect(0, 0, s.width, s.height + dp(70)), false) }   // the answer may be below the screen
             } }
         }.apply { isDaemon = true }.start()
     }
