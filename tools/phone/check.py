@@ -301,6 +301,7 @@ connect("ssh"); do("edit"); time.sleep(3); ok = pick("VLESS", "SOCKS5") and tap(
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3); ok = tapd("Menu") and ok; a = screen(); sh("input keyevent 4")
 step("A new config made while connected does not take the place of the running one", ok and "● Connected" in a and "(SOCKS5)" not in a, f"{ok} {'● Connected' in a} {'(SOCKS5)' in a}"); off()
 # Side bar -> Payload generator: the payload is made, tried with the real config, and put into its form
+def usein(): sh("input swipe 500 1500 500 500 300"); time.sleep(1); return tap("Use in my config", 5)
 def paygen(k, *taps):
     do("go", id=k); time.sleep(2); off(); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
     if not (tapd("Menu") and tap("Payload generator")): return "did not open"
@@ -320,11 +321,11 @@ x = paygen("cv4"); step("Payload generator: CONNECT through the proxy of a VLESS
 x = paygen("cv4", "Keep alive", "User agent"); step("Payload generator: CONNECT with keep alive and user agent works", "It works" in x and "Proxy-Connection" in x, x[-600:])
 x = paygen("cv1", "My server"); step("Payload generator: VLESS to the own server goes to /v2 and works", "It works" in x and "GET /v2 HTTP" in x, x[-600:])
 x = paygen("cv2", "CDN", "2 requests"); step("Payload generator: Trojan TLS with the CDN payload goes to /v2 and works", "It works" in x and "GET /v2 HTTP" in x and "cdn-cgi/trace" in x, x[-600:])
-x = paygen("cvc", "My server"); ok = tap("Use in my config", 5); time.sleep(3); y = screen(); step("Payload generator: for the own server the old proxy goes out of the form", ok and "Edit config" in y and "GET /v2 HTTP" in y and "Proxy address" not in y, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", y)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
+x = paygen("cvc", "My server"); ok = usein(); time.sleep(3); y = screen(); step("Payload generator: for the own server the old proxy goes out of the form", ok and "Edit config" in y and "GET /v2 HTTP" in y and "Proxy address" not in y, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", y)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
 x = paygen("sshws"); step("Payload generator: SSH WebSocket works, at /", "It works" in x and "GET / HTTP" in x and "websocket" in x, x[-600:])
 x = paygen("sshws", "CDN"); step("Payload generator: the CDN payload works", "It works" in x and "Sec-WebSocket-Key" in x, x[-600:])
 x = paygen("sshws", "CDN", "2 requests"); step("Payload generator: the CDN payload with 2 requests works", "It works" in x and "cdn-cgi/trace" in x, x[-600:])
-ok = tap("Use in my config", 5); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN, 2 requests" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
+ok = usein(); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN, 2 requests" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
 # A config whose proxy address can not be read must not go straight to the server
 do("add", id="badpx", b64=base64.b64encode((open("/tmp/srv/v2.link").read().strip().split("#")[0] + "&proxy=10.0.2.2%3A99999#BADPX").encode()).decode())
 n = len(LOG); do("go", id="badpx"); time.sleep(4); told = logged("proxy address in this config is wrong", n, 10); up = logged(": Connected", n, 3)

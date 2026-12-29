@@ -120,12 +120,12 @@ class PayloadActivity : Base() {
         val n = node; val fits = n != null && (if (n.type in V2) "v2" else n.type) == kind
         val name = n?.displayName?.take(22) ?: ""
         if (fits && kind != "ovpn") pane.addView(button("Test with: $name", true).also { b -> tryIt = b; b.setOnClickListener { test() } }, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
-        if (fits && kind != "ovpn") note("The test goes out directly, not through a running VPN: the " + (if (to == "proxy") "proxy" else "server") + " sees your real IP.")
         said = label("", 13f, C.text).also { it.setPadding(dp(13), dp(11), dp(13), dp(12)); it.visibility = View.GONE; pane.addView(it, lp(MATCH, WRAP).also { p -> p.topMargin = dp(10) }) }
         val two = LinearLayout(this)
         two.addView(button("Copy", false).also { it.setOnClickListener { copy() } }, lp(0, WRAP, 1f))
         if (fits) two.addView(button("Use in my config", false).also { it.setOnClickListener { use() } }, lp(0, WRAP, 1.5f).also { it.marginStart = dp(8) })
         pane.addView(two, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
+        if (fits && kind != "ovpn") note("The test goes out directly, not through a running VPN: the " + (if (to == "proxy") "proxy" else "server") + " sees your real IP.")
         if (!fits) note("Choose " + (if (kind == "ssh") "an SSH" else if (kind == "v2") "a VLESS, VMess or Trojan" else "an OpenVPN WebSocket") + " config on the main screen, then you can " + (if (kind == "ovpn") "put it in" else "test it and put it in") + " from here.")
         show()
     }
