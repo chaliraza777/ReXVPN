@@ -136,4 +136,14 @@ class Dec31Test {
         assertEquals("https://b.com/x", NetTest.target("http://a.com/y", "https://b.com/x#z")); assertEquals("http://a.com/x/z", NetTest.target("http://a.com/x/y?q", "z")); assertEquals("http://b.com/", NetTest.target("http://a.com", "//b.com/")); assertNull(NetTest.target("http://a.com", "intent://x"))
         assertEquals("http://a.com", NetTest.full("a.com")); assertEquals("https://a.com:443/x", NetTest.full("a.com:443/x"))
     }
+
+    @Test fun cloudflareIsNoCountry() {
+        for (ip in listOf("104.16.0.1", "104.27.255.255", "172.67.1.1", "188.114.96.3", "162.159.200.1", "131.0.75.9", "2606:4700::6810:1", "[2606:4700:3037::ac43:1]", "2a06:98c7::1")) assertTrue(ip, Geo.isCloudflare(ip))
+        for (ip in listOf("104.28.0.1", "172.72.0.1", "188.114.112.1", "8.8.8.8", "49.12.1.1", "2606:4701::1", "2a06:98c8::1", "cdn.example.com", "")) assertFalse(ip, Geo.isCloudflare(ip))
+        val now = 1_800_000_000_000L
+        assertEquals(Geo.CDN, Geo.parseCache(Geo.encodeCache(Geo.CDN, now), now)!!.code); assertEquals("US", Geo.parseCache(Geo.encodeCache("US", now), now)!!.code)
+        assertNull(Geo.parseCache("US@$now", now)); assertEquals("DE", Geo.parseCache("DE@$now", now)!!.code)   // only the old US is asked again
+        assertEquals("☁️", Geo.flag(Geo.CDN)); assertEquals("DE", Flags.one(listOf(null, "DE", "DE"))); assertNull(Flags.one(listOf("DE", "NL"))); assertNull(Flags.one(listOf(null)))
+        assertEquals("US", Geo.codeFromName("US CDN 1"))   // the name comes first
+    }
 }

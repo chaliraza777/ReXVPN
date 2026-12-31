@@ -88,20 +88,10 @@ class SwitchActivity : Base() {
     /** Cards that left the screen are used again, by every page: hundreds of configs need only a few cards. */
     private val pool = RecyclerView.RecycledViewPool().also { it.setMaxRecycledViews(0, 24) }
     private val nodes = HashMap<String, Node?>()
-    private val geoCodes = HashMap<String, String?>()
-    private val geoBusy = HashSet<String>()
+    private var flags = Flags(this) { listOf() }
 
-    /** Same flag rules as the main list: name first, cached lookup next, locked = name only. */
-    private fun flagCode(p: Profile, n: Node?): String? {
-        Geo.codeFromName(n?.name)?.let { return it }
-        if (n == null || n.locked || Lock.isLockedLink(p.link)) return null
-        val host = n.frontAddr.trim(); if (host.isEmpty()) return null
-        synchronized(geoCodes) { if (geoCodes.containsKey(host)) return geoCodes[host] }
-        // Cache only: opening the sheet never contacts a server (lookups happen on ping).
-        val cached = Store.geoCache(this, host)
-        synchronized(geoCodes) { geoCodes[host] = cached?.code }
-        return cached?.code
-    }
+    /** Same flag as in the main list. Opening the sheet never contacts a server. */
+    private fun flagCode(p: Profile, n: Node?): String? = flags.code(p, n)
     override val sheet = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -215,7 +205,7 @@ class SwitchActivity : Base() {
         shown = groups.filter { g -> if (g.id == "default" && allIn) all.isNotEmpty() else all.any { it.group == g.id } }
         if (shown.none { it.id == tab }) tab = shown.firstOrNull()?.id ?: ""
         selId = Store.selected(this)?.id
-        none = all.isEmpty()
+        none = all.isEmpty(); flags = Flags(this) { all }
         nodes.clear()
         pages = if (shown.isEmpty()) listOf(listOf()) else shown.map { g -> if (g.id == "default" && allIn) all else all.filter { it.group == g.id } }
         tabs.removeAllViews()

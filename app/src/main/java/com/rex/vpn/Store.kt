@@ -539,6 +539,10 @@ object Store {
     fun geoCache(c: Context, host: String): Geo.Cached? =
         Geo.parseCache(str(c, "geo_" + Geo.cacheKey(host), ""), System.currentTimeMillis())
 
+    /** The country seen at the other end of this config, for a config behind a CDN ("" = not seen yet). */
+    fun exitCode(c: Context, id: String): String = str(c, "exit_" + Geo.cacheKey(id).take(24), "")
+    fun putExitCode(c: Context, id: String, code: String) = setStr(c, "exit_" + Geo.cacheKey(id).take(24), code)
+
     fun putGeoCache(c: Context, host: String, code: String?) =
         setStr(c, "geo_" + Geo.cacheKey(host), Geo.encodeCache(code, System.currentTimeMillis()))
 

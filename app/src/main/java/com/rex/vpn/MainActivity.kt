@@ -540,7 +540,7 @@ class MainActivity : Base() {
     }
     private var drawerView: FrameLayout? = null
     private val errs = HashMap<String, String>()
-    private val geoCodes = HashMap<String, String?>()   // host -> country code (null = asked, unknown)
+    private var flags = Flags(this) { listOf() }
     private val geoBusy = HashSet<String>()             // hosts with a lookup already running
 
     /** Hold the app icon: Connect / Stop, Switch config, Ping all (from the manifest) and Game mode. They carry
@@ -1187,6 +1187,7 @@ class MainActivity : Base() {
         restyleTabs()
         seenSess = sessKey()
         val all = Store.profiles(this)   // decrypted once here; rows/cards use the caches below
+        flags = Flags(this) { all }
         savedPart = Triple(Core.sessNo, Core.histSavedRx, Core.histSavedTx)
         for (p in all) if (p.id in testing) p.ping = -2   // its test still runs
         groupLists.clear(); groupUsed.clear()
@@ -2077,7 +2078,9 @@ class MainActivity : Base() {
             // a locked config's server is not looked up or named; then the phone's own address decides alone
             val server = sel?.node?.takeIf { viaTunnel && !it.locked && !Lock.isLockedLink(sel.link) }?.let { try { Geo.resolve(it.addr.trim().trim('[', ']')) } catch (e: Exception) { null } } ?: ""
             val own = if (viaTunnel && r.ip.isNotEmpty() && !ToolsNet.sameIp(r.ip, server)) ToolsNet.ownIp(r.ip.contains(':')) else ""
-            val otherFlag = viaTunnel && r.countryCode.isNotEmpty() && sel?.let { flagCode(it, it.node) }?.let { it != r.countryCode.uppercase() } == true
+            val otherFlag = viaTunnel && r.countryCode.isNotEmpty() && sel?.let { flagCode(it, it.node) }?.let { it != Geo.CDN && it != r.countryCode.uppercase() } == true
+            // behind a CDN only the other end tells the country
+            if (viaTunnel && sel != null && !Geo.isCloudflare(r.ip)) Geo.normCode(r.countryCode)?.let { Store.putExitCode(this, sel.id, it) }
             val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.ip, server, own, dnsServers, Core.dns(this), r.dnsEgressIp.isNotEmpty())
             val ok = vOk
             val failed = connected && r.ip.isEmpty()   // no answer is not "no leak"
@@ -2105,27 +2108,8 @@ class MainActivity : Base() {
         }
     }
 
-    /**
-     * Country code for a config row's flag: from its name first; otherwise a cached
-     * host lookup (kicked off async here, the row redraws when it lands). Locked
-     * configs only ever get the name-based flag — their server is never looked up.
-     */
-    private fun flagCode(p: Profile, n: Node?): String? {
-        Geo.codeFromName(n?.name)?.let { return it }
-        if (n == null || n.locked || Lock.isLockedLink(p.link)) return null
-        val host = n.frontAddr.trim()
-        if (host.isEmpty()) return null
-        synchronized(geoCodes) { if (geoCodes.containsKey(host)) return geoCodes[host] }
-        val cached = Store.geoCache(this, host)
-        if (cached != null && cached.fresh) {
-            synchronized(geoCodes) { geoCodes[host] = cached.code }
-            return cached.code
-        }
-        // Scrolling the list never contacts any server: only the saved answer is shown here.
-        // The lookup runs when the config is pinged (lookupFlag).
-        synchronized(geoCodes) { geoCodes[host] = cached?.code }
-        return cached?.code
-    }
+    /** The flag of a row ([Flags]). Scrolling the list never contacts any server; the lookup runs when the config is pinged ([lookupFlag]). */
+    private fun flagCode(p: Profile, n: Node?): String? = flags.code(p, n)
 
     /** Country lookup for one config's flag, after a ping (through the tunnel when connected). */
     private fun lookupFlag(p: Profile, n: Node) {
@@ -2133,14 +2117,14 @@ class MainActivity : Base() {
         val host = n.frontAddr.trim(); if (host.isEmpty()) return
         val cached = Store.geoCache(this, host)
         if (cached != null && cached.fresh) return
-        if (!synchronized(geoCodes) { geoBusy.add(host) }) return
+        if (Geo.isCloudflare(host) || !synchronized(geoBusy) { geoBusy.add(host) }) return
         bg {
             try {
                 val code = Geo.lookupCode(host)
                 Store.putGeoCache(this, host, code)
-                synchronized(geoCodes) { geoCodes[host] = code }
+                flags.put(host, code)
                 onUi { notifyLists() }
-            } finally { synchronized(geoCodes) { geoBusy.remove(host) } }
+            } finally { synchronized(geoBusy) { geoBusy.remove(host) } }
         }
     }
 

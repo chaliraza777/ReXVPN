@@ -438,6 +438,7 @@ class TunService : VpnService() {
         Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
         if (ms > 0) cardPing(profId, ms)
         if (alive(g) && hasNet) noReply(!lives)
+        if (lives) Thread { try { shown().let { s -> val p = s.p; val x = s.n; if (p != null && x != null) seeExit(p, x) } } catch (e: Throwable) { } }.apply { isDaemon = true }.start()
         supervise(g, cur, lives)
     }
 
@@ -1246,27 +1247,36 @@ class TunService : VpnService() {
     @Volatile private var flagForId = ""
     @Volatile private var flagBusy = false
 
-    /** Country code for the notification flag: name first, cached lookup next, locked = name only.
-     *  Null = unknown, shown as the plain globe. */
+    /** Country code for the notification flag, by the same rule as the list ([Flags]). Null = unknown, shown as the plain globe. */
     private fun notifFlagCode(): String? {
         val sh = shown(); val prof = sh.p; val n = sh.n
         Geo.codeFromName(n?.name)?.let { return it }
         if (prof == null || n == null || n.locked || Lock.isLockedLink(prof.link)) return null
         if (flagForId == prof.id) flagCodeCache?.let { return it }
-        val host = n.addr.trim(); if (host.isEmpty()) return null
+        val host = n.frontAddr.trim(); if (host.isEmpty()) return null
         val cached = Store.geoCache(this, host)
-        if (cached?.code != null) { flagForId = prof.id; flagCodeCache = cached.code; return cached.code }
+        if (cached?.code != null || Geo.isCloudflare(host)) return Flags(this) { Store.profiles(this) }.code(prof, n).also { flagForId = prof.id; flagCodeCache = it }
         if (cached?.fresh == true) return null   // looked up, country unknown: not again every second
         if (!flagBusy && hasNet) {
             flagBusy = true
             Thread {
-                val code = Geo.lookupCode(host)
-                Store.putGeoCache(this, host, code)
-                flagForId = prof.id; flagCodeCache = code; flagBusy = false
-                if (Core.state == Core.ON) notifySpeed()
+                try { Store.putGeoCache(this, host, Geo.lookupCode(host)) } finally { flagBusy = false }
+                if (Core.state == Core.ON) { Core.subsVersion++; Core.changed(); seeExit(prof, n); notifySpeed() }
             }.start()
         }
         return null
+    }
+
+    /** Behind a CDN the address says nothing: once it is connected, the country at the other end is asked through the VPN and kept. */
+    private fun seeExit(prof: Profile, n: Node) {
+        val host = n.frontAddr.trim()
+        if (n.type == "ovpn" || n.locked || Lock.isLockedLink(prof.link) || Geo.codeFromName(n.name) != null || !Net.tunnel() || Core.runningId != prof.id) return
+        if (!Geo.isCloudflare(host) && Store.geoCache(this, host)?.code != Geo.CDN) return
+        val code = Geo.exitCode() ?: return
+        if (Core.runningId != prof.id || code == Store.exitCode(this, prof.id)) return
+        Store.putExitCode(this, prof.id, code)
+        flagForId = ""; Core.subsVersion++   // the list reads the flags again
+        Core.changed(); lastNotifKey = ""; try { notifySpeed() } catch (e: Throwable) { }
     }
 
     private var flagBmpKey = ""
