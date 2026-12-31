@@ -388,7 +388,7 @@ sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2);
 for _ in range(4):
     time.sleep(2); x = screen()
     if "No internet" in x: break
- shot("no-internet"); sh("cmd statusbar expand-notifications"); time.sleep(2); y = sh("dumpsys notification --noredact | grep -A60 com.rex.vpn", 20); shot("no-internet-card"); sh("cmd statusbar collapse")
+shot("no-internet"); sh("cmd statusbar expand-notifications"); time.sleep(2); y = sh("dumpsys notification --noredact | grep -A60 com.rex.vpn", 20); shot("no-internet-card"); sh("cmd statusbar collapse")
 step("Connected without internet: the screen, the card and the log say it", bool(t) and 'text="No internet"' in x and "No internet through this config" in y, f"log {bool(t)} screen {'No internet' in x} card {'No internet through' in y}")
 off(); n = len(LOG); do("go", id="deads"); logged("(try 3)", n, 40); l = LOG[n:]; off(); step("Reconnect tries: one try is one connection, not three", sum("Error: " in a for a in l) == 3 and not any(": Try " in a for a in l) and any("(try 3)" in a for a in l), str(l[-8:]))
 c, why = connect("v2"); x = screen(); step("After that a good config shows Connected", c and 'text="Connected"' in x, why); off()
