@@ -62,12 +62,20 @@ class NetTestActivity : Base() {
     /** The boxes start empty: this one tap writes the chosen config's address into them. */
     private fun fromConfig(n: Node) {
         keep()
-        if (n.type in Node.TUNNELS) { v["domain"] = n.ns; if (n.dnsMode == "udp") v["res"] = n.res; tool = "dnstt" }
+        if (n.type in setOf("slip", "vay")) { v["name"] = n.ns; tool = "dns"; toast("The DNSTT test only fits DNSTT servers: here are the DNS records of your tunnel domain") }
+        else if (n.type in Node.TUNNELS) { v["domain"] = n.ns; if (n.dnsMode == "udp") v["res"] = n.res; tool = "dnstt" }
         else { val (host, port) = server(n); val h = if (host.contains(':')) "[$host]" else host
             v["host"] = host; v["port"] = "$port"; v["ports"] = "$port"; v["sni"] = n.sni
             v["proxy"] = if (n.proxyHost.isEmpty() || n.frontAddr != n.proxyHost || host == n.proxyHost) "" else (if (n.proxyAuth.isEmpty()) "" else n.proxyAuth + "@") + (if (n.proxyHost.contains(':')) "[${n.proxyHost}]" else n.proxyHost) + ":" + n.proxyPort
             v["url"] = (if (n.sec == "tls" || port == 443) "https://" else "http://") + h + (if (port in setOf(80, 443)) "" else ":$port") + (if (n.net == "ws" && n.path.startsWith("/")) n.path else "") }
         draw()
+    }
+
+    /** Any saved config can be tested, not only the chosen one. */
+    private fun choose() {
+        val l = Store.profiles(this).mapNotNull { p -> p.node?.takeIf { !it.locked } }.take(300)
+        if (l.isEmpty()) return
+        Dlg(this).setTitle("Choose a config").setItems(l.map { it.displayName + "  " + it.label }.toTypedArray()) { _, i -> mine = l[i]; if (l[i].type !in Node.TUNNELS && tool in setOf("dns", "dnstt", "more", "speed")) tool = "all"; fromConfig(l[i]) }.show()
     }
 
     /** The config's server. Behind a proxy it can be "127.0.0.1" (seen from there): then the proxy is what the phone can test. */
@@ -118,8 +126,10 @@ class NetTestActivity : Base() {
             else -> { pair(cell("host", "Host or IP", "example.com"), cell("port", "Port", "443", true)); if (tool == "tls" || tool == "all") pane.addView(cell("sni", "SNI (empty = host)", "any host")) }
         }
         mine?.takeIf { if (it.type in Node.TUNNELS) tool in setOf("all", "dnstt") else tool !in setOf("dns", "dnstt", "more", "speed") }?.let { n ->
-            val c = chip("Use my config: " + n.displayName.take(24), false); c.setTextColor(C.accent); c.setOnClickListener { fromConfig(n) }
-            pane.addView(c, lp(WRAP, WRAP).also { it.topMargin = dp(10) }) }
+            val row = LinearLayout(this)
+            val c = chip("Use my config: " + n.displayName.take(20), false); c.setTextColor(C.accent); c.maxLines = 1; c.setOnClickListener { fromConfig(n) }; row.addView(c, lp(WRAP, WRAP))
+            val o = chip("Another one", false); o.setTextColor(C.accent); o.maxLines = 1; o.setOnClickListener { choose() }; row.addView(o, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
+            pane.addView(row, lp(WRAP, WRAP).also { it.topMargin = dp(10) }) }
         go = button("Start", true); go.setOnClickListener { if (test == null) run() else { test?.cancel(); done() } }
         pane.addView(go, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
         out = LinearLayout(this); out.orientation = LinearLayout.VERTICAL; pane.addView(out, lp(MATCH, WRAP))

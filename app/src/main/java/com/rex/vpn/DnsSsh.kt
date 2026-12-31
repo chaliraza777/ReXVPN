@@ -88,6 +88,9 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (n.fast && n.type != "vay") " (fast engine)" else "")
         val pb = ProcessBuilder(cmd(bin.absolutePath, res, raws[0], local)).redirectErrorStream(true)
         pb.environment()["SSL_CERT_DIR"] = "/system/etc/security/cacerts"   // DoH / DoT: trust the same certificates as the phone
+        // the engines are Go programs and have no DNS of their own on Android: a resolver written as a name gets its address from here
+        if (n.type != "slip" && mode != "udp") { val h = (if (raws[0].startsWith("https://")) raws[0].removePrefix("https://").substringBefore('/') else raws[0]).let { if (it.count { c -> c == ':' } == 1) it.substringBefore(':') else it }
+            if (!Core.isIp(h.trim('[', ']'))) pb.environment()["REX_HOSTS"] = h + "=" + res[0].substringBeforeLast(':').trim('[', ']') }
         val p = Procs.add(pb.start())
         proc = p
         if (dead) { Procs.stop(p); throw Exception("stopped") }

@@ -25,7 +25,8 @@ object Payload {
 
     /** Replace the words ([host], [crlf], …). The marks between parts stay out. */
     fun expand(template: String, host: String, port: Int, proxyHost: String, proxyPort: Int): String {
-        val raw = "CONNECT $host:$port HTTP/1.0"
+        fun b(h: String) = if (h.contains(':') && !h.startsWith("[")) "[$h]" else h   // IPv6
+        val at = b(host); val raw = "CONNECT $at:$port HTTP/1.0"
         var t = tidy(template).replace("\\r\\n", "\r\n").replace("\\n", "\n").replace("\\r", "\r")
         t = CHOICE.replace(t) { m ->
             val l = m.groupValues[2].split(';')
@@ -34,8 +35,8 @@ object Payload {
         t = SPLIT.replace(t, "")
         return WORD.replace(t) { m ->
             val v = when (m.groupValues[1].lowercase()) {
-                "proxy_host_port" -> "$proxyHost:$proxyPort"; "proxy_host" -> proxyHost; "proxy_port" -> proxyPort.toString()
-                "host_port", "ip_port", "ssh" -> "$host:$port"; "host" -> host; "port" -> port.toString()
+                "proxy_host_port" -> b(proxyHost) + ":$proxyPort"; "proxy_host" -> b(proxyHost); "proxy_port" -> proxyPort.toString()
+                "host_port", "ip_port", "ssh" -> "$at:$port"; "host" -> at; "port" -> port.toString()
                 "protocol" -> "HTTP/1.1"; "method" -> "GET"
                 "crlf" -> "\r\n"; "lfcr" -> "\n\r"; "cr" -> "\r"; "lf" -> "\n"
                 "real_raw" -> raw + "\r\n\r\n"; "raw", "netdata" -> raw; "ua" -> UA; else -> ""

@@ -139,7 +139,13 @@ object Geo {
      * then a known server city. Lowercase prose words that happen to be codes ("in", "it",
      * "us") deliberately do not match.
      */
-    fun codeFromName(name: String?): String? {
+    /** Words of config names that only look like a country: WS is WebSocket, TLS not Timor, 50 GB no flag. */
+    private val TECH = setOf("WS", "SS", "CF", "AI", "TV", "PM", "AM", "TG", "MB", "KB", "TB", "IP", "ID", "SH", "MS", "CC", "TLS", "SSL", "TCP", "UDP", "SSH", "VPN", "CDN", "SNI", "DNS", "VIP", "PRO", "GPT", "NEW", "MAX")
+    private val SIZE = Regex("""(?i)\b\d+(?:[.,]\d+)?\s*[kmgt]b\b""")
+
+    fun codeFromName(name0: String?): String? {
+        val name = name0?.replace(SIZE, " ")
+        fun normCode(c: String?): String? = if (c != null && c.uppercase(Locale.ROOT) in TECH) null else this.normCode(c)
         val n = name?.trim().orEmpty()
         if (n.isEmpty()) return null
         // 1) flag emoji already present: a pair of regional indicators (U+1F1E6..U+1F1FF,
@@ -161,7 +167,7 @@ object Geo {
         for (tok in n.split(Regex("[^A-Za-z0-9]+"))) {
             if (tok.isEmpty()) continue
             if (tok.length == 2 && tok.all { it in 'A'..'Z' }) normCode(tok)?.let { return it }
-            if (tok.length == 3 && tok.all { it in 'A'..'Z' }) iso3[tok]?.let { return it }
+            if (tok.length == 3 && tok !in TECH && tok.all { it in 'A'..'Z' }) iso3[tok]?.let { return it }
             Regex("""^([A-Za-z]{2})\d+$""").find(tok)?.let { m -> normCode(m.groupValues[1])?.let { return it } }
             Regex("""^\d+([A-Za-z]{2})$""").find(tok)?.let { m -> normCode(m.groupValues[1])?.let { return it } }
         }

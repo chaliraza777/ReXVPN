@@ -373,6 +373,38 @@ sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
 do("add", id="badpx", b64=base64.b64encode((open("/tmp/srv/v2.link").read().strip().split("#")[0] + "&proxy=10.0.2.2%3A99999#BADPX").encode()).decode())
 n = len(LOG); do("go", id="badpx"); time.sleep(4); told = logged("proxy address in this config is wrong", n, 10); up = logged(": Connected", n, 3)
 step("A config with a wrong proxy address says so and does not go without the proxy", told and not up, f"told {told} connected {up}"); off()
+# The panel is only reachable through the VPN: the update goes through it (straight it can not arrive)
+sublist(5); do("sub", id="s2", name="FarPanel", url="https://44.128.0.7:20457/sub", pin=pin); c, why = connect("v2"); n = len(LOG); r = do("subauto", 90, id="s2"); got = do("subs", id="s2").split(" ")[0].count("="); t = logged("came through the VPN", n, 3)
+step("Subscription: with the VPN on the update goes through the VPN", c and got == 5 and bool(t), f"{why} {got} {r}")
+# Another config while connected: at no moment is there no VPN
+do("list"); p = subprocess.Popen(["adb", "shell", "i=0; g=0; while [ $i -lt 500 ]; do ip -o link show 2>/dev/null | grep -qE 'tun[0-9]' || g=$((g+1)); i=$((i+1)); done; echo gaps $g"], stdout=subprocess.PIPE, text=True)
+c, why = connect("ssh"); g1 = p.communicate(timeout=90)[0].strip()
+p = subprocess.Popen(["adb", "shell", "i=0; g=0; while [ $i -lt 500 ]; do ip -o link show 2>/dev/null | grep -qE 'tun[0-9]' || g=$((g+1)); i=$((i+1)); done; echo gaps $g"], stdout=subprocess.PIPE, text=True)
+c2, why2 = connect("ovpn", 25); g2 = p.communicate(timeout=90)[0].strip()
+step("Switch: the VPN stays there while it changes to another config", c and c2 and g1 == "gaps 0" and g2 == "gaps 0", f"{g1} {g2} {why} {why2}"); off(); step("Switch, then Stop: the VPN is gone", not tunnel())
+# A server that is not there: V2Ray says "connected", but the screen tells that nothing comes through. And one try is one try
+do("add", id="deadv", b64=base64.b64encode(b"vless://11111111-2222-3333-4444-555555555555@10.0.2.2:20999?encryption=none&security=none&type=tcp#Dead").decode()); do("add", id="deads", b64=base64.b64encode(re.sub(r":\d+\?", ":20999?", do("full", id="ssh"), 1).encode()).decode())
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2); n = len(LOG); do("go", id="deadv"); t = logged("No internet through this config", n, 60); time.sleep(2); x = screen(); shot("no-internet"); sh("cmd statusbar expand-notifications"); time.sleep(2); y = screen(); shot("no-internet-card"); sh("cmd statusbar collapse")
+step("Connected without internet: the screen, the card and the log say it", bool(t) and 'text="No internet"' in x and "No internet through this config" in y, f"log {bool(t)} screen {'No internet' in x} card {'No internet through' in y}")
+off(); n = len(LOG); do("go", id="deads"); logged("(try 3)", n, 40); l = LOG[n:]; off(); step("Reconnect tries: one try is one connection, not three", sum("Error: " in a for a in l) == 3 and not any(": Try " in a for a in l) and any("(try 3)" in a for a in l), str(l[-8:]))
+c, why = connect("v2"); x = screen(); step("After that a good config shows Connected", c and 'text="Connected"' in x, why); off()
+# An own tab: made in the menu, what comes in while it is open stays in it, held and moved, renamed
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2); ok = tapd("More") and tap("New tab", 5); time.sleep(1); ok = tap("Tab name", 5) and ok; sh("input text Work"); time.sleep(1); shot("tab-new"); ok = tap("Create", 5) and ok; time.sleep(2); x = screen(); shot("tab-own")
+sh("am start -a android.intent.action.VIEW -d 'vless://11111111-2222-3333-4444-555555555555@10.9.9.9:443?type=tcp#InTab' com.rex.vpn"); time.sleep(3); ok = tap(r'(?<=text=")(?i:add)(?=")', 5) and ok; time.sleep(3); y = screen(); shot("tab-with")
+step("Own tab: made in the menu, a config that comes in stays in it", ok and "This tab is empty" in x and "InTab" in y and "Work" in y, f"{ok} {'This tab is empty' in x} {'InTab' in y}")
+def tabs():
+    x = screen(); return sorted((int(m[2]), m[1], (int(m[2]) + int(m[4])) // 2, (int(m[3]) + int(m[5])) // 2) for m in re.finditer(r'text="(Default|MyPanel|FarPanel|Work)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x) if int(m[3]) < int(size[1]) // 3)
+a = tabs(); w = [t for t in a if t[1] == "Work"]; f = [t for t in a if t[1] == "FarPanel"]
+if w and f: sh(f"input draganddrop {w[0][2]} {w[0][3]} {f[0][2] - 60} {f[0][3]} 1500", 20); time.sleep(3)
+b = tabs(); shot("tab-moved"); sh("am force-stop com.rex.vpn"); do("list"); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(4); d = tabs()
+na, nb, nd = [[t[1] for t in l] for l in (a, b, d)]; step("Tabs: hold one and move it, the order stays after a restart", "Work" in na and "FarPanel" in nb and na.index("FarPanel") < na.index("Work") and nb.index("Work") < nb.index("FarPanel") and nd == nb, f"{na} {nb} {nd}")
+w = [t for t in d if t[1] == "Work"]
+if w: sh(f"input swipe {w[0][2]} {w[0][3]} {w[0][2]} {w[0][3]} 900"); time.sleep(2)
+x = screen(); shot("tab-menu"); ok = tap("Delete", 4); time.sleep(1); y = screen(); ok = tap("(?i:Move them)", 4) and ok; time.sleep(2); z = tabs()
+step("Own tab: hold and let go shows its menu, its configs can move to Default", ok and "Rename" in x and "Work" not in [t[1] for t in z], f"{ok} {'Rename' in x} {z}")
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2); ok = tapd("Menu"); x = screen()
+for _ in range(3): sh("input swipe 300 1500 300 500 300")
+time.sleep(1); y = screen(); shot("side-end"); step("Side bar: the support group is there, no line under the list", ok and "Support group" in y and "own servers only" not in x + y); sh("input keyevent 4")
 # Side bar -> Network test, on the real network (the VPN is off, then on)
 def nettest(tool, wait=60, **boxes):
     """Open the page, choose the tool, fill the boxes, start; gives back the screen when it is done."""

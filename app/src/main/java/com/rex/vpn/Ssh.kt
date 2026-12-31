@@ -1115,6 +1115,8 @@ class SshSocks(
     val relay: UdpRelay? = null,
 ) {
     private var server: ServerSocket? = null
+    private val busy = java.util.concurrent.atomic.AtomicInteger()
+    private val MOST = 800
     @Volatile private var running = false
     var port = 0
         private set
@@ -1127,7 +1129,9 @@ class SshSocks(
         Thread {
             while (running) {
                 val s = try { ss.accept() } catch (e: Exception) { break }
-                Thread { client(s) }.start()
+                if (busy.get() >= MOST) { try { s.close() } catch (e: Exception) { }; continue }   // a torrent app must not use up the phone
+                busy.incrementAndGet()
+                try { Thread { try { client(s) } finally { busy.decrementAndGet() } }.start() } catch (e: Throwable) { busy.decrementAndGet(); try { s.close() } catch (x: Exception) { } }
             }
         }.start()
     }

@@ -72,3 +72,42 @@ class Dec26Test {
         val r = Core.tetherRules(); assertEquals(2, r.size); assertTrue(r.all { it.getString("outboundTag") == "block" }); assertTrue(r[1].getJSONArray("ip").toString().contains("127.0.0.0"))
     }
 }
+
+class Dec31Test {
+    @Test fun flagsOnlyForCountries() {
+        for (s in listOf("VLESS WS TLS", "SSH TLS", "SSH 50GB", "100 GB", "SS server", "Server CF", "WS-1", "[WS] fast", "1.5 GB VIP")) assertNull(s, Geo.codeFromName(s))
+        assertEquals("GB", Geo.codeFromName("GB 1")); assertEquals("DE", Geo.codeFromName("DE WS TLS")); assertEquals("NL", Geo.codeFromName("NL 100GB")); assertEquals("DE", Geo.codeFromName("Germany SSH")); assertEquals("US", Geo.codeFromName("us2 TLS"))
+    }
+    @Test fun tabOrder() {
+        val l = listOf(Group("default", "Default", ""), Group("a", "A", "https://a"), Group("b", "B", ""), Group("c", "C", "https://c"))
+        assertEquals("default,c,a,b", Store.ordered(l, listOf("default", "c", "a", "b")).joinToString(",") { it.id })
+        assertEquals("default,b,a,c", Store.ordered(l, listOf("b", "a")).joinToString(",") { it.id })   // one that came meanwhile stays, at the end
+        assertTrue(l[2].own); assertFalse(l[0].own); assertFalse(l[1].own)
+        val back = Store.decodeGroups(Store.encodeGroups(Store.ordered(l, listOf("c", "b", "a")))); assertEquals("default,c,b,a", back.joinToString(",") { it.id }); assertTrue(back[2].own)
+    }
+    @Test fun loginOrWebsite() {
+        assertFalse(AuthFail.isAuth("HTTP/1.1 401 Unauthorized")); assertTrue(AuthFail.isAuth("HTTP/1.1 407 Proxy Authentication Required")); assertTrue(AuthFail.isAuth("Auth fail"))
+    }
+    @Test fun ipv6InPayload() {
+        assertEquals("CONNECT [2001:db8::1]:443 HTTP/1.1\r\nHost: [2001:db8::1]\r\n\r\n", Payload.expand("CONNECT [host_port] HTTP/1.1[crlf]Host: [host][crlf][crlf]", "2001:db8::1", 443, "", 0))
+        assertEquals("CONNECT a.com:443 HTTP/1.0\r\n\r\n", Payload.expand("[real_raw]", "a.com", 443, "", 0))
+    }
+    @Test fun routesBesideTheVpn() {
+        assertTrue(Ovpn.beside("10.0.0.0 255.0.0.0 192.168.1.1 dev wlan0".split(' '))); assertFalse(Ovpn.beside("10.0.0.0 255.0.0.0 10.8.0.1 dev tun0".split(' '))); assertFalse(Ovpn.beside("10.0.0.0 255.0.0.0 10.8.0.1".split(' ')))
+    }
+    @Test fun portBeforeTls() {
+        val free = java.net.ServerSocket(0).use { it.localPort }; val t = NetTest(Way())
+        val x = t.tls(java.net.InetAddress.getByName("127.0.0.1"), free, "a.com", { _, _ -> null })[0]; assertEquals(Finding.BAD, x.state); assertEquals("Port $free is closed", x.detail)
+        java.net.ServerSocket(0).use { s -> Thread { try { val c = s.accept(); c.getOutputStream().write("SSH-2.0-x\r\n".toByteArray()); Thread.sleep(300); c.close() } catch (e: Exception) { } }.start()
+            val y = t.tls(java.net.InetAddress.getByName("127.0.0.1"), s.localPort, "a.com", { _, _ -> null })[0]; assertEquals(Finding.BAD, y.state); assertFalse(y.detail, y.detail.startsWith("Port ")) }
+    }
+    @Test fun otherPingPage() { assertTrue(Core.otherPage("https://www.gstatic.com/generate_204").contains("cloudflare")); assertTrue(Core.otherPage("https://wrong.example").contains("gstatic")) }
+    @Test fun resultsOfTheNetworkTest() {
+        val lines = java.io.File("src/main/res/raw/words.txt").readLines().filter { !it.startsWith("#") && it.isNotBlank() }; val ru = Words.Table(lines.asSequence(), "ru")
+        // every sentence that the test can say is there
+        val src = java.io.File("src/main/java/com/rex/vpn/NetTest.kt").readText()
+        for (m in Regex("\"([A-Z][^\"$\\\\]{24,}\\.)\"").findAll(src)) { val s = m.groupValues[1]; if ("HTTP/1" !in s) assertNotEquals(s, s, ru.tr(s)) }
+        for (s in listOf("Port 443 is closed", "2 of 3 open: 22, 80", "average 20 · lowest 10 · highest 30 · jitter 4 ms · loss 0%", "None of 19 is open", "example.com was not found")) assertNotEquals(s, s, ru.tr(s))
+        assertEquals("Новая вкладка", ru.tr("New tab"))
+    }
+}

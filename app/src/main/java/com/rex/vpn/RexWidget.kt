@@ -46,7 +46,7 @@ open class RexWidget : AppWidgetProvider() {
             LOST("No internet", R.drawable.ic_toggle_lost, R.drawable.w_mark_lost, R.drawable.w_power_lost)
         }
         private fun look() = when (Core.state) {
-            Core.ON -> if (Core.noNet) Look.LOST else Look.ON
+            Core.ON -> if (Core.noNet || Core.noReply) Look.LOST else Look.ON
             Core.OFF -> Look.OFF
             else -> Look.WAIT
         }

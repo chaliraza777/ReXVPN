@@ -41,17 +41,20 @@ class MainActivity : Base() {
         const val TOGGLE = "com.rex.vpn.TOGGLE"
         const val PING = "com.rex.vpn.PING"
         const val GAME = "com.rex.vpn.GAME"
+        const val SUPPORT = "https://t.me/ReXUI_Support"
         /** The virtual "All configs" page (Settings toggle); never stored as a group. */
         const val ALL = "__all"
         /** Action chips on the Subscriptions screen: the config cards' look, a little bigger to tap. */
         private const val SUB_ICON_DP = 29
     }
     private val pool = Executors.newFixedThreadPool(6)
+    /** Pings wait in their own line: a long "Ping all" does not hold up updates, the leak test or anything else. */
+    private val pings = java.util.concurrent.ThreadPoolExecutor(6, 6, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>()).also { it.allowCoreThreadTimeOut(true) }
     /** Background work that never crashes when it lands after the screen closed
      *  (a delayed ping / refresh used to hit the stopped pool and crash the app). */
-    private fun bg(job: () -> Unit) {
-        if (isFinishing || isDestroyed || pool.isShutdown) return
-        try { pool.execute { try { job() } catch (e: Throwable) { Core.log("Note: " + (e.message ?: e.javaClass.simpleName)) } } }
+    private fun bg(on: java.util.concurrent.ExecutorService = pool, job: () -> Unit) {
+        if (isFinishing || isDestroyed || on.isShutdown) return
+        try { on.execute { try { job() } catch (e: Throwable) { Core.log("Note: " + (e.message ?: e.javaClass.simpleName)) } } }
         catch (e: java.util.concurrent.RejectedExecutionException) { }
     }
     private fun onUi(job: () -> Unit) = runOnUiThread { if (!isFinishing && !isDestroyed) job() }
@@ -624,11 +627,12 @@ class MainActivity : Base() {
         col.setPadding(dp(6), dp(6), dp(6), dp(6))
         val pw = android.widget.PopupWindow(col, dp(232), WRAP, true)
         fun add(k: String, t: String, tint: Int = C.accent, go: () -> Unit) = col.addView(menuRow(k, t, "", tint) { pw.dismiss(); go() }, lp(MATCH, WRAP))
-        val g = Store.groups(this).firstOrNull { it.id == Store.tab && it.id != "default" }
-        add("bolt", "Ping all", C.green) { pingAll() }
+        val g = Store.groups(this).firstOrNull { it.id == Store.tab && it.id in subIds }
+        if (testing.size > 1) add("close", "Stop ping", C.red) { stopPing() } else add("bolt", "Ping all", C.green) { pingAll() }
         add("sort", "Sort by ping") { sortByPing() }
         if (g != null) add("refresh", "Update subscription", C.green) { update(g) }
         add("link", "Add subscription") { addSub() }
+        add("add", "New tab", C.gold) { newTab() }
         add("log", "Import from file", C.blue) { openFile.launch(arrayOf("*/*")) }
         add("share", "Export this tab to file", C.blue) {
             val lines = list.filter { it.node?.locked != true && !Lock.isLockedLink(it.link) }.mapNotNull { it.node?.toLink() ?: it.link }   // locked configs are never exported (by node or by raw link)
@@ -647,7 +651,7 @@ class MainActivity : Base() {
     private fun sortByPing() {
         val all = Store.profiles(this)
         if (Store.tab == "default" && allInDefault()) {   // Default shows everything: sort everything
-            val subs = all.count { it.group != "default" }
+            val subs = all.count { it.group in subIds }
             val go = { Store.editProfiles(this) { l -> l.sortBy { if (it.ping > 0) it.ping else Int.MAX_VALUE } }; reload() }
             if (subs == 0) go() else Dlg(this).setTitle("Sort all configs?")
                 .setMessage("Default shows every config right now, so this also sorts $subs config(s) from your subscriptions.")
@@ -666,11 +670,12 @@ class MainActivity : Base() {
     private fun inUse(id: String) = Core.state != Core.OFF && Core.runningId.ifEmpty { selectedId ?: "" } == id
 
     private fun deleteFailed() {
-        val failed = list.filter { it.ping == 0 || errs.containsKey(it.id) }
+        val failed = list.filter { (it.ping == 0 || errs.containsKey(it.id)) && errs[it.id] != Core.UDP_SILENT }   // no ping reply over UDP says nothing about the config
         val bad = failed.filter { !inUse(it.id) }   // never the one the VPN is using
         if (bad.isEmpty()) { toast(if (failed.isEmpty()) "Run Ping all first" else "Only the connected config failed, it stays"); return }
-        val subs = bad.count { it.group != "default" }
-        Dlg(this).setMessage("Delete " + bad.size + " config(s) that failed the ping test?" +
+        val subs = bad.count { it.group in subIds }
+        val names = bad.take(8).joinToString("\n") { "• " + (it.node?.name?.ifEmpty { null } ?: "Config") } + if (bad.size > 8) "\n…" else ""
+        Dlg(this).setMessage("Delete " + bad.size + " config(s) that failed the ping test?" + "\n\n" + names +
             if (subs > 0) "\n\n$subs of them are from subscriptions. They stay deleted when the subscription refreshes." else "")
             .setPositiveButton("Delete") { _, _ ->
             Store.deleteProfiles(this, bad.map { it.id }.toSet()); reload()
@@ -754,6 +759,7 @@ class MainActivity : Base() {
         item("shield", "Rules", "Block ads, choose sites", C.red) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "rules")) }
         item("apps", "App filter", "Which apps use the VPN", C.blue) { startActivity(Intent(this, SettingsActivity::class.java).putExtra("page", "apps")) }
         item("gear", "Settings", "Connection, network, look") { startActivity(Intent(this, SettingsActivity::class.java)) }
+        item("share", "Support group", "Help and bug reports on Telegram", C.blue) { try { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(SUPPORT))) } catch (e: Exception) { copyText(SUPPORT) } }
         item("info", "About", "Version and updates", C.gold) {
             Dlg(this).setTitle("ReX VPN $v")
                 .setMessage("A simple VPN client for your own servers (any V2Ray panel).\nOpen source: github.com/chaliraza777/ReXVPN")
@@ -763,7 +769,6 @@ class MainActivity : Base() {
         sv.isVerticalScrollBarEnabled = false
         sv.addView(items)
         panel.addView(sv, lp(MATCH, 0, 1f))
-        panel.addView(label("For your own servers only", 11f, C.muted).also { it.gravity = Gravity.CENTER; it.setPadding(0, dp(8), 0, 0) }, lp(MATCH, WRAP))
         over.addView(panel, FrameLayout.LayoutParams(dp(DRAWER_DP), MATCH, Gravity.START))
         frame.addView(over, FrameLayout.LayoutParams(MATCH, MATCH))
         return over
@@ -773,7 +778,7 @@ class MainActivity : Base() {
         val st = drawerHead ?: return
         st.removeAllViews()
         val n = selectedProfile?.node
-        val (t, col) = when (Core.state) { Core.ON -> (if (Core.partly) "● Connected · only some addresses" else "● Connected") to 0xFF7CF5BE.toInt(); Core.CONNECTING -> "● Connecting…" to 0xFFFFD98A.toInt(); Core.BLOCKED -> "🛡 Blocked · kill switch" to 0xFFF0B44C.toInt(); else -> "○ Not connected" to C.onAccent }
+        val (t, col) = when (Core.state) { Core.ON -> (if (Core.noReply) "● No internet through this config" else if (Core.partly) "● Connected · only some addresses" else "● Connected") to 0xFF7CF5BE.toInt(); Core.CONNECTING -> "● Connecting…" to 0xFFFFD98A.toInt(); Core.BLOCKED -> "🛡 Blocked · kill switch" to 0xFFF0B44C.toInt(); else -> "○ Not connected" to C.onAccent }
         st.addView(label(t, 13f, col, true))
         st.addView(label(n?.name?.ifEmpty { "No name" } ?: "No config selected", 13.5f, C.onAccent, true).also { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.END })
         if (n != null) st.addView(label(n.label + (if (Core.state == Core.ON) "  ·  " + Store.size(Core.sessRx + Core.sessTx) else ""), 11f, 0xCCFFFFFF.toInt()))
@@ -901,7 +906,7 @@ class MainActivity : Base() {
         // app cleared/closed while disconnected: logs go with it (never while connected)
         if (isFinishing && Core.shouldClearLogsOnTaskRemoved(Core.state)) Core.clearLogs()
         ui.removeCallbacksAndMessages(null)
-        super.onDestroy(); pool.shutdownNow()
+        super.onDestroy(); pool.shutdownNow(); pings.shutdownNow()
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
 
@@ -1038,7 +1043,7 @@ class MainActivity : Base() {
         swipe.setProgressBackgroundColorSchemeColor(C.card)
         swipe.addView(lv)
         swipe.setOnRefreshListener {
-            val grp = Store.groups(this).firstOrNull { it.id == g.id && it.id != "default" }
+            val grp = Store.groups(this).firstOrNull { it.id == g.id && it.url.isNotEmpty() }
             if (grp != null) update(grp) else { pingAll(); swipe.isRefreshing = false }
         }
         frame.addView(swipe, FrameLayout.LayoutParams(MATCH, MATCH))
@@ -1120,11 +1125,15 @@ class MainActivity : Base() {
         }
     }
 
+    /** The tabs with a subscription behind them (not Default, not the user's own ones). */
+    private var subIds = setOf<String>()
+
     private fun reload() {
         refreshSelected()
         lastListState = ""   // selection may have been renamed/edited elsewhere: let drawState redraw once
         val realGroups = Store.groups(this)
         groupNames = realGroups.associate { it.id to it.name }
+        subIds = realGroups.filter { it.url.isNotEmpty() }.map { it.id }.toSet()
         // Settings → "All configs in Default": the Default tab also lists every subscription's configs
         val groups = realGroups
         val allIn = allInDefault()
@@ -1160,7 +1169,7 @@ class MainActivity : Base() {
         }
         // Tab chips: rebuild only when the group set/names change; selection just restyles.
         val chipKey = groups.joinToString("|") { it.id + ":" + it.name }
-        if (chipKey != tabChipKey) {
+        if (chipKey != tabChipKey && !tabHeld) {
             tabChipKey = chipKey
             tabs.removeAllViews(); tabChips.clear()
             val add = Ico(this, "add"); add.color = C.onAccent
@@ -1170,7 +1179,7 @@ class MainActivity : Base() {
             for (g in groups) {
                 val c = chip(g.name, g.id == Store.tab)
                 c.setOnClickListener { selectTab(g.id, true) }
-                c.setOnLongClickListener { groupMenu(g); true }
+                if (g.id != "default") movable(c, g)
                 tabChips[g.id] = c
                 tabs.addView(c, lp(WRAP, WRAP).also { it.marginEnd = dp(6) })
             }
@@ -1191,7 +1200,7 @@ class MainActivity : Base() {
             drawSubCard(g)
             val page = pageViews[g.id] ?: continue
             val mine = groupLists[g.id] ?: listOf()
-            page.empty.text = if (mine.isEmpty()) (if (g.id == "default") "No configs yet.\n\nCopy a link (vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom) or a WireGuard file and tap 📋,\nscan a QR (▦), or add a subscription with ＋." else "This subscription is empty. Long press its tab to update it.") else ""
+            page.empty.text = if (mine.isEmpty()) (if (g.id == "default") "No configs yet.\n\nCopy a link (vless, vmess, trojan, ss, hysteria2, wireguard, rexssh, UDP Custom) or a WireGuard file and tap 📋,\nscan a QR (▦), or add a subscription with ＋." else if (g.own) "This tab is empty.\n\nCopy a config and tap 📋: what you paste while this tab is open stays here." else "This subscription is empty. Long press its tab to update it.") else ""
             page.empty.visibility = if (mine.isEmpty()) View.VISIBLE else View.GONE
         }
         notifyLists()
@@ -1216,6 +1225,7 @@ class MainActivity : Base() {
     private fun barBg(state: Int): android.graphics.drawable.GradientDrawable {
         val colors = when (state) {
             Core.ON -> intArrayOf(0xFF11766B.toInt(), 0xFF0B5A51.toInt(), 0xFF06302F.toInt())
+            NO_REPLY -> intArrayOf(0xFFB45309.toInt(), 0xFF8A3F08.toInt(), 0xFF4A2004.toInt())
             Core.CONNECTING -> intArrayOf(0xFF2563C9.toInt(), 0xFF1A4796.toInt(), 0xFF0D2656.toInt())
             Core.BLOCKED -> intArrayOf(0xFF991B1B.toInt(), 0xFF7F1D1D.toInt(), 0xFF450A0A.toInt())
             else -> intArrayOf(0xFF6A5AF0.toInt(), 0xFF5038C4.toInt(), 0xFF2D1B85.toInt())
@@ -1286,7 +1296,7 @@ class MainActivity : Base() {
     private fun drawState(force: Boolean = false) {
         // Runs on every core/log event: bail out cheaply when nothing visible changed
         // (no Store.selected decrypt, no row rebuild, no spinner restart per log line).
-        val listKey = Core.state.toString() + "|" + Core.switching + "|" + (selectedId ?: "")
+        val listKey = Core.state.toString() + "|" + Core.switching + "|" + Core.noReply + "|" + (selectedId ?: "")
         if (!force && listKey == lastListState) return
         lastListState = listKey
         notifyLists()
@@ -1332,7 +1342,8 @@ class MainActivity : Base() {
             }
             else -> {
                 fab.contentDescription = "Disconnect"
-                status.text = "Connected"
+                status.text = onWord(); if (Core.noReply) pill.background = barBg(NO_REPLY)
+                if (Core.noReply && noReplyTold != Core.sessNo) { noReplyTold = Core.sessNo; android.widget.Toast.makeText(this, tr("Connected, but no internet comes through this config. The server may be down, or its login or data has ended."), android.widget.Toast.LENGTH_LONG).show() }
                 timerChip.visibility = View.VISIBLE
                 if (Core.partly && partTold != Core.sessNo) { partTold = Core.sessNo; android.widget.Toast.makeText(this, tr("This server takes only some addresses into the VPN. Everything else goes out directly."), android.widget.Toast.LENGTH_LONG).show() }
             }
@@ -1341,11 +1352,16 @@ class MainActivity : Base() {
         drawLive()
     }
 
+    /** Connected and nothing answers through the config: never only "Connected". */
+    private fun onWord() = if (Core.noReply) "No internet" else "Connected"
+    private var noReplyTold = -1
+    private val NO_REPLY = 99
+
     private val tick = object : Runnable {
         override fun run() {
             if (Core.state == Core.ON) {
                 val s = (System.currentTimeMillis() - Core.since) / 1000
-                status.text = "Connected"
+                status.text = onWord()
                 timerChip.text = fmtElapsed(s)
                 drawChipPing()
                 timerChip.visibility = View.VISIBLE
@@ -1427,7 +1443,7 @@ class MainActivity : Base() {
         if ((s.startsWith("http://") && Node.parse(s) == null) || s.startsWith("https://")) { addSub(s); return }
         val nodes = Node.parseMany(s)
         if (nodes.isEmpty()) { toast("No config found (vless, vmess, trojan, ss, hysteria2, wireguard, .ovpn)"); return }
-        val g = "default"
+        val g = pasteTab()
         Store.add(this, g, nodes)
         Store.tab = g
         Core.log("Imported " + nodes.size + " config(s)")
@@ -1484,7 +1500,41 @@ class MainActivity : Base() {
         applyBar?.changed()
     }
 
-    private fun manual(type: String) { startActivity(Intent(this, EditActivity::class.java).putExtra("type", type).putExtra("group", "default")) }
+    private fun manual(type: String) { startActivity(Intent(this, EditActivity::class.java).putExtra("type", type).putExtra("group", pasteTab())) }
+
+    /** Where a new config goes: into the user's own tab when it is open, else (Default or a subscription) into Default. */
+    private fun pasteTab() = Store.groups(this).firstOrNull { it.id == Store.tab && it.own }?.id ?: "default"
+
+    private fun nameBox(hint: String, now: String): Pair<LinearLayout, android.widget.EditText> {
+        val box = LinearLayout(this); box.setPadding(dp(20), dp(8), dp(20), 0)
+        val e = input(hint, now); e.isSingleLine = true; box.addView(e, lp(MATCH, WRAP)); return box to e
+    }
+
+    private fun newTab() {
+        val (box, e) = nameBox("Tab name (for example Work)", "")
+        Dlg(this).setTitle("New tab").setView(box).ask("Create") {
+            val t = e.text.toString().trim().take(30)
+            if (t.isEmpty()) { toast("Write a name"); false }
+            else { val g = Group(UUID.randomUUID().toString(), t, ""); Store.editGroups(this) { it.add(g) }; Store.tab = g.id; reload(); toast("What you paste here now stays in this tab"); true }
+        }
+    }
+
+    private fun renameTab(g: Group) {
+        val (box, e) = nameBox("Name", g.name)
+        Dlg(this).setTitle("Rename tab").setView(box).ask("Save") {
+            val t = e.text.toString().trim().take(30)
+            if (t.isEmpty()) { toast("Write a name"); false } else { Store.editGroups(this) { l -> l.firstOrNull { it.id == g.id }?.name = t }; reload(); true }
+        }
+    }
+
+    private fun deleteTab(g: Group) {
+        val n = Store.profiles(this).count { it.group == g.id }
+        if (n == 0) { Store.deleteGroup(this, g.id); Store.tab = "default"; reload(); return }
+        Dlg(this).setTitle("Delete this tab?").setMessage("There are $n config(s) in it.")
+            .setPositiveButton("Move them to Default") { _, _ -> Store.dissolve(this, g.id); Store.tab = "default"; reload() }
+            .setNeutralButton("Delete all") { _, _ -> deleteSub(g) }
+            .setNegativeButton("Cancel", null).show()
+    }
 
     private fun addSub(url0: String = "") {
         val box = LinearLayout(this)
@@ -1495,15 +1545,15 @@ class MainActivity : Base() {
         box.addView(nm)
         box.addView(url, lp(MATCH, WRAP).also { it.topMargin = dp(10) })
         Dlg(this).setTitle("Add subscription").setView(box)
-            .setPositiveButton("Add") { _, _ ->
+            .ask("Add") {
                 val u = url.text.toString().trim()
-                if (!u.startsWith("https://")) { toast("The link must start with https://"); return@setPositiveButton }
+                if (!u.startsWith("https://") || !Store.validSubUrl(u)) { toast("The link must start with https://"); return@ask false }
                 // the same link again: open the one that is there instead of adding a second copy
                 Store.groups(this).firstOrNull { it.id != "default" && it.url == u }?.let { old ->
                     toast("Already added: " + old.name)
                     showAdded(old.id, setOf())
                     update(old) { showAdded(old.id, groupLists[old.id].orEmpty().map { it.id }.toSet()) }
-                    return@setPositiveButton
+                    return@ask true
                 }
                 val g = Group(UUID.randomUUID().toString(), nm.text.toString().trim().ifEmpty { try { java.net.URL(u).host.substringBefore('.') } catch (e: Exception) { "Sub" } }, u)
                 Store.editGroups(this) { it.add(g) }
@@ -1511,7 +1561,8 @@ class MainActivity : Base() {
                 reload()
                 showAdded(g.id, setOf())   // its page at once; its configs blink when they have arrived
                 update(g) { if (Store.tab == g.id) showAdded(g.id, groupLists[g.id].orEmpty().map { it.id }.toSet()) }
-            }.setNegativeButton("Cancel", null).show()
+                true
+            }
     }
 
     private fun update(g: Group, after: (() -> Unit)? = null) {
@@ -1563,7 +1614,7 @@ class MainActivity : Base() {
         dlg.setOnShowListener {
             dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val u = url.text.toString().trim()
-                if (!Store.validSubUrl(u)) { toast("Write a valid subscription link (https://…)"); return@setOnClickListener }
+                if (!Store.validSubUrl(u) || !u.startsWith("https://", true)) { toast("Write a valid subscription link (https://…)"); return@setOnClickListener }
                 val linkChanged = u != g0.url
                 val g = Store.editGroups(this) { gs -> Store.editGroup(gs, g0.id, nm.text.toString(), u) }
                 if (g == null) { toast("Could not save: subscription not found"); dlg.dismiss(); return@setOnClickListener }
@@ -1649,7 +1700,7 @@ class MainActivity : Base() {
 
     private fun drawSubs(list: LinearLayout) {
         list.removeAllViews()
-        val gs = Store.groups(this).filter { it.id != "default" }
+        val gs = Store.groups(this).filter { it.url.isNotEmpty() }
         if (gs.isEmpty()) {
             list.addView(label("No subscriptions yet.\nTap + to add one.", 14f, C.muted).also { it.gravity = Gravity.CENTER; it.setPadding(0, dp(40), 0, 0) }, lp(MATCH, WRAP))
             return
@@ -1714,8 +1765,61 @@ class MainActivity : Base() {
         }.setNegativeButton("Cancel", null).show()
     }
 
+    /** A tab is held by the finger right now: the row is not built again meanwhile. */
+    private var tabHeld = false
+
+    /** Hold a tab and move it left or right; hold it and let go = its menu. Default stays the first one. */
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    private fun movable(c: View, g: Group) {
+        var held = false; var moved = false; var x0 = 0f; var x = 0f; var left0 = 0; var scroll0 = 0; var waiting = false
+        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        fun place() {
+            val hs = tabsScroll ?: return
+            val want = left0 + (x - x0) + (hs.scrollX - scroll0)
+            c.translationX = want - c.left
+            if (waiting) return
+            val i = tabs.indexOfChild(c); val mid = want + c.width / 2
+            // child 0 is the + button, child 1 is Default
+            val by = tabs.getChildAt(i - 1)?.takeIf { i > 2 && mid < it.left + it.width / 2 }?.let { it to i } ?: tabs.getChildAt(i + 1)?.takeIf { mid > it.left + it.width / 2 }?.let { it to i } ?: return
+            waiting = true   // the neighbour changes its place, the held tab stays under the finger
+            tabs.removeView(by.first); tabs.addView(by.first, by.second)
+        }
+        c.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> waiting = false; if (held && moved) place() }
+        val edge = object : Runnable { override fun run() {   // at the edge the row goes on by itself
+            val hs = tabsScroll ?: return; if (!held) return
+            if (moved) { val at = IntArray(2); hs.getLocationOnScreen(at); val r = x - at[0]
+                val step = if (r < dp(44)) -dp(5) else if (r > hs.width - dp(44)) dp(5) else 0
+                if (step != 0) { hs.scrollBy(step, 0); place() } }
+            c.postOnAnimation(this) } }
+        c.setOnLongClickListener {
+            held = true; moved = false; tabHeld = true; x0 = x; left0 = c.left; scroll0 = tabsScroll?.scrollX ?: 0
+            c.parent.requestDisallowInterceptTouchEvent(true)
+            c.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            c.animate().scaleX(1.08f).scaleY(1.08f).setDuration(120).start(); c.translationZ = dp(6).toFloat()
+            c.postOnAnimation(edge); true
+        }
+        c.setOnTouchListener { _, e ->
+            x = e.rawX
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_MOVE -> { if (held) { if (!moved && kotlin.math.abs(x - x0) > slop) moved = true; if (moved) place() }; held }
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> if (!held) false else {
+                    held = false; tabHeld = false; c.isPressed = false; c.translationZ = 0f
+                    c.animate().translationX(0f).scaleX(1f).scaleY(1f).setDuration(140).start()
+                    if (moved) {
+                        val ids = (0 until tabs.childCount).mapNotNull { i -> tabChips.entries.firstOrNull { it.value === tabs.getChildAt(i) }?.key }
+                        Store.editGroups(this) { l -> val o = Store.ordered(l, ids); l.clear(); l.addAll(o) }
+                        c.postDelayed({ if (!isFinishing && !tabHeld) reload() }, 160)
+                    } else if (e.actionMasked == android.view.MotionEvent.ACTION_UP) groupMenu(g)
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
     private fun groupMenu(g: Group) {
         if (g.id == "default") return
+        if (g.own) { sheet(g.name, listOf(Item("edit", "Rename") { renameTab(g) }, Item("trash", "Delete", C.red) { deleteTab(g) })); return }
         sheet(g.name, listOf(
             Item("refresh", "Update") { update(g) },
             Item("edit", "Edit") { editSub(g) },
@@ -1723,6 +1827,10 @@ class MainActivity : Base() {
             Item("trash", "Delete", C.red) { deleteSub(g) },
         ))
     }
+
+    @Volatile private var pingRound = 0
+    /** The ones that wait are let go at once, the few under way finish by themselves. */
+    private fun stopPing() { pingRound++; toast("Ping stopped") }
 
     private fun pingAll() {
         val l = list
@@ -1742,8 +1850,10 @@ class MainActivity : Base() {
         showPing(p.id, -2)
         errs.remove(p.id)
         if (notify) notifyLists()
-        bg {
+        val round = pingRound
+        bg(pings) {
           try {
+            if (round != pingRound) { runOnUiThread { testing.remove(p.id); showPing(p.id, p.ping.coerceAtLeast(-1)); notifyLists() }; return@bg }   // "Stop ping" while it waited
             // Pinging connects to the server, so a locked config's rules gate it exactly like connecting.
             val lk = p.node
             val lockedWhy = when {
@@ -1762,7 +1872,7 @@ class MainActivity : Base() {
             val (ms, why) = if (n == null) -1 to "bad link" else if (busy) (if (n.type == "ovpn") Core.tcpPing(n).first else Core.tunnelPing(this)).let { it to (if (it > 0) "" else "timeout") } else Core.pingWhy(this, n)
             if (busy && ms > 0) Core.tunnelPingNews = p.id to ms
             if (busy) Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
-            val v = if (ms > 0) ms else 0   // 0 = failed (kept), -1 = not tested
+            val v = if (ms > 0) ms else if (why == Core.UDP_SILENT) -1 else 0   // 0 = failed (kept), -1 = not tested
             // saved here, in the background: on the main thread every finished ping froze the list for a moment
             Store.editProfiles(this) { all -> all.firstOrNull { it.id == p.id }?.ping = v }
             runOnUiThread {
@@ -1895,10 +2005,10 @@ class MainActivity : Base() {
         col.addView(label("Stops normal users from seeing or copying your server. A skilled reverse engineer can still break it.", 11f, C.muted).also { it.setPadding(dp(2), dp(12), 0, 0) })
         val sv = android.widget.ScrollView(this); sv.addView(col)
         Dlg(this).setTitle("Export locked config").setView(sv)
-            .setPositiveButton("Create") { _, _ ->
-                if (hwB.isChecked && hw.text.isBlank()) { toast("Write the device ID, or untick Lock to device ID"); return@setPositiveButton }
-                if (exB.isChecked && (days.text.toString().toIntOrNull() ?: 0) <= 0) { toast("Write the expiry in days (1 or more), or untick Set expiry"); return@setPositiveButton }
-                val n = Node.parse(n0.toLink()) ?: return@setPositiveButton
+            .ask("Create") {
+                if (hwB.isChecked && hw.text.isBlank()) { toast("Write the device ID, or untick Lock to device ID"); return@ask false }
+                if (exB.isChecked && (days.text.toString().toIntOrNull() ?: 0) <= 0) { toast("Write the expiry in days (1 or more), or untick Set expiry"); return@ask false }
+                val n = Node.parse(n0.toLink()) ?: return@ask true
                 n.name = nm.text.toString().trim().ifEmpty { n0.name }
                 val o = org.json.JSONObject().put("l", n.toLink())   // Lock.seal stamps app + format version
                 if (root.isChecked) o.put("root", true)
@@ -1916,7 +2026,8 @@ class MainActivity : Base() {
                     Item("share", "Share") { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, blob), null)) },
                     Item("log", "Save to file") { saveText(n.name + " locked", blob) },
                 ))
-            }.setNegativeButton("Cancel", null).show()
+                true
+            }
     }
 
     private fun showQr(t: String) {
@@ -2058,7 +2169,7 @@ class MainActivity : Base() {
     private fun drawSubCard(g: Group?, cfgUsed: Long = groupUsed[g?.id] ?: 0L) {
         val subCard = (g?.let { pageViews[it.id]?.subCard }) ?: return
         subCard.removeAllViews()
-        if (g == null || g.id == "default") { subCard.visibility = View.GONE; return }
+        if (g == null || g.id == "default" || g.own) { subCard.visibility = View.GONE; return }
         val panelUsed = g.up + g.down
         if (panelUsed == 0L && g.total == 0L && g.expire == 0L && cfgUsed == 0L) { subCard.visibility = View.GONE; return }
         subCard.visibility = View.VISIBLE
@@ -2206,7 +2317,7 @@ class MainActivity : Base() {
                 val p = holder.profile ?: return@setOnClickListener
                 val cur = fresh(p) ?: run { toast("This config was already removed"); reload(); return@setOnClickListener }
                 val nm = cur.node?.name ?: "this config"
-                Dlg(c).setMessage("Delete $nm?" + if (cur.group != "default") "\n\nIt is from a subscription: it stays deleted when the subscription refreshes." else "")
+                Dlg(c).setMessage("Delete $nm?" + if (cur.group in subIds) "\n\nIt is from a subscription: it stays deleted when the subscription refreshes." else "")
                     .setPositiveButton("Delete") { _, _ ->
                     if (inUse(cur.id)) TunService.stop(c)   // never keep running a deleted config
                     Store.deleteProfiles(c, setOf(cur.id)); reload()

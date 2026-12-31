@@ -196,7 +196,14 @@ class NetTest(private val way: Way) {
         val s: SSLSocket; val chain: Array<X509Certificate>
         val raw = sock()
         try {
-            raw.connect(InetSocketAddress(at, port), 5000); raw.soTimeout = 7000
+            // first only the port: "closed" and "nobody answers in TLS" are different faults
+            try { raw.connect(InetSocketAddress(at, port), 5000) } catch (e: Exception) {
+                try { raw.close() } catch (x: Exception) { }
+                val no = "refused" in (e.message ?: "").lowercase()
+                return listOf(Finding(Finding.BAD, t, if (no) "Port $port is closed" else if (e is java.net.SocketTimeoutException) "Port $port does not answer" else "Not reachable", -1,
+                    if (no) "Nothing listens on port $port." else if (e is java.net.SocketTimeoutException) "A firewall drops it: open port $port on the server and at its hoster. If other networks reach it, your network blocks it. The server may also be off." else "There is no way to this address from your network."))
+            }
+            raw.soTimeout = 7000
             t0 = System.nanoTime()
             val r = handshake(raw, sni, port, alpn = true); s = r.first; chain = r.second
         } catch (e: Exception) {
@@ -206,14 +213,13 @@ class NetTest(private val way: Way) {
                 e is java.net.SocketTimeoutException -> Finding(Finding.BAD, t, "The handshake gets no answer", -1, "The port is open, but nobody answers in TLS. It may be a plain port, or something on the way drops this SNI. Try another SNI to compare.")
                 "reset" in m || "closed" in m || "eof" in m || "abort" in m -> Finding(Finding.BAD, t, "The connection was cut during the handshake", -1, "Either the server does not know this SNI, or the network cuts it. Try another SNI: if that works on the same server, it is the SNI.")
                 "alert" in m || "handshake" in m -> Finding(Finding.BAD, t, "The server refuses the handshake", -1, "The server does not accept this SNI or has no TLS version in common. Check the SNI in the server's settings.")
-                "refused" in m || "econn" in m -> Finding(Finding.BAD, t, "Port $port is closed", -1, "Nothing listens on port $port.")
                 else -> Finding(Finding.BAD, t, "No TLS on this port", -1, "The port answers, but not in TLS: it may be a plain port (HTTP, SSH, WS without TLS).")
             })
         }
         val took = ms(t0)
         try {
             val alpn = try { s.applicationProtocol ?: "" } catch (e: Throwable) { "" }
-            val vers = listOf("TLSv1.3", "TLSv1.2").map { v -> v + "  " + (if (v == s.session.protocol) "yes" else if (stop) "?" else try { sock().use { x -> x.connect(InetSocketAddress(at, port), 4000); x.soTimeout = 4000; handshake(x, sni, port, v) }; "yes" } catch (e: Exception) { "no" }) }
+            val vers = listOf("TLSv1.3", "TLSv1.2").map { v -> v + "  " + (if (v == s.session.protocol) "yes" else if (stop) "?" else try { sock().use { x -> x.connect(InetSocketAddress(at, port), 4000); x.soTimeout = 4000; handshake(x, sni, port, v) }; "yes" } catch (e: IllegalArgumentException) { "this Android does not have it" } catch (e: Exception) { "no" }) }
             val out = mutableListOf(Finding(Finding.OK, t, s.session.protocol + " · " + s.session.cipherSuite, took, more = (vers + if (alpn.isEmpty()) listOf() else listOf("ALPN  $alpn")).joinToString("\n")))
             val c = chain.firstOrNull() ?: return out
             val f = java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.ENGLISH)
