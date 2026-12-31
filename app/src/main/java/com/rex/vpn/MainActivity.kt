@@ -110,6 +110,7 @@ class MainActivity : Base() {
     private lateinit var pillDown: TextView
     private lateinit var pillUp: TextView
     private var fitSpeeds: () -> Unit = {}   // both speeds stay whole: they get a little smaller together
+    private var fitTotal: () -> Unit = { }
     private lateinit var pillTotal: TextView
     private lateinit var cfgDot: View
     private lateinit var cfgBadge: TextView
@@ -416,6 +417,11 @@ class MainActivity : Base() {
         pillTotal = label("TOTAL  0.0 MB", 10f, 0xFFFDE68A.toInt(), true)
         pillTotal.gravity = Gravity.CENTER
         pillTotal.maxLines = 1
+        val fullTotal = android.text.TextPaint(pillTotal.paint)
+        fitTotal = {   // big letters or a narrow phone: smaller, never cut
+            val need = fullTotal.measureText(pillTotal.text.toString()); val px = Math.round(fullTotal.textSize * minOf(1f, fits / need) * 4) / 4f - (if (need > fits) 0.25f else 0f)
+            if (px != pillTotal.textSize) pillTotal.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
+        }
         speedPill.addView(pillTotal)
         stack.addView(speedPill, lp(pillW, WRAP))
         // config chip: status dot + protocol badge + name (no arrow, no switcher)
@@ -1290,7 +1296,7 @@ class MainActivity : Base() {
         pillDown.text = "↓ " + speed(down.toDouble())
         pillUp.text = "↑ " + speed(up.toDouble())
         fitSpeeds()
-        pillTotal.text = "TOTAL  " + size(total.toDouble())
+        pillTotal.text = "TOTAL  " + size(total.toDouble()); fitTotal()
     }
 
     private var partTold = -1
@@ -2065,6 +2071,7 @@ class MainActivity : Base() {
         }
         toast("Checking IP + DNS…")
         bg {
+            val session = Core.testProxyPass; val ran = Core.runningId; val link = Core.runningLink
             val r = ToolsNet.leak(viaTunnel, Core.testProxyPort, Core.testProxyUser, Core.testProxyPass, Core.dns(this))
             // DNS servers on the active (VPN or underlying) network, as Android reports them
             val dnsServers = try {
@@ -2080,7 +2087,7 @@ class MainActivity : Base() {
             val own = if (viaTunnel && r.ip.isNotEmpty() && !ToolsNet.sameIp(r.ip, server)) ToolsNet.ownIp(r.ip.contains(':')) else ""
             val otherFlag = viaTunnel && r.countryCode.isNotEmpty() && sel?.let { flagCode(it, it.node) }?.let { it != Geo.CDN && it != r.countryCode.uppercase() } == true
             // behind a CDN only the other end tells the country
-            if (viaTunnel && sel != null && !Geo.isCloudflare(r.ip)) Geo.normCode(r.countryCode)?.let { Store.putExitCode(this, sel.id, it) }
+            if (viaTunnel && sel != null && sel.id == ran && Core.testProxyPass == session && Core.runningId == ran && Core.runningLink == link && !Core.switching && !Geo.isCloudflare(r.ip)) Geo.normCode(r.countryCode)?.let { Store.putExitCode(this, sel.id, it) }
             val (vOk, vDetail) = ToolsNet.verdict(viaTunnel, r.ip, server, own, dnsServers, Core.dns(this), r.dnsEgressIp.isNotEmpty())
             val ok = vOk
             val failed = connected && r.ip.isEmpty()   // no answer is not "no leak"

@@ -301,11 +301,11 @@ object ToolsNet {
     }
 
     /** TLS connection to [host]:443 (SNI + hostname verification) over the routed TCP connection. */
-    private fun openTls(route: Route, host: String, timeoutMs: Int, at: String = host): Conn {
-        val plain = openTcp(route, at, 443, timeoutMs)
+    private fun openTls(route: Route, host: String, timeoutMs: Int, at: String = host, port: Int = 443): Conn {
+        val plain = openTcp(route, at, port, timeoutMs)
         try {
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            val tls = factory.createSocket(plain, host, 443, true) as SSLSocket
+            val tls = factory.createSocket(plain, host, port, true) as SSLSocket
             tls.soTimeout = timeoutMs
             tls.sslParameters = tls.sslParameters.apply {
                 serverNames = listOf(SNIHostName(host))
@@ -331,10 +331,13 @@ object ToolsNet {
         return try {
             val u = java.net.URI(url)
             val host = u.host ?: return -1
-            if (u.scheme != "https") return -1
+            val tls = when (u.scheme?.lowercase()) { "https" -> true; "http" -> false; else -> return -1 }
             val path = (u.rawPath?.ifEmpty { "/" } ?: "/") + (u.rawQuery?.let { "?$it" } ?: "")
             val t0 = System.nanoTime()
-            openTls(Route(true, port, user, pass), host, timeoutMs).use { conn ->
+            val way = Route(true, port, user, pass)
+            val open = if (tls) openTls(way, host, timeoutMs, port = if (u.port > 0) u.port else 443)
+                else openTcp(way, host, if (u.port > 0) u.port else 80, timeoutMs).let { Conn(it, BufferedInputStream(it.getInputStream(), 16 * 1024), it.getOutputStream()) }
+            open.use { conn ->
                 val r = exchange(conn, host, path)
                 if (r.status !in 200..399) return -1
             }

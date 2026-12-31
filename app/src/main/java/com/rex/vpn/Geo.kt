@@ -265,7 +265,7 @@ object Geo {
 
     /** The country where the running VPN comes out, asked through it. Null = not known, or that end is Cloudflare too. */
     fun exitCode(): String? = try {
-        val body = Net.fetch("https://ipwho.is/?fields=success,ip,country_code", "ReXVPN", tries = 1) { c ->
+        val body = Net.fetch("https://ipwho.is/?fields=success,ip,country_code", "ReXVPN", tries = 1, vpnOnly = true) { c ->
             c.connectTimeout = 6000; c.readTimeout = 6000
             if (c.responseCode != 200) "" else c.inputStream.use { Net.readCapped(it, 65536) }
         }

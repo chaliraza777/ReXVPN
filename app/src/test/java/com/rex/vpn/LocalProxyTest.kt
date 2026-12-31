@@ -44,7 +44,7 @@ class LocalProxyTest {
         val socks = java.net.ServerSocket(0, 5, java.net.InetAddress.getByName("127.0.0.1"))
         val held = java.util.concurrent.CopyOnWriteArrayList<java.net.Socket>()
         Thread { try { while (true) held.add(socks.accept()) } catch (e: Exception) { } }.apply { isDaemon = true; start() }
-        val p = LocalConnectProxy(socks.localPort, "", "") { true }
+        val p = LocalConnectProxy(socks.localPort, "", "") { _, _ -> true }
         val port = p.start()
         assertTrue(port > 0)
         val c = java.net.Socket("127.0.0.1", port)

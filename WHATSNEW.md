@@ -3,7 +3,7 @@
 - **Own tabs**: ⋮ → New tab. A config that you paste while your tab is open stays in it; in Default or in a subscription it goes to Default. Hold a tab to rename or delete it
 - **Move tabs**: hold a tab and pull it left or right. The order stays
 - **"No internet" is told**: when a config is connected but no website answers through it, the screen turns orange and says so, in the notification and the log too. Never only "Connected" any more
-- **Subscriptions update through the VPN** while it is on, and over your normal internet when that does not work
+- **Subscriptions update through the VPN** while it is on. Your normal internet is asked only when the VPN does not reach the panel
 - **Reconnect tries**: one try is one connection now. 10 means 10, not 30
 - **Switching has no gap**: the VPN stays in place until the new config is ready, no app goes out without it in between
 - **Network test**

@@ -394,7 +394,7 @@ class NetTest(private val way: Way) {
             val to = place(r) ?: break; val next = target(now, to) ?: break
             if (!seen.add(next)) { out.add(Finding(Finding.WARN, "It goes in a circle", next, -1, "The website sends back to an address that was already asked. A browser may get on with a cookie.")); break }
             if (stop) break
-            if (split(next)?.first != split(now)?.first) own = own.lines().filter { !SECRET.containsMatchIn(it) && !it.trim().startsWith("Host", true) }.joinToString("\n")
+            if (!sameDoor(now, next)) own = own.lines().filter { !SECRET.containsMatchIn(it) && !it.trim().startsWith("Host", true) }.joinToString("\n")
             now = next; r = respond(now, if (method == "HEAD") "HEAD" else "GET", own, null, trust)
             val a = r[0]
             out.add(Finding(a.state, a.title, now + (if (a.detail.isEmpty()) "" else "\n" + a.detail), a.ms, a.help, r.firstOrNull { it.title.startsWith("Headers (") }?.more ?: ""))
@@ -438,6 +438,14 @@ class NetTest(private val way: Way) {
         internal fun target(from: String, to: String): String? = try {
             val u = java.net.URI(from.replace(" ", "%20")).resolve(to.replace(" ", "%20")).toString().substringBefore('#'); if (u.startsWith("http://", true) || u.startsWith("https://", true)) u else null } catch (e: Exception) { null }
 
+        /** May a login go on from [a] to [b]? The same server at the same port, or from http up to https; never from https down to http, where everyone on the way can read it. */
+        internal fun sameDoor(a: String, b: String): Boolean {
+            fun tls(u: String) = u.startsWith("https://", true)
+            fun port(u: String) = split(u)?.second ?: if (tls(u)) 443 else 80
+            if (!split(a)?.first.equals(split(b)?.first, true)) return false
+            return if (tls(a) == tls(b)) port(a) == port(b) else !tls(a) && port(a) == 80 && port(b) == 443
+        }
+        fun secret(headers: String) = SECRET.containsMatchIn(headers)
         /** Headers with a login or a session in them: "Cookie: …". */
         private val SECRET = Regex("""(?im)^(\s*(?:proxy-authorization|authorization|set-cookie|cookie|[\w-]*(?:token|api-?key|secret|auth)[\w-]*)\s*:).*$""")
         private val NAMES = mapOf(21 to "FTP", 22 to "SSH", 25 to "mail", 53 to "DNS", 80 to "HTTP", 443 to "HTTPS", 853 to "DNS over TLS", 1080 to "SOCKS", 1194 to "OpenVPN", 3128 to "proxy", 3306 to "MySQL", 3389 to "remote desktop", 8080 to "HTTP", 8443 to "HTTPS")

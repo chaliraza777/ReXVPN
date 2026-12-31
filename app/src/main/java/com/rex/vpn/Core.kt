@@ -792,44 +792,48 @@ object Core {
         return longArrayOf(m["upload"] ?: 0, m["download"] ?: 0, m["total"] ?: 0, m["expire"] ?: 0)
     }
 
-    /** VPN on: through the VPN, because many phones reach their panel only that way. When nothing has come after 2 seconds the phone's
-     *  normal internet is asked beside it, and the first good answer counts. */
+    /** The panel answered, but not with a list. */
+    internal class PanelSays(val code: Int) : Exception("HTTP $code")
+    /** Is it worth asking the other way too? Not when the panel itself has answered; a "no" may be only for the address of the VPN server (pure, unit-tested). */
+    internal fun otherWay(e: Throwable): Boolean = when (e) { is CertConfirm -> false; is PanelSays -> e.code in setOf(403, 429, 451) || e.code >= 500; is java.io.IOException -> true; else -> e is NoDoor }
+    internal class NoDoor : Exception("no local proxy")
+
+    /** VPN on: through the VPN, however long the panel takes. The phone's normal internet, where the panel and the network see the real address, is
+     *  asked only when that way has failed, never beside it. A panel in the own network (192.168…) is asked there first, then through the VPN. */
     fun fetchSub(url: String, pin: String): Pair<List<Node>, String> {
         if (!url.startsWith("https://", true)) throw Exception("The subscription link must start with https://")
         subInfo = null
         val host = URL(url).host.trim('[', ']')
-        val home = isIp(host) && !Geo.isPublicIp(host)   // a panel in the own network is not behind the VPN
-        val ways = Net.ways(Net.tunnel() && !noReply && !home)
-        if (ways.size == 1) return fetchSub(url, pin, ways[0])
-        class Answer(val direct: Boolean, val r: Pair<List<Node>, String>?, val info: LongArray?, val e: Throwable?)
-        val box = java.util.concurrent.LinkedBlockingQueue<Answer>()
-        fun go(direct: Boolean) = pingPool.execute { box.offer(try { Answer(direct, fetchSub(url, pin, direct), subInfo, null) } catch (e: Throwable) { Answer(direct, null, null, e) }) }
-        go(false)
-        var a = box.poll(2, java.util.concurrent.TimeUnit.SECONDS)
-        if (a?.r == null && a?.e !is CertConfirm) {
-            val first = a?.e; go(true)
-            var last: Throwable? = first
-            repeat(if (first == null) 2 else 1) { if (a?.r == null && a?.e !is CertConfirm) { a = box.poll(130, java.util.concurrent.TimeUnit.SECONDS); if (last == null) last = a?.e } }
-            if (a?.r == null && a?.e !is CertConfirm) throw last ?: Exception("no internet")
+        val home = isIp(host) && !Geo.isPublicIp(host)
+        val ways = Net.ways(Net.tunnel()).let { if (home) it.reversed() else it }
+        var first: Throwable? = null
+        for ((i, direct) in ways.withIndex()) {
+            val last = i == ways.lastIndex
+            try {
+                // no internet through this config: its own panel may still be there, but nobody waits long for it
+                val r = fetchSub(url, pin, direct, if (last) 15000 else if (home || noReply) 5000 else 12000)
+                if (!direct) log("The subscription came through the VPN") else if (i > 0) log("The subscription came over your normal internet: the VPN did not reach the panel")
+                return r
+            } catch (e: Throwable) {
+                if (last || !otherWay(e)) throw if (e is CertConfirm) e else first ?: e
+                first = e
+            }
         }
-        a!!.e?.let { throw it }
-        subInfo = a!!.info
-        if (!a!!.direct) log("The subscription came through the VPN")
-        return a!!.r!!
+        throw first ?: Exception("no internet")
     }
 
-    private fun fetchSub(url: String, pin: String, direct: Boolean): Pair<List<Node>, String> {
-        val host = URL(url).host
-        // only the panel itself may be reached through this door
-        val door = if (direct) null else LocalConnectProxy(testProxyPort, testProxyUser, testProxyPass) { it.equals(host, true) || it.equals(host.trim('[', ']'), true) }
+    private fun fetchSub(url: String, pin: String, direct: Boolean, wait: Int): Pair<List<Node>, String> {
+        val u = URL(url); val port = if (u.port > 0) u.port else 443
+        // only the panel itself, at its own port, may be reached through this door
+        val door = if (direct) null else LocalConnectProxy(testProxyPort, testProxyUser, testProxyPass) { h, p -> p == port && h != null && h.trim('[', ']').equals(u.host.trim('[', ']'), true) }
         try {
             val p = door?.start() ?: 0
-            if (door != null && p <= 0) throw Exception("no local proxy")
-            return fetchSub(url, pin, if (door == null) java.net.Proxy.NO_PROXY else java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", p)))
+            if (door != null && p <= 0) throw NoDoor()
+            return fetchSub(url, pin, if (door == null) java.net.Proxy.NO_PROXY else java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", p)), wait)
         } finally { door?.stop() }
     }
 
-    private fun fetchSub(url: String, pin: String, by: java.net.Proxy): Pair<List<Node>, String> {
+    private fun fetchSub(url: String, pin: String, by: java.net.Proxy, wait: Int): Pair<List<Node>, String> {
         subInfo = null
         fun get(tm: javax.net.ssl.X509TrustManager?): String {
             val c = URL(url).openConnection(by) as HttpURLConnection
@@ -840,11 +844,11 @@ object Core {
                 // The exact pinned certificate is checked in the trust manager; hostname adds nothing then.
                 c.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
             }
-            c.connectTimeout = 15000
-            c.readTimeout = 20000
+            c.connectTimeout = wait
+            c.readTimeout = wait + 5000
             c.setRequestProperty("User-Agent", "ReXVPN")
             try {
-                if (c.responseCode != 200) throw Exception("HTTP " + c.responseCode)
+                if (c.responseCode != 200) throw PanelSays(c.responseCode)
                 subInfo = parseSubInfo(c.getHeaderField("Subscription-Userinfo"))
                 return c.inputStream.use { inp ->
                     val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
@@ -883,8 +887,8 @@ object Core {
                     ctx.init(null, arrayOf(pinningTm { seen = it }), null)
                     val plain = java.net.Socket()
                     try {
-                        plain.soTimeout = 15000
-                        plain.connect(if (by == java.net.Proxy.NO_PROXY) java.net.InetSocketAddress(u.host, port) else by.address(), 15000)
+                        plain.soTimeout = wait
+                        plain.connect(if (by == java.net.Proxy.NO_PROXY) java.net.InetSocketAddress(u.host, port) else by.address(), wait)
                         if (by != java.net.Proxy.NO_PROXY) {
                             plain.getOutputStream().write("CONNECT ${u.host}:$port HTTP/1.1\r\nHost: ${u.host}:$port\r\n\r\n".toByteArray())
                             if (!SshTransport.readHttpHeaders(plain.getInputStream()).substringBefore('\r').contains(" 200")) throw java.io.IOException("not reached through the VPN")
