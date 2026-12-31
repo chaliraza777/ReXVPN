@@ -384,7 +384,11 @@ c2, why2 = connect("ovpn", 25); g2 = p.communicate(timeout=90)[0].strip()
 step("Switch: the VPN stays there while it changes to another config", c and c2 and g1 == "gaps 0" and g2 == "gaps 0", f"{g1} {g2} {why} {why2}"); off(); step("Switch, then Stop: the VPN is gone", not tunnel())
 # A server that is not there: V2Ray says "connected", but the screen tells that nothing comes through. And one try is one try
 do("add", id="deadv", b64=base64.b64encode(b"vless://11111111-2222-3333-4444-555555555555@10.0.2.2:20999?encryption=none&security=none&type=tcp#Dead").decode()); do("add", id="deads", b64=base64.b64encode(re.sub(r":\d+\?", ":20999?", do("full", id="ssh"), 1).encode()).decode())
-sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2); n = len(LOG); do("go", id="deadv"); t = logged("No internet through this config", n, 60); time.sleep(2); x = screen(); shot("no-internet"); sh("cmd statusbar expand-notifications"); time.sleep(2); y = sh("dumpsys notification --noredact | grep -A60 com.rex.vpn", 20); shot("no-internet-card"); sh("cmd statusbar collapse")
+sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2); n = len(LOG); do("go", id="deadv"); t = logged("No internet through this config", n, 60); x = ""
+for _ in range(4):
+    time.sleep(2); x = screen()
+    if "No internet" in x: break
+ shot("no-internet"); sh("cmd statusbar expand-notifications"); time.sleep(2); y = sh("dumpsys notification --noredact | grep -A60 com.rex.vpn", 20); shot("no-internet-card"); sh("cmd statusbar collapse")
 step("Connected without internet: the screen, the card and the log say it", bool(t) and 'text="No internet"' in x and "No internet through this config" in y, f"log {bool(t)} screen {'No internet' in x} card {'No internet through' in y}")
 off(); n = len(LOG); do("go", id="deads"); logged("(try 3)", n, 40); l = LOG[n:]; off(); step("Reconnect tries: one try is one connection, not three", sum("Error: " in a for a in l) == 3 and not any(": Try " in a for a in l) and any("(try 3)" in a for a in l), str(l[-8:]))
 c, why = connect("v2"); x = screen(); step("After that a good config shows Connected", c and 'text="Connected"' in x, why); off()
@@ -404,7 +408,7 @@ x = screen(); shot("tab-menu"); ok = tap("Delete", 4); time.sleep(1); y = screen
 step("Own tab: hold and let go shows its menu, its configs can move to Default", ok and "Rename" in x and "Work" not in [t[1] for t in z], f"{ok} {'Rename' in x} {z}")
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2); ok = tapd("Menu"); x = screen()
 for _ in range(3): sh("input swipe 300 1500 300 500 300")
-time.sleep(1); y = screen(); shot("side-end"); step("Side bar: the support group is there, no line under the list", ok and "Support group" in y and "own servers only" not in x + y); sh("input keyevent 4")
+time.sleep(1); y = screen(); shot("side-end"); step("Side bar: the support group is there, no line under the list", ok and "Support group" in y and "own servers only" not in x + y); sh("input keyevent 4"); sh("am force-stop com.rex.vpn"); do("list")
 # Side bar -> Network test, on the real network (the VPN is off, then on)
 def nettest(tool, wait=60, **boxes):
     """Open the page, choose the tool, fill the boxes, start; gives back the screen when it is done."""
