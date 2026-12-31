@@ -1,21 +1,19 @@
-# ReX VPN v1.0.36
+# ReX VPN v1.0.37
 
-- **VLESS, VMess and Trojan with payload and HTTP proxy.** Two new buttons in the config form: Payload, HTTP proxy, or both. Works with every TCP transport (TCP, WebSocket, gRPC, XHTTP, HTTPUpgrade), with TLS and Reality
-- **Payload types** to choose from, now for SSH and V2Ray too: Simple, Connection upgrade, Browser, Full WebSocket, Full address, Split, CONNECT. Or write your own
-- **V2Ray payloads go to the path /v2**, like OpenVPN to /ovpn, so a server knows that VLESS or Trojan comes next. SSH stays at /, saved configs stay as they are
-- **Payload generator** in the side menu: for an HTTP proxy (CONNECT), your own server or a CDN like Cloudflare. Choose what is in it, see what goes out, test it with your config, copy it or put it into the config. More ready CONNECT payloads and two CDN ones in the list
-- **How to set up payloads**: a guide in the side menu and behind the "?" next to Payload type, for V2Ray, SSH and OpenVPN, with the CDN, with an HTTP proxy, and what the errors mean. Copy, or Use in the open config. In English, Persian, Russian, Chinese and Arabic
-- **Five languages**: English, Arabic, Persian, Russian and Chinese. Like the phone, or chosen in Settings → Language. The logs stay in English
-- **Subscription update**: one tap on Update takes exactly the list the panel has now, also when it is much shorter than before. The chosen config stays chosen. The automatic update still waits when a list is suddenly much shorter
-- **CONNECT (ReXUI panel proxy)**: a new payload type for VLESS and Trojan through the panel's own HTTP proxy. It is chosen by itself when the proxy and the server have the same address; a payload of your own is not touched
-- **Proxy login**: username and password for the HTTP proxy, also for SSH and OpenVPN. `user:pass@host:port` can be pasted into the address box
-- **Shorter form**: Transport and Security side by side
-- **Network test** in the side menu, on your real Wi-Fi or mobile data, with all details, the reason and what to do:
-  - Response checker: any address, method, own headers, through an HTTP proxy; status, times, all headers
-  - Host with its owner and country, DNS speed and records, one or many ports, ping with loss and jitter, SNI and TLS with the certificate
-  - DNSTT resolvers, route hop by hop, MTU, download and upload speed, IPv6 and UDP
-- **DNS from Settings is now used with OpenVPN too**, a dead first server no longer makes pages hang, and the default is Cloudflare (1.1.1.1). Servers that you wrote yourself stay
-- **Leak test** compares addresses now, not countries: no false alarm any more when websites name another country for your server. And no false alarm with SSH
-- **Small fixes**: a config made while connected no longer takes the place of the running one at the next reconnect; a mistake in the form is told instead of saving a broken config; an unreadable pattern in Rules no longer stops the VPN from starting; no empty backup file when Android closed the app meanwhile; the upload speed in the bar at the bottom is no longer cut
-- **Safer**: a config with a wrong proxy address no longer connects without its proxy; the login of an OpenVPN file stays only with a file that checks its server; no open port in the phone while a certificate is read; half a subscription list is not taken at once
-- Everything else is the same as in v1.0.35. Your configs and settings stay
+- **Own tabs**: ⋮ → New tab. A config that you paste while your tab is open stays in it; in Default or in a subscription it goes to Default. Hold a tab to rename or delete it
+- **Move tabs**: hold a tab and pull it left or right. The order stays
+- **"No internet" is told**: when a config is connected but no website answers through it, the screen turns orange and says so, in the notification and the log too. Never only "Connected" any more
+- **Subscriptions update through the VPN** while it is on, and over your normal internet when that does not work
+- **Reconnect tries**: one try is one connection now. 10 means 10, not 30
+- **Switching has no gap**: the VPN stays in place until the new config is ready, no app goes out without it in between
+- **Network test**
+  - With the VPN on the tests go through the VPN, without it over your Wi-Fi or mobile data. A button switches between both
+  - Response shows every redirect, one after the other (301 → 302 → 200), and asks HTTP and HTTPS
+  - Any saved config can be chosen for the test, and all results are in the five languages
+  - A closed port is no longer called open in the SNI / TLS test
+- **Ping all** no longer holds up updates and other tests, and can be stopped. OpenVPN over UDP is not counted as failed when its server only ignores pings
+- **SlowDNS, VayDNS and V2Ray + DNS**: DoH and DoT work with a name too, like dns.google
+- **Forms**: Skip TLS verification for VMess, SOCKS5 and HTTP proxy; "server:443" in the address box puts the port in its place; a window with a mistake stays open with what you typed
+- **Flags**: WS, TLS or 50GB in a name is no longer taken for a country
+- **Support group** on Telegram in the side menu
+- Everything else is the same as in v1.0.36. Your configs and settings stay

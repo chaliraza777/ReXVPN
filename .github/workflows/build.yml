@@ -80,14 +80,17 @@ jobs:
         run: |
           set -e
           export GOPATH=/tmp/gp GOFLAGS=-mod=mod
+          # the pinned version, checked by Go's own checksum list; hosts.go gives it the address of a DoH / DoT resolver
+          SRC=$(go mod download -json www.bamsoftware.com/git/dnstt.git@v1.20240513.0 | python3 -c 'import sys,json; print(json.load(sys.stdin)["Dir"])')
+          cp -r "$SRC" /tmp/dnstt && chmod -R u+w /tmp/dnstt && cp "$GITHUB_WORKSPACE/tools/hosts.go" /tmp/dnstt/dnstt-client/
           for a in arm64:arm64-v8a; do
             g=${a%%:*}; d=$GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}
             mkdir -p $d
-            CGO_ENABLED=0 GOOS=linux GOARCH=$g GOARM=7 go install -trimpath -ldflags "-s -w" www.bamsoftware.com/git/dnstt.git/dnstt-client@v1.20240513.0
-            cp /tmp/gp/bin/linux_$g/dnstt-client $d/libdnstt.so
+            ( cd /tmp/dnstt && CGO_ENABLED=0 GOOS=linux GOARCH=$g GOARM=7 go build -trimpath -ldflags "-s -w" -o $d/libdnstt.so ./dnstt-client )
           done
           git init -q /tmp/vay && git -C /tmp/vay fetch -q --depth 1 https://github.com/net2share/vaydns a0ff70110d5e96686ab8f4c8e1c44cd09be07a75 && git -C /tmp/vay checkout -q FETCH_HEAD   # pinned commit; has replace lines: build inside its module
           cp "$GITHUB_WORKSPACE/tools/qpin.go" /tmp/vay/vaydns-client/   # reads a Hysteria2 server's certificate fingerprint
+          cp "$GITHUB_WORKSPACE/tools/hosts.go" /tmp/vay/vaydns-client/
           cd /tmp/vay
           go build -o /tmp/qpin-host ./vaydns-client && { /tmp/qpin-host qpin 127.0.0.1:9 test h3 || true; } | grep -q '^ERR'   # the reader is really in it
           for a in arm64:arm64-v8a; do

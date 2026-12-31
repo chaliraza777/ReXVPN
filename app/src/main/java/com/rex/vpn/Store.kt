@@ -17,6 +17,8 @@ class Group(val id: String, var name: String, var url: String, var pin: String =
     var updated = 0L
     /** Auto update this subscription (the switch on the Subscriptions screen). */
     var auto = true
+    /** A tab the user made himself: no link behind it. */
+    val own get() = id != "default" && url.isEmpty()
 }
 
 /**
@@ -316,6 +318,16 @@ object Store {
         return r
     }
 
+    /** The tabs in the order [ids] (Default always stays first). Pure, unit-tested. */
+    internal fun ordered(gs: List<Group>, ids: List<String>): List<Group> { val at = ids.withIndex().associate { it.value to it.index }; return gs.sortedBy { if (it.id == "default") -1 else at[it.id] ?: Int.MAX_VALUE } }
+
+    /** Move the configs of a tab to Default and remove the tab. */
+    @Synchronized fun dissolve(c: Context, id: String) {
+        if (id == "default") return
+        saveProfiles(c, profiles(c).map { p -> if (p.group != id) p else Profile(p.id, "default", p.link, p.ping, p.used).also { it.usedDown = p.usedDown; it.usedUp = p.usedUp } })
+        saveGroups(c, groups(c).filter { it.id != id })
+    }
+
     /** Delete a subscription with its configs. If the chosen config was one of them, the first
      *  config left becomes the chosen one. */
     @Synchronized fun deleteGroup(c: Context, id: String) {
@@ -536,7 +548,7 @@ object Store {
         val gone = all.filter { it.id in ids }
         val gs = groups(c)
         var changed = false
-        for (p in gone) gs.firstOrNull { it.id == p.group && it.id != "default" }?.let { g ->
+        for (p in gone) gs.firstOrNull { it.id == p.group && it.id != "default" && !it.own }?.let { g ->
             g.hidden.add(p.link)
             // by key too (survives a changed setting), but only when no other config of this
             // subscription shares that key, so deleting one never hides its neighbours

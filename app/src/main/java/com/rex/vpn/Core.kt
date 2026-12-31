@@ -130,6 +130,8 @@ object Core {
     @Volatile var pendingApply = false
     /** Connected, but the phone has no internet right now (for the tile and the home screen toggles). */
     @Volatile var noNet = false
+    /** Connected, and the phone has internet, but nothing answers through this config. */
+    @Volatile var noReply = false
     fun go(s: Int) { val was = state; state = s; if (s == ON && was != ON) since = System.currentTimeMillis(); if (s == OFF) pendingApply = false; changed() }
 
     /** Logs belong to the session: clearing the app from recents while disconnected wipes them,
@@ -443,7 +445,7 @@ object Core {
         // SSH carries TCP only: DNS over TCP. The first server gets 1.5 s: when it is dead, every name took 4 to 5 s and pages seemed
         // not to open. A DNS tunnel is slow by itself, there it keeps the normal time.
         val slow = n.type in Node.TUNNELS
-        val ds = dns(c).map { if (tcpOnly) "tcp://$it" else it }.mapIndexed { i, a -> if (i == 0 && !slow) JSONObject().put("address", a).put("timeoutMs", 1500) else a }
+        val ds = dns(c).map { if (tcpOnly) "tcp://" + (if (it.contains(':')) "[$it]" else it) else it }.mapIndexed { i, a -> if (i == 0 && !slow) JSONObject().put("address", a).put("timeoutMs", 1500) else a }
         o.put("dns", JSONObject().put("servers", JSONArray(ds)).put("queryStrategy", if (Store.flag(c, "ipv6", false)) "UseIP" else "UseIPv4"))
         if (tun && testProxyPort > 0) rules.put(JSONObject().put("type", "field")
             .put("inboundTag", JSONArray().put("rex-test")).put("outboundTag", "proxy"))
@@ -554,9 +556,11 @@ object Core {
         }
     }
 
+    /** Many servers do not answer a normal ping: this says nothing about the config. */
+    const val UDP_SILENT = "UDP: no ping reply"
     /** OpenVPN: time to open a TCP connection to the server (or its HTTP proxy). */
     fun tcpPing(n: Node): Pair<Int, String> {
-        if (n.net != "tcp") return icmpPing(n.addr).let { it to (if (it > 0) "" else "UDP: no ping reply") }
+        if (n.net != "tcp") return icmpPing(n.addr).let { it to (if (it > 0) "" else UDP_SILENT) }
         return try {
             val a = java.net.InetSocketAddress(java.net.InetAddress.getByName(n.frontAddr), n.frontPort)
             var best = -1
@@ -584,7 +588,7 @@ object Core {
     /** Try [n] for real, quietly: (ms, "") or (-1, the full reason). For the payload generator; nothing is saved. */
     fun tryOut(c: Context, n: Node): Pair<Int, String> {
         val why = n.coverWhy; if (why.isNotEmpty()) return -1 to why
-        helperSlots.acquire()
+        trySlot.acquire()   // its own: a long "Ping all" does not hold it up
         var h: Helper? = null
         return try {
             env(c)
@@ -594,9 +598,10 @@ object Core {
             val ms = libv2ray.Libv2ray.measureOutboundDelay(config(c, n, false, h.port), testUrl(c)).toInt()
             if (ms > 0) ms to "" else -1 to "The way opens, but no website answers through it"
         } catch (e: Throwable) { -1 to maskText((e.message ?: e.javaClass.simpleName).take(220), logSecrets(n)) }
-        finally { try { h?.stop() } catch (e: Throwable) { }; helperSlots.release() }
+        finally { try { h?.stop() } catch (e: Throwable) { }; trySlot.release() }
     }
 
+    private val trySlot = java.util.concurrent.Semaphore(1)
     private val helperSlots = java.util.concurrent.Semaphore(2)
 
     /** DNS tunnels and UDP Custom: start the engine for a moment (quietly), measure through it, stop it. */
@@ -630,6 +635,27 @@ object Core {
     fun tunnelPingBounded(c: Context, maxMs: Long = 8000): Int = try {
         pingPool.submit<Int> { tunnelPing(c, 1) }.get(maxMs, java.util.concurrent.TimeUnit.MILLISECONDS)
     } catch (e: Throwable) { -1 }
+
+    /** Another page than the ping test one: a wrong or blocked "Ping test URL" must not look like a dead server. */
+    internal fun otherPage(url: String) = if (url.contains("gstatic.com")) "https://cp.cloudflare.com/generate_204" else "https://www.gstatic.com/generate_204"
+    /** The regular look at the tunnel: the test page, and when that takes long the other one beside it. True at the first answer. */
+    fun tunnelUp(c: Context, maxMs: Long = 8000): Boolean {
+        val end = System.nanoTime() + maxMs * 1_000_000; fun left() = ((end - System.nanoTime()) / 1_000_000).coerceAtLeast(1)
+        val a = try { pingPool.submit<Boolean> { tunnelPing(c, 1) > 0 } } catch (e: Throwable) { return false }
+        try { if (a.get(minOf(2500, left()), java.util.concurrent.TimeUnit.MILLISECONDS)) return true } catch (e: Throwable) { }
+        val b = try { pingPool.submit<Boolean> { tunnelLives(c, maxMs) } } catch (e: Throwable) { return false }
+        while (System.nanoTime() < end) {
+            for (f in listOf(a, b)) if (f.isDone && try { f.get() } catch (e: Throwable) { false }) return true
+            if (a.isDone && b.isDone) return false
+            Thread.sleep(100)
+        }
+        return false
+    }
+    fun tunnelLives(c: Context, maxMs: Long = 8000): Boolean = try {
+        pingPool.submit<Boolean> { val u = otherPage(testUrl(c))
+            (try { (running?.measureDelay(u) ?: -1L) > 0 } catch (e: Throwable) { false }) || (testProxyPort > 0 && ToolsNet.socksPing(testProxyPort, testProxyUser, testProxyPass, u, 5000) > 0)
+        }.get(maxMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    } catch (e: Throwable) { false }
 
     fun tunnelPing(c: Context, tries: Int = 1): Int {
         val k = running ?: return -1
@@ -766,11 +792,30 @@ object Core {
         return longArrayOf(m["upload"] ?: 0, m["download"] ?: 0, m["total"] ?: 0, m["expire"] ?: 0)
     }
 
+    /** VPN on: through the VPN first, then the phone's normal internet. Many phones reach their panel only through the VPN. */
     fun fetchSub(url: String, pin: String): Pair<List<Node>, String> {
         if (!url.startsWith("https://", true)) throw Exception("The subscription link must start with https://")
+        var first: Throwable? = null
+        for (direct in Net.ways(Net.tunnel() && !noReply)) try { return fetchSub(url, pin, direct).also { if (!direct) log("The subscription came through the VPN") } }
+            catch (e: CertConfirm) { throw e } catch (e: Throwable) { if (first == null) first = e }
+        throw first ?: Exception("no internet")
+    }
+
+    private fun fetchSub(url: String, pin: String, direct: Boolean): Pair<List<Node>, String> {
+        val host = URL(url).host
+        // only the panel itself may be reached through this door
+        val door = if (direct) null else LocalConnectProxy(testProxyPort, testProxyUser, testProxyPass) { it.equals(host, true) || it.equals(host.trim('[', ']'), true) }
+        try {
+            val p = door?.start() ?: 0
+            if (door != null && p <= 0) throw Exception("no local proxy")
+            return fetchSub(url, pin, if (door == null) java.net.Proxy.NO_PROXY else java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", p)))
+        } finally { door?.stop() }
+    }
+
+    private fun fetchSub(url: String, pin: String, by: java.net.Proxy): Pair<List<Node>, String> {
         subInfo = null
         fun get(tm: javax.net.ssl.X509TrustManager?): String {
-            val c = URL(url).openConnection() as HttpURLConnection
+            val c = URL(url).openConnection(by) as HttpURLConnection
             if (tm != null && c is javax.net.ssl.HttpsURLConnection) {
                 val ctx = javax.net.ssl.SSLContext.getInstance("TLS")
                 ctx.init(null, arrayOf(tm), null)
@@ -816,14 +861,19 @@ object Core {
                 // unconfirmed server — an HTTP GET here would hand the token to a man in the middle.
                 var seen = ""
                 try {
-                    val u = URL(url)
+                    val u = URL(url); val port = if (u.port > 0) u.port else 443
                     val ctx = javax.net.ssl.SSLContext.getInstance("TLS")
                     ctx.init(null, arrayOf(pinningTm { seen = it }), null)
-                    (ctx.socketFactory.createSocket() as javax.net.ssl.SSLSocket).use { sock ->
-                        sock.soTimeout = 15000
-                        sock.connect(java.net.InetSocketAddress(u.host, if (u.port > 0) u.port else 443), 15000)
-                        sock.startHandshake()
-                    }
+                    val plain = java.net.Socket()
+                    try {
+                        plain.soTimeout = 15000
+                        plain.connect(if (by == java.net.Proxy.NO_PROXY) java.net.InetSocketAddress(u.host, port) else by.address(), 15000)
+                        if (by != java.net.Proxy.NO_PROXY) {
+                            plain.getOutputStream().write("CONNECT ${u.host}:$port HTTP/1.1\r\nHost: ${u.host}:$port\r\n\r\n".toByteArray())
+                            if (!SshTransport.readHttpHeaders(plain.getInputStream()).substringBefore('\r').contains(" 200")) throw java.io.IOException("not reached through the VPN")
+                        }
+                        (ctx.socketFactory.createSocket(plain, u.host, port, true) as javax.net.ssl.SSLSocket).startHandshake()
+                    } finally { try { plain.close() } catch (x: Exception) { } }
                 } catch (x: Exception) { if (seen.isEmpty()) throw e }
                 if (seen.isEmpty()) throw e
                 throw CertConfirm(seen)
@@ -856,6 +906,7 @@ object AuthFail {
     fun isAuth(msg: String?): Boolean {
         val m = msg?.lowercase() ?: return false
         if (m.contains("authentication failed")) return true
+        if (Regex("http/1\\.[01] 401\\b").containsMatchIn(m)) return false   // a website or CDN on the way says this, not the server's login
         if (Regex("http/1\\.[01] 407\\b").containsMatchIn(m)) return true   // proxy auth status, not any "407" substring
         return PATTERNS.any { m.contains(it) }
     }

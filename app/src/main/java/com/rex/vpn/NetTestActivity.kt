@@ -18,8 +18,8 @@ import java.net.Socket
 import java.security.cert.X509Certificate
 
 /**
- * Side bar → Network test: host, DNS, port, ping, SNI / TLS, DNSTT, MTU, IPv6 and UDP. Every test goes out over the phone's own
- * Wi-Fi or mobile data, also while the VPN is on. The tests themselves are in [NetTest].
+ * Side bar → Network test: host, DNS, port, ping, SNI / TLS, DNSTT, MTU, IPv6 and UDP. While the VPN is on the tests go through it
+ * ([TunnelWay]), else over the phone's own Wi-Fi or mobile data; a switch on the page changes it. The tests themselves are in [NetTest].
  */
 class NetTestActivity : Base() {
     override val turns = true
@@ -29,6 +29,14 @@ class NetTestActivity : Base() {
         Tool("port", "Port", "one or many", "link") { C.gold }, Tool("ping", "Ping", "loss, jitter", "pulse") { C.accent }, Tool("tls", "SNI / TLS", "certificate", "lock") { C.blue }, Tool("dnstt", "DNSTT", "resolvers", "tile") { C.gold },
         Tool("route", "Route", "every hop", "share") { C.blue }, Tool("mtu", "MTU", "packet size", "sort") { C.green }, Tool("speed", "Speed", "up, down", "usage") { C.gold }, Tool("more", "IPv6 / UDP", "open or not", "bolt") { C.accent })
     private var tool = "all"
+    /** Can the tests go through the VPN now? OpenVPN has no door for this app's own requests. */
+    private fun vpnThere() = Core.state == Core.ON && Core.testProxyPort > 0
+    /** The user's choice on this page. */
+    private var useVpn = true
+    private var shownThrough = false
+    /** These look at the phone's own line: the way of the packets, their size, and the DNS servers a tunnel would use. */
+    private val lineOnly = setOf("route", "mtu", "dnstt")
+    private fun through(which: String = tool) = useVpn && vpnThere() && which !in lineOnly
     private lateinit var pane: LinearLayout
     private lateinit var out: LinearLayout
     private lateinit var go: TextView
@@ -61,13 +69,21 @@ class NetTestActivity : Base() {
 
     /** The boxes start empty: this one tap writes the chosen config's address into them. */
     private fun fromConfig(n: Node) {
-        keep()
-        if (n.type in Node.TUNNELS) { v["domain"] = n.ns; if (n.dnsMode == "udp") v["res"] = n.res; tool = "dnstt" }
+        keep(); useVpn = false   // its server is looked at from the phone, not from the server itself
+        if (n.type in setOf("slip", "vay")) { v["name"] = n.ns; tool = "dns"; toast("The DNSTT test only fits DNSTT servers: here are the DNS records of your tunnel domain") }
+        else if (n.type in Node.TUNNELS) { v["domain"] = n.ns; if (n.dnsMode == "udp") v["res"] = n.res; tool = "dnstt" }
         else { val (host, port) = server(n); val h = if (host.contains(':')) "[$host]" else host
             v["host"] = host; v["port"] = "$port"; v["ports"] = "$port"; v["sni"] = n.sni
             v["proxy"] = if (n.proxyHost.isEmpty() || n.frontAddr != n.proxyHost || host == n.proxyHost) "" else (if (n.proxyAuth.isEmpty()) "" else n.proxyAuth + "@") + (if (n.proxyHost.contains(':')) "[${n.proxyHost}]" else n.proxyHost) + ":" + n.proxyPort
             v["url"] = (if (n.sec == "tls" || port == 443) "https://" else "http://") + h + (if (port in setOf(80, 443)) "" else ":$port") + (if (n.net == "ws" && n.path.startsWith("/")) n.path else "") }
         draw()
+    }
+
+    /** Any saved config can be tested, not only the chosen one. */
+    private fun choose() {
+        val l = Store.profiles(this).mapNotNull { p -> p.node?.takeIf { !it.locked } }.take(300)
+        if (l.isEmpty()) return
+        Dlg(this).setTitle("Choose a config").setItems(l.map { it.displayName + "  " + it.label }.toTypedArray()) { _, i -> mine = l[i]; if (l[i].type !in Node.TUNNELS && tool in setOf("dns", "dnstt", "more", "speed")) tool = "all"; fromConfig(l[i]) }.show()
     }
 
     /** The config's server. Behind a proxy it can be "127.0.0.1" (seen from there): then the proxy is what the phone can test. */
@@ -76,14 +92,15 @@ class NetTestActivity : Base() {
     private fun keep() { for ((k, e) in f) v[k] = e.text.toString().trim() }
 
     private fun draw() {
-        test?.cancel(); test = null
+        test?.cancel(); test = null; shownThrough = through()
         pane.removeAllViews(); f.clear(); found = listOf()
         val (net, name) = network()
         val strip = LinearLayout(this); strip.gravity = Gravity.CENTER_VERTICAL; strip.background = box(C.row, dp(13).toFloat()); strip.setPaddingRelative(dp(12), dp(9), dp(12), dp(9))
         strip.addView(iconBox(if (net == null) "cross" else "globe", if (net == null) C.red else C.green, 30))
         val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.setPaddingRelative(dp(10), 0, 0, 0)
-        c.addView(label(name, 13.5f, C.text, true)); c.addView(label("The tests use this network, not the VPN", 11.5f, C.muted))
-        strip.addView(c); pane.addView(strip, lp(MATCH, WRAP))
+        c.addView(label(name, 13.5f, C.text, true)); c.addView(label(if (through()) "The tests go through the VPN: " + Core.name.take(30) else if (Core.state == Core.ON && !vpnThere()) "With OpenVPN the tests use this network, not the VPN" else if (vpnThere() && tool in lineOnly) "This test always uses your own network" else "The tests use this network", 11.5f, if (through()) C.green else C.muted))
+        strip.addView(c, lp(0, WRAP, 1f)); pane.addView(strip, lp(MATCH, WRAP))
+        if (vpnThere()) pane.addView(twoWay("VPN", "My network", if (useVpn) "VPN" else "My network") { useVpn = it == "VPN"; keep(); draw() }, lp(WRAP, WRAP).also { it.topMargin = dp(8) })
         for (part in tools.chunked(4)) {
             val r = LinearLayout(this)
             part.forEachIndexed { i, t -> r.addView(tile(t), lp(0, WRAP, 1f).also { if (i > 0) it.marginStart = dp(6) }) }
@@ -99,7 +116,7 @@ class NetTestActivity : Base() {
         fun pair(a: View, b: View) { val r = LinearLayout(this); r.addView(a, lp(0, WRAP, 2.2f)); r.addView(b, lp(0, WRAP, 1f).also { it.marginStart = dp(8) }); pane.addView(r, lp(MATCH, WRAP)) }
         when (tool) {
             "dns" -> pane.addView(cell("name", "Name to look up (empty = google.com)", "google.com"))
-            "speed" -> pane.addView(label("Download and upload of your own line, without the VPN. It uses up to 80 MB of data.", 12.5f, C.muted).also { it.setPaddingRelative(dp(4), dp(10), dp(4), 0) })
+            "speed" -> pane.addView(label(if (through()) "Download and upload through the VPN. It uses up to 80 MB of data." else "Download and upload of your own line, without the VPN. It uses up to 80 MB of data.", 12.5f, C.muted).also { it.setPaddingRelative(dp(4), dp(10), dp(4), 0) })
             "resp" -> {
                 val m = LinearLayout(this); m.orientation = LinearLayout.VERTICAL; val now = v["method"] ?: "GET"
                 m.addView(label("Method", 12.5f, C.text, true).also { it.setPaddingRelative(dp(4), dp(10), 0, dp(4)) })
@@ -118,8 +135,10 @@ class NetTestActivity : Base() {
             else -> { pair(cell("host", "Host or IP", "example.com"), cell("port", "Port", "443", true)); if (tool == "tls" || tool == "all") pane.addView(cell("sni", "SNI (empty = host)", "any host")) }
         }
         mine?.takeIf { if (it.type in Node.TUNNELS) tool in setOf("all", "dnstt") else tool !in setOf("dns", "dnstt", "more", "speed") }?.let { n ->
-            val c = chip("Use my config: " + n.displayName.take(24), false); c.setTextColor(C.accent); c.setOnClickListener { fromConfig(n) }
-            pane.addView(c, lp(WRAP, WRAP).also { it.topMargin = dp(10) }) }
+            val row = LinearLayout(this)
+            val c = chip("Use my config: " + n.displayName.take(20), false); c.setTextColor(C.accent); c.maxLines = 1; c.setOnClickListener { fromConfig(n) }; row.addView(c, lp(WRAP, WRAP))
+            val o = chip("Another one", false); o.setTextColor(C.accent); o.maxLines = 1; o.setOnClickListener { choose() }; row.addView(o, lp(WRAP, WRAP).also { it.marginStart = dp(8) })
+            pane.addView(row, lp(WRAP, WRAP).also { it.topMargin = dp(10) }) }
         go = button("Start", true); go.setOnClickListener { if (test == null) run() else { test?.cancel(); done() } }
         pane.addView(go, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
         out = LinearLayout(this); out.orientation = LinearLayout.VERTICAL; pane.addView(out, lp(MATCH, WRAP))
@@ -156,7 +175,7 @@ class NetTestActivity : Base() {
         } catch (e: Exception) { null to "Network" }
     }
 
-    private fun way(n: Network?) = object : Way() {
+    private fun way(n: Network?) = if (through()) TunnelWay(Core.testProxyPort, Core.testProxyUser, Core.testProxyPass, Core.dns(this)) else object : Way() {
         override fun look(host: String): List<InetAddress> = if (n == null || NetTest.isIp(host)) super.look(host) else n.getAllByName(host).toList()
         override fun tcp() = Socket().also { n?.bindSocket(it) }
         override fun udp() = DatagramSocket().also { n?.bindSocket(it) }
@@ -180,7 +199,7 @@ class NetTestActivity : Base() {
     // ---------------------------------------------------------------- running
 
     private fun run() {
-        keep()
+        keep(); if (through() != shownThrough) draw()   // the VPN went on or off meanwhile
         (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(pane.windowToken, 0)
         val (net, name) = network()
         if (net == null) { toast("No network: turn on Wi-Fi or mobile data"); return }
@@ -192,7 +211,7 @@ class NetTestActivity : Base() {
         val ports = if (tool == "port") NetTest.portList(v["ports"].orEmpty()) ?: run { toast("Write ports like 443 or 22, 80, 8000-8010"); return } else listOf()
         val proxy = v["proxy"].orEmpty().let { x -> if (tool != "resp" || x.isEmpty()) null else Node.proxyParts(x)?.let { (a, h, p) -> Triple(a, h, p ?: 8080) } ?: run { toast("Write the proxy like host:port"); return } }
         val t = NetTest(way(net)); test = t; found = listOf(); go.text = "Stop"; out.removeAllViews()
-        title = tools.first { it.key == tool }.name + (if (host.isEmpty()) "" else " · $host") + " · " + name
+        title = tools.first { it.key == tool }.name + (if (host.isEmpty()) "" else " · $host") + " · " + name + (if (through()) " · through the VPN" else "")
         val card = LinearLayout(this); card.orientation = LinearLayout.VERTICAL; card.background = glass(C.card, dp(16).toFloat(), C.ash, dp(1)); card.setPaddingRelative(dp(12), dp(3), dp(12), dp(3))
         out.addView(card, lp(MATCH, WRAP).also { it.topMargin = dp(12) })
         val wait = label("Testing…", 13f, C.muted).also { it.setPaddingRelative(dp(2), dp(9), 0, dp(9)) }; card.addView(wait); waiting = wait
@@ -204,7 +223,7 @@ class NetTestActivity : Base() {
                 "dns" -> dnsTest(t, host, net) { add(it) }
                 "dnstt" -> dnsttTest(t, host, net) { add(it) }
                 "more" -> t.more().forEach { add(it) }
-                "resp" -> t.respond(v["url"].orEmpty(), v["method"] ?: "GET", v["head"].orEmpty(), proxy, ::trust).forEach { add(it) }
+                "resp" -> respTest(t, v["url"].orEmpty(), v["method"] ?: "GET", v["head"].orEmpty(), proxy) { add(it) }
                 "speed" -> speedTest(t) { add(it) }
                 else -> { val (d, at) = t.dns(host); add(d); if (at != null) { if (which == "port") portTest(t, at, ports) { add(it) } else one(t, which, host, at, port, sni, card) { add(it) }; if (which == "host" && !t.stop) owner(at)?.let { add(it) } } }
             } } catch (e: Exception) { add(Finding(Finding.BAD, "Test", e.message ?: "failed")) }
@@ -212,10 +231,27 @@ class NetTestActivity : Base() {
         }.apply { isDaemon = true }.start()
     }
 
+    /** The answer of the address, then every place it sends us to. Without "https://" in front both ways are asked: they often answer differently. */
+    private fun respTest(t: NetTest, url: String, method: String, head: String, proxy: Triple<String, String, Int>?, add: (Finding) -> Unit) {
+        val r = t.respond(url, method, head, proxy, ::trust)
+        val steps = if (proxy != null || method == "CONNECT") listOf() else t.chain(url, r, method, head, ::trust)
+        fun code(x: Finding) = Regex("""^HTTP/[\d.]+ (\d{3})""").find(x.title)?.groupValues?.get(1)
+        val codes = (listOf(r[0]) + steps).mapNotNull { code(it) }
+        if (codes.size > 1) add(Finding(Finding.OK, codes.joinToString(" → "), "Every answer on the way, one after the other"))
+        val to = NetTest.place(r)
+        add(if (to == null) r[0] else Finding(r[0].state, r[0].title, NetTest.full(url) + "\n" + r[0].detail + "\n→ " + to.take(200), r[0].ms, r[0].help))
+        steps.forEach { add(it) }; r.drop(1).forEach { add(it) }
+        val (host, port) = NetTest.split(url) ?: return
+        if (t.stop || proxy != null || method == "CONNECT" || port != null || "://" in url || steps.any { it.detail.startsWith("https://" + (if (host.contains(':')) "[$host]" else host), true) }) return
+        val s = t.respond("https://" + url.trim(), method, head, null, ::trust)
+        add(Finding(if (s[0].state == Finding.BAD) Finding.SKIP else s[0].state, "HTTPS: " + s[0].title, s[0].detail + (NetTest.place(s)?.let { "\n→ " + it.take(200) } ?: ""), s[0].ms, "", s.firstOrNull { it.title.startsWith("Headers (") }?.more ?: ""))
+    }
+
     private fun one(t: NetTest, which: String, host: String, at: InetAddress, port: Int, sni: String, card: LinearLayout, add: (Finding) -> Unit) {
         fun pingIt(n: Int) {
-            var l = NetTest.pings(ping(at, "-c", "$n", "-i", "0.3", "-W", "2"), n); var by = ""
-            if (l.all { it == null } && !t.stop) {   // no answer to a ping: time the port instead
+            val tunnel = t.tunnel
+            var l: List<Double?> = if (tunnel) run { val got = ArrayList<Double?>(); while (got.size < n && !t.stop) { if (got.size == 3 && got.all { it == null }) { repeat(n - 3) { got.add(null) }; break }; Thread.sleep(150); got.add(t.beat(at, port)?.toDouble()) }; got } else NetTest.pings(ping(at, "-c", "$n", "-i", "0.3", "-W", "2"), n); var by = if (tunnel) " (through the VPN, port $port)" else ""
+            if (!tunnel && l.all { it == null } && !t.stop) {   // no answer to a ping: time the port instead
                 val first = t.port(at, port, 3000)
                 if (first.state == Finding.OK) { by = " (timed on port $port, it does not answer a ping)"; l = List(n) { if (t.stop) null else { Thread.sleep(150); t.port(at, port, 2000).ms.takeIf { it > 0 }?.toDouble() } } }
             }
@@ -296,13 +332,13 @@ class NetTestActivity : Base() {
     }
 
     private fun speedTest(t: NetTest, add: (Finding) -> Unit) {
-        val one = InetAddress.getByName("1.1.1.1"); val calm = (1..5).mapNotNull { if (t.stop) null else t.port(one, 443, 2000).ms.takeIf { it > 0 } }.sorted().let { if (it.isEmpty()) -1 else it[it.size / 2] }
+        val one = InetAddress.getByName("1.1.1.1"); val calm = (1..5).mapNotNull { if (t.stop) null else t.beat(one, 443, 2000) }.sorted().let { if (it.isEmpty()) -1 else it[it.size / 2] }
         fun part(down: Boolean) { if (t.stop) return
             val name = if (down) "Download" else "Upload"
             val (mbps, bytes, busy) = try {
                 t.speed(down, if (down) 60_000_000L else 20_000_000L).let { if (down && it.first < 0 && !t.stop) t.speed(true, 60_000_000L, "proof.ovh.net", path = "/files/100Mb.dat") else it } } catch (e: Exception) { Triple(-1.0, 0L, -1) }
             if (t.stop) return
-            add(if (mbps < 0) Finding(Finding.BAD, name, "The test servers send nothing" + (if (t.refusal.isEmpty()) "" else " (${t.refusal})"), -1, "There is no internet on this network, or it blocks the test server.")
+            add(if (mbps < 0) Finding(Finding.BAD, name, "The test servers send nothing" + (if (t.refusal.isEmpty()) "" else " (${t.refusal})"), -1, if (t.tunnel) "Nothing comes through this config, or its server blocks the test server." else "There is no internet on this network, or it blocks the test server.")
                 else Finding(Finding.OK, name, (if (mbps < 10) "%.1f".format(java.util.Locale.US, mbps) else Math.round(mbps).toString()) + " Mbps · used " + Store.size(bytes)))
             if (mbps > 0 && busy > 0 && calm > 0) add(if (busy - calm > 150) Finding(Finding.WARN, "Ping while it loads", "$busy ms, alone $calm ms", -1, "While something loads, games and calls on this line wait. Game mode helps for what goes through the VPN; the rest is up to the router.") else Finding(Finding.OK, "Ping while it loads", "$busy ms, alone $calm ms")) }
         part(true); part(false)
@@ -316,7 +352,7 @@ class NetTestActivity : Base() {
     private var best: Server? = null
     private fun dnsTest(t: NetTest, name: String, net: Network?, add: (Finding) -> Unit) {
         best = null
-        val l = known + own(net).filter { a -> known.none { it.ip == a } }.map { Server("Your network", it) }
+        val l = known + (if (t.tunnel) listOf() else own(net)).filter { a -> known.none { it.ip == a } }.map { Server("Your network", it) }
         val r = java.util.concurrent.ConcurrentHashMap<Server, Pair<Int, String>>()
         l.map { s -> Thread { r[s] = t.dnsSpeed(s.ip, name) }.apply { isDaemon = true; start() } }.forEach { it.join(9000) }
         if (t.stop) return
@@ -381,7 +417,7 @@ class NetTestActivity : Base() {
         val x = bad ?: warn
         if (x == null && which in setOf("resp", "speed", "route")) { out.addView(button("Copy report", false).also { it.setOnClickListener { copyReport() } }, lp(MATCH, WRAP).also { it.topMargin = dp(10) }); return }
         val (head, text, color) = when {
-            which == "dns" -> Triple(if (found.none { it.state == Finding.OK && it.ms > 0 || it.state == Finding.WARN && it.ms > 0 }) "No DNS server answers" else "Fastest: " + found.first().title.removeSuffix(" · fastest"), if (best == null) "Your network blocks DNS on port 53, or there is no internet." else "With the VPN on, the lookups go through the VPN, so the times there are different.", if (best == null) C.red else C.green)
+            which == "dns" -> Triple(if (found.none { it.state == Finding.OK && it.ms > 0 || it.state == Finding.WARN && it.ms > 0 }) "No DNS server answers" else "Fastest: " + found.first().title.removeSuffix(" · fastest"), if (best == null) (if (test?.tunnel == true || through(which)) "The VPN server blocks DNS on port 53, or it has no internet." else "Your network blocks DNS on port 53, or there is no internet.") else "With the VPN on, the lookups go through the VPN, so the times there are different.", if (best == null) C.red else C.green)
             which == "dnstt" && found.any { it.state == Finding.OK || it.state == Finding.WARN } -> Triple("DNSTT works on this network", "Use: " + found.filter { it.state == Finding.OK || it.state == Finding.WARN }.sortedBy { it.ms }.joinToString(", ") { it.title }, C.green)
             x == null -> Triple("All fine", "Nothing to fix here.", C.green)
             bad != null -> Triple((if (which == "all") "Here it stops: " else "") + bad.title, bad.help, C.red)

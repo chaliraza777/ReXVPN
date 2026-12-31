@@ -237,7 +237,7 @@ class UsageActivity : Base() {
         }
 
         // Subscriptions (kept from the old summary, panel figures)
-        val groups = Store.groups(this).filter { it.id != "default" }
+        val groups = Store.groups(this).filter { it.url.isNotEmpty() }
         if (groups.isNotEmpty()) {
             val profiles = Store.profiles(this)
             val sc = card()

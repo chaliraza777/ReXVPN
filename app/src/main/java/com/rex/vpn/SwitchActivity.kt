@@ -324,7 +324,7 @@ class SwitchActivity : Base() {
             holder.setProtoColor(RowStyle.protoColor(n))
             holder.fill(name, Geo.flag(code), Geo.countryName(code).ifEmpty { "Server country unknown" }, addr,
                 n?.label?.trim('(', ')') ?: "", p.ping, if (p.ping < 300) C.green else if (p.ping < 800) C.amber else C.red, cur,
-                if (!cur) null else when { Core.state == Core.ON -> "Connected"; Core.state == Core.BLOCKED -> "🛡 Blocked"; on -> "Connecting…"; else -> "Selected" },
+                if (!cur) null else when { Core.state == Core.ON -> if (Core.noReply) "No internet" else "Connected"; Core.state == Core.BLOCKED -> "🛡 Blocked"; on -> "Connecting…"; else -> "Selected" },
                 when { Core.state == Core.ON -> C.green; on -> C.amber; else -> C.accent })
             holder.root.contentDescription = when {
                 cur && Core.state == Core.ON -> "$name, connected"

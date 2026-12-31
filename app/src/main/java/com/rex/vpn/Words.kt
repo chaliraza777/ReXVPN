@@ -140,6 +140,13 @@ open class Tx(c: android.content.Context) : android.widget.TextView(c) {
     override fun setContentDescription(d: CharSequence?) = super.setContentDescription(Words.tr(d))
 }
 
+/** A dialog that stays open, with everything typed, until [act] says it is done (true). */
+fun androidx.appcompat.app.AlertDialog.Builder.ask(yes: String, no: String = "Cancel", act: () -> Boolean) {
+    val d = setPositiveButton(yes, null).setNegativeButton(no, null).create()
+    d.setOnShowListener { d.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener { if (act()) d.dismiss() } }
+    d.show()
+}
+
 /** A dialog in the chosen language. */
 class Dlg(c: android.content.Context) : androidx.appcompat.app.AlertDialog.Builder(c) {
     override fun create(): androidx.appcompat.app.AlertDialog = super.create().also { it.window?.decorView?.layoutDirection = side() }

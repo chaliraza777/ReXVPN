@@ -72,3 +72,68 @@ class Dec26Test {
         val r = Core.tetherRules(); assertEquals(2, r.size); assertTrue(r.all { it.getString("outboundTag") == "block" }); assertTrue(r[1].getJSONArray("ip").toString().contains("127.0.0.0"))
     }
 }
+
+class Dec31Test {
+    @Test fun flagsOnlyForCountries() {
+        for (s in listOf("VLESS WS TLS", "SSH TLS", "SSH 50GB", "100 GB", "SS server", "Server CF", "WS-1", "[WS] fast", "1.5 GB VIP")) assertNull(s, Geo.codeFromName(s))
+        assertEquals("GB", Geo.codeFromName("GB 1")); assertEquals("DE", Geo.codeFromName("DE WS TLS")); assertEquals("NL", Geo.codeFromName("NL 100GB")); assertEquals("DE", Geo.codeFromName("Germany SSH")); assertEquals("US", Geo.codeFromName("us2 TLS"))
+    }
+    @Test fun tabOrder() {
+        val l = listOf(Group("default", "Default", ""), Group("a", "A", "https://a"), Group("b", "B", ""), Group("c", "C", "https://c"))
+        assertEquals("default,c,a,b", Store.ordered(l, listOf("default", "c", "a", "b")).joinToString(",") { it.id })
+        assertEquals("default,b,a,c", Store.ordered(l, listOf("b", "a")).joinToString(",") { it.id })   // one that came meanwhile stays, at the end
+        assertTrue(l[2].own); assertFalse(l[0].own); assertFalse(l[1].own)
+        val back = Store.decodeGroups(Store.encodeGroups(Store.ordered(l, listOf("c", "b", "a")))); assertEquals("default,c,b,a", back.joinToString(",") { it.id }); assertTrue(back[2].own)
+    }
+    @Test fun loginOrWebsite() {
+        assertFalse(AuthFail.isAuth("HTTP/1.1 401 Unauthorized")); assertTrue(AuthFail.isAuth("HTTP/1.1 407 Proxy Authentication Required")); assertTrue(AuthFail.isAuth("Auth fail"))
+    }
+    @Test fun ipv6InPayload() {
+        assertEquals("CONNECT [2001:db8::1]:443 HTTP/1.1\r\nHost: [2001:db8::1]\r\n\r\n", Payload.expand("CONNECT [host_port] HTTP/1.1[crlf]Host: [host][crlf][crlf]", "2001:db8::1", 443, "", 0))
+        assertEquals("CONNECT a.com:443 HTTP/1.0\r\n\r\n", Payload.expand("[real_raw]", "a.com", 443, "", 0))
+    }
+    @Test fun portBeforeTls() {
+        val free = java.net.ServerSocket(0).use { it.localPort }; val t = NetTest(Way())
+        val x = t.tls(java.net.InetAddress.getByName("127.0.0.1"), free, "a.com", { _, _ -> null })[0]; assertEquals(Finding.BAD, x.state); assertEquals("Port $free is closed", x.detail)
+        java.net.ServerSocket(0).use { s -> Thread { try { val c = s.accept(); c.getOutputStream().write("SSH-2.0-x\r\n".toByteArray()); Thread.sleep(300); c.close() } catch (e: Exception) { } }.start()
+            val y = t.tls(java.net.InetAddress.getByName("127.0.0.1"), s.localPort, "a.com", { _, _ -> null })[0]; assertEquals(Finding.BAD, y.state); assertFalse(y.detail, y.detail.startsWith("Port ")) }
+    }
+    @Test fun otherPingPage() { assertTrue(Core.otherPage("https://www.gstatic.com/generate_204").contains("cloudflare")); assertTrue(Core.otherPage("https://wrong.example").contains("gstatic")) }
+    @Test fun resultsOfTheNetworkTest() {
+        val lines = java.io.File("src/main/res/raw/words.txt").readLines().filter { !it.startsWith("#") && it.isNotBlank() }; val ru = Words.Table(lines.asSequence(), "ru")
+        // every sentence that the test can say is there
+        val src = java.io.File("src/main/java/com/rex/vpn/NetTest.kt").readText()
+        for (m in Regex("\"([A-Z][^\"$\\\\]{24,}\\.)\"").findAll(src)) { val s = m.groupValues[1]; if ("HTTP/1" !in s) assertNotEquals(s, s, ru.tr(s)) }
+        for (s in listOf("Port 443 is closed", "2 of 3 open: 22, 80", "average 20 · lowest 10 · highest 30 · jitter 4 ms · loss 0%", "None of 19 is open", "example.com was not found")) assertNotEquals(s, s, ru.tr(s))
+        assertEquals("Новая вкладка", ru.tr("New tab"))
+    }
+
+    /** A small SOCKS5 server with a login, like the app's own door into the tunnel: TCP goes on to this machine, whatever the address. */
+    private fun door(to: Int): java.net.ServerSocket { val lo = java.net.InetAddress.getByName("127.0.0.1"); val s = java.net.ServerSocket(0, 50, lo)
+        kotlin.concurrent.thread(isDaemon = true) { while (true) { val c = s.accept(); kotlin.concurrent.thread(isDaemon = true) { try { val i = java.io.DataInputStream(c.getInputStream()); val o = c.getOutputStream()
+            i.readFully(ByteArray(4)); o.write(byteArrayOf(5, 2)); i.read(); i.readFully(ByteArray(i.read())); i.readFully(ByteArray(i.read())); o.write(byteArrayOf(1, 0))
+            i.readFully(ByteArray(4)); i.readFully(ByteArray(i.read())); val port = i.readUnsignedShort(); o.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush()
+            val u = java.net.Socket(); try { u.connect(java.net.InetSocketAddress(lo, if (port == 80 || port == 443) to else port), 1000) } catch (e: Exception) { c.close(); return@thread }
+            kotlin.concurrent.thread(isDaemon = true) { try { c.getInputStream().copyTo(u.getOutputStream()) } catch (e: Exception) { }; try { u.close() } catch (e: Exception) { } }
+            try { u.getInputStream().copyTo(c.getOutputStream()) } catch (e: Exception) { }; c.close() } catch (e: Exception) { } } } }
+        return s }
+
+    @Test fun testsThroughTheVpn() {
+        val lo = java.net.InetAddress.getByName("127.0.0.1"); val web = java.net.ServerSocket(0, 50, lo)
+        kotlin.concurrent.thread(isDaemon = true) { while (true) { val c = web.accept(); kotlin.concurrent.thread(isDaemon = true) { try { c.use { val i = c.getInputStream(); val b = StringBuilder(); while (!b.endsWith("\r\n\r\n")) { val x = i.read(); if (x < 0) return@use; b.append(x.toChar()) }
+            val path = b.toString().split(' ')[1]; Thread.sleep(20)
+            c.getOutputStream().write(when (path) { "/a" -> "HTTP/1.1 301 Moved Permanently\r\nLocation: /b?x=1\r\n\r\n"; "/b?x=1" -> "HTTP/1.1 302 Found\r\nLocation: http://93.184.216.34/c\r\n\r\n"; "/round" -> "HTTP/1.1 302 Found\r\nLocation: /round\r\n\r\n"; else -> "HTTP/1.1 200 OK\r\nX-Got: " + b.contains("Authorization") + "\r\n\r\nhi" }.toByteArray()) } } catch (e: Exception) { } } } }
+        val d = door(web.localPort); val t = NetTest(TunnelWay(d.localPort, "u", "p", listOf("1.1.1.1"))); val far = java.net.InetAddress.getByName("93.184.216.34")
+        assertTrue(t.tunnel); assertEquals(Finding.OK, t.port(far, 80).state); val ms = t.beat(far, 80); assertTrue("$ms", ms != null && ms in 15..900)
+        java.net.ServerSocket(0, 5, lo).use { q -> kotlin.concurrent.thread(isDaemon = true) { try { val c = q.accept(); c.getInputStream().read(); c.close() } catch (e: Exception) { } }; assertEquals(Finding.WARN, t.port(far, q.localPort).state) }   // ends without a word: not "open"
+        val no = java.net.ServerSocket(0).use { it.localPort }; assertEquals(Finding.BAD, t.port(far, no).state); assertNull(t.beat(far, no)); assertTrue(t.tls(far, no, "a.com", { _, _ -> null })[0].detail.startsWith("Closed"))
+        val r = t.respond("http://93.184.216.34/a", "GET", "Authorization: x", null); assertTrue(r[0].title.contains(" 301 ")); val l = t.chain("http://93.184.216.34/a", r, "GET", "Authorization: x")
+        assertEquals("HTTP/1.1 302 Found|HTTP/1.1 200 OK", l.joinToString("|") { it.title }); assertTrue(l[1].detail.startsWith("http://93.184.216.34/c"))
+        val o = t.respond("http://93.184.216.34/round", "GET", "", null); assertEquals("It goes in a circle", t.chain("http://93.184.216.34/round", o, "GET", "").single().title)
+        d.close(); web.close()
+    }
+    @Test fun whereItLeads() {
+        assertEquals("https://b.com/x", NetTest.target("http://a.com/y", "https://b.com/x#z")); assertEquals("http://a.com/x/z", NetTest.target("http://a.com/x/y?q", "z")); assertEquals("http://b.com/", NetTest.target("http://a.com", "//b.com/")); assertNull(NetTest.target("http://a.com", "intent://x"))
+        assertEquals("http://a.com", NetTest.full("a.com")); assertEquals("https://a.com:443/x", NetTest.full("a.com:443/x"))
+    }
+}

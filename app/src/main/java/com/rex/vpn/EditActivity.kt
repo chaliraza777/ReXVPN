@@ -470,7 +470,7 @@ class EditActivity : Base() {
         if (n.type == "hy2" || n.type == "wg") { drawUdp(); return }
         when (n.type) {
             "vless" -> { field("id", "UUID", n.id, highlight = true); drawCover(); field("flow", "Flow (empty or xtls-rprx-vision)", n.flow); field("venc", "Encryption (none, or the VLESS Encryption key from your panel)", n.venc.ifEmpty { "none" }) }
-            "socks", "http" -> { choice("Security", listOf("none" to "None", "tls" to "TLS"), n.sec) { n.sec = it }; if (n.sec == "tls") field("sni", "SNI (any host, empty = address)", n.sni) }
+            "socks", "http" -> { choice("Security", listOf("none" to "None", "tls" to "TLS"), n.sec) { n.sec = it }; if (n.sec == "tls") { field("sni", "SNI (any host, empty = address)", n.sni); toggle("Skip TLS verification", "For a self-signed server certificate: its fingerprint is fetched and pinned on first connect.", n.insecure) { n.insecure = it } } }
             "vmess" -> { field("id", "UUID", n.id, highlight = true); drawCover(); field("method", "Security (auto, aes-128-gcm, chacha20-poly1305, none)", n.method.ifEmpty { "auto" }) }
             "trojan" -> { field("id", "Password", n.id, highlight = true); drawCover() }
             "ss" -> { field("method", "Method", n.method); field("id", "Password", n.id); field("plugin", "Plugin (SIP003, empty = none; kept for sharing)", n.plugin) }
@@ -496,11 +496,11 @@ class EditActivity : Base() {
                 field("fp", "Fingerprint (chrome, firefox, safari…)", n.fp.ifEmpty { "chrome" })
                 if (n.sec == "tls") {
                     field("alpn", "ALPN (h2,http/1.1)", n.alpn)
-                    if (n.type != "vmess") field("pcs", "Certificate pin SHA-256 (self-signed server)", n.pcs)
+                    field("pcs", "Certificate pin SHA-256 (self-signed server)", n.pcs)
                 }
                 if (n.sec == "reality") { field("pbk", "Public key", n.pbk); field("sid", "Short ID", n.sid); field("spx", "SpiderX (empty = /)", n.spx) }
             }
-            if (n.sec == "tls" && n.type in setOf("vless", "trojan"))
+            if (n.sec == "tls" && n.type in setOf("vless", "trojan", "vmess"))
                 toggle("Skip TLS verification", "For a self-signed server certificate: its fingerprint is fetched and pinned on first connect.", n.insecure) { n.insecure = it }
         }
         msg = label("", 13f, C.red)
@@ -743,7 +743,8 @@ class EditActivity : Base() {
         val v = linkView ?: return
         val keep = n
         try {
-            n = Node.parse(keep.toLink()) ?: return
+            // a new config is not whole yet and can not be copied: it lives only in this form, so it takes what is typed
+            n = Node.parse(keep.toLink()) ?: if (pid == null) keep else return
             read()
             v.text = try { n.toLink() } catch (e: Exception) { "" }
         } catch (e: Exception) { } finally { n = keep; badNums.clear() }
@@ -907,6 +908,8 @@ class EditActivity : Base() {
         if (n.type == "udp" && udpBad) { err("Write the UDP Custom line: host:port@username:password"); return }
         if (n.type in Node.TUNNELS && n.ns.isEmpty()) { err("Write the tunnel domain"); return }
         if (n.type in Node.TUNNELS) { n.addr = n.ns; if (n.port !in 1..65535) n.port = 22 }
+        // "server.com:443" pasted into the address box: the port goes where it belongs
+        Regex("^([^:\\[\\]]+|\\[[0-9a-fA-F:.]+\\]):(\\d{1,5})$").find(n.addr)?.let { m -> val p = m.groupValues[2].toInt(); if (p in 1..65535) { n.addr = m.groupValues[1].trim('[', ']'); n.port = p; portBad = false } }
         if (n.addr.isEmpty()) { err("Write the server address"); return }
         if (n.addr.any { it.isWhitespace() } || n.addr.contains("://") || n.addr.contains('/')) { err("Address is a hostname or IP only (no https://, no path)"); return }
         if (portBad || n.port !in 1..65535) { err("Port must be 1 to 65535"); return }

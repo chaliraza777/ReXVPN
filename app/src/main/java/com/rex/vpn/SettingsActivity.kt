@@ -19,7 +19,7 @@ internal object SettingCheck {
     val URL = -1..-1
     val IP = -2..-2
     fun why(v: String, num: Boolean, range: IntRange?): String? {
-        if (range == URL) return if (v.startsWith("https://") || v.startsWith("http://")) null else "Write a link that starts with https://"
+        if (range == URL) return if ((v.startsWith("https://") || v.startsWith("http://")) && v.substringAfter("://").substringBefore('/').isNotBlank() && v.none { it.isWhitespace() }) null else "Write a link that starts with https://"
         if (range == IP) return if (Core.isIp(v)) null else "Write an IP address, like 1.1.1.1"
         if (!num || range == null) return null
         val n = v.toIntOrNull() ?: return "Write a number"
@@ -392,13 +392,11 @@ class SettingsActivity : Base() {
         pick("tlstype", "Auto", "TLS type", listOf("Auto", "TLSv1.3", "TLSv1.2"), "Auto, 1.3 or 1.2")
         row("UDPGW port", "Games, voice and video over SSH and SOCKS (badvpn-udpgw on the server)", null, Core.udpgwPort(this).toString()) {
             val e = input("UDPGW port", Core.udpgwPort(this).toString(), InputType.TYPE_CLASS_NUMBER)
-            Dlg(this).setTitle("UDPGW port").setView(e)
-                .setPositiveButton("Save") { _, _ ->
-                    val v = e.text.toString().trim().toIntOrNull()
-                    if (v == null || v !in 1..65535) toast("Port must be 1–65535")
-                    else { Store.setStr(this, "udpgw", v.toString()); changedConn(); draw() }
-                }
-                .setNegativeButton("Cancel", null).show()
+            Dlg(this).setTitle("UDPGW port").setView(e).ask("Save") {
+                val v = e.text.toString().trim().toIntOrNull()
+                if (v == null || v !in 1..65535) { toast("Port must be 1–65535"); false }
+                else { Store.setStr(this, "udpgw", v.toString()); changedConn(); draw(); true }
+            }
         }
         txt("udp_up", "50", "UDP Custom upload", true, range = 1..10000, sub = "Speed hint for the engine", unit = " Mbps")
         txt("udp_down", "10", "UDP Custom download", true, range = 1..10000, sub = "HTTP Custom uses 10. Set your real speed (e.g. 100) for faster downloads", unit = " Mbps")
