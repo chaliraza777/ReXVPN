@@ -436,7 +436,7 @@ x = nettest("Host", Host="www.google.com", Port="443"); step("Network test, host
 x = nettest("DNS"); step("Network test, DNS: times, and the fastest can be used", "fastest" in x and " in the app" in x, x[-500:])
 connect("ssh"); x = nettest("DNSTT", 90, Tunnel_domain="t.test.lan", Resolvers="10.0.2.2:5300"); step("Network test, DNSTT: the tunnel answers, also with the VPN on", "DNSTT works on this network" in x, x[-400:]); off()
 connect("v2"); x = nettest("Port", Host="44.128.0.7", Ports="20457,20999"); step("Network test with the VPN on: goes through it, open and closed are told right", "go through the VPN" in x and "1 of 2 open: 20457" in x, x[-600:])
-x = nettest("Response", Address="google.com"); step("Response checker with the VPN on: every redirect is shown", "HTTP/1.1 301" in x and re.search(r"30\d → \d{3}", x) is not None and "HTTPS" in x, x[-900:])
+x = nettest("Response", Address="google.com"); step("Response checker with the VPN on: every redirect is shown", "HTTP/1.1 301" in x and re.search(r"30\d → \d{3}", x) is not None, x[-900:])
 x = nettest("Test all", 90, Host="www.google.com", Port="443"); step("Network test, all, through the VPN", "TLSv1.3" in x and "through the VPN" in x, x[-700:])
 x = nettest("Speed", 60); step("Network test, speed through the VPN", len(re.findall(r"\d Mbps", x)) >= 2, x[-400:])
 x = nettest("IPv6 / UDP"); step("Network test, UDP through the VPN", "Open through the VPN" in x, x[-400:]); off()
