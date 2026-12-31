@@ -413,7 +413,9 @@ time.sleep(1); y = screen(); shot("side-end"); step("Side bar: the support group
 def nettest(tool, wait=60, **boxes):
     """Open the page, choose the tool, fill the boxes, start; gives back the screen when it is done."""
     sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
-    if not (tapd("Menu") and tap("Network test")): return "did not open"
+    if not (tapd("Menu") and tap("Network test")):   # with traffic on the screen the phone's own reader sometimes gives nothing: once more from the start
+        sh("am start -n com.rex.vpn/.MainActivity --activity-clear-task --activity-new-task"); time.sleep(4)
+        if not (tapd("Menu") and tap("Network test")): return "did not open"
     time.sleep(2); tapd(tool); time.sleep(1)
     for label, text in boxes.items():
         xml = screen(); xml = xml[max(0, xml.find("open or not")):]; m = re.search(r'text="' + label.replace("_", " ") + r'[^"]*".*?class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml, re.S)
