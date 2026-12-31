@@ -1031,3 +1031,4 @@ Open through the VPN¦مفتوح عبر VPN¦از راه VPN باز¦Откры�
 Does not come through this config¦لا يمر عبر هذا الإعداد¦از این کانفیگ رد نمی‌شود¦Через этот конфиг не проходит¦无法通过此配置
 Games and calls need UDP. For UDP over SSH the server needs badvpn-udpgw.¦تحتاج الألعاب والمكالمات إلى UDP. لـ UDP عبر SSH يحتاج الخادم إلى badvpn-udpgw.¦بازی و تماس به UDP نیاز دارند. برای UDP روی SSH سرور به badvpn-udpgw نیاز دارد.¦Играм и звонкам нужен UDP. Для UDP через SSH серверу нужен badvpn-udpgw.¦游戏和通话需要 UDP。SSH 上的 UDP 需要服务器安装 badvpn-udpgw。
 Browsers use TCP then, that is fine.¦تستخدم المتصفحات TCP عندئذ، ولا مشكلة.¦مرورگرها از TCP استفاده می‌کنند، مشکلی نیست.¦Браузеры тогда используют TCP, это нормально.¦浏览器会改用 TCP，没有问题。
+Behind the Cloudflare CDN¦خلف شبكة Cloudflare CDN¦پشت CDN کلودفلر¦За CDN Cloudflare¦位于 Cloudflare CDN 之后

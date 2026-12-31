@@ -125,7 +125,7 @@ class Dec31Test {
             c.getOutputStream().write(when (path) { "/a" -> "HTTP/1.1 301 Moved Permanently\r\nLocation: /b?x=1\r\n\r\n"; "/b?x=1" -> "HTTP/1.1 302 Found\r\nLocation: http://93.184.216.34/c\r\n\r\n"; "/round" -> "HTTP/1.1 302 Found\r\nLocation: /round\r\n\r\n"; else -> "HTTP/1.1 200 OK\r\nX-Got: " + b.contains("Authorization") + "\r\n\r\nhi" }.toByteArray()) } } catch (e: Exception) { } } } }
         val d = door(web.localPort); val t = NetTest(TunnelWay(d.localPort, "u", "p", listOf("1.1.1.1"))); val far = java.net.InetAddress.getByName("93.184.216.34")
         assertTrue(t.tunnel); assertEquals(Finding.OK, t.port(far, 80).state); val ms = t.beat(far, 80); assertTrue("$ms", ms != null && ms in 15..900)
-        java.net.ServerSocket(0, 5, lo).use { q -> kotlin.concurrent.thread(isDaemon = true) { try { val c = q.accept(); c.getInputStream().read(); c.close() } catch (e: Exception) { } }; assertEquals(Finding.WARN, t.port(far, q.localPort).state) }   // ends without a word: not "open"
+        java.net.ServerSocket(0, 5, lo).use { q -> kotlin.concurrent.thread(isDaemon = true) { try { while (true) { val c = q.accept(); kotlin.concurrent.thread(isDaemon = true) { try { c.getInputStream().read(); c.close() } catch (e: Exception) { } } } } catch (e: Exception) { } }; assertEquals(Finding.WARN, t.port(far, q.localPort).state) }   // ends without a word: not "open"
         val no = java.net.ServerSocket(0).use { it.localPort }; assertEquals(Finding.BAD, t.port(far, no).state); assertNull(t.beat(far, no)); assertTrue(t.tls(far, no, "a.com", { _, _ -> null })[0].detail.startsWith("Closed"))
         val r = t.respond("http://93.184.216.34/a", "GET", "Authorization: x", null); assertTrue(r[0].title.contains(" 301 ")); val l = t.chain("http://93.184.216.34/a", r, "GET", "Authorization: x")
         assertEquals("HTTP/1.1 302 Found|HTTP/1.1 200 OK", l.joinToString("|") { it.title }); assertTrue(l[1].detail.startsWith("http://93.184.216.34/c"))
@@ -135,5 +135,21 @@ class Dec31Test {
     @Test fun whereItLeads() {
         assertEquals("https://b.com/x", NetTest.target("http://a.com/y", "https://b.com/x#z")); assertEquals("http://a.com/x/z", NetTest.target("http://a.com/x/y?q", "z")); assertEquals("http://b.com/", NetTest.target("http://a.com", "//b.com/")); assertNull(NetTest.target("http://a.com", "intent://x"))
         assertEquals("http://a.com", NetTest.full("a.com")); assertEquals("https://a.com:443/x", NetTest.full("a.com:443/x"))
+    }
+
+    @Test fun cloudflareIsNoCountry() {
+        for (ip in listOf("104.16.0.1", "104.27.255.255", "172.67.1.1", "188.114.96.3", "162.159.200.1", "131.0.75.9", "2606:4700::6810:1", "[2606:4700:3037::ac43:1]", "2a06:98c7::1")) assertTrue(ip, Geo.isCloudflare(ip))
+        for (ip in listOf("104.28.0.1", "172.72.0.1", "188.114.112.1", "8.8.8.8", "49.12.1.1", "2606:4701::1", "2a06:98c8::1", "cdn.example.com", "")) assertFalse(ip, Geo.isCloudflare(ip))
+        val now = 1_800_000_000_000L
+        assertEquals(Geo.CDN, Geo.parseCache(Geo.encodeCache(Geo.CDN, now), now)!!.code); assertEquals("US", Geo.parseCache(Geo.encodeCache("US", now), now)!!.code)
+        assertNull(Geo.parseCache("US@$now", now)); assertEquals("DE", Geo.parseCache("DE@$now", now)!!.code)   // only the old US is asked again
+        assertEquals("☁️", Geo.flag(Geo.CDN)); assertEquals("DE", Flags.one(listOf(null, "DE", "DE"))); assertNull(Flags.one(listOf("DE", "NL"))); assertNull(Flags.one(listOf(null)))
+        assertEquals("US", Geo.codeFromName("US CDN 1"))   // the name comes first
+    }
+
+    @Test fun tlsHello() {   // read by the JVM's own TLS server: it answers something
+        val e = javax.net.ssl.SSLContext.getDefault().createSSLEngine(); e.useClientMode = false
+        val inp = java.nio.ByteBuffer.wrap(NetTest.HELLO); val out = java.nio.ByteBuffer.allocate(65536)
+        assertEquals(NetTest.HELLO.size, e.unwrap(inp, out).bytesConsumed()); assertEquals(javax.net.ssl.SSLEngineResult.HandshakeStatus.NEED_TASK, e.handshakeStatus)
     }
 }

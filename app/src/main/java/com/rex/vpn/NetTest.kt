@@ -79,20 +79,33 @@ class NetTest(private val way: Way) {
             val n = try { c.getInputStream().read(b) } catch (e: java.net.SocketTimeoutException) { 0 }
             if (n < 0) return shut
             if (n > 0) return Finding(Finding.OK, t, "Open" + (said(b, n).let { if (it.isEmpty()) "" else " · it says: $it" }), ms(t0))
-            val t1 = System.nanoTime(); c.getOutputStream().let { it.write(KNOCK); it.flush() }; c.soTimeout = timeout.coerceAtLeast(3000)
-            return when (try { c.getInputStream().read(b) } catch (e: java.net.SocketTimeoutException) { 0 }) {
+            c.close()
+            var end = 0; var took = 0
+            for (k in knocks(port)) {   // a web server that only speaks TLS hangs up on a plain request, and the other way round
+                if (stop) break
+                sock().use { x -> x.connect(InetSocketAddress(at, port), timeout.coerceAtLeast(3000)); x.soTimeout = timeout.coerceAtLeast(3000)
+                    val t1 = System.nanoTime(); x.getOutputStream().let { it.write(k); it.flush() }
+                    end = try { x.getInputStream().read(b) } catch (e: java.net.SocketTimeoutException) { 0 } catch (e: java.io.IOException) { -1 }; took = ms(t1) }
+                if (end > 0) break
+            }
+            return when (end) {
                 // the VPN server tries a dead address for some seconds and then only closes: that is no proof of an open port
                 -1 -> Finding(Finding.WARN, t, "Closed, or it ends the connection without a word", -1, "Through the VPN only an answer proves that a port is open. Test it on your own network too.")
                 0 -> Finding(Finding.WARN, t, "No answer: a firewall, or a service that stays silent", -1, "Through the VPN only an answer proves that a port is open. Test it on your own network too.")
-                else -> Finding(Finding.OK, t, "Open", ms(t1)) }
+                else -> Finding(Finding.OK, t, "Open", took) }
         } } catch (e: Exception) { return if (stop) Finding(Finding.BAD, t, "Stopped") else shut }
     }
 
     /** The time to an answer from [port] in ms, null = none. Through the VPN the way back and forth is timed with a small request. */
     fun beat(at: InetAddress, port: Int, timeout: Int = 3000): Int? {
         if (!way.tunnel) return port(at, port, timeout).ms.takeIf { it > 0 }
-        return try { sock().use { c -> c.connect(InetSocketAddress(at, port), timeout); c.soTimeout = timeout
-            val t0 = System.nanoTime(); c.getOutputStream().let { it.write(KNOCK); it.flush() }; if (c.getInputStream().read() < 0) null else ms(t0) } } catch (e: Exception) { null }
+        for (k in knocks(port)) {
+            if (stop) return null
+            try { sock().use { c -> c.connect(InetSocketAddress(at, port), timeout); c.soTimeout = timeout
+                val t0 = System.nanoTime(); c.getOutputStream().let { it.write(k); it.flush() }; if (c.getInputStream().read() >= 0) return ms(t0) } }
+            catch (e: java.net.SocketTimeoutException) { return null } catch (e: Exception) { }
+        }
+        return null
     }
     private fun said(b: ByteArray, n: Int) = String(b, 0, n, Charsets.ISO_8859_1).lines().first().filter { it in ' '..'~' }.trim().take(60).takeIf { it.length > 3 } ?: ""
 
@@ -394,6 +407,17 @@ class NetTest(private val way: Way) {
         /** As a browser on a phone says it: many websites answer an unknown one differently (301 in place of 302, or 403). */
         const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
         private val KNOCK = "HEAD / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray()
+        /** The first message of TLS, as small as it can be: every TLS server answers it, with its hello or with "no". */
+        internal val HELLO: ByteArray = run {
+            fun hex(s: String) = s.replace(" ", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            fun size(n: Int, bytes: Int) = ByteArray(bytes) { (n shr (8 * (bytes - 1 - it))).toByte() }
+            val ext = hex("000a 0008 0006 001d 0017 0018  000b 0002 0100  000d 0012 0010 0403 0804 0401 0503 0805 0501 0806 0601")
+            val body = hex("0303") + ByteArray(32) { (it * 7 + 3).toByte() } + hex("00  0010 c02b c02f c02c c030 cca9 cca8 009c 002f  0100") + size(ext.size, 2) + ext
+            val hand = hex("01") + size(body.size, 3) + body
+            hex("160301") + size(hand.size, 2) + hand
+        }
+        private val TLS_PORTS = setOf(443, 853, 2053, 2083, 2087, 2096, 8443, 9443)
+        private fun knocks(port: Int) = if (port in TLS_PORTS) listOf(HELLO, KNOCK) else listOf(KNOCK, HELLO)
 
         /** One DNS question over TCP. Null = no answer. */
         fun askTcp(way: Way, server: InetAddress, q: ByteArray, timeout: Int, port: Int = 53): ByteArray? = try {

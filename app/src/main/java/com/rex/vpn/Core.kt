@@ -792,13 +792,30 @@ object Core {
         return longArrayOf(m["upload"] ?: 0, m["download"] ?: 0, m["total"] ?: 0, m["expire"] ?: 0)
     }
 
-    /** VPN on: through the VPN first, then the phone's normal internet. Many phones reach their panel only through the VPN. */
+    /** VPN on: through the VPN, because many phones reach their panel only that way. When nothing has come after 2 seconds the phone's
+     *  normal internet is asked beside it, and the first good answer counts. */
     fun fetchSub(url: String, pin: String): Pair<List<Node>, String> {
         if (!url.startsWith("https://", true)) throw Exception("The subscription link must start with https://")
-        var first: Throwable? = null
-        for (direct in Net.ways(Net.tunnel() && !noReply)) try { return fetchSub(url, pin, direct).also { if (!direct) log("The subscription came through the VPN") } }
-            catch (e: CertConfirm) { throw e } catch (e: Throwable) { if (first == null) first = e }
-        throw first ?: Exception("no internet")
+        subInfo = null
+        val host = URL(url).host.trim('[', ']')
+        val home = isIp(host) && !Geo.isPublicIp(host)   // a panel in the own network is not behind the VPN
+        val ways = Net.ways(Net.tunnel() && !noReply && !home)
+        if (ways.size == 1) return fetchSub(url, pin, ways[0])
+        class Answer(val direct: Boolean, val r: Pair<List<Node>, String>?, val info: LongArray?, val e: Throwable?)
+        val box = java.util.concurrent.LinkedBlockingQueue<Answer>()
+        fun go(direct: Boolean) = pingPool.execute { box.offer(try { Answer(direct, fetchSub(url, pin, direct), subInfo, null) } catch (e: Throwable) { Answer(direct, null, null, e) }) }
+        go(false)
+        var a = box.poll(2, java.util.concurrent.TimeUnit.SECONDS)
+        if (a?.r == null && a?.e !is CertConfirm) {
+            val first = a?.e; go(true)
+            var last: Throwable? = first
+            repeat(if (first == null) 2 else 1) { if (a?.r == null && a?.e !is CertConfirm) { a = box.poll(130, java.util.concurrent.TimeUnit.SECONDS); if (last == null) last = a?.e } }
+            if (a?.r == null && a?.e !is CertConfirm) throw last ?: Exception("no internet")
+        }
+        a!!.e?.let { throw it }
+        subInfo = a!!.info
+        if (!a!!.direct) log("The subscription came through the VPN")
+        return a!!.r!!
     }
 
     private fun fetchSub(url: String, pin: String, direct: Boolean): Pair<List<Node>, String> {

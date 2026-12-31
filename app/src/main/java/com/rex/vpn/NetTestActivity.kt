@@ -240,11 +240,16 @@ class NetTestActivity : Base() {
         if (codes.size > 1) add(Finding(Finding.OK, codes.joinToString(" → "), "Every answer on the way, one after the other"))
         val to = NetTest.place(r)
         add(if (to == null) r[0] else Finding(r[0].state, r[0].title, NetTest.full(url) + "\n" + r[0].detail + "\n→ " + to.take(200), r[0].ms, r[0].help))
-        steps.forEach { add(it) }; r.drop(1).forEach { add(it) }
-        val (host, port) = NetTest.split(url) ?: return
-        if (t.stop || proxy != null || method == "CONNECT" || port != null || "://" in url || steps.any { it.detail.startsWith("https://" + (if (host.contains(':')) "[$host]" else host), true) }) return
+        steps.forEach { add(it) }
+        if (!t.stop) httpsToo(t, url, method, head, proxy, steps)?.let { add(it) }
+        r.drop(1).forEach { add(it) }
+    }
+
+    private fun httpsToo(t: NetTest, url: String, method: String, head: String, proxy: Triple<String, String, Int>?, steps: List<Finding>): Finding? {
+        val (host, port) = NetTest.split(url) ?: return null
+        if (t.stop || proxy != null || method == "CONNECT" || port != null || "://" in url || steps.any { it.detail.startsWith("https://" + (if (host.contains(':')) "[$host]" else host), true) }) return null
         val s = t.respond("https://" + url.trim(), method, head, null, ::trust)
-        add(Finding(if (s[0].state == Finding.BAD) Finding.SKIP else s[0].state, "HTTPS: " + s[0].title, s[0].detail + (NetTest.place(s)?.let { "\n→ " + it.take(200) } ?: ""), s[0].ms, "", s.firstOrNull { it.title.startsWith("Headers (") }?.more ?: ""))
+        return Finding(if (s[0].state == Finding.BAD) Finding.SKIP else s[0].state, "HTTPS: " + s[0].title, s[0].detail + (NetTest.place(s)?.let { "\n→ " + it.take(200) } ?: ""), s[0].ms, "", s.firstOrNull { it.title.startsWith("Headers (") }?.more ?: "")
     }
 
     private fun one(t: NetTest, which: String, host: String, at: InetAddress, port: Int, sni: String, card: LinearLayout, add: (Finding) -> Unit) {

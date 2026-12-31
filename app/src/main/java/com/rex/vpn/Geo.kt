@@ -17,6 +17,9 @@ import java.util.Locale
  */
 object Geo {
     const val GLOBE = "🌐"
+    /** In place of a country: the address belongs to Cloudflare's CDN. It says nothing about where the server behind it is. */
+    const val CDN = "~"
+    const val CLOUD = "☁️"
     private const val OK_TTL = 30L * 86_400_000L        // a server rarely moves country
     private const val MISS_TTL = 6L * 3_600_000L        // retry a failed lookup later, not on every row draw
 
@@ -29,11 +32,13 @@ object Geo {
 
     /** Regional-indicator flag for an ISO alpha-2 code, or the globe when unknown/invalid. */
     fun flag(code: String?): String {
+        if (code == CDN) return CLOUD
         val c = normCode(code) ?: return GLOBE
         return c.map { Character.toChars(0x1F1E6 + (it - 'A')).concatToString() }.joinToString("")
     }
 
     fun countryName(code: String?): String {
+        if (code == CDN) return "Behind the Cloudflare CDN"
         val c = normCode(code) ?: return ""
         return when (c) {
             "EU" -> "Europe"
@@ -184,19 +189,33 @@ object Geo {
             .digest(host.trim().lowercase(Locale.ROOT).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 
-    fun encodeCache(code: String?, now: Long): String = (normCode(code) ?: "-") + "@" + now
+    /** "US2": looked up since Cloudflare's addresses are known. An older "US" can be such an address and is asked again. */
+    fun encodeCache(code: String?, now: Long): String = (if (code == CDN) CDN else normCode(code)?.let { if (it == "US") "US2" else it } ?: "-") + "@" + now
 
     /** Null = nothing cached. A fresh miss (code null) means "asked recently, still unknown". */
     fun parseCache(raw: String?, now: Long): Cached? {
         val at = raw?.lastIndexOf('@') ?: return null
         if (at <= 0) return null
         val ts = raw.substring(at + 1).toLongOrNull() ?: return null
-        val code = normCode(raw.substring(0, at))
+        val word = raw.substring(0, at)
+        if (word == "US") return null
+        val code = if (word == CDN) CDN else if (word == "US2") "US" else normCode(word)
         val ttl = if (code != null) OK_TTL else MISS_TTL
         return Cached(code, now - ts in 0..ttl)
     }
 
     // ---- IP lookup (blocking: call off the UI thread) ----
+
+    private val CLOUDFLARE = listOf("173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+        "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+        "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32")
+        .map { InetAddress.getByName(it.substringBefore('/')).address to it.substringAfter('/').toInt() }
+    /** An address of Cloudflare's network (cloudflare.com/ips). It is registered in the USA wherever the server is. Pure, tested. */
+    fun isCloudflare(ip: String): Boolean {
+        val h = ip.trim().trim('[', ']'); if (!Core.isIp(h)) return false
+        val a = try { InetAddress.getByName(h).address } catch (e: Exception) { return false }
+        return CLOUDFLARE.any { (net, bits) -> net.size == a.size && (0 until bits).all { i -> (net[i / 8].toInt() xor a[i / 8].toInt()) and (0x80 shr (i % 8)) == 0 } }
+    }
 
     /** Only globally routable addresses are ever sent to the geo service. */
     fun isPublicIp(ip: String): Boolean {
@@ -231,6 +250,7 @@ object Geo {
         if (h.isEmpty()) return null
         return try {
             val ip = resolve(h) ?: return null
+            if (isCloudflare(ip)) return CDN
             if (!isPublicIp(ip)) return null
             // Through the tunnel while connected (Net), like the app's other requests.
             val body = Net.fetch("https://ipwho.is/" + ip + "?fields=success,country_code", "ReXVPN") { c ->
@@ -242,6 +262,16 @@ object Geo {
             normCode(Regex(""""country_code"\s*:\s*"([A-Za-z]{2})"""").find(body)?.groupValues?.get(1))
         } catch (e: Exception) { null }
     }
+
+    /** The country where the running VPN comes out, asked through it. Null = not known, or that end is Cloudflare too. */
+    fun exitCode(): String? = try {
+        val body = Net.fetch("https://ipwho.is/?fields=success,ip,country_code", "ReXVPN", tries = 1) { c ->
+            c.connectTimeout = 6000; c.readTimeout = 6000
+            if (c.responseCode != 200) "" else c.inputStream.use { Net.readCapped(it, 65536) }
+        }
+        val o = org.json.JSONObject(body)
+        if (!o.optBoolean("success") || isCloudflare(o.optString("ip"))) null else normCode(o.optString("country_code"))
+    } catch (e: Exception) { null }
 
     /** Server name to IP. VPN off: the phone's DNS. VPN on: DNS-over-HTTPS through the tunnel
      *  (the app itself is outside its own VPN, so a normal lookup would leave it). */
