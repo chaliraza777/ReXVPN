@@ -64,6 +64,8 @@ def step(name, ok, more=""):
     if not ok:
         BAD.append(name)
         for l in LOG[-14:]: say("        " + l[6:220])
+        if os.environ.get("GITHUB_REF", "") == "refs/heads/main":   # no beta comes out of this run any more: say it now, not after an hour
+            say(f"===== stopped at step {len(DONE)}. FAILED: {name}"); sys.stdout.flush(); os._exit(1)
     return ok
 def connect(k, limit=15):
     """Connect and open a page. The tunnel must be up in 20 s and the page there [limit] s later."""
