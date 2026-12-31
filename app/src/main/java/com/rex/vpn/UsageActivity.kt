@@ -61,7 +61,7 @@ class UsageActivity : Base() {
     private fun card(): LinearLayout {
         val c = LinearLayout(this)
         c.orientation = LinearLayout.VERTICAL
-        c.background = glass(C.card, dp(16).toFloat(), C.line, 1)
+        c.background = glass(C.card, dp(16).toFloat(), C.rim, RIM)
         c.setPaddingRelative(dp(14), dp(12), dp(14), dp(12))
         pane.addView(c, lp(MATCH, WRAP).also { it.topMargin = dp(8) })
         return c

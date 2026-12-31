@@ -150,6 +150,10 @@ fun androidx.appcompat.app.AlertDialog.Builder.ask(yes: String, no: String = "Ca
 /** A dialog in the chosen language. */
 class Dlg(c: android.content.Context) : androidx.appcompat.app.AlertDialog.Builder(c) {
     override fun create(): androidx.appcompat.app.AlertDialog = super.create().also { it.window?.decorView?.layoutDirection = side() }
+    /** A box to type in stands inside the window, with room on every side; alone it would touch the window's edges. */
+    override fun setView(v: android.view.View?): androidx.appcompat.app.AlertDialog.Builder = super.setView(if (v !is android.widget.EditText) v else android.widget.FrameLayout(context).also { f ->
+        val d = context.resources.displayMetrics.density; f.setPadding((20 * d).toInt(), (10 * d).toInt(), (20 * d).toInt(), (4 * d).toInt())
+        f.addView(v, android.widget.FrameLayout.LayoutParams(-1, -2)) })
     override fun setTitle(t: CharSequence?) = super.setTitle(Words.tr(t))
     override fun setMessage(t: CharSequence?) = super.setMessage(Words.tr(t))
     override fun setPositiveButton(t: CharSequence?, l: android.content.DialogInterface.OnClickListener?) = super.setPositiveButton(Words.tr(t), l)

@@ -1272,7 +1272,8 @@ class TunService : VpnService() {
     private fun seeExit(prof: Profile, n: Node) {
         val host = n.frontAddr.trim()
         if (n.type == "ovpn" || n.locked || Lock.isLockedLink(prof.link) || Geo.codeFromName(n.name) != null || !Net.tunnel() || Core.runningId != prof.id) return
-        if (!Geo.isCloudflare(host) && Store.geoCache(this, host)?.code != Geo.CDN) return
+        val known = Store.geoCache(this, host)?.code
+        if (!Geo.isCloudflare(host) && known != Geo.CDN && !(known == null && n.type in Node.TUNNELS)) return
         val session = Core.testProxyPass; val link = Core.runningLink   // the answer counts only for the connection it was asked through
         val code = Geo.exitCode() ?: return
         if (Core.testProxyPass != session || Core.runningLink != link || Core.switching || Core.runningId != prof.id || code == Store.exitCode(this, prof.id)) return

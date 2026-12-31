@@ -24,6 +24,8 @@ object C {
     var off = 0; const val live = 0xFF14B8A6.toInt()
     /** Boxes to type in: ash border; [key] = the ground of the important ones (address, login, payload). */
     var ash = 0; var key = 0
+    /** The border of every card, row and window: still seen when the screen is dim. */
+    var rim = 0
     var light = false
     const val onAccent = -0x1
     private var tints: Map<Int, Pair<Int, Int>> = mapOf()
@@ -35,7 +37,7 @@ object C {
         deep = 0xFF6A5AF0.toInt()
         fun c(v: Long) = v.toInt()
         if (l) {
-            ash = c(0xFFADADBA); key = c(0xFFEEEAFD)
+            rim = c(0xFF9E9CB4); ash = c(0xFF7F7A9C); key = c(0xFFEEEAFD)
             // high contrast: pure white page, black text, readable grey (owner's choice)
             bg = c(0xFFFFFFFF); card = bg; card2 = c(0xFFF4F4F6); sel = c(0xFFF0FBF8); line = c(0xFFD3D3DC); sheet = bg; row = card2; off = c(0xFF8B8B99)
             text = c(0xFF000000); muted = c(0xFF45454F); logc = c(0xFF111111); accent = c(0xFF6A2FD8); fill = accent
@@ -44,7 +46,7 @@ object C {
                 red to (c(0xFFFDE4E4) to c(0xFFF3B6B6)), blue to (c(0xFFDEF0FF) to c(0xFFABD3F5)), amber to (c(0xFFFDECCF) to c(0xFFF0CD97)),
                 coral to (c(0xFFFDE8DF) to c(0xFFF3C2AE)), muted to (c(0xFFF1F1F5) to c(0xFFD3D3DC)))
         } else {
-            ash = c(0xFF565665); key = c(0xFF1D1935)
+            rim = c(0xFF565372); ash = c(0xFF7D789C); key = c(0xFF1D1935)
             // high contrast: pure black page, white text, light grey (owner's choice); the accent stays violet
             bg = c(0xFF000000); card = c(0xFF0C0C10); card2 = c(0xFF1C1C23); sel = c(0xFF0C1D1A); line = c(0xFF30303B); sheet = c(0xFF131318); row = card2; off = c(0xFF55555F)
             text = c(0xFFFFFFFF); muted = c(0xFFBDBDC9); logc = c(0xFFF0F0F0); accent = c(0xFFB3A7FF); fill = c(0xFF6A4BE8)
@@ -84,6 +86,9 @@ fun side(): Int = if (Words.rtl()) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DI
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
 fun box(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): GradientDrawable = glass(color, radius, stroke, strokeW)
+
+/** The width of a card's border in pixels: thin, but never one single pixel on a sharp screen. */
+val RIM: Int get() = Math.round(android.content.res.Resources.getSystem().displayMetrics.density * 0.75f).coerceAtLeast(1)
 
 /** A flat rounded shape with a thin border. */
 fun glass(color: Int, radius: Float, stroke: Int = 0, strokeW: Int = 0): GradientDrawable {
@@ -144,7 +149,7 @@ fun Context.chip(text: String, on: Boolean): TextView {
 fun Context.chipLook(t: TextView, on: Boolean) {
     t.setTextColor(if (on) C.onAccent else C.text)
     t.typeface = if (on) SEMI else android.graphics.Typeface.DEFAULT
-    t.background = press(if (on) C.fill else C.card, dp(16).toFloat(), if (on) C.fill else C.line, 1)
+    t.background = press(if (on) C.fill else C.card, dp(16).toFloat(), if (on) C.fill else C.rim, RIM)
 }
 
 fun Context.input(hint: String, value: String = "", type: Int = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS): android.widget.EditText {
@@ -315,7 +320,7 @@ fun android.app.Activity.popup(title: String, top: List<Item>, sub: String, tile
     root.addView(label(sub, 12f, C.muted, true).also { it.setPadding(dp(4), dp(11), 0, dp(6)) })
     rows(tiles, false)
     val sv = android.widget.ScrollView(this)
-    sv.background = glass(C.sheet, dp(22).toFloat(), if (C.light) 0 else C.line, if (C.light) 0 else dp(1))
+    sv.background = glass(C.sheet, dp(22).toFloat(), if (C.light) 0 else C.rim, if (C.light) 0 else dp(1))
     sv.addView(root)
     d.setContentView(sv)
     d.window?.let { w ->
@@ -466,7 +471,7 @@ fun android.app.Activity.updatePopup(info: Update.Info, onLater: () -> Unit, onS
     val root = LinearLayout(this)
     root.orientation = LinearLayout.VERTICAL
     root.gravity = Gravity.CENTER_HORIZONTAL
-    root.background = glass(C.sheet, dp(26).toFloat(), C.line, 1)
+    root.background = glass(C.sheet, dp(26).toFloat(), C.rim, RIM)
     root.setPadding(dp(22), dp(20), dp(22), dp(14))
     val logo = android.widget.ImageView(this)
     logo.setImageResource(R.drawable.logo)
