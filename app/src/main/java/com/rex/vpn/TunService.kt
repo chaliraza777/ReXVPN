@@ -1272,7 +1272,8 @@ class TunService : VpnService() {
     private fun seeExit(prof: Profile, n: Node) {
         val host = n.frontAddr.trim()
         if (n.type == "ovpn" || n.locked || Lock.isLockedLink(prof.link) || Geo.codeFromName(n.name) != null || !Net.tunnel() || Core.runningId != prof.id) return
-        if (!Geo.isCloudflare(host) && Store.geoCache(this, host)?.code != Geo.CDN) return
+        val known = Store.geoCache(this, host)?.code
+        if (!Geo.isCloudflare(host) && known != Geo.CDN && !(known == null && n.type in Node.TUNNELS)) return
         val session = Core.testProxyPass; val link = Core.runningLink   // the answer counts only for the connection it was asked through
         val code = Geo.exitCode() ?: return
         if (Core.testProxyPass != session || Core.runningLink != link || Core.switching || Core.runningId != prof.id || code == Store.exitCode(this, prof.id)) return
@@ -1381,6 +1382,12 @@ class TunService : VpnService() {
     /** One at a time: an older text written after a newer one used to stay on the card. */
     private val cardLock = Any()
     private fun notifySpeed() = synchronized(cardLock) { postSpeed() }
+
+    /** The phone went from dark to light or back: the card's letters are drawn again for the new ground. */
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        lastNotifKey = ""; try { notifySpeed() } catch (e: Throwable) { }
+    }
 
     private fun postSpeed() {
         if (!on || !NotifGate.shouldShow(Core.state)) return

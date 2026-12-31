@@ -74,7 +74,6 @@ class MainActivity : Base() {
     private val pageViews = LinkedHashMap<String, Page>()
     private var pageGroups: List<Group> = listOf()
     private val groupLists = HashMap<String, List<Profile>>()
-    private lateinit var dotsRow: LinearLayout
     private var logsOverlay: View? = null
     private var logEmptyView: TextView? = null
     private var logsVisible = false
@@ -120,7 +119,6 @@ class MainActivity : Base() {
     private var homeIcon: Ico? = null
     private var logsIcon: Ico? = null
     private lateinit var pill: FrameLayout
-    private var dots: List<View> = listOf()
     private val DRAWER_DP = 268
     private val logAd = LogAd()
     private val ui = Handler(Looper.getMainLooper())
@@ -185,15 +183,10 @@ class MainActivity : Base() {
         hs.isHorizontalScrollBarEnabled = false
         tabs = LinearLayout(this)
         tabs.gravity = Gravity.CENTER_VERTICAL
-        tabs.setPadding(dp(12), dp(4), dp(12), dp(6))
+        tabs.setPadding(dp(12), dp(4), dp(12), dp(8))
         tabsScroll = hs
         hs.addView(tabs)
         root.addView(hs)
-        // page dots (one per subscription page; rebuilt when groups change)
-        dotsRow = LinearLayout(this)
-        dotsRow.gravity = Gravity.CENTER
-        root.addView(dotsRow, lp(MATCH, WRAP).also { it.bottomMargin = dp(4) })
-
         // logs: its own overlay page (NOT a pager page), capsule stays visible under it
         val p2 = LinearLayout(this)
         p2.orientation = LinearLayout.VERTICAL
@@ -256,21 +249,12 @@ class MainActivity : Base() {
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) {
                 // Cheap sync only — NO reload() here (rebuilding tabs/cards/lists mid-swipe was the lag).
-                drawDots(position)
                 pageGroups.getOrNull(position)?.let { g ->
                     if (Store.tab != g.id) {
                         Store.tab = g.id; Store.setStr(this@MainActivity, "tab", g.id)
                         list = groupLists[g.id] ?: listOf()
                         restyleTabs()
                     }
-                }
-            }
-            override fun onPageScrolled(position: Int, offset: Float, px: Int) {
-                // dots glide with the finger instead of jumping (and never change layout size)
-                val t = position + offset
-                dots.forEachIndexed { i, v ->
-                    val d = (1f - kotlin.math.abs(t - i)).coerceIn(0f, 1f)
-                    v.scaleX = 1f + 2f * d; v.alpha = 0.45f + 0.55f * d
                 }
             }
         })
@@ -408,7 +392,7 @@ class MainActivity : Base() {
         pillUp = label("↑ 0.0 KB/s", 10f, 0xFF5EEAD4.toInt(), true)
         pillUp.maxLines = 1
         speedRow.addView(pillUp)
-        val full = android.text.TextPaint(pillDown.paint); val fits = pillW - dp(22)
+        val full = android.text.TextPaint(pillDown.paint); val fits = (pillW - dp(22)) * 0.96f   // small letters come out a little wider than measured
         fitSpeeds = {
             val need = full.measureText(pillDown.text.toString() + line.text + pillUp.text); val px = Math.round(full.textSize * minOf(1f, fits / need) * 4) / 4f - (if (need > fits) 0.25f else 0f)
             if (px != pillUp.textSize) for (x in listOf(pillDown, line, pillUp)) x.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
@@ -628,7 +612,7 @@ class MainActivity : Base() {
     private fun moreMenu(anchor: View) {
         val col = LinearLayout(this)
         col.orientation = LinearLayout.VERTICAL
-        col.background = glass(C.sheet, dp(20).toFloat(), C.line, 1)
+        col.background = glass(C.sheet, dp(20).toFloat(), C.rim, RIM)
         col.elevation = dp(12).toFloat()
         col.setPadding(dp(6), dp(6), dp(6), dp(6))
         val pw = android.widget.PopupWindow(col, dp(232), WRAP, true)
@@ -991,14 +975,6 @@ class MainActivity : Base() {
         return v
     }
 
-    private fun drawDots(p: Int) {
-        // fixed-size dots, scaled not resized: changing layout width mid-swipe caused a visible jump
-        dots.forEachIndexed { i, v ->
-            v.background = box(C.fill, dp(3).toFloat())
-            v.animate().scaleX(if (i == p) 3f else 1f).alpha(if (i == p) 1f else 0.45f).setDuration(180).start()
-        }
-    }
-
     /** Auto update check on launch (throttled 6 h): a newer version pops up in-app.
      *  "Later" snoozes 24 h, "Skip" hides that version; never pops while connecting. */
     private fun maybeCheckUpdate() {
@@ -1065,14 +1041,13 @@ class MainActivity : Base() {
         selectedProfile = sel; selectedId = sel?.id
     }
 
-    /** Switch subscription tab/page without a reload: chips, dots and list var only. */
+    /** Switch subscription tab/page without a reload: chips and list var only. */
     private fun selectTab(id: String, animate: Boolean = true) {
         Store.tab = id; Store.setStr(this, "tab", id)
         list = groupLists[id] ?: listOf()
         restyleTabs()
         val at = pageGroups.indexOfFirst { it.id == id }
         if (at >= 0 && pager?.currentItem != at) pager?.setCurrentItem(at, animate)
-        if (at >= 0) drawDots(at)
     }
 
     /** Home segment (normal tap): close overlays, back to the Default page. */
@@ -1154,24 +1129,13 @@ class MainActivity : Base() {
             pageGen++   // pages were rebuilt: fresh view types, no stale recycled page
             (pager?.getChildAt(0) as? RecyclerView)?.recycledViewPool?.clear()
             pager?.adapter?.notifyDataSetChanged()
-            // dots: one per subscription page, fixed size, scaled not resized
-            dotsRow.removeAllViews()
-            val ds = ArrayList<View>()
-            for (i in groups.indices) {
-                val d = View(this)
-                d.background = box(C.fill, dp(3).toFloat())
-                dotsRow.addView(d, lp(dp(6), dp(6)).also { if (i < groups.size - 1) it.marginEnd = dp(14) })
-                ds.add(d)
-            }
-            dots = ds
             val at = groups.indexOfFirst { it.id == Store.tab }.coerceAtLeast(0)
             pager?.setCurrentItem(at, false)
-            drawDots(at)
         } else {
             pageGroups = groups   // fresh usage figures, same pages
             // the group was changed outside this screen (Switch list): show its page, not only its marked tab
             val at = groups.indexOfFirst { it.id == Store.tab }
-            if (at >= 0 && pager?.currentItem != at) { pager?.setCurrentItem(at, false); drawDots(at) }
+            if (at >= 0 && pager?.currentItem != at) pager?.setCurrentItem(at, false)
         }
         // Tab chips: rebuild only when the group set/names change; selection just restyles.
         val chipKey = groups.joinToString("|") { it.id + ":" + it.name }
@@ -1716,7 +1680,7 @@ class MainActivity : Base() {
         for (g in gs) {
             val card = LinearLayout(this)
             card.orientation = LinearLayout.VERTICAL
-            card.background = box(C.card, dp(16).toFloat(), C.line, 1)
+            card.background = box(C.card, dp(16).toFloat(), C.rim, RIM)
             card.setPadding(dp(12), dp(9), dp(10), dp(10))
             // name + automatic update switch
             val top = LinearLayout(this)
@@ -2171,7 +2135,7 @@ class MainActivity : Base() {
         val panelUsed = g.up + g.down
         if (panelUsed == 0L && g.total == 0L && g.expire == 0L && cfgUsed == 0L) { subCard.visibility = View.GONE; return }
         subCard.visibility = View.VISIBLE
-        subCard.background = glass(C.card, dp(16).toFloat(), C.line, 1)
+        subCard.background = glass(C.card, dp(16).toFloat(), C.rim, RIM)
         subCard.setPadding(dp(12), dp(8), dp(12), dp(8))
         val top = LinearLayout(this)
         top.gravity = Gravity.CENTER_VERTICAL
@@ -2406,7 +2370,7 @@ class MainActivity : Base() {
             holder.editB.visibility = if (!locked) View.VISIBLE else View.GONE
             if (holder.lastSel != sel) {   // glass card + green selected border, only when selection flips
                 holder.lastSel = sel
-                holder.card.background = press(if (sel) C.sel else C.card, dp(16).toFloat(), if (sel) C.live else C.line, if (sel) dp(3) / 2 else 1)
+                holder.card.background = press(if (sel) C.sel else C.card, dp(16).toFloat(), if (sel) C.live else C.rim, if (sel) dp(3) / 2 else RIM)
             }
             holder.card.isSelected = sel
             return holder.wrap

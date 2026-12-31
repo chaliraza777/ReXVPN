@@ -93,7 +93,7 @@ class SettingsActivity : Base() {
     private fun row(t: String, sub: String, sw: Boolean?, value: String = "", go: () -> Unit): LinearLayout {
         val r = LinearLayout(this)
         r.gravity = Gravity.CENTER_VERTICAL
-        r.background = press(C.card, dp(15).toFloat(), C.line, 1)
+        r.background = press(C.card, dp(15).toFloat(), C.rim, RIM)
         r.setPaddingRelative(dp(14), dp(7), dp(13), dp(8))
         r.minimumHeight = dp(46)
         val c = LinearLayout(this)
@@ -327,6 +327,21 @@ class SettingsActivity : Base() {
     }
 
     private fun drawMain() {
+        sec("Look and data", "moon", C.gold)
+        row("Theme", "Pure white or pure black", null, if (C.light) "Light" else "Dark") { Store.setFlag(this, "light", !C.light); recreate() }
+        row("Language", "Language of the app", null, Words.CHOICES.first { it.first == Store.str(this, "lang", "") }.second) {
+            Dlg(this).setTitle("Language").setSingleChoiceItems(Words.CHOICES.map { it.second }.toTypedArray(), Words.CHOICES.indexOfFirst { it.first == Store.str(this, "lang", "") }) { d, i ->
+                d.dismiss(); Store.setStr(this, "lang", Words.CHOICES[i].first); Words.use(this); recreate() }.show()
+        }
+        tog("nspeed", true, "Speed in notification", "Proxy, Direct, total and flag (pauses while the screen is off)")
+        val used = Store.profiles(this).sumOf { it.used }
+        row("Data used on all configs", "Since the last reset", null, Store.size(used)) { }
+        row("Reset data usage", "Every config back to 0", null, "Reset") {
+            Dlg(this).setMessage("Reset data usage of all configs?").setPositiveButton("Reset") { _, _ ->
+                Store.editProfiles(this) { l -> l.forEach { it.used = 0; it.usedUp = 0; it.usedDown = 0 } }; Store.clearUsageHist(this); draw()
+            }.setNegativeButton("Cancel", null).show()
+        }
+
         sec("Connection", "power", C.green)
         tog("boot", false, "Connect on start", "Connect when the phone starts (after an app update only if it was connected)")
         togRow("game", false, "Game mode", "Low ping: short queues, Wi-Fi stays awake, Mux and Fragment off, MTU 1400, live ping") { changedConn() }
@@ -419,21 +434,6 @@ class SettingsActivity : Base() {
             txt("sub_every", SubSync.DEFAULT_EVERY_MIN.toString(), "Update every", true, range = SubSync.EVERY_RANGE,
                 sub = "" + SubSync.EVERY_RANGE.first + " to " + SubSync.EVERY_RANGE.last + " minutes", unit = " min")
         tog("all_tab", false, "All configs in Default", "Default also shows every subscription's configs, with the subscription name under each")
-
-        sec("Look and data", "moon", C.gold)
-        row("Theme", "Pure white or pure black", null, if (C.light) "Light" else "Dark") { Store.setFlag(this, "light", !C.light); recreate() }
-        row("Language", "Language of the app", null, Words.CHOICES.first { it.first == Store.str(this, "lang", "") }.second) {
-            Dlg(this).setTitle("Language").setSingleChoiceItems(Words.CHOICES.map { it.second }.toTypedArray(), Words.CHOICES.indexOfFirst { it.first == Store.str(this, "lang", "") }) { d, i ->
-                d.dismiss(); Store.setStr(this, "lang", Words.CHOICES[i].first); Words.use(this); recreate() }.show()
-        }
-        tog("nspeed", true, "Speed in notification", "Proxy, Direct, total and flag (pauses while the screen is off)")
-        val used = Store.profiles(this).sumOf { it.used }
-        row("Data used on all configs", "Since the last reset", null, Store.size(used)) { }
-        row("Reset data usage", "Every config back to 0", null, "Reset") {
-            Dlg(this).setMessage("Reset data usage of all configs?").setPositiveButton("Reset") { _, _ ->
-                Store.editProfiles(this) { l -> l.forEach { it.used = 0; it.usedUp = 0; it.usedDown = 0 } }; Store.clearUsageHist(this); draw()
-            }.setNegativeButton("Cancel", null).show()
-        }
 
         sec("About and updates", "info", C.blue)
         row("ReX VPN", "github.com/chaliraza777/ReXVPN", null, try { packageManager.getPackageInfo(packageName, 0).versionName ?: "" } catch (e: Exception) { "" }) {

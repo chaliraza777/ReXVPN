@@ -15,5 +15,7 @@
 - **SlowDNS, VayDNS and V2Ray + DNS**: DoH and DoT work with a name too, like dns.google
 - **Forms**: Skip TLS verification for VMess, SOCKS5 and HTTP proxy; "server:443" in the address box puts the port in its place; a window with a mistake stays open with what you typed
 - **Flags**: a config behind Cloudflare no longer shows the USA. It shows the country of the server when the subscription or the connection tells it, else a cloud. WS, TLS or 50GB in a name is no longer taken for a country
+- **DNS tunnels** (Slipstream, VayDNS, V2Ray + DNS) show the flag of their server after the first connection, not the globe
+- **Look**: borders that are still seen on a dim screen, boxes in windows no longer touch the edges, no dots under the tabs, "Look and data" is first in Settings
 - **Support group** on Telegram in the side menu
 - Everything else is the same as in v1.0.36. Your configs and settings stay

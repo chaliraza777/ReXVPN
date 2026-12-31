@@ -38,15 +38,15 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
   <img src="docs/screenshots/settings.jpg" width="19%" alt="Settings">
 </p>
 
-## 🆕 What's new in v1.0.36
+## 🆕 What's new in v1.0.37
 
-- 🌍 **Five languages** — English, Arabic, Persian, Russian and Chinese, in Settings → Language
-- 🧩 **V2Ray with payload and HTTP proxy** — VLESS, VMess and Trojan, on every TCP transport
-- 🛠️ **Payload generator and guide** — make a payload, see what goes out, test it, put it into your config
-- 📡 **Network test** — host, DNS, port, ping, SNI and TLS, DNSTT, route, speed and more
-- 🔑 **HTTP proxy with login** — for V2Ray, SSH and OpenVPN
-- 🔄 **Subscriptions** — one tap takes exactly the list your panel has now
-- ✅ **Leak test without false alarms** — it compares addresses, not countries
+- 🗂️ **Own tabs** — make them from ⋮, paste configs into them, hold a tab to move, rename or delete it
+- 🟠 **"No internet" is told** — connected but nothing answers? The screen, the notification and the log say so
+- 🔄 **Subscriptions update through the VPN** — your normal internet only when the VPN does not reach the panel
+- 🔀 **Switching without a gap** — the VPN stays in place until the new config is ready, and one try is one connection
+- 📡 **Better network test** — through the VPN or your own network, with every redirect shown
+- ☁️ **Right flags** — configs behind Cloudflare and DNS tunnels show the country of the server, not the USA or a globe
+- 🎨 **Clearer look** — borders you can see on a dim screen, tidy windows, look settings first
 
 Everything in this version: [release notes](https://github.com/chaliraza777/ReXVPN/releases/latest)
 

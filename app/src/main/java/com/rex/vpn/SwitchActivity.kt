@@ -72,7 +72,6 @@ class SwitchActivity : Base() {
     private lateinit var sheetPages: PagesBox
     private lateinit var tabs: LinearLayout
     private lateinit var tabsRow: HorizontalScrollView
-    private lateinit var dots: LinearLayout
     private lateinit var hint: View
     private var tab = ""
     /** One page per group that has configs. */
@@ -106,7 +105,7 @@ class SwitchActivity : Base() {
         dim.safeArea()
         val panel = SheetLayout(this)
         panel.orientation = LinearLayout.VERTICAL
-        panel.background = glass(C.sheet, dp(26).toFloat(), C.line, 1)
+        panel.background = glass(C.sheet, dp(26).toFloat(), C.rim, RIM)
         panel.elevation = dp(18).toFloat()
         panel.isClickable = true   // taps on the sheet itself don't fall through to the dim/dismiss
         panel.setPadding(0, dp(6), 0, dp(4))
@@ -128,19 +127,16 @@ class SwitchActivity : Base() {
         tabs = LinearLayout(this)
         tabs.orientation = LinearLayout.HORIZONTAL
         tabs.gravity = Gravity.CENTER_VERTICAL
-        tabs.setPadding(dp(14), dp(2), dp(14), dp(6))
+        tabs.setPadding(dp(14), dp(2), dp(14), dp(9))
         tabsRow = HorizontalScrollView(this)
         tabsRow.isHorizontalScrollBarEnabled = false
         tabsRow.addView(tabs, FrameLayout.LayoutParams(WRAP, WRAP))
         panel.addView(tabsRow, lp(MATCH, WRAP))
-        dots = LinearLayout(this)
-        dots.gravity = Gravity.CENTER
-        panel.addView(dots, lp(MATCH, dp(10)))
         sheetPages = PagesBox(this) {
             val chrome = panel.paddingTop + panel.paddingBottom +
                 handle.measuredHeight + dp(6) + bar.measuredHeight +
                 (if (tabsRow.visibility == View.VISIBLE) tabsRow.measuredHeight else 0) +
-                (if (dots.visibility == View.VISIBLE) dots.measuredHeight else 0) + dp(8)
+                dp(8)
             most = switchListMaxHeight(resources.displayMetrics.heightPixels, chrome, dp(140))
             // It grows for a longer list, but never shrinks while open: the finger would suddenly be outside it.
             tall = maxOf(tall, wanted())
@@ -154,9 +150,6 @@ class SwitchActivity : Base() {
         pager.registerOnPageChangeCallback(object : ViewPager2.OnPageChangeCallback() {
             override fun onPageSelected(position: Int) { shown.getOrNull(position)?.let { if (it.id != tab) { tab = it.id; restyleTabs() } } }
             override fun onPageScrolled(position: Int, offset: Float, px: Int) {
-                // the dots move with the finger
-                for (i in 0 until dots.childCount) { val d = (1f - kotlin.math.abs(position + offset - i)).coerceIn(0f, 1f)
-                    dots.getChildAt(i).let { it.scaleX = 1f + 2f * d; it.alpha = 0.4f + 0.6f * d } }
                 if (position == at && offset == part) return
                 at = position; part = offset
                 if (wanted() <= tall) return   // nothing to grow: no new layout for every step of the finger
@@ -217,10 +210,7 @@ class SwitchActivity : Base() {
         val chipsVisible = if (shown.isEmpty()) View.GONE else View.VISIBLE
         tabsRow.visibility = chipsVisible
         val several = if (shown.size > 1) View.VISIBLE else View.GONE
-        hint.visibility = several; dots.visibility = several
-        dots.removeAllViews()
-        for (i in shown.indices) dots.addView(View(this).also { it.background = box(C.fill, dp(3).toFloat())
-            it.scaleX = if (shown[i].id == tab) 3f else 1f; it.alpha = if (shown[i].id == tab) 1f else 0.4f }, lp(dp(6), dp(6)).also { if (i < shown.size - 1) it.marginEnd = dp(14) })
+        hint.visibility = several
         at = shown.indexOfFirst { it.id == tab }.coerceAtLeast(0); part = 0f; tall = 0
         pager.adapter?.notifyDataSetChanged()
         pager.setCurrentItem(at, false)
@@ -370,7 +360,7 @@ class SwitchActivity : Base() {
         fun fill(nm: String, fl: String, country: String, ad: String, pr: String, ms: Int, msColor: Int, cur: Boolean, st: String?, stColor: Int) {
             if (wasCur != cur) {
                 wasCur = cur
-                root.background = press(if (cur) C.sel else C.card, dp(16).toFloat(), if (cur) C.live else C.line, if (cur) dp(3) / 2 else 1)
+                root.background = press(if (cur) C.sel else C.card, dp(16).toFloat(), if (cur) C.live else C.rim, if (cur) dp(3) / 2 else RIM)
             }
             root.isSelected = cur
             flag.text = fl; flag.contentDescription = country

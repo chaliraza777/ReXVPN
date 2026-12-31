@@ -18,6 +18,7 @@ class Flags(private val c: Context, private val all: () -> List<Profile>) {
         if (n == null || n.locked || Lock.isLockedLink(p.link)) return null
         val h = n.frontAddr.trim().ifEmpty { return null }
         val code = host(h)
+        if (code == null && n.type in Node.TUNNELS) return Geo.normCode(Store.exitCode(c, p.id))   // a tunnel domain has no address of its own
         return if (code != Geo.CDN) code else sibling(p.group) ?: Geo.normCode(Store.exitCode(c, p.id)) ?: Geo.CDN
     }
 
