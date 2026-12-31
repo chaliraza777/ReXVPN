@@ -233,8 +233,8 @@ object ToolsNet {
         } catch (e: Exception) { try { s.close() } catch (_: Exception) {}; throw e }
     }
 
-    /** SOCKS5 greeting + username/password auth (when credentials given) + CONNECT by domain name. */
-    private fun socks5Connect(s: Socket, user: String, pass: String, host: String, port: Int) {
+    /** SOCKS5 greeting + username/password auth (when credentials given). */
+    private fun socks5Hello(s: Socket, user: String, pass: String): (ByteArray) -> Unit {
         val inp = s.getInputStream(); val out = s.getOutputStream()
         fun readFully(buf: ByteArray) {
             var n = 0
@@ -261,6 +261,22 @@ object ToolsNet {
             }
             else -> throw IOException("SOCKS5 proxy refused our auth methods")
         }
+        return ::readFully
+    }
+
+    /** UDP ASSOCIATE: the port of the relay on this phone. It lives as long as [s] is open. */
+    internal fun socks5Udp(s: Socket, user: String, pass: String): Int {
+        val read = socks5Hello(s, user, pass)
+        s.getOutputStream().let { it.write(byteArrayOf(5, 3, 0, 1, 0, 0, 0, 0, 0, 0)); it.flush() }
+        val head = ByteArray(4); read(head)
+        if (head[1].toInt() != 0) throw IOException("no UDP through this config")
+        val rest = ByteArray(when (head[3].toInt()) { 1 -> 6; 4 -> 18; else -> throw IOException("SOCKS5 proxy answered strangely") }); read(rest)
+        return ((rest[rest.size - 2].toInt() and 255) shl 8) or (rest[rest.size - 1].toInt() and 255)
+    }
+
+    /** ... and CONNECT by domain name. */
+    internal fun socks5Connect(s: Socket, user: String, pass: String, host: String, port: Int) {
+        val inp = s.getInputStream(); val out = s.getOutputStream(); val readFully = socks5Hello(s, user, pass)
         val h = host.toByteArray(Charsets.UTF_8)
         if (h.size > 255) throw IOException("host name too long")
         out.write(byteArrayOf(5, 1, 0, 3, h.size.toByte())); out.write(h)

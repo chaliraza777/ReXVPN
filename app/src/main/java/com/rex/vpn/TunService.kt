@@ -327,7 +327,7 @@ class TunService : VpnService() {
         val g: Int
         synchronized(lock) {
             if (token != null && !switchShouldBegin(token, switchSeq, on)) return false
-            on = true; g = ++gen
+            on = true; g = ++gen; Core.noReply = false
             Store.setFlag(this, "was_on", true)   // the VPN is meant to be on (an app update may bring it back)
         }
         // Fresh credentials for the loopback test SOCKS inbound (leak test).
@@ -444,7 +444,7 @@ class TunService : VpnService() {
     /** Connected, but no website answers through this config: the screen, the card and the log say so. */
     private fun noReply(v: Boolean) {
         if (Core.noReply == v) return
-        Core.noReply = v
+        synchronized(lock) { if (v && !on) return; Core.noReply = v }
         Core.log(if (v) "No internet through this config: it is connected, but no website answers. The server may be down or have no internet, or the login / data limit of this config has ended" else "Internet works again through this config")
         Core.changed(); RexWidget.refresh(this); QuickTile.refresh(this)
         lastNotifKey = ""; try { notifySpeed() } catch (e: Throwable) { }
@@ -866,13 +866,13 @@ class TunService : VpnService() {
                 goIf(g, Core.ON, "Connected"); QuickTile.refresh(this); RexWidget.refresh(this)
                 continue
             }
-            if (o == null && Core.auto(this) && ++k >= (if (Core.noReply && screenOn()) 2 else Battery.healthEvery(screenOn(), fails > 0)) && Core.state == Core.ON && !pinging) {
+            if (o == null && (Core.auto(this) || Core.noReply) && ++k >= (if (Core.noReply && screenOn()) 2 else Battery.healthEvery(screenOn(), fails > 0)) && Core.state == Core.ON && !pinging) {
                 k = 0
                 if (Battery.lives(screenOn(), Core.sessRx - rxSeen) || Core.tunnelPingBounded(this) > 0 || Core.tunnelLives(this)) { fails = 0; answered = true; worked = true; deadRounds = 0; noReply(false) }
                 else {
                     fails++
                     if (fails >= 2 && hasNet && Core.sessRx - rxSeen < 2_000L && alive(g)) noReply(true)
-                    if (deadLine(fails, Core.sessRx - rxSeen) && hasNet) { if (!again("No reply from the server, reconnecting…")) return; fails = 0 }
+                    if (deadLine(fails, Core.sessRx - rxSeen) && hasNet && Core.auto(this)) { if (!again("No reply from the server, reconnecting…")) return; fails = 0 }
                 }
                 rxSeen = Core.sessRx
             }

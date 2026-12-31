@@ -1305,13 +1305,13 @@ class MainActivity : Base() {
         fab.animate().cancel(); fab.scaleX = 1f; fab.scaleY = 1f
         pill.background = barBg(Core.state)
         fab.background = when (Core.state) {
-            Core.ON -> fabBg(0xFF18B5A4.toInt(), 0xFF0F7D72.toInt())
+            Core.ON -> if (Core.noReply) fabBg(0xFFF59E0B.toInt(), 0xFFB45309.toInt()) else fabBg(0xFF18B5A4.toInt(), 0xFF0F7D72.toInt())
             Core.CONNECTING -> fabBg(0xFF3B82F6.toInt(), 0xFF1D4ED8.toInt())
             Core.BLOCKED -> fabBg(0xFFEF4444.toInt(), 0xFFB91C1C.toInt())
             else -> fabBg(0xFF7F70F7.toInt(), 0xFF6A35E0.toInt())
         }
         fabRing.background = ringBg(when (Core.state) {
-            Core.ON -> 0xFF5EEAD4.toInt()
+            Core.ON -> if (Core.noReply) 0xFFFCD34D.toInt() else 0xFF5EEAD4.toInt()
             Core.CONNECTING -> 0xFFA9D0FF.toInt()
             Core.BLOCKED -> 0xFFFCA5A5.toInt()
             else -> 0xFFCFC7FF.toInt()

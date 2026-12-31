@@ -19,8 +19,10 @@ class Finding(val state: Int, val title: String, val detail: String, val ms: Int
     companion object { const val OK = 0; const val WARN = 1; const val BAD = 2; const val SKIP = 3 }
 }
 
-/** How a test leaves the phone: over Wi-Fi or mobile data, never through a VPN. */
+/** How a test leaves the phone: over Wi-Fi or mobile data ([TunnelWay] = through the VPN). */
 open class Way {
+    /** Through the running VPN: a connection "opens" at once there, only an answer proves anything. */
+    open val tunnel get() = false
     open fun look(host: String): List<InetAddress> = InetAddress.getAllByName(host).toList()
     open fun tcp(): Socket = Socket()
     open fun udp(): DatagramSocket = DatagramSocket()
@@ -29,6 +31,7 @@ open class Way {
 /** The tests behind side bar → Network test. No Android in here, so all of it is unit-tested against small local servers. */
 class NetTest(private val way: Way) {
     @Volatile var stop = false
+    val tunnel get() = way.tunnel
     private val open: MutableSet<Socket> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private fun sock() = way.tcp().also { open.add(it); if (stop) try { it.close() } catch (e: Exception) { } }
     /** End at once: what still waits for an answer is cut. */
@@ -52,6 +55,7 @@ class NetTest(private val way: Way) {
 
     /** [hear] = wait this many ms for what the server says by itself (SSH does). */
     fun port(at: InetAddress, port: Int, timeout: Int = 5000, hear: Int = 0): Finding {
+        if (way.tunnel) return portThrough(at, port, timeout)
         val t0 = System.nanoTime()
         return try {
             var took = 0
@@ -65,9 +69,35 @@ class NetTest(private val way: Way) {
         } catch (e: Exception) { Finding(Finding.BAD, "Port $port (TCP)", "Not reachable" + (e.message?.let { " (" + it.take(60) + ")" } ?: ""), -1, "There is no way to this address from your network.") }
     }
 
+    /** A port as the VPN server sees it. The way into the tunnel is always open, so somebody has to say something there. */
+    private fun portThrough(at: InetAddress, port: Int, timeout: Int): Finding {
+        val t = "Port $port (TCP)"; val t0 = System.nanoTime()
+        val shut = Finding(Finding.BAD, t, "Closed, or not reachable from the VPN server", -1, "Nothing listens on port $port, or a firewall there says no. Compare with the same test on your own network.")
+        try { sock().use { c ->
+            c.connect(InetSocketAddress(at, port), timeout.coerceAtLeast(3000)); val b = ByteArray(120)
+            c.soTimeout = 900
+            val n = try { c.getInputStream().read(b) } catch (e: java.net.SocketTimeoutException) { 0 }
+            if (n < 0) return shut
+            if (n > 0) return Finding(Finding.OK, t, "Open" + (said(b, n).let { if (it.isEmpty()) "" else " · it says: $it" }), ms(t0))
+            val t1 = System.nanoTime(); c.getOutputStream().let { it.write(KNOCK); it.flush() }; c.soTimeout = timeout.coerceAtLeast(3000)
+            return when (try { c.getInputStream().read(b) } catch (e: java.net.SocketTimeoutException) { 0 }) {
+                -1 -> Finding(Finding.OK, t, "Open: it takes a request and closes", ms(t1))
+                0 -> Finding(Finding.WARN, t, "No answer: a firewall, or a service that stays silent", -1, "Through the VPN only an answer proves that a port is open. Test it on your own network too.")
+                else -> Finding(Finding.OK, t, "Open", ms(t1)) }
+        } } catch (e: Exception) { return if (stop) Finding(Finding.BAD, t, "Stopped") else shut }
+    }
+
+    /** The time to an answer from [port] in ms, null = none. Through the VPN the way back and forth is timed with a small request. */
+    fun beat(at: InetAddress, port: Int, timeout: Int = 3000): Int? {
+        if (!way.tunnel) return port(at, port, timeout).ms.takeIf { it > 0 }
+        return try { sock().use { c -> c.connect(InetSocketAddress(at, port), timeout); c.soTimeout = timeout
+            val t0 = System.nanoTime(); c.getOutputStream().let { it.write(KNOCK); it.flush() }; if (c.getInputStream().read() < 0) null else ms(t0) } } catch (e: Exception) { null }
+    }
+    private fun said(b: ByteArray, n: Int) = String(b, 0, n, Charsets.ISO_8859_1).lines().first().filter { it in ' '..'~' }.trim().take(60).takeIf { it.length > 3 } ?: ""
+
     private fun hear(c: Socket, wait: Int): String = try {
         c.soTimeout = wait; val b = ByteArray(120); val n = c.getInputStream().read(b)
-        if (n <= 0) "" else String(b, 0, n, Charsets.ISO_8859_1).lines().first().filter { it in ' '..'~' }.trim().take(60).takeIf { it.length > 3 } ?: ""
+        if (n <= 0) "" else said(b, n)
     } catch (e: Exception) { "" }
 
     /** Several ports of one server, eight at a time. */
@@ -93,10 +123,11 @@ class NetTest(private val way: Way) {
                     try { s.receive(DatagramPacket(b, b.size)); return Finding(Finding.OK, t, if (port == 53) "Open, it answers as a DNS server" else "Open, it answers", ms(t0)) }
                     catch (e: java.net.SocketTimeoutException) { }
                 }
+                if (way.tunnel) return Finding(Finding.WARN, t, "No answer through the VPN", -1, "The port stays silent, or this config carries no UDP. For UDP over SSH the server needs badvpn-udpgw.")
                 Finding(Finding.WARN, t, "No answer: closed, blocked, or it stays silent", -1, "UDP services like WireGuard and UDP Custom never answer a stranger, so this is no proof. Test the config itself: ping it in the list.")
             }
         } catch (e: java.net.PortUnreachableException) { Finding(Finding.BAD, t, "Closed: the server says no", -1, "Nothing listens on UDP port $port of this server.") }
-        catch (e: Exception) { Finding(Finding.BAD, t, "Not reachable", -1, "There is no way to this address from your network.") }
+        catch (e: Exception) { if (way.tunnel) Finding(Finding.BAD, t, "No UDP through this config", -1, "For UDP over SSH the server needs badvpn-udpgw.") else Finding(Finding.BAD, t, "Not reachable", -1, "There is no way to this address from your network.") }
     }
 
     /** HTTP or HTTPS: does a web server answer, with what, and where does it send us? */
@@ -108,7 +139,7 @@ class NetTest(private val way: Way) {
                 raw.connect(InetSocketAddress(at, port), 5000); raw.soTimeout = 6000
                 val s = if (tls) handshake(raw, sni.ifEmpty { host }, port).first else raw
                 val h = if (host.contains(':')) "[$host]" else host
-                s.getOutputStream().let { it.write("GET / HTTP/1.1\r\nHost: $h${if (port == 80 || port == 443) "" else ":$port"}\r\nUser-Agent: Mozilla/5.0 (Android)\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray()); it.flush() }
+                s.getOutputStream().let { it.write("GET / HTTP/1.1\r\nHost: $h${if (port == 80 || port == 443) "" else ":$port"}\r\nUser-Agent: $UA\r\nAccept: */*\r\nConnection: close\r\n\r\n".toByteArray()); it.flush() }
                 val head = head(s.getInputStream().buffered())
                 val l = head.lines(); val m = Regex("""HTTP/[\d.]+ (\d{3}) ?(.*)""").find(l.first())
                     ?: return Finding(Finding.WARN, t, if (head.isEmpty()) "Connected, but it sends nothing" else "Something answers, but not a web server", ms(t0), "Normal for a port that only a VPN uses.")
@@ -136,7 +167,7 @@ class NetTest(private val way: Way) {
         val login = proxy?.first.orEmpty().let { if (it.isEmpty()) "" else "Proxy-Authorization: Basic " + java.util.Base64.getEncoder().encodeToString((if (':' in it) it else "$it:").toByteArray()) }
         val req = (listOf("$method " + (if (method == "CONNECT") "$named:$port" else if (proxy != null && !tls) "http://$named${if (plain) "" else ":$port"}$path" else path) + " HTTP/1.1") +
             (if (has("Host")) listOf() else listOf("Host: $named" + if (plain) "" else ":$port")) + own +
-            listOf("User-Agent: Mozilla/5.0 (Android)", "Accept: */*", "Connection: close").filter { !has(it.substringBefore(':')) } +
+            listOf("User-Agent: $UA", "Accept: */*", "Connection: close").filter { !has(it.substringBefore(':')) } +
             (if (method in setOf("POST", "PUT", "PATCH") && !has("Content-Length")) listOf("Content-Length: 0") else listOf()) + (if (login.isNotEmpty() && !tls) listOf(login) else listOf()))
         val sent = Finding(Finding.SKIP, "What was sent", "", more = req.joinToString("\n") { if (it == login) "Proxy-Authorization: •••" else it })
         val times = mutableListOf<String>(); var t = System.nanoTime(); val t0 = t
@@ -192,6 +223,7 @@ class NetTest(private val way: Way) {
     /** The TLS handshake with this SNI, and the certificate that comes. [trust] = the phone's own check (null = fine, else the reason). */
     fun tls(at: InetAddress, port: Int, sni: String, trust: (Array<X509Certificate>, String) -> String?, now: Long = System.currentTimeMillis()): List<Finding> {
         val t = "TLS · SNI $sni"
+        if (way.tunnel) port(at, port).let { if (it.state == Finding.BAD) return listOf(Finding(Finding.BAD, t, it.detail, -1, it.help)) }
         val t0: Long
         val s: SSLSocket; val chain: Array<X509Certificate>
         val raw = sock()
@@ -239,7 +271,7 @@ class NetTest(private val way: Way) {
             "SHA-256  " + java.security.MessageDigest.getInstance("SHA-256").digest(c.encoded).joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }).joinToString("\n") }
 
     /** One question to one DNS server. Null = no answer. */
-    fun ask(server: InetAddress, q: ByteArray, timeout: Int, port: Int = 53): ByteArray? = try {
+    fun ask(server: InetAddress, q: ByteArray, timeout: Int, port: Int = 53): ByteArray? = if (way.tunnel) askTcp(way, server, q, timeout + 1500, port) else try {
         way.udp().use { s ->
             s.connect(InetSocketAddress(server, port)); s.soTimeout = timeout
             s.send(DatagramPacket(q, q.size)); val b = ByteArray(4096)
@@ -287,7 +319,7 @@ class NetTest(private val way: Way) {
             else { o.write("POST /__up HTTP/1.1\r\nHost: $host\r\nUser-Agent: Mozilla/5.0\r\nContent-Type: application/octet-stream\r\nContent-Length: $each\r\nConnection: close\r\n\r\n".toByteArray()); var left = each; while (more() && left > 0) { val n = minOf(left, b.size.toLong()).toInt(); o.write(b, 0, n); left -= n; count(n) }; o.flush() }
         } catch (e: Exception) { } }.apply { isDaemon = true; start() } }
         val pings = mutableListOf<Int>()
-        while (l.any { it.isAlive } && System.nanoTime() < end + 500_000_000L && !stop) { Thread.sleep(400); if (l.any { it.isAlive }) port(at, port, 2000).ms.let { if (it > 0) pings.add(it) } }
+        while (l.any { it.isAlive } && System.nanoTime() < end + 500_000_000L && !stop) { Thread.sleep(400); if (l.any { it.isAlive }) beat(at, port, 2000)?.let { pings.add(it) } }
         synchronized(socks) { socks.forEach { try { it.close() } catch (e: Exception) { } } }
         val (from, had) = mark.get() ?: (t0 to 0L); val sec = (last.get() - from) / 1e9
         val mbps = if (sum.get() == 0L) -1.0 else if (sec < 0.3) sum.get() * 8 / 1e6 / ((last.get() - t0) / 1e9).coerceAtLeast(0.01) else (sum.get() - had) * 8 / 1e6 / sec
@@ -321,6 +353,12 @@ class NetTest(private val way: Way) {
 
     /** IPv6, and UDP as games and QUIC use it. */
     fun more(): List<Finding> {
+        if (way.tunnel) {
+            val s = port(InetAddress.getByName("2606:4700:4700::1111"), 443, 4000); val u = udp(InetAddress.getByName("1.1.1.1"), 53); val q = udp(InetAddress.getByName("1.1.1.1"), 443)
+            return listOf(if (s.state == Finding.OK) Finding(Finding.OK, "IPv6", "The VPN server has it", s.ms) else Finding(Finding.WARN, "IPv6", "The VPN server does not have it", -1, "Normal on many servers. Websites use IPv4 then."),
+                if (u.state == Finding.OK) Finding(Finding.OK, "UDP", "Open through the VPN", u.ms) else Finding(Finding.BAD, "UDP", "Does not come through this config", -1, "Games and calls need UDP. For UDP over SSH the server needs badvpn-udpgw."),
+                if (q.state == Finding.OK) Finding(Finding.OK, "QUIC (UDP 443)", "Open through the VPN", q.ms) else Finding(Finding.WARN, "QUIC (UDP 443)", "Does not come through this config", -1, "Browsers use TCP then, that is fine."))
+        }
         val out = mutableListOf<Finding>()
         val six = port(InetAddress.getByName("2606:4700:4700::1111"), 443, 3000)
         out.add(if (six.state == Finding.OK) Finding(Finding.OK, "IPv6", "Your network has it", six.ms) else Finding(Finding.WARN, "IPv6", "Your network does not have it", -1, "Normal on many networks. Only a server with nothing but IPv6 is out of reach."))
@@ -331,7 +369,50 @@ class NetTest(private val way: Way) {
         return out
     }
 
+    /** The whole way of an address: every place it sends us to, with its status, until something else than "go there" comes (6 at most). */
+    fun chain(url: String, first: List<Finding>, method: String, headers: String, trust: (Array<X509Certificate>, String) -> String? = { _, _ -> null }): List<Finding> {
+        val out = mutableListOf<Finding>(); val seen = hashSetOf<String>(); var now = full(url); var r = first; seen.add(now)
+        // a login in the own headers belongs only to the address it was written for; Host too
+        var own = headers
+        for (i in 2..7) {
+            val code = Regex("""^HTTP/[\d.]+ (3\d\d)""").find(r.firstOrNull()?.title ?: "")?.groupValues?.get(1)?.toInt() ?: break
+            if (code == 304) break
+            val to = place(r) ?: break; val next = target(now, to) ?: break
+            if (!seen.add(next)) { out.add(Finding(Finding.WARN, "It goes in a circle", next, -1, "The website sends back to an address that was already asked. A browser may get on with a cookie.")); break }
+            if (stop) break
+            if (split(next)?.first != split(now)?.first) own = own.lines().filter { !SECRET.containsMatchIn(it) && !it.trim().startsWith("Host", true) }.joinToString("\n")
+            now = next; r = respond(now, if (method == "HEAD") "HEAD" else "GET", own, null, trust)
+            val a = r[0]
+            out.add(Finding(a.state, a.title, now + (if (a.detail.isEmpty()) "" else "\n" + a.detail), a.ms, a.help, r.firstOrNull { it.title.startsWith("Headers (") }?.more ?: ""))
+            if (i == 7) out.add(Finding(Finding.WARN, "It goes on and on", "Stopped after 6 addresses"))
+        }
+        return out
+    }
+
     companion object {
+        /** As a browser on a phone says it: many websites answer an unknown one differently (301 in place of 302, or 403). */
+        const val UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+        private val KNOCK = "HEAD / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray()
+
+        /** One DNS question over TCP. Null = no answer. */
+        fun askTcp(way: Way, server: InetAddress, q: ByteArray, timeout: Int, port: Int = 53): ByteArray? = try {
+            way.tcp().use { s ->
+                s.connect(InetSocketAddress(server, port), timeout); s.soTimeout = timeout
+                s.getOutputStream().let { it.write(byteArrayOf((q.size shr 8).toByte(), q.size.toByte()) + q); it.flush() }
+                val i = java.io.DataInputStream(s.getInputStream()); val b = ByteArray(i.readUnsignedShort()); i.readFully(b)
+                if (b.size >= 12 && b[0] == q[0] && b[1] == q[1]) b else null
+            }
+        } catch (e: Exception) { null }
+        /** Every address in a DNS answer. */
+        internal fun addresses(r: ByteArray): List<InetAddress> = read(r).mapNotNull { l -> Regex("""^(?:A|AAAA)\s+(\S+)""").find(l)?.groupValues?.get(1)?.takeIf { isIp(it) }?.let { InetAddress.getByName(it) } }
+
+        /** With its scheme, as [respond] takes it. */
+        internal fun full(url: String): String { val u = url.trim(); return if ("://" in u) u else (if (split(u)?.second == 443) "https://" else "http://") + u }
+        internal fun place(r: List<Finding>): String? = r.firstOrNull { it.title.startsWith("Headers (") }?.more?.lines()?.firstOrNull { it.startsWith("location:", true) }?.substringAfter(':')?.trim()?.takeIf { it.isNotEmpty() }
+        /** Where a "Location" leads, seen from [from]; null = nowhere that can be asked. */
+        internal fun target(from: String, to: String): String? = try {
+            val u = java.net.URI(from.replace(" ", "%20")).resolve(to.replace(" ", "%20")).toString().substringBefore('#'); if (u.startsWith("http://", true) || u.startsWith("https://", true)) u else null } catch (e: Exception) { null }
+
         /** Headers with a login or a session in them: "Cookie: …". */
         private val SECRET = Regex("""(?im)^(\s*(?:proxy-authorization|authorization|set-cookie|cookie|[\w-]*(?:token|api-?key|secret|auth)[\w-]*)\s*:).*$""")
         private val NAMES = mapOf(21 to "FTP", 22 to "SSH", 25 to "mail", 53 to "DNS", 80 to "HTTP", 443 to "HTTPS", 853 to "DNS over TLS", 1080 to "SOCKS", 1194 to "OpenVPN", 3128 to "proxy", 3306 to "MySQL", 3389 to "remote desktop", 8080 to "HTTP", 8443 to "HTTPS")

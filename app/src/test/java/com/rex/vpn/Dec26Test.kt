@@ -110,4 +110,32 @@ class Dec31Test {
         for (s in listOf("Port 443 is closed", "2 of 3 open: 22, 80", "average 20 · lowest 10 · highest 30 · jitter 4 ms · loss 0%", "None of 19 is open", "example.com was not found")) assertNotEquals(s, s, ru.tr(s))
         assertEquals("Новая вкладка", ru.tr("New tab"))
     }
+
+    /** A small SOCKS5 server with a login, like the app's own door into the tunnel: TCP goes on to this machine, whatever the address. */
+    private fun door(to: Int): java.net.ServerSocket { val lo = java.net.InetAddress.getByName("127.0.0.1"); val s = java.net.ServerSocket(0, 50, lo)
+        kotlin.concurrent.thread(isDaemon = true) { while (true) { val c = s.accept(); kotlin.concurrent.thread(isDaemon = true) { try { val i = java.io.DataInputStream(c.getInputStream()); val o = c.getOutputStream()
+            i.readFully(ByteArray(4)); o.write(byteArrayOf(5, 2)); i.read(); i.readFully(ByteArray(i.read())); i.readFully(ByteArray(i.read())); o.write(byteArrayOf(1, 0))
+            i.readFully(ByteArray(4)); i.readFully(ByteArray(i.read())); val port = i.readUnsignedShort(); o.write(byteArrayOf(5, 0, 0, 1, 0, 0, 0, 0, 0, 0)); o.flush()
+            val u = java.net.Socket(); try { u.connect(java.net.InetSocketAddress(lo, if (port == 80 || port == 443) to else port), 1000) } catch (e: Exception) { c.close(); return@thread }
+            kotlin.concurrent.thread(isDaemon = true) { try { c.getInputStream().copyTo(u.getOutputStream()) } catch (e: Exception) { }; try { u.close() } catch (e: Exception) { } }
+            try { u.getInputStream().copyTo(c.getOutputStream()) } catch (e: Exception) { }; c.close() } catch (e: Exception) { } } } }
+        return s }
+
+    @Test fun testsThroughTheVpn() {
+        val lo = java.net.InetAddress.getByName("127.0.0.1"); val web = java.net.ServerSocket(0, 50, lo)
+        kotlin.concurrent.thread(isDaemon = true) { while (true) { val c = web.accept(); kotlin.concurrent.thread(isDaemon = true) { try { c.use { val i = c.getInputStream(); val b = StringBuilder(); while (!b.endsWith("\r\n\r\n")) { val x = i.read(); if (x < 0) return@use; b.append(x.toChar()) }
+            val path = b.toString().split(' ')[1]; Thread.sleep(20)
+            c.getOutputStream().write(when (path) { "/a" -> "HTTP/1.1 301 Moved Permanently\r\nLocation: /b?x=1\r\n\r\n"; "/b?x=1" -> "HTTP/1.1 302 Found\r\nLocation: http://93.184.216.34/c\r\n\r\n"; "/round" -> "HTTP/1.1 302 Found\r\nLocation: /round\r\n\r\n"; else -> "HTTP/1.1 200 OK\r\nX-Got: " + b.contains("Authorization") + "\r\n\r\nhi" }.toByteArray()) } } catch (e: Exception) { } } } }
+        val d = door(web.localPort); val t = NetTest(TunnelWay(d.localPort, "u", "p", listOf("1.1.1.1"))); val far = java.net.InetAddress.getByName("93.184.216.34")
+        assertTrue(t.tunnel); assertEquals(Finding.OK, t.port(far, 80).state); val ms = t.beat(far, 80); assertTrue("$ms", ms != null && ms in 15..900)
+        val no = java.net.ServerSocket(0).use { it.localPort }; assertEquals(Finding.BAD, t.port(far, no).state); assertNull(t.beat(far, no)); assertTrue(t.tls(far, no, "a.com", { _, _ -> null })[0].detail.startsWith("Closed"))
+        val r = t.respond("http://93.184.216.34/a", "GET", "Authorization: x", null); assertTrue(r[0].title.contains(" 301 ")); val l = t.chain("http://93.184.216.34/a", r, "GET", "Authorization: x")
+        assertEquals("HTTP/1.1 302 Found|HTTP/1.1 200 OK", l.joinToString("|") { it.title }); assertTrue(l[1].detail.startsWith("http://93.184.216.34/c"))
+        val o = t.respond("http://93.184.216.34/round", "GET", "", null); assertEquals("It goes in a circle", t.chain("http://93.184.216.34/round", o, "GET", "").single().title)
+        d.close(); web.close()
+    }
+    @Test fun whereItLeads() {
+        assertEquals("https://b.com/x", NetTest.target("http://a.com/y", "https://b.com/x#z")); assertEquals("http://a.com/x/z", NetTest.target("http://a.com/x/y?q", "z")); assertEquals("http://b.com/", NetTest.target("http://a.com", "//b.com/")); assertNull(NetTest.target("http://a.com", "intent://x"))
+        assertEquals("http://a.com", NetTest.full("a.com")); assertEquals("https://a.com:443/x", NetTest.full("a.com:443/x"))
+    }
 }

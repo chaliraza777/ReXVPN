@@ -1002,3 +1002,32 @@ This tab is empty.¦هذا التبويب فارغ.¦این تب خالی است
 Copy a config and tap 📋: what you paste while this tab is open stays here.¦انسخ إعدادًا واضغط 📋: ما تلصقه وهذا التبويب مفتوح يبقى هنا.¦یک کانفیگ کپی کنید و 📋 را بزنید: هرچه با باز بودن این تب بچسبانید همین‌جا می‌ماند.¦Скопируйте конфиг и нажмите 📋: вставленное при открытой вкладке останется здесь.¦复制配置并点 📋：此标签页打开时粘贴的内容会留在这里。
 Use: {0}¦استخدم: {0}¦استفاده کنید: {0}¦Используйте: {0}¦请使用：{0}
 Use {0} in the app¦استخدم {0} في التطبيق¦استفاده از {0} در برنامه¦Использовать {0} в приложении¦在应用中使用 {0}
+The tests go through the VPN: {0}¦تمر الاختبارات عبر VPN: {0}¦تست‌ها از راه VPN انجام می‌شوند: {0}¦Тесты идут через VPN: {0}¦测试通过 VPN 进行：{0}
+With OpenVPN the tests use this network, not the VPN¦مع OpenVPN تستخدم الاختبارات هذه الشبكة وليس VPN¦با OpenVPN تست‌ها از این شبکه استفاده می‌کنند، نه VPN¦С OpenVPN тесты идут через эту сеть, а не через VPN¦使用 OpenVPN 时，测试走当前网络而不是 VPN
+This test always uses your own network¦هذا الاختبار يستخدم دائمًا شبكتك¦این تست همیشه از شبکه خودتان استفاده می‌کند¦Этот тест всегда идёт через вашу сеть¦此测试始终使用你自己的网络
+The tests use this network¦تستخدم الاختبارات هذه الشبكة¦تست‌ها از این شبکه استفاده می‌کنند¦Тесты идут через эту сеть¦测试使用当前网络
+My network¦شبكتي¦شبکه من¦Моя сеть¦我的网络
+Download and upload through the VPN. It uses up to 80 MB of data.¦التنزيل والرفع عبر VPN. يستهلك حتى 80 MB من البيانات.¦دانلود و آپلود از راه VPN. تا 80 مگابایت مصرف دارد.¦Загрузка и отдача через VPN. Расходует до 80 МБ.¦通过 VPN 的下载和上传速度。最多使用 80 MB 流量。
+Nothing comes through this config, or its server blocks the test server.¦لا يصل شيء عبر هذا الإعداد، أو أن خادمه يحجب خادم الاختبار.¦چیزی از این کانفیگ نمی‌آید یا سرور آن سرور تست را مسدود می‌کند.¦Через этот конфиг ничего не идёт, или его сервер блокирует тестовый.¦此配置没有数据通过，或其服务器屏蔽了测试服务器。
+The VPN server blocks DNS on port 53, or it has no internet.¦خادم VPN يحجب DNS على المنفذ 53، أو أنه بلا إنترنت.¦سرور VPN پورت 53 را برای DNS می‌بندد یا اینترنت ندارد.¦VPN-сервер блокирует DNS на порту 53, или у него нет интернета.¦VPN 服务器屏蔽了 53 端口的 DNS，或没有网络。
+Every answer on the way, one after the other¦كل رد على الطريق، واحدًا تلو الآخر¦همه جواب‌های مسیر، یکی پس از دیگری¦Все ответы по пути, один за другим¦途中的每个应答，按顺序显示
+It goes in a circle¦يدور في حلقة¦در یک دور می‌چرخد¦Ходит по кругу¦循环跳转
+The website sends back to an address that was already asked. A browser may get on with a cookie.¦يعيد الموقع إلى عنوان سُئل من قبل. قد يتابع المتصفح بملف تعريف ارتباط.¦سایت به آدرسی برمی‌گرداند که قبلاً پرسیده شده. شاید مرورگر با کوکی جلو برود.¦Сайт отправляет на адрес, который уже спрашивали. Браузер может пройти дальше с cookie.¦网站跳回了已访问过的地址。浏览器带 Cookie 可能可以继续。
+It goes on and on¦يستمر بلا نهاية¦همین‌طور ادامه دارد¦Переходам нет конца¦不断跳转
+Stopped after 6 addresses¦توقف بعد 6 عناوين¦پس از 6 آدرس متوقف شد¦Остановлено после 6 адресов¦在 6 个地址后停止
+Closed, or not reachable from the VPN server¦مغلق أو لا يصل إليه خادم VPN¦بسته یا از سرور VPN در دسترس نیست¦Закрыт или недоступен с VPN-сервера¦已关闭，或 VPN 服务器无法到达
+Nothing listens on port {0#}, or a firewall there says no. Compare with the same test on your own network.¦لا شيء يستمع على المنفذ {0}، أو أن جدار حماية هناك يرفض. قارن مع الاختبار نفسه على شبكتك.¦چیزی روی پورت {0} گوش نمی‌دهد یا فایروال آنجا رد می‌کند. با همین تست روی شبکه خودتان مقایسه کنید.¦Порт {0} никто не слушает, или файрвол там отказывает. Сравните с тем же тестом в своей сети.¦端口 {0} 上没有服务，或被那里的防火墙拒绝。请与你自己网络上的同一测试对比。
+Open: it takes a request and closes¦مفتوح: يستقبل طلبًا ثم يغلق¦باز: درخواست را می‌گیرد و می‌بندد¦Открыт: принимает запрос и закрывает¦开放：接收请求后关闭
+No answer: a firewall, or a service that stays silent¦لا رد: جدار حماية أو خدمة صامتة¦بدون جواب: فایروال یا سرویسی که ساکت می‌ماند¦Нет ответа: файрвол или молчаливая служба¦没有应答：防火墙，或保持沉默的服务
+Through the VPN only an answer proves that a port is open. Test it on your own network too.¦عبر VPN لا يثبت أن المنفذ مفتوح إلا الرد. اختبره على شبكتك أيضًا.¦از راه VPN فقط جواب ثابت می‌کند پورت باز است. روی شبکه خودتان هم تست کنید.¦Через VPN открытость порта доказывает только ответ. Проверьте и в своей сети.¦通过 VPN 时，只有应答才能证明端口开放。也请在自己的网络上测试。
+No answer through the VPN¦لا رد عبر VPN¦از راه VPN جوابی نیست¦Через VPN ответа нет¦通过 VPN 没有应答
+The port stays silent, or this config carries no UDP. For UDP over SSH the server needs badvpn-udpgw.¦المنفذ صامت، أو أن هذا الإعداد لا ينقل UDP. لـ UDP عبر SSH يحتاج الخادم إلى badvpn-udpgw.¦پورت ساکت است یا این کانفیگ UDP را رد نمی‌کند. برای UDP روی SSH سرور به badvpn-udpgw نیاز دارد.¦Порт молчит, или этот конфиг не передаёт UDP. Для UDP через SSH серверу нужен badvpn-udpgw.¦端口保持沉默，或此配置不支持 UDP。SSH 上的 UDP 需要服务器安装 badvpn-udpgw。
+No UDP through this config¦لا UDP عبر هذا الإعداد¦UDP از این کانفیگ رد نمی‌شود¦UDP через этот конфиг не идёт¦此配置不支持 UDP
+For UDP over SSH the server needs badvpn-udpgw.¦لـ UDP عبر SSH يحتاج الخادم إلى badvpn-udpgw.¦برای UDP روی SSH سرور به badvpn-udpgw نیاز دارد.¦Для UDP через SSH серверу нужен badvpn-udpgw.¦SSH 上的 UDP 需要服务器安装 badvpn-udpgw。
+The VPN server has it¦خادم VPN يدعمه¦سرور VPN آن را دارد¦На VPN-сервере он есть¦VPN 服务器支持
+The VPN server does not have it¦خادم VPN لا يدعمه¦سرور VPN آن را ندارد¦На VPN-сервере его нет¦VPN 服务器不支持
+Normal on many servers. Websites use IPv4 then.¦طبيعي في خوادم كثيرة. تستخدم المواقع IPv4 عندئذ.¦در بسیاری از سرورها عادی است. سایت‌ها از IPv4 استفاده می‌کنند.¦Обычно для многих серверов. Сайты тогда идут по IPv4.¦很多服务器都是这样。网站会改用 IPv4。
+Open through the VPN¦مفتوح عبر VPN¦از راه VPN باز¦Открыт через VPN¦通过 VPN 开放
+Does not come through this config¦لا يمر عبر هذا الإعداد¦از این کانفیگ رد نمی‌شود¦Через этот конфиг не проходит¦无法通过此配置
+Games and calls need UDP. For UDP over SSH the server needs badvpn-udpgw.¦تحتاج الألعاب والمكالمات إلى UDP. لـ UDP عبر SSH يحتاج الخادم إلى badvpn-udpgw.¦بازی و تماس به UDP نیاز دارند. برای UDP روی SSH سرور به badvpn-udpgw نیاز دارد.¦Играм и звонкам нужен UDP. Для UDP через SSH серверу нужен badvpn-udpgw.¦游戏和通话需要 UDP。SSH 上的 UDP 需要服务器安装 badvpn-udpgw。
+Browsers use TCP then, that is fine.¦تستخدم المتصفحات TCP عندئذ، ولا مشكلة.¦مرورگرها از TCP استفاده می‌کنند، مشکلی نیست.¦Браузеры тогда используют TCP, это нормально.¦浏览器会改用 TCP，没有问题。
