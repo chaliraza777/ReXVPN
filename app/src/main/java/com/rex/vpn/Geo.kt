@@ -140,7 +140,7 @@ object Geo {
      * "us") deliberately do not match.
      */
     /** Words of config names that only look like a country: WS is WebSocket, TLS not Timor, 50 GB no flag. */
-    private val TECH = setOf("WS", "SS", "CF", "AI", "TV", "PM", "AM", "TG", "MB", "KB", "TB", "IP", "ID", "SH", "MS", "CC", "TLS", "SSL", "TCP", "UDP", "SSH", "VPN", "CDN", "SNI", "DNS", "VIP", "PRO", "GPT", "NEW", "MAX")
+    private val TECH = setOf("WS", "SS", "CF", "AI", "TV", "PM", "TG", "MB", "KB", "TB", "IP", "SH", "MS", "CC", "TLS", "SSL", "TCP", "UDP", "SSH", "VPN", "CDN", "SNI", "DNS", "VIP", "PRO", "GPT", "NEW", "MAX")
     private val SIZE = Regex("""(?i)\b\d+(?:[.,]\d+)?\s*[kmgt]b\b""")
 
     fun codeFromName(name0: String?): String? {

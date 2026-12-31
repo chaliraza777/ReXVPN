@@ -1784,7 +1784,7 @@ class MainActivity : Base() {
             waiting = true   // the neighbour changes its place, the held tab stays under the finger
             tabs.removeView(by.first); tabs.addView(by.first, by.second)
         }
-        c.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> waiting = false; if (held && moved) place() }
+        c.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (held && moved) { c.translationX = left0 + (x - x0) + ((tabsScroll?.scrollX ?: scroll0) - scroll0) - c.left; c.post { waiting = false; if (held) place() } } else waiting = false }   // never moves a neighbour while the row is being laid out
         val edge = object : Runnable { override fun run() {   // at the edge the row goes on by itself
             val hs = tabsScroll ?: return; if (!held) return
             if (moved) { val at = IntArray(2); hs.getLocationOnScreen(at); val r = x - at[0]
@@ -1829,8 +1829,14 @@ class MainActivity : Base() {
     }
 
     @Volatile private var pingRound = 0
+    /** Pings that really run now; the others in [testing] still wait for their turn. */
+    private val pinging = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** The ones that wait are let go at once, the few under way finish by themselves. */
-    private fun stopPing() { pingRound++; toast("Ping stopped") }
+    private fun stopPing() {
+        pingRound++; pings.queue.clear()
+        val wait = testing.filter { it !in pinging }; testing.removeAll(wait.toSet())
+        reload(); toast("Ping stopped")
+    }
 
     private fun pingAll() {
         val l = list
@@ -1853,7 +1859,8 @@ class MainActivity : Base() {
         val round = pingRound
         bg(pings) {
           try {
-            if (round != pingRound) { runOnUiThread { testing.remove(p.id); showPing(p.id, p.ping.coerceAtLeast(-1)); notifyLists() }; return@bg }   // "Stop ping" while it waited
+            if (round != pingRound) return@bg   // "Stop ping" just before its turn: it is no longer in the list
+            pinging.add(p.id)
             // Pinging connects to the server, so a locked config's rules gate it exactly like connecting.
             val lk = p.node
             val lockedWhy = when {
@@ -1886,7 +1893,7 @@ class MainActivity : Base() {
           } catch (e: Throwable) {   // never leave it at "testing"
             Core.log("Ping: " + (e.message ?: e.javaClass.simpleName))
             runOnUiThread { testing.remove(p.id); errs[p.id] = "error"; showPing(p.id, 0); notifyLists() }
-          }
+          } finally { pinging.remove(p.id) }
         }
     }
     /** Configs being pinged right now (main thread only). By id: the list can be read again meanwhile. */

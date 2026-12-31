@@ -25,9 +25,7 @@ class Ovpn(
         val routes = mutableListOf<Pair<String, Int>>()
         val routes6 = mutableListOf<Pair<String, Int>>()
         val dns = mutableListOf<String>()
-        /** Addresses that the file or the server keeps out of the VPN (net_gateway). */
-        val outside = mutableListOf<Pair<String, Int>>()
-        fun sig() = listOf(ip, prefix, mtu, ip6, prefix6, domain, routes, routes6, dns, outside).toString()
+        fun sig() = listOf(ip, prefix, mtu, ip6, prefix6, domain, routes, routes6, dns).toString()
     }
 
     @Volatile var rx = 0L; private set
@@ -167,7 +165,7 @@ class Ovpn(
                     cur.prefix = if (f.getOrNull(3) == "subnet") prefix(f[1]) else 32
                 }
                 "IFCONFIG6" -> { cur.ip6 = v.substringBefore('/'); cur.prefix6 = v.substringAfter('/', "128").substringBefore(' ').toIntOrNull() ?: 128 }
-                "ROUTE" -> if (!f[0].startsWith("127.")) { val p = prefix(f[1]); (if (beside(f)) cur.outside else cur.routes).add(network(f[0], p) to p) }
+                "ROUTE" -> if (!f[0].startsWith("127.")) { val p = prefix(f[1]); cur.routes.add(network(f[0], p) to p) }
                 "ROUTE6" -> { val a = f[0]; cur.routes6.add(a.substringBefore('/') to (a.substringAfter('/', "128").toIntOrNull() ?: 128)) }
                 "DNSSERVER", "DNS6SERVER" -> cur.dns.add(f[0])
                 "DNSDOMAIN" -> cur.domain = f[0]
@@ -234,9 +232,6 @@ class Ovpn(
     }
 
     companion object {
-        /** A route of the phone's own network ("… dev wlan0"), not of the VPN. Pure, tested. */
-        internal fun beside(f: List<String>): Boolean { val d = if (f.getOrNull(3) == "dev") f.getOrNull(4) ?: "" else ""; return d.isNotEmpty() && !d.startsWith("tun") && d != "(null)" && d != "vpnservice-tun" }
-
         /** Does this server take all IPv4 traffic (no split tunnel)? Pure, tested. */
         internal fun allTraffic(s: Spec): Boolean = s.routes.isEmpty() || s.routes.any { it.second == 0 } ||
             (s.routes.contains("0.0.0.0" to 1) && s.routes.contains("128.0.0.0" to 1))

@@ -433,13 +433,16 @@ class TunService : VpnService() {
         meter(g)
         // OpenVPN has no Xray to ping through: time the way to its server instead
         val ms = if (ovpn != null) Core.tcpPing(cur).first else Core.tunnelPingBounded(this)
-        val lives = ovpn != null || ms > 0 || Core.tunnelLives(this)
+        val lives = ovpn != null || ms > 0 || Core.tunnelLives(this, patience(cur))
         if (!alive(g)) return
         Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
         if (ms > 0) cardPing(profId, ms)
         if (alive(g) && hasNet) noReply(!lives)
         supervise(g, cur, lives)
     }
+
+    /** A DNS tunnel is slow by nature: it gets more time before anybody says "no internet". */
+    private fun patience(n: Node) = if (n.type in Node.TUNNELS) 15_000L else 8_000L
 
     /** Connected, but no website answers through this config: the screen, the card and the log say so. */
     private fun noReply(v: Boolean) {
@@ -737,7 +740,6 @@ class TunService : VpnService() {
             if (s.routes.isEmpty()) b.addRoute("0.0.0.0", 0)
             for ((a, p) in s.routes) try { b.addRoute(a, p) } catch (e: Exception) { Core.log("OpenVPN: route $a/$p skipped") }
             for ((a, p) in s.routes6) try { b.addRoute(a, p) } catch (e: Exception) { }
-            if (Build.VERSION.SDK_INT >= 33) for ((a, p) in s.outside) try { b.excludeRoute(android.net.IpPrefix(java.net.InetAddress.getByName(a), p)) } catch (e: Exception) { }
             val all = Ovpn.allTraffic(s); if (!first) Core.partly = !all
             if (all && s.ip6.isNotEmpty()) try { b.addRoute("::", 0) } catch (e: Exception) { }   // an IPv6 address but no way for all IPv6: it stays in the VPN, never beside it
             if (!all && !first) {
@@ -868,7 +870,7 @@ class TunService : VpnService() {
             }
             if (o == null && (Core.auto(this) || Core.noReply) && ++k >= (if (Core.noReply && screenOn()) 2 else Battery.healthEvery(screenOn(), fails > 0)) && Core.state == Core.ON && !pinging) {
                 k = 0
-                if (Battery.lives(screenOn(), Core.sessRx - rxSeen) || Core.tunnelPingBounded(this) > 0 || Core.tunnelLives(this)) { fails = 0; answered = true; worked = true; deadRounds = 0; noReply(false) }
+                if (Battery.lives(screenOn(), Core.sessRx - rxSeen) || Core.tunnelUp(this, patience(n))) { fails = 0; answered = true; worked = true; deadRounds = 0; noReply(false) }
                 else {
                     fails++
                     if (fails >= 2 && hasNet && Core.sessRx - rxSeen < 2_000L && alive(g)) noReply(true)

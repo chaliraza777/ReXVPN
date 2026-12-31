@@ -33,6 +33,7 @@ class NetTestActivity : Base() {
     private fun vpnThere() = Core.state == Core.ON && Core.testProxyPort > 0
     /** The user's choice on this page. */
     private var useVpn = true
+    private var shownThrough = false
     /** These look at the phone's own line: the way of the packets, their size, and the DNS servers a tunnel would use. */
     private val lineOnly = setOf("route", "mtu", "dnstt")
     private fun through(which: String = tool) = useVpn && vpnThere() && which !in lineOnly
@@ -91,7 +92,7 @@ class NetTestActivity : Base() {
     private fun keep() { for ((k, e) in f) v[k] = e.text.toString().trim() }
 
     private fun draw() {
-        test?.cancel(); test = null
+        test?.cancel(); test = null; shownThrough = through()
         pane.removeAllViews(); f.clear(); found = listOf()
         val (net, name) = network()
         val strip = LinearLayout(this); strip.gravity = Gravity.CENTER_VERTICAL; strip.background = box(C.row, dp(13).toFloat()); strip.setPaddingRelative(dp(12), dp(9), dp(12), dp(9))
@@ -198,7 +199,7 @@ class NetTestActivity : Base() {
     // ---------------------------------------------------------------- running
 
     private fun run() {
-        keep()
+        keep(); if (through() != shownThrough) draw()   // the VPN went on or off meanwhile
         (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(pane.windowToken, 0)
         val (net, name) = network()
         if (net == null) { toast("No network: turn on Wi-Fi or mobile data"); return }
@@ -249,7 +250,7 @@ class NetTestActivity : Base() {
     private fun one(t: NetTest, which: String, host: String, at: InetAddress, port: Int, sni: String, card: LinearLayout, add: (Finding) -> Unit) {
         fun pingIt(n: Int) {
             val tunnel = t.tunnel
-            var l = if (tunnel) List(n) { if (t.stop) null else { Thread.sleep(150); t.beat(at, port)?.toDouble() } } else NetTest.pings(ping(at, "-c", "$n", "-i", "0.3", "-W", "2"), n); var by = if (tunnel) " (through the VPN, port $port)" else ""
+            var l: List<Double?> = if (tunnel) run { val got = ArrayList<Double?>(); while (got.size < n && !t.stop) { if (got.size == 3 && got.all { it == null }) { repeat(n - 3) { got.add(null) }; break }; Thread.sleep(150); got.add(t.beat(at, port)?.toDouble()) }; got } else NetTest.pings(ping(at, "-c", "$n", "-i", "0.3", "-W", "2"), n); var by = if (tunnel) " (through the VPN, port $port)" else ""
             if (!tunnel && l.all { it == null } && !t.stop) {   // no answer to a ping: time the port instead
                 val first = t.port(at, port, 3000)
                 if (first.state == Finding.OK) { by = " (timed on port $port, it does not answer a ping)"; l = List(n) { if (t.stop) null else { Thread.sleep(150); t.port(at, port, 2000).ms.takeIf { it > 0 }?.toDouble() } } }

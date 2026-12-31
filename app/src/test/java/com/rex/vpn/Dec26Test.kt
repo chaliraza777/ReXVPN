@@ -92,9 +92,6 @@ class Dec31Test {
         assertEquals("CONNECT [2001:db8::1]:443 HTTP/1.1\r\nHost: [2001:db8::1]\r\n\r\n", Payload.expand("CONNECT [host_port] HTTP/1.1[crlf]Host: [host][crlf][crlf]", "2001:db8::1", 443, "", 0))
         assertEquals("CONNECT a.com:443 HTTP/1.0\r\n\r\n", Payload.expand("[real_raw]", "a.com", 443, "", 0))
     }
-    @Test fun routesBesideTheVpn() {
-        assertTrue(Ovpn.beside("10.0.0.0 255.0.0.0 192.168.1.1 dev wlan0".split(' '))); assertFalse(Ovpn.beside("10.0.0.0 255.0.0.0 10.8.0.1 dev tun0".split(' '))); assertFalse(Ovpn.beside("10.0.0.0 255.0.0.0 10.8.0.1".split(' ')))
-    }
     @Test fun portBeforeTls() {
         val free = java.net.ServerSocket(0).use { it.localPort }; val t = NetTest(Way())
         val x = t.tls(java.net.InetAddress.getByName("127.0.0.1"), free, "a.com", { _, _ -> null })[0]; assertEquals(Finding.BAD, x.state); assertEquals("Port $free is closed", x.detail)

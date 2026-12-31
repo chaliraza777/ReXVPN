@@ -638,6 +638,19 @@ object Core {
 
     /** Another page than the ping test one: a wrong or blocked "Ping test URL" must not look like a dead server. */
     internal fun otherPage(url: String) = if (url.contains("gstatic.com")) "https://cp.cloudflare.com/generate_204" else "https://www.gstatic.com/generate_204"
+    /** The regular look at the tunnel: the test page, and when that takes long the other one beside it. True at the first answer. */
+    fun tunnelUp(c: Context, maxMs: Long = 8000): Boolean {
+        val end = System.nanoTime() + maxMs * 1_000_000; fun left() = ((end - System.nanoTime()) / 1_000_000).coerceAtLeast(1)
+        val a = try { pingPool.submit<Boolean> { tunnelPing(c, 1) > 0 } } catch (e: Throwable) { return false }
+        try { if (a.get(minOf(2500, left()), java.util.concurrent.TimeUnit.MILLISECONDS)) return true } catch (e: Throwable) { }
+        val b = try { pingPool.submit<Boolean> { tunnelLives(c, maxMs) } } catch (e: Throwable) { return false }
+        while (System.nanoTime() < end) {
+            for (f in listOf(a, b)) if (f.isDone && try { f.get() } catch (e: Throwable) { false }) return true
+            if (a.isDone && b.isDone) return false
+            Thread.sleep(100)
+        }
+        return false
+    }
     fun tunnelLives(c: Context, maxMs: Long = 8000): Boolean = try {
         pingPool.submit<Boolean> { val u = otherPage(testUrl(c))
             (try { (running?.measureDelay(u) ?: -1L) > 0 } catch (e: Throwable) { false }) || (testProxyPort > 0 && ToolsNet.socksPing(testProxyPort, testProxyUser, testProxyPass, u, 5000) > 0)
@@ -783,7 +796,7 @@ object Core {
     fun fetchSub(url: String, pin: String): Pair<List<Node>, String> {
         if (!url.startsWith("https://", true)) throw Exception("The subscription link must start with https://")
         var first: Throwable? = null
-        for (direct in Net.ways(Net.tunnel())) try { return fetchSub(url, pin, direct).also { if (!direct) log("The subscription came through the VPN") } }
+        for (direct in Net.ways(Net.tunnel() && !noReply)) try { return fetchSub(url, pin, direct).also { if (!direct) log("The subscription came through the VPN") } }
             catch (e: CertConfirm) { throw e } catch (e: Throwable) { if (first == null) first = e }
         throw first ?: Exception("no internet")
     }
