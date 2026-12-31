@@ -152,4 +152,21 @@ class Dec31Test {
         val inp = java.nio.ByteBuffer.wrap(NetTest.HELLO); val out = java.nio.ByteBuffer.allocate(65536)
         assertEquals(NetTest.HELLO.size, e.unwrap(inp, out).bytesConsumed()); assertEquals(javax.net.ssl.SSLEngineResult.HandshakeStatus.NEED_TASK, e.handshakeStatus)
     }
+
+    @Test fun loginStaysWhereItBelongs() {
+        assertTrue(NetTest.sameDoor("https://a.com/x", "https://a.com/y")); assertTrue(NetTest.sameDoor("http://a.com", "https://a.com/")); assertTrue(NetTest.sameDoor("https://a.com:443/", "https://A.com/"))
+        assertFalse(NetTest.sameDoor("https://a.com/", "http://a.com/")); assertFalse(NetTest.sameDoor("https://a.com/", "https://b.com/")); assertFalse(NetTest.sameDoor("https://a.com/", "https://a.com:8443/")); assertFalse(NetTest.sameDoor("http://a.com:8080/", "http://a.com/"))
+        assertTrue(NetTest.secret("Accept: x\nAuthorization: Basic a")); assertFalse(NetTest.secret("Accept: x"))
+    }
+
+    @Test fun subscriptionGoesTheOtherWayOnlyAfterAFailure() {
+        assertTrue(Core.otherWay(java.net.SocketTimeoutException())); assertTrue(Core.otherWay(java.net.ConnectException())); assertTrue(Core.otherWay(Core.PanelSays(403))); assertTrue(Core.otherWay(Core.PanelSays(502)))
+        assertFalse(Core.otherWay(Core.CertConfirm("aa"))); assertFalse(Core.otherWay(Core.PanelSays(404))); assertFalse(Core.otherWay(Exception("empty")))
+    }
+
+    @Test fun wordsOfTheTestDetails() {
+        val ru = Words.Table(java.io.File("src/main/res/raw/words.txt").readLines().asSequence(), "ru")
+        assertEquals("TLSv1.3  в этом Android его нет\nTLSv1.2  да", ru.tr("TLSv1.3  this Android does not have it\nTLSv1.2  yes"))
+        assertTrue(ru.tr("Good (through the VPN, port 443)").endsWith("(через VPN, порт 443)"))
+    }
 }

@@ -15,7 +15,7 @@ import java.util.concurrent.Executors
  * that [allow] names can be reached through it. stop() closes every open connection.
  */
 internal class LocalConnectProxy(private val socksPort: Int, private val user: String, private val pass: String,
-                                  private val allow: (String?) -> Boolean) {
+                                  private val allow: (String?, Int) -> Boolean) {
     @Volatile private var server: ServerSocket? = null
     @Volatile private var stopped = false
     private val pool = Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
@@ -56,7 +56,7 @@ internal class LocalConnectProxy(private val socksPort: Int, private val user: S
             val target = parseTarget(parts[0], parts[1]) ?: run {
                 client.getOutputStream().write("HTTP/1.1 405 Method Not Allowed\r\n\r\n".toByteArray()); return
             }
-            if (!allow(target.first)) {
+            if (!allow(target.first, target.second)) {
                 client.getOutputStream().write("HTTP/1.1 403 Forbidden\r\n\r\n".toByteArray()); return
             }
             val up = track(Socket("127.0.0.1", socksPort))

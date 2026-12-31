@@ -875,6 +875,7 @@ class EditActivity : Base() {
             err("This file is for another server: write the username and password for it"); return
         }
         keepOvpn()
+        if (n.way.isNotEmpty() && "://" !in n.addr) splitAddr()?.let { err(it); return }
         if (n.way.isNotEmpty() && (n.addr.isEmpty() || n.port !in 1..65535)) { err("Write the server's address and port"); return }
         if (n.way.isNotEmpty() && listOf(n.addr, n.sni, n.proxyHost).any { x -> x.any { it.isWhitespace() } || x.contains('/') }) { err("Address and SNI are only a name or IP (no https://, no spaces)"); return }
         if (n.way in Node.SSH_PROXY_MODES && (n.proxyHost.isEmpty() || n.proxyPort !in 1..65535)) { err("Write the proxy's address and port"); return }
@@ -898,6 +899,15 @@ class EditActivity : Base() {
         finish()
     }
 
+    /** "server.com:443" pasted into the address box: the port goes where it belongs. Returns what is wrong, or null. */
+    private fun splitAddr(): String? {
+        val m = Regex("^([^:\\[\\]]+|\\[[0-9a-fA-F:.]+\\]):(.*)$").find(n.addr) ?: return null
+        val p = m.groupValues[2].takeIf { it.length in 1..5 && it.all { c -> c in '0'..'9' } }?.toInt() ?: 0
+        if (p !in 1..65535) return "Port must be 1 to 65535"
+        n.addr = m.groupValues[1].trim('[', ']'); n.port = p; portBad = false
+        return null
+    }
+
     /** A new config becomes the chosen one. Not while the VPN runs: the next reconnect would go to it without being asked. */
     private fun choose(id: String) { if (Core.state == Core.OFF || Store.selected(this) == null) Store.select(this, id) }
 
@@ -908,8 +918,7 @@ class EditActivity : Base() {
         if (n.type == "udp" && udpBad) { err("Write the UDP Custom line: host:port@username:password"); return }
         if (n.type in Node.TUNNELS && n.ns.isEmpty()) { err("Write the tunnel domain"); return }
         if (n.type in Node.TUNNELS) { n.addr = n.ns; if (n.port !in 1..65535) n.port = 22 }
-        // "server.com:443" pasted into the address box: the port goes where it belongs
-        Regex("^([^:\\[\\]]+|\\[[0-9a-fA-F:.]+\\]):(\\d{1,5})$").find(n.addr)?.let { m -> val p = m.groupValues[2].toInt(); if (p in 1..65535) { n.addr = m.groupValues[1].trim('[', ']'); n.port = p; portBad = false } }
+        if ("://" !in n.addr) splitAddr()?.let { err(it); return }
         if (n.addr.isEmpty()) { err("Write the server address"); return }
         if (n.addr.any { it.isWhitespace() } || n.addr.contains("://") || n.addr.contains('/')) { err("Address is a hostname or IP only (no https://, no path)"); return }
         if (portBad || n.port !in 1..65535) { err("Port must be 1 to 65535"); return }

@@ -232,7 +232,9 @@ class NetTestActivity : Base() {
     }
 
     /** The answer of the address, then every place it sends us to. Without "https://" in front both ways are asked: they often answer differently. */
-    private fun respTest(t: NetTest, url: String, method: String, head: String, proxy: Triple<String, String, Int>?, add: (Finding) -> Unit) {
+    private fun respTest(t: NetTest, typed: String, method: String, head: String, proxy: Triple<String, String, Int>?, add: (Finding) -> Unit) {
+        // a login in the headers never goes out readable only because "https://" was left out
+        val url = if ("://" !in typed && method != "CONNECT" && NetTest.secret(head) && NetTest.split(typed)?.second == null) "https://" + typed.trim() else typed
         val r = t.respond(url, method, head, proxy, ::trust)
         val steps = if (proxy != null || method == "CONNECT") listOf() else t.chain(url, r, method, head, ::trust)
         fun code(x: Finding) = Regex("""^HTTP/[\d.]+ (\d{3})""").find(x.title)?.groupValues?.get(1)

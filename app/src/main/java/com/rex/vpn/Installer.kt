@@ -41,22 +41,23 @@ object Net {
     /** Through the VPN, and when that fails the normal way. */
     fun <T> anyWay(url: String, ua: String, follow: Boolean = true, block: (HttpURLConnection) -> T): T {
         var last: Throwable? = null
-        for (d in ways(tunnel())) try { return fetch(url, ua, follow, 1, d, block) } catch (e: Throwable) { last = e }
+        for (d in ways(tunnel())) try { return fetch(url, ua, follow, 1, d, false, block) } catch (e: Throwable) { last = e }
         throw last ?: Exception("no internet")
     }
 
-    fun <T> fetch(url: String, ua: String, follow: Boolean = true, tries: Int = 2, direct: Boolean = false, block: (HttpURLConnection) -> T): T {
+    fun <T> fetch(url: String, ua: String, follow: Boolean = true, tries: Int = 2, direct: Boolean = false, vpnOnly: Boolean = false, block: (HttpURLConnection) -> T): T {
         val tunnel = !direct && tunnel()
         // ReX VPN on (or connecting) but no way through it (OpenVPN, still connecting): wait, never go around it.
         if (!direct && !tunnel && Core.state != Core.OFF)
             throw Exception(if (Core.state == Core.ON) "not possible through this VPN config right now (OpenVPN)" else "the VPN is still connecting")
+        if (vpnOnly && !tunnel) throw Exception("the VPN is off")
         var last: Throwable? = null
         // Connected: through the tunnel only ([tries] times), no silent fallback around the VPN.
         for (route in if (tunnel) List(tries) { "tunnel" } else listOf("direct")) {
             var lp: LocalConnectProxy? = null
             try {
                 val h = if (route == "tunnel") {
-                    lp = LocalConnectProxy(Core.testProxyPort, Core.testProxyUser, Core.testProxyPass, ::allowed)
+                    lp = LocalConnectProxy(Core.testProxyPort, Core.testProxyUser, Core.testProxyPass) { h, p -> p == 443 && allowed(h) }
                     val p = lp.start()
                     if (p <= 0) throw Exception("no local proxy")
                     URL(url).openConnection(Proxy(Proxy.Type.HTTP, InetSocketAddress("127.0.0.1", p))) as HttpURLConnection

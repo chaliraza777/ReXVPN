@@ -272,7 +272,7 @@ class TunService : VpnService() {
     private fun alive(g: Int) = on && gen == g
     /** Change what the app shows, only while this session runs: after STOP nothing of it may show "Connected" again. */
     private fun goIf(g: Int, state: Int, text: String): Boolean {
-        synchronized(lock) { if (!alive(g)) return false; Core.go(state) }
+        synchronized(lock) { if (!alive(g)) return false; if (state == Core.CONNECTING) Core.tunnelPingNews = null; Core.go(state) }
         cardIf(g, text); return true
     }
     /** The notification, only while this session runs. shutdown() ends the session first and then removes the card under the same lock. */
@@ -337,6 +337,7 @@ class TunService : VpnService() {
             Core.testProxyPass = java.util.UUID.randomUUID().toString().replace("-", "")
         }
         events.clear()
+        Core.tunnelPingNews = null   // the ping of an earlier connection is not the ping of this one
         Core.clearLogs()   // a new connection starts with a clean log (reconnects inside it do not clear)
         acquireWakeLock()
         Thread { session(g) }.start()
@@ -1272,8 +1273,9 @@ class TunService : VpnService() {
         val host = n.frontAddr.trim()
         if (n.type == "ovpn" || n.locked || Lock.isLockedLink(prof.link) || Geo.codeFromName(n.name) != null || !Net.tunnel() || Core.runningId != prof.id) return
         if (!Geo.isCloudflare(host) && Store.geoCache(this, host)?.code != Geo.CDN) return
+        val session = Core.testProxyPass; val link = Core.runningLink   // the answer counts only for the connection it was asked through
         val code = Geo.exitCode() ?: return
-        if (Core.runningId != prof.id || code == Store.exitCode(this, prof.id)) return
+        if (Core.testProxyPass != session || Core.runningLink != link || Core.switching || Core.runningId != prof.id || code == Store.exitCode(this, prof.id)) return
         Store.putExitCode(this, prof.id, code)
         flagForId = ""; Core.subsVersion++   // the list reads the flags again
         Core.changed(); lastNotifKey = ""; try { notifySpeed() } catch (e: Throwable) { }

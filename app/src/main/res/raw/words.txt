@@ -1032,3 +1032,8 @@ Does not come through this config¦لا يمر عبر هذا الإعداد¦ا�
 Games and calls need UDP. For UDP over SSH the server needs badvpn-udpgw.¦تحتاج الألعاب والمكالمات إلى UDP. لـ UDP عبر SSH يحتاج الخادم إلى badvpn-udpgw.¦بازی و تماس به UDP نیاز دارند. برای UDP روی SSH سرور به badvpn-udpgw نیاز دارد.¦Играм и звонкам нужен UDP. Для UDP через SSH серверу нужен badvpn-udpgw.¦游戏和通话需要 UDP。SSH 上的 UDP 需要服务器安装 badvpn-udpgw。
 Browsers use TCP then, that is fine.¦تستخدم المتصفحات TCP عندئذ، ولا مشكلة.¦مرورگرها از TCP استفاده می‌کنند، مشکلی نیست.¦Браузеры тогда используют TCP, это нормально.¦浏览器会改用 TCP，没有问题。
 Behind the Cloudflare CDN¦خلف شبكة Cloudflare CDN¦پشت CDN کلودفلر¦За CDN Cloudflare¦位于 Cloudflare CDN 之后
+TLSv{0#}  this Android does not have it¦TLSv{0}  نسخة أندرويد هذه لا تدعمه¦TLSv{0}  این اندروید آن را ندارد¦TLSv{0}  в этом Android его нет¦TLSv{0}  此安卓版本不支持
+TLSv{0#}  yes¦TLSv{0}  نعم¦TLSv{0}  بله¦TLSv{0}  да¦TLSv{0}  是
+TLSv{0#}  no¦TLSv{0}  لا¦TLSv{0}  خیر¦TLSv{0}  нет¦TLSv{0}  否
+{0} (through the VPN, port {1#})¦{0} (عبر VPN، المنفذ {1})¦{0} (از راه VPN، پورت {1})¦{0} (через VPN, порт {1})¦{0}（经由 VPN，端口 {1}）
+{0} (timed on port {1#}, it does not answer a ping)¦{0} (قيس على المنفذ {1}، فهو لا يرد على ping)¦{0} (روی پورت {1} اندازه گرفته شد، به پینگ جواب نمی‌دهد)¦{0} (измерено на порту {1}, на ping он не отвечает)¦{0}（在端口 {1} 上测得，它不响应 ping）
