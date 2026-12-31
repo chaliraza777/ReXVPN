@@ -1383,6 +1383,12 @@ class TunService : VpnService() {
     private val cardLock = Any()
     private fun notifySpeed() = synchronized(cardLock) { postSpeed() }
 
+    /** The phone went from dark to light or back: the card's letters are drawn again for the new ground. */
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        lastNotifKey = ""; try { notifySpeed() } catch (e: Throwable) { }
+    }
+
     private fun postSpeed() {
         if (!on || !NotifGate.shouldShow(Core.state)) return
         // Battery: no notification work at all while the screen is off (the system

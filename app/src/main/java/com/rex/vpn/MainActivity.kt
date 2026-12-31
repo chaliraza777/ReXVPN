@@ -392,7 +392,7 @@ class MainActivity : Base() {
         pillUp = label("↑ 0.0 KB/s", 10f, 0xFF5EEAD4.toInt(), true)
         pillUp.maxLines = 1
         speedRow.addView(pillUp)
-        val full = android.text.TextPaint(pillDown.paint); val fits = pillW - dp(22)
+        val full = android.text.TextPaint(pillDown.paint); val fits = (pillW - dp(22)) * 0.96f   // small letters come out a little wider than measured
         fitSpeeds = {
             val need = full.measureText(pillDown.text.toString() + line.text + pillUp.text); val px = Math.round(full.textSize * minOf(1f, fits / need) * 4) / 4f - (if (need > fits) 0.25f else 0f)
             if (px != pillUp.textSize) for (x in listOf(pillDown, line, pillUp)) x.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, px)
