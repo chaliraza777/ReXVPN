@@ -24,6 +24,7 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
 - Android 8.0 (SDK 26) or newer · 64-bit phones (`arm64-v8a`), about 28 MB
 - Old 32-bit phones: stay on [v1.0.33](https://github.com/chaliraza777/ReXVPN/releases/tag/v1.0.33), the last version for them
 - Package `com.rex.vpn`
+- Questions, bugs and ideas: [support group on Telegram](https://t.me/ReXUI_Support)
 
 > Note: very old builds before v0.1.16 were signed with a different key — uninstall those first, then install the current release (in-app configs/settings will need re-adding).
 

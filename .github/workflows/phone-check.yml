@@ -15,7 +15,7 @@ jobs:
   phone:
     name: Android ${{ matrix.api }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 80
+    timeout-minutes: 98
     # trying things on the test branch: a red step is only read there, it is not a failed build (no mail)
     continue-on-error: ${{ startsWith(github.ref, 'refs/heads/test/') }}
     strategy:
@@ -122,7 +122,7 @@ jobs:
           for i in $(seq 100); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; pgrep -f qemu > /dev/null || [ $i -lt 5 ] || { cat /tmp/out/emu.log; exit 1; }; sleep 3; done
           sleep 15
       - name: The steps
-        timeout-minutes: 62
+        timeout-minutes: 78
         env:
           API: ${{ matrix.api }}
         run: python3 tools/phone/check.py

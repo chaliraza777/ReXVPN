@@ -81,7 +81,8 @@ class NetTest(private val way: Way) {
             if (n > 0) return Finding(Finding.OK, t, "Open" + (said(b, n).let { if (it.isEmpty()) "" else " · it says: $it" }), ms(t0))
             val t1 = System.nanoTime(); c.getOutputStream().let { it.write(KNOCK); it.flush() }; c.soTimeout = timeout.coerceAtLeast(3000)
             return when (try { c.getInputStream().read(b) } catch (e: java.net.SocketTimeoutException) { 0 }) {
-                -1 -> Finding(Finding.OK, t, "Open: it takes a request and closes", ms(t1))
+                // the VPN server tries a dead address for some seconds and then only closes: that is no proof of an open port
+                -1 -> Finding(Finding.WARN, t, "Closed, or it ends the connection without a word", -1, "Through the VPN only an answer proves that a port is open. Test it on your own network too.")
                 0 -> Finding(Finding.WARN, t, "No answer: a firewall, or a service that stays silent", -1, "Through the VPN only an answer proves that a port is open. Test it on your own network too.")
                 else -> Finding(Finding.OK, t, "Open", ms(t1)) }
         } } catch (e: Exception) { return if (stop) Finding(Finding.BAD, t, "Stopped") else shut }

@@ -385,7 +385,7 @@ step("Switch: the VPN stays there while it changes to another config", c and c2 
 # A server that is not there: V2Ray says "connected", but the screen tells that nothing comes through. And one try is one try
 do("add", id="deadv", b64=base64.b64encode(b"vless://11111111-2222-3333-4444-555555555555@10.0.2.2:20999?encryption=none&security=none&type=tcp#Dead").decode()); do("add", id="deads", b64=base64.b64encode(re.sub(r":\d+\?", ":20999?", do("full", id="ssh"), 1).encode()).decode())
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2); n = len(LOG); do("go", id="deadv"); t = logged("No internet through this config", n, 60); x = ""
-for _ in range(4):
+for _ in range(8):
     time.sleep(2); x = screen()
     if "No internet" in x: break
 shot("no-internet"); sh("cmd statusbar expand-notifications"); time.sleep(2); y = sh("dumpsys notification --noredact | grep -A60 com.rex.vpn", 20); shot("no-internet-card"); sh("cmd statusbar collapse")

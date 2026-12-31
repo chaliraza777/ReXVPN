@@ -21,12 +21,11 @@ class TunnelWay(private val door: Int, private val user: String, private val pas
         if (NetTest.isIp(h)) return listOf(InetAddress.getByName(h))
         for (d in dns.ifEmpty { listOf("1.1.1.1") }) {
             var answered = false
-            val l = listOf(1, 28).flatMap { type ->
-                val r = NetTest.askTcp(this, InetAddress.getByName(d), NetTest.query(h, type, 300 + type), 5000) ?: return@flatMap listOf()
+            for (type in listOf(1, 28)) {   // IPv6 only when there is no IPv4: every question is a connection of its own
+                val r = NetTest.askTcp(this, InetAddress.getByName(d), NetTest.query(h, type, 300 + type), 5000) ?: break
                 answered = true
-                NetTest.addresses(r)
+                NetTest.addresses(r).let { if (it.isNotEmpty()) return it }
             }
-            if (l.isNotEmpty()) return l
             if (answered) break   // it does not exist: another server says the same
         }
         throw java.net.UnknownHostException(h)
