@@ -7,4 +7,4 @@
 - **OpenVPN over TCP**: small packets (games, calls, chats) go out at once, for a much lower ping
 - **V2Ray**: quiet connections (chats, notifications) stay open for 10 minutes, not 5
 - **UDP Custom**: the download speed is 20 Mbps when you have not set your own
-- **New V2Ray + DNS configs** start with the normal engine. The Fast engine uses query length 200 when you have not chosen one. Saved configs keep their engine
+- **V2Ray + DNS**: the Fast engine uses query length 200 when you have not chosen one

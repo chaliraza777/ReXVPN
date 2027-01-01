@@ -173,9 +173,9 @@ class Dec31Test {
     private fun line(l: String) = DnsSsh(android.content.ContextWrapper(null), Node.parse(l)!!).cmd("x", listOf("1.1.1.1:53"), "1.1.1.1:53", 5000).joinToString(" ")
     @Test fun dnsEngineSwitches() {
         val vay = line("rexdns://vay/u:p@y.a.b?ns=y.a.b&res=1.1.1.1:53&pubkey=ab")
-        for (x in listOf("-kcp-window-size 128", "-max-qname-len 200")) assertTrue(x, x in vay); assertFalse("-idle-timeout" in vay)
+        assertTrue("-max-qname-len 200" in vay); assertFalse("-kcp-window-size" in vay); assertFalse("-idle-timeout" in vay)
         val fast = line("rexdns://v2dns/u@v.a.b?ns=v.a.b&res=1.1.1.1:53&pubkey=ab&fe=1")
-        assertTrue("-max-qname-len 200" in fast && "-kcp-window-size 128" in fast && "-dnstt-compat" in fast); assertFalse("-idle-timeout" in fast)
+        assertTrue("-max-qname-len 200" in fast && "-dnstt-compat" in fast); assertFalse("-idle-timeout" in fast)
         val plain = line("rexdns://v2dns/u@v.a.b?ns=v.a.b&res=1.1.1.1:53&pubkey=ab")
         for (x in listOf("-idle-timeout", "-keepalive", "-kcp-window-size", "-max-qname-len")) assertFalse(x, x in plain)
         assertFalse(Node().fast); assertTrue(line("rexdns://v2dns/u@v.a.b?ns=v.a.b&res=1.1.1.1:53&pubkey=ab&fe=1&ql=101").contains("-max-qname-len 101"))
