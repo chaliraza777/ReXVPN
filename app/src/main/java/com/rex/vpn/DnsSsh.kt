@@ -52,9 +52,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
     /** At most this many packets wait in line: with the engine's 512 an upload pushed the ping to seconds. */
     private val window = listOf("-kcp-window-size", "128")
-    /** VayDNS gives up after 10 s without signal. Longer only when the link says that the server waits too: with a server that
-     *  closes after 10 s the phone would hold a dead line for a minute (measured: 54 s without internet, in place of 2 to 9). */
-    private val patient = if (n.idle > 0) listOf("-idle-timeout", n.idle.toString() + "s", "-keepalive", "5s") else listOf()
+    // VayDNS keeps its own 10 s without signal: with 60 s the line stayed dead for up to a minute after the signal was back, with 10 s it is there again in 1 to 2
 
     internal fun cmd(bin: String, res: List<String>, raw: String, local: Int): List<String> = when {
         n.type == "slip" -> listOf(bin, "--tcp-listen-port", local.toString(), "--tcp-listen-host", "127.0.0.1") +
@@ -62,7 +60,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             listOf("--domain", n.ns, "--keep-alive-interval", n.keep.coerceIn(100, 65000).toString(), "--congestion-control", n.cc.ifEmpty { "bbr" }) +
             (if (n.gso) listOf("--gso") else listOf())
         n.type == "vay" || n.fast -> listOf(bin) + transport(res[0], raw) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
-            (if (n.type == "vay") listOf("-record-type", n.rtype) + patient else listOf("-dnstt-compat")) +
+            (if (n.type == "vay") listOf("-record-type", n.rtype) else listOf("-dnstt-compat")) +
             listOf("-max-qname-len", (if (n.qlen > 0) n.qlen else Node.DEFAULT_QLEN).toString()) + window +
             (if (n.rps > 0) listOf("-rps", n.rps.toString()) else listOf()) + (if (mode == "udp") vayTune else listOf())
         else -> listOf(bin) + transport(res[0], raw) + (if (mode != "udp") listOf("-utls", "Chrome") else listOf()) + listOf("-pubkey", n.pbk, n.ns, "127.0.0.1:$local")

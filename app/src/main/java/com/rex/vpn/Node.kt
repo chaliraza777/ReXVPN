@@ -41,7 +41,6 @@ class Node {
     var res = "1.1.1.1:53"      // dns tunnels: the DNS resolver
     var dnsMode = "udp"         // dns tunnels: udp | dot | doh (how the queries reach the resolver)
     var rtype = "txt"           // VayDNS: record type (must match the server)
-    var idle = 0                // VayDNS: seconds without signal that the SERVER of this config waits (link: idle=60), 0 = the engine's own 10
     var qlen = 0                // VayDNS: max query name length, 0 = default (200, see DEFAULT_QLEN)
     var rps = 0                 // VayDNS: queries per second, 0 = unlimited
     var keep = 400              // Slipstream: QUIC keep-alive (ms)
@@ -192,7 +191,6 @@ class Node {
             if (dnsMode != "udp") q["mode"] = dnsMode
             if (rtype != "txt") q["rt"] = rtype
             if (qlen > 0) q["ql"] = qlen.toString()
-            if (idle > 0 && type == "vay") q["idle"] = idle.toString()
             if (rps > 0) q["rps"] = rps.toString()
             if (keep != 400) q["ka"] = keep.toString()
             if (cc != "bbr") q["cc"] = cc
@@ -813,7 +811,6 @@ class Node {
             n.ns = g("ns"); n.res = g("res").ifEmpty { "1.1.1.1:53" }; n.pbk = g("pubkey")
             n.dnsMode = g("mode").lowercase().let { if (it in setOf("udp", "dot", "doh")) it else "udp" }
             n.rtype = g("rt").lowercase().let { if (it in RTYPES) it else "txt" }
-            n.idle = (g("idle").toIntOrNull() ?: 0).let { if (it < 15) 0 else minOf(it, 120) }
             n.qlen = (g("ql").toIntOrNull() ?: 0).let { if (it < 30) 0 else minOf(it, 253) }; n.rps = (g("rps").toIntOrNull() ?: 0).coerceAtLeast(0)
             n.keep = g("ka").toIntOrNull()?.takeIf { it > 0 } ?: 400
             n.cc = g("cc").lowercase().let { if (it == "dcubic") it else "bbr" }
