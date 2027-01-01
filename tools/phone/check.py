@@ -198,9 +198,26 @@ ok, why = connect("vay"); time.sleep(3); drop(5301, 25); s = page(30); step("Vay
 link("v2dns", "v2dn", lambda l: l.replace("&fe=1", "")); ok, why = connect("v2dn", 30); step("V2Ray + DNS with the normal engine", ok and any("libdnstt" in l or "tunnel ready" in l for l in LOG), why); off()
 link("v2dns", "v2dp", lambda l: l.replace("&fe=1", "&fe=1&par=3")); ok, why = connect("v2dp", 30); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'")
 back = logged("tunnel ready", n, 20); s = page(20); a = again(n); step("3 parallel DNS tunnels: one is killed, it comes back alone and the VPN goes on", ok and logged("starts again", n, 1) and back and s is not None and not a, f"{why}, {[l[6:120] for l in LOG[n:]][:6]}"); off()
-link("vay", "vayr", lambda l: l.replace("5301", "5399,10.0.2.2:5301", 1)); n = len(LOG); do("go", id="vayr"); up = logged(": Connected", n, 100); s = page(25) if up else None
-step("the first DNS resolver is dead: the second one is used", up and s is not None and logged("uses the DNS resolver", n, 1), f"page after {s} s, {[l[6:120] for l in LOG[n:]][:8]}"); off()
-n = len(LOG); ok, why = connect("vayr", 25); step("and the next connection starts with the one that works", ok and not logged("no answer from", n, 1), why); off()
+link("vay", "vayr", lambda l: l.replace("5301", "5399,10.0.2.2:5301", 1)); n = len(LOG); ok, why = connect("vayr", 25)
+step("the first of two DNS resolvers is dead: the other one is used at once", ok and logged("goes on with 10.0.2.2:5301", n, 1), f"{why}, {[l[6:120] for l in LOG[n:]][:8]}"); off()
+def lossy(listen, to, part):
+    """A resolver that loses this part of all queries."""
+    l = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); l.bind(("127.0.0.1", listen)); m = {}
+    def back(s, a):
+        while True:
+            try: l.sendto(s.recv(65536), a)
+            except OSError: time.sleep(0.01)
+    while True:
+        d, a = l.recvfrom(65536)
+        if os.urandom(1)[0] < 256 * part: continue
+        if a not in m: m[a] = s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("127.0.0.1", to)); threading.Thread(target=back, args=(s, a), daemon=True).start()
+        try: m[a].send(d)
+        except OSError: pass
+for p, t, x in ((5311, 5301, 0), (5321, 5301, 0.5), (5312, 5302, 0), (5322, 5302, 0.5)): threading.Thread(target=lossy, args=(p, t, x), daemon=True).start()
+for k, name, p in (("vay", "VayDNS", 5301), ("v2dns", "V2Ray + DNS", 5302)):
+    link(k, k + "3", lambda l: l.replace(str(p), f"{p},10.0.2.2:{p + 10},10.0.2.2:{p + 20}", 1)); one = lambda: sh("/data/local/tmp/lat 44.128.0.7:5556 1", 40)
+    connect(k, 25); alone = one(); off(); ok, why = connect(k + "3", 25); r = one(); d = r.startswith("ok"); why += ", one good resolver alone: " + alone
+    step(name + ": 3 resolvers together, one loses half of its queries: every byte right", ok and d, f"{why}, {r}"); off()
 
 # a mobile network has room for a few UDP ports of this phone only: the same port must be used again, or the third connection finds no way out
 def nat(listen, to, room):

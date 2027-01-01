@@ -58,20 +58,20 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             res.flatMap { listOf(if (n.authMode) "--authoritative" else "--resolver", it) } +
             listOf("--domain", n.ns, "--keep-alive-interval", n.keep.coerceIn(100, 65000).toString(), "--congestion-control", n.cc.ifEmpty { "bbr" }) +
             (if (n.gso) listOf("--gso") else listOf())
-        n.type == "vay" || n.fast -> listOf(bin) + transport(res[0], raw) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
+        n.type == "vay" || n.fast -> listOf(bin) + (if (mode == "udp") res.flatMap { listOf("-udp", it) } else transport(res[0], raw)) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
             (if (n.type == "vay") listOf("-record-type", n.rtype) else listOf("-dnstt-compat")) +
-            listOf("-max-qname-len", (if (n.qlen > 0) n.qlen else Node.DEFAULT_QLEN).toString()) +
+            listOf("-max-qname-len", (if (n.qlen > 0) n.qlen else autoLen).toString()) +
             (if (n.rps > 0) listOf("-rps", n.rps.toString()) else listOf()) + (if (mode == "udp") vayTune else listOf())
         else -> listOf(bin) + transport(res[0], raw) + (if (mode != "udp") listOf("-utls", "Chrome") else listOf()) + listOf("-pubkey", n.pbk, n.ns, "127.0.0.1:$local")
     }
 
     /** Engine lines that say nothing useful. The certificate one: SSH runs inside this tunnel with its
      *  own encryption and a pinned host key, so the outer certificate does not have to be checked. */
-    private fun noise(s: String) = STREAM.containsMatchIn(s) || s.contains("debug", true) || s.contains("certificate pinning is disabled", true) || s.contains("initial_max_streams", true)
+    private fun noise(s: String) = STREAM.containsMatchIn(s) || s.contains("debug", true) || s.contains("is deprecated", true) || s.contains("certificate pinning is disabled", true) || s.contains("initial_max_streams", true)
 
     private fun say(t: String) { if (!quiet) Core.log(t) }
 
-    /** Only one resolver is used at a time here (Slipstream takes all, parallel tunnels share them out). */
+    /** After a dead line another resolver goes first (Slipstream decides by itself, parallel tunnels share them out). */
     private val single = n.type != "slip" && resOne == null
     private var used = ""
     private val turnKey = n.type + "|" + n.ns + "|" + n.res
@@ -85,7 +85,11 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         say("$nm: the next try uses the DNS resolver $next")
     }
 
+    private val alone get() = turnKey in solo
     companion object {
+        private const val MANY = 4
+        /** Configs whose resolvers did not connect together: the next try takes one alone, the one after that all again. */
+        private val solo = java.util.Collections.synchronizedSet(HashSet<String>())
         /** Which resolver of a config works: kept until the app ends, the config itself is not changed. */
         private val turn = java.util.concurrent.ConcurrentHashMap<String, String>()
         internal fun nextResolver(l: List<String>, used: String) = l[(l.indexOf(used) + 1) % l.size]
@@ -97,50 +101,62 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
 
     override fun start() {
-        try { begin() } catch (e: Exception) { if (!stopped && !AuthFail.isAuth(e.message)) lineDead(); throw e }
+        try { begin(); solo.remove(turnKey) } catch (e: Exception) { if (!stopped && !AuthFail.isAuth(e.message)) { lineDead(); if (!quiet && !solo.remove(turnKey)) solo.add(turnKey) }; throw e }
     }
 
     /**
-     * Which resolvers and which UDP port this start uses. First the port of the last connection; if nothing answers there, a new one;
-     * then the other resolvers of the config, then well known ones. If nothing answers at all, the config is tried as it is.
+     * Which resolvers and which UDP port this start uses. VayDNS, the Fast engine and Slipstream use all resolvers of the config that answer together ([MANY] at most), the others the first one. First the port
+     * of the last connection; if nobody answers there, a new one; then well known resolvers. If nothing answers at all, the config is tried
+     * as it is. With "automatic" query length the longest one that gets through is taken.
      */
-    private fun way(raws: List<String>, res: List<String>): Pair<List<String>, Int> {
+    private fun way(res: List<String>, many: Boolean): Pair<List<String>, Int> {
+        val lens = if (n.type == "slip") listOf(60) else if (n.qlen > 0) listOf(n.qlen) else DnsWay.LENS
         val kept = DnsWay.port(c, tag); var port = kept
-        fun test(r: String, p: Int): Boolean {
-            val a = DnsWay.probe(r, p, n.ns)
-            if (a == DnsWay.Reply.RESOLVER) say("$nm$tag: the DNS resolver $r answers, but not for the tunnel's own domain: the server, or a filter in this network")
-            return a != DnsWay.Reply.NONE
+        /** The ones of [l] to use, empty = nobody answers. */
+        fun test(l: List<String>): List<String> {
+            val said = l.zip(DnsWay.probe(l, port, n.ns, lens, if (n.type == "slip") 1 else 16))
+            val len = if (many) DnsWay.length(said.map { it.second.len }) else said.firstOrNull { it.second.len > 0 }?.second?.len ?: 0
+            if (len == 0) {
+                val some = said.filter { it.second.any }.map { it.first }
+                if (some.isNotEmpty()) say("$nm$tag: " + some.joinToString(", ") + " answers, but not for the tunnel's own domain: the server is off, or a filter in this network")
+                return some
+            }
+            if (lens.size > 1) { autoLen = len; if (len < lens[0]) say("$nm$tag: queries have up to $len characters, " + if (said.any { it.second.len > len }) "so that more than one resolver can carry them" else "longer ones get no answer in this network") }
+            val good = said.filter { it.second.len >= len }.map { it.first }
+            if (!many) return good.take(1)
+            val short = said.filter { it.second.len in 1 until len }; val none = said.filter { it.second.len == 0 }.map { it.first }
+            if (short.isNotEmpty()) say("$nm$tag: left out, they take shorter names only: " + short.joinToString(", ") { it.first + " (" + it.second.len + ")" })
+            if (none.isNotEmpty()) say("$nm$tag: no answer from " + none.joinToString(", ") + ", goes on with " + good.joinToString(", "))
+            return good
         }
         fun take(l: List<String>): Pair<List<String>, Int> { if (port != kept) DnsWay.keep(c, tag, port); return l to port }
-        if (test(res[0], port)) return take(res)
+        test(res).let { if (it.isNotEmpty()) return take(it) }
         if (dead) return res to port
         port = DnsWay.newPort()
-        if (test(res[0], port)) { say("$nm$tag: the old port got no answer, a new one is used"); return take(res) }
-        say("$nm$tag: no answer from the DNS resolver ${res[0]} in this network")
-        val own = if (resOne == null) n.resList else listOf(resOne)
-        for (raw in own.filter { it !in raws.take(1) } + DnsWay.more(own)) {
-            if (dead) break
-            val r = try { resolve(raw) } catch (e: Exception) { continue }
-            if (DnsWay.probe(r, port, n.ns) != DnsWay.Reply.TUNNEL) { say("$nm$tag: no answer from $r"); continue }
-            say("$nm$tag: uses the DNS resolver $r")
-            if (raw in n.resList) { used = raw; if (single) turn[turnKey] = raw }
-            return take(listOf(r))
-        }
+        test(res).let { if (it.isNotEmpty()) { say("$nm$tag: the old port got no answer, a new one is used"); return take(it) } }
+        say("$nm$tag: no answer from " + res.joinToString(", ") + " in this network")
+        val more = DnsWay.more(if (resOne == null) n.resList else listOf(resOne))
+        if (more.isNotEmpty() && !dead) test(more).let { if (it.isNotEmpty()) { say("$nm$tag: uses " + it.joinToString(", ")); return take(it) } }
         return take(res)
     }
+    private var autoLen = Node.DEFAULT_QLEN
 
     private fun begin() {
         val lib = when { n.type == "slip" -> "libslipstream.so"; n.type == "vay" || n.fast -> "libvaydns.so"; else -> "libdnstt.so" }
         val bin = File(c.applicationInfo.nativeLibraryDir, lib)
         if (!bin.exists()) throw Exception(nm + " engine is missing in this build")
         if (n.type != "slip" && n.pbk.isEmpty()) throw Exception("The public key is missing")
-        val raws = if (n.type == "slip") n.resList else listOf(resOne ?: turn[turnKey]?.takeIf { it in n.resList } ?: n.resList[0])
+        val first = turn[turnKey]?.takeIf { it in n.resList }
+        val raws = if (resOne != null) listOf(resOne) else if (n.type == "slip" || n.dnsMode == "udp" && !quiet) listOfNotNull(first) + (n.resList - setOfNotNull(first)) else listOf(first ?: n.resList[0])
         mode = n.dnsMode   // exactly as set in the config (UDP 53 unless DoT / DoH was chosen)
-        var res = raws.map { resolve(it) }
-        var udpPort = 0; used = ""
-        if (!quiet && (mode == "udp" || n.type == "slip")) { val w = way(raws, res); res = w.first; udpPort = w.second }
+        var res = raws.mapNotNull { r -> try { resolve(r) } catch (e: Exception) { if (raws.size == 1) throw e; say("$nm$tag: $r: " + (e.message ?: "no address")); null } }.distinct()
+        if (res.isEmpty()) throw Exception("No DNS resolver has an address")
+        if (alone && first != null) res = res.take(1)   // together they did not connect: this try with one only
+        res = res.take(MANY)
+        var udpPort = 0
+        if (!quiet && (mode == "udp" || n.type == "slip")) { val w = way(res, n.type == "slip" || n.type == "vay" || n.fast); res = w.first; udpPort = w.second }
         if (dead) throw Exception("stopped")
-        if (used.isEmpty()) used = raws[0]
+        used = raws[0]
         val local = if (wantPort > 0 && !ssh) wantPort else UdpCustom.freePort()
         say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (n.fast && n.type != "vay") " (fast engine)" else "")
         val pb = ProcessBuilder(cmd(bin.absolutePath, res, raws[0], local)).redirectErrorStream(true)

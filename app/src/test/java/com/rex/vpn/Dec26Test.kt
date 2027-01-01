@@ -186,16 +186,20 @@ class Dec31Test {
         assertEquals(listOf("1.1.1.1:53", "9.9.9.9:53"), DnsWay.more(listOf("8.8.8.8:53"))); assertEquals(listOf("9.9.9.9:53"), DnsWay.more(listOf("8.8.8.8", "1.1.1.1:53")))
         for (x in listOf("45.1.2.3:53", "8.8.8.8:5353", "dns.google:53", "[2001:4860:4860::8888]:53")) assertEquals(x, listOf<String>(), DnsWay.more(listOf(x)))
         assertEquals(listOf<String>(), DnsWay.more(listOf("8.8.8.8:53", "45.1.2.3:53")))
-        // a server that answers all, only the common name, or nothing; the question leaves over the given port
+        for (d in listOf("t.a.b", "tunnel.some-longer-name.example.org")) for (l in DnsWay.LENS) { val x = DnsWay.name(d, l); assertTrue(x, x.length in l - 4..l - 2 && x.endsWith(".$d") && x.split('.').all { it.length in 1..63 }) }
+        // a server that answers names up to a length, or only the common name, or nothing; the questions leave over the given port
         val seen = java.util.concurrent.CopyOnWriteArrayList<Int>()
-        fun server(mode: Int) = java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1")).also { s -> Thread { try { while (true) {
+        fun server(most: Int) = java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1")).also { s -> Thread { try { while (true) {
             val p = java.net.DatagramPacket(ByteArray(600), 600); s.receive(p); seen.add(p.port); val common = String(p.data, 0, p.length, Charsets.ISO_8859_1).contains("google")
-            if (mode == 2 || mode == 1 && common) { p.data[2] = 0x81.toByte(); s.send(p) } } } catch (e: Exception) { } }.apply { isDaemon = true }.start() }
+            if (most > 0 && (common || p.length - 16 <= most)) { p.data[2] = 0x81.toByte(); s.send(p) } } } catch (e: Exception) { } }.apply { isDaemon = true }.start() }
         val free = java.net.DatagramSocket(0).use { it.localPort }
-        for ((m, want) in listOf(2 to DnsWay.Reply.TUNNEL, 1 to DnsWay.Reply.RESOLVER, 0 to DnsWay.Reply.NONE)) server(m).use { s ->
-            val t = System.currentTimeMillis(); assertEquals(want, DnsWay.probe("127.0.0.1:" + s.localPort, free, "t.a.b", 400)); assertTrue(System.currentTimeMillis() - t < 1500) }
-        assertEquals(setOf(free), seen.toSet())
-        java.net.DatagramSocket(free).use { assertEquals(DnsWay.Reply.NONE, DnsWay.probe("127.0.0.1:9", free, "t.a.b", 200)) }   // the port is taken: not a crash
+        val all = listOf(250, 160, 20, 0).map { server(it) }; val at = all.map { "127.0.0.1:" + it.localPort }
+        val said = DnsWay.probe(at, free, "t.a.b", ms = 600); assertEquals(listOf(200, 150, 0, 0), said.map { it.len })
+        assertEquals(listOf(DnsWay.Reply.TUNNEL, DnsWay.Reply.TUNNEL, DnsWay.Reply.RESOLVER, DnsWay.Reply.NONE), said.map { it.reply })
+        assertEquals(listOf(200, 200, 150, 150, 101, 0), listOf(listOf(200), listOf(200, 200, 150), listOf(200, 150), listOf(0, 200, 150, 150), listOf(101, 101), listOf(0, 0)).map { DnsWay.length(it) })
+        val t = System.currentTimeMillis(); assertEquals(200, DnsWay.probe(at.take(1), free, "t.a.b")[0].len); assertTrue(System.currentTimeMillis() - t < 1000)   // no waiting when it answers
+        assertEquals(setOf(free), seen.toSet()); all.forEach { it.close() }
+        java.net.DatagramSocket(free).use { assertEquals(DnsWay.Reply.NONE, DnsWay.probe(listOf("127.0.0.1:9"), free, "t.a.b", ms = 200)[0].reply) }   // the port is taken: not a crash
     }
 
     @Test fun tunnelsComeBack() {
