@@ -65,7 +65,7 @@ jobs:
           mkdir -p /tmp/ovout; cp /tmp/ovpn/b/openvpn /tmp/ovout/libovpn.so
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830   # v4 (pinned)
         id: go
-        with: { path: /tmp/engines, key: "go-engines-x86_64-2-${{ hashFiles('tools/*_patch.py', 'tools/qpin.go', 'tools/hosts.go', 'tools/vay_window.sh', 'tools/dns_port.py', 'tools/phone/lat.go', 'engine/**') }}" }
+        with: { path: /tmp/engines, key: "go-engines-x86_64-2-${{ hashFiles('tools/*_patch.py', 'tools/qpin.go', 'tools/hosts.go', 'tools/dns_port.py', 'tools/rexport.go', 'tools/phone/lat.go', 'engine/**') }}" }
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff   # v5 (pinned)
         if: steps.go.outputs.cache-hit != 'true'
         with: { go-version: '1.20.14', cache: false }
@@ -89,7 +89,7 @@ jobs:
           SRC=$(go mod download -json www.bamsoftware.com/git/dnstt.git@v1.20240513.0 | python3 -c 'import sys,json; print(json.load(sys.stdin)["Dir"])')
           cp -r "$SRC" /tmp/dnstt && chmod -R u+w /tmp/dnstt && cp tools/hosts.go /tmp/dnstt/dnstt-client/ && python3 tools/dns_port.py dnstt /tmp/dnstt && (cd /tmp/dnstt && go build -trimpath -ldflags "-s -w" -o /tmp/engines/libdnstt.so ./dnstt-client)
           git init -q /tmp/vay && git -C /tmp/vay fetch -q --depth 1 https://github.com/net2share/vaydns a0ff70110d5e96686ab8f4c8e1c44cd09be07a75 && git -C /tmp/vay checkout -q FETCH_HEAD
-          cp tools/qpin.go tools/hosts.go /tmp/vay/vaydns-client/; sh tools/vay_window.sh /tmp/vay; python3 tools/dns_port.py vay /tmp/vay; cd /tmp/vay
+          cp tools/qpin.go tools/hosts.go /tmp/vay/vaydns-client/; python3 tools/dns_port.py vay /tmp/vay; cd /tmp/vay
           go build -trimpath -ldflags "-s -w" -o /tmp/engines/libvaydns.so ./vaydns-client; go build -o /tmp/engines/vaydns-server ./vaydns-server
           cd "$GITHUB_WORKSPACE"; env -u GOBIN -u GOFLAGS ./engine/ssh/build.sh /tmp/engines/librexssh.so amd64; env -u GOBIN -u GOFLAGS go build -o /tmp/engines/lat tools/phone/lat.go; ls -la /tmp/engines
       - name: Test builds (x86_64), the new one and the last public one

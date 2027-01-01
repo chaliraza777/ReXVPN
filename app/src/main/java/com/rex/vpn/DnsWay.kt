@@ -37,26 +37,49 @@ internal object DnsWay {
         return o.toByteArray()
     }
 
-    /** Ask [res] (ip:port) from local [port] for a name in the tunnel's domain, and for a common name. Waits [ms] at most. */
-    fun probe(res: String, port: Int, domain: String, ms: Long = 2000): Reply {
-        val to = InetSocketAddress(InetAddress.getByName(res.substringBeforeLast(':').trim('[', ']')), res.substringAfterLast(':').toInt())
-        var got = Reply.NONE
+    /** What one resolver said: [len] is the longest name (of [lens]) that got an answer, 0 = none of the tunnel's names did. */
+    class Said(var any: Boolean = false, var len: Int = 0) { val reply get() = if (len > 0) Reply.TUNNEL else if (any) Reply.RESOLVER else Reply.NONE }
+
+    /** A random name of [len] characters under [domain] that is no tunnel data (0 and 1 are not in its alphabet): the server answers at once. */
+    fun name(domain: String, len: Int): String {
+        val d = domain.trim('.'); var left = (len - d.length - 3).coerceAtLeast(8); val l = ArrayList<String>()
+        while (left > 0) { val k = minOf(left, 60); l.add("0" + (1 until k).map { "01abcdefghijklmnopqrstuvwxyz89".random() }.joinToString("")); left -= k + 1 }
+        return l.joinToString(".") + "." + d
+    }
+
+    /**
+     * Ask all of [res] (ip:port) at once from local [port]: names of the tunnel's [domain] in the lengths [lens] (longest first), and a common
+     * name. Ends when all answered for the longest, soon after the first one did, or after [ms]. Everything is asked twice: packets get lost.
+     */
+    fun probe(res: List<String>, port: Int, domain: String, lens: List<Int> = LENS, type: Int = 16, ms: Long = 2000, grace: Long = 400): List<Said> {
+        val said = res.map { Said() }
+        val to = res.map { InetSocketAddress(InetAddress.getByName(it.substringBeforeLast(':').trim('[', ']')), it.substringAfterLast(':').toInt()) }
         try { DatagramSocket(port).use { s ->
-            val t0 = System.nanoTime(); val id = (1..30000).random(); var sent = 0
-            val word = (1..8).map { "abcdefghijklmnopqrstuvwxyz234567".random() }.joinToString("")
-            fun left(until: Long) = until - (System.nanoTime() - t0) / 1_000_000
-            while (left(ms) > 0) {
-                if (sent == 0 || (sent == 1 && left(ms / 2) <= 0)) {
+            val t0 = System.nanoTime(); fun now() = (System.nanoTime() - t0) / 1_000_000
+            val step = lens.size + 1; val base = (1..30000).random(); var sent = 0; var end = ms
+            while (now() < end) {
+                if (sent == 0 || sent == 1 && now() >= ms / 2) {
                     sent++
-                    for (q in listOf(ask(id, "$word.$domain", 16), ask(id + 1, "www.google.com", 1))) try { s.send(DatagramPacket(q, q.size, to)) } catch (e: java.io.IOException) { }
+                    for ((i, a) in to.withIndex()) if (said[i].len < lens[0]) for (k in 0 until step) {
+                        val q = if (k < lens.size) ask(base + i * step + k, name(domain, lens[k]), type) else ask(base + i * step + k, "www.google.com", 1)
+                        try { s.send(DatagramPacket(q, q.size, a)) } catch (e: java.io.IOException) { }
+                    }
                 }
-                s.soTimeout = (if (sent == 1) left(ms / 2) else left(ms)).coerceAtLeast(1).toInt()
+                s.soTimeout = ((if (sent == 1) minOf(end, ms / 2) else end) - now()).coerceAtLeast(1).toInt()
                 val p = DatagramPacket(ByteArray(1500), 1500)
                 try { s.receive(p) } catch (e: java.net.SocketTimeoutException) { continue }
                 if (p.length < 12 || p.data[2].toInt() and 0x80 == 0) continue
-                when ((p.data[0].toInt() and 255 shl 8) or (p.data[1].toInt() and 255)) { id -> return Reply.TUNNEL; id + 1 -> got = Reply.RESOLVER }
+                val id = ((p.data[0].toInt() and 255 shl 8) or (p.data[1].toInt() and 255)) - base
+                if (id < 0 || id >= step * res.size) continue
+                val x = said[id / step]; val k = id % step; x.any = true
+                if (k < lens.size) x.len = maxOf(x.len, lens[k])
+                if (said.all { it.len == lens[0] }) break
+                if (x.len == lens[0]) end = minOf(end, now() + grace)
             }
         } } catch (e: java.io.IOException) { }   // the port is taken, or there is no network
-        return got
+        return said
     }
+
+    /** Query lengths, longest first: 200 is the fastest, some networks and resolvers drop long names. */
+    val LENS = listOf(200, 150, 101)
 }
