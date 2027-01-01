@@ -2092,7 +2092,8 @@ class MainActivity : Base() {
         bg {
             try {
                 val code = Geo.lookupCode(host)
-                Store.putGeoCache(this, host, code)
+                if (code == null && cached?.code != null) return@bg   // no answer now: the known flag stays
+                Store.putGeoCache(this, host, code); Geo.version++
                 flags.put(host, code)
                 onUi { notifyLists() }
             } finally { synchronized(geoBusy) { geoBusy.remove(host) } }

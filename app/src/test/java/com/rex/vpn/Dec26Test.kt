@@ -202,6 +202,41 @@ class Dec31Test {
         java.net.DatagramSocket(free).use { assertEquals(DnsWay.Reply.NONE, DnsWay.probe(listOf("127.0.0.1:9"), free, "t.a.b", ms = 200)[0].reply) }   // the port is taken: not a crash
     }
 
+    @Test fun flagIsAskedAgain() {
+        val now = 1_700_000_000_000L
+        for (old in listOf("NL", "US2")) { val x = Geo.parseCache("$old@$now", now + 1000)!!; assertEquals(old.take(2), x.code); assertFalse(x.fresh) }   // kept for 30 days by older versions: shown, but asked again
+        assertTrue(Geo.parseCache(Geo.encodeCache("US", now), now + 1000)!!.fresh); assertTrue(Geo.parseCache(Geo.encodeCache(Geo.CDN, now), now)!!.fresh)
+        assertFalse(Geo.parseCache(Geo.encodeCache("DE", now), now + 86_400_001L)!!.fresh)
+    }
+
+    @Test fun dnsAnswersAreChecked() {
+        val q = DnsWay.ask(77, "0ab.t.a.b", 16); val a = q.copyOf(); a[2] = 0x81.toByte()
+        assertTrue(DnsWay.answers(q, a, a.size)); assertTrue(DnsWay.answers(q, String(a, Charsets.ISO_8859_1).uppercase().toByteArray(Charsets.ISO_8859_1).also { it[2] = a[2] }, a.size))
+        assertFalse(DnsWay.answers(q, DnsWay.ask(77, "0ac.t.a.b", 16), q.size)); assertFalse(DnsWay.answers(q, a, a.size - 1)); assertFalse(DnsWay.answers(null, a, a.size))
+        // answers from another address than the one that was asked, and with a wrong name, do not count
+        val lo = java.net.InetAddress.getByName("127.0.0.1")
+        for (wrongName in listOf(false, true)) java.net.DatagramSocket(0, lo).use { s -> java.net.DatagramSocket(0, lo).use { other ->
+            Thread { try { while (true) { val p = java.net.DatagramPacket(ByteArray(600), 600); s.receive(p); p.data[2] = 0x81.toByte()
+                if (wrongName) { p.data[14] = 'z'.code.toByte(); p.data[15] = 'z'.code.toByte(); s.send(p) } else other.send(p) } } catch (e: Exception) { } }.apply { isDaemon = true }.start()
+            val free = java.net.DatagramSocket(0).use { it.localPort }
+            assertEquals(DnsWay.Reply.NONE, DnsWay.probe(listOf("127.0.0.1:" + s.localPort), free, "t.a.b", ms = 300)[0].reply) } }
+    }
+
+    @Test fun standInPassesOn() {
+        val lo = java.net.InetAddress.getByName("127.0.0.1")
+        java.net.ServerSocket(0, 50, lo).use { live ->
+            Thread { try { while (true) { val c = live.accept(); Thread { c.use { val b = it.getInputStream().readBytes(); it.getOutputStream().write(b) } }.start() } } catch (e: Exception) { } }.apply { isDaemon = true }.start()
+            val port = java.net.ServerSocket(0, 50, lo).use { it.localPort }; var to = live.localPort
+            val st = StandIn(port) { to }; st.open()
+            fun echo(s: java.net.Socket, n: Int): Int { s.soTimeout = 5000; s.getOutputStream().write(ByteArray(n)); s.shutdownOutput(); return s.getInputStream().readBytes().size }
+            repeat(5) { java.net.Socket(lo, port).use { assertEquals(300_000, echo(it, 300_000)) } }
+            val open = java.net.Socket(lo, port); Thread.sleep(200); st.close()
+            assertTrue(Multi.free(port))   // the tunnel can have its port back while a connection still runs
+            assertEquals(5000, echo(open, 5000)); open.close()
+            st.open(); to = 0; java.net.Socket(lo, port).use { it.soTimeout = 3000; assertEquals(-1, try { it.getInputStream().read() } catch (e: java.io.IOException) { -1 }) }; st.close()
+        }
+    }
+
     @Test fun tunnelsComeBack() {
         assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) })
         java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { assertFalse(Multi.free(it.localPort)) }

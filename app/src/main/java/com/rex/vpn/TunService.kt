@@ -1246,6 +1246,7 @@ class TunService : VpnService() {
     private var peak = 1L
     @Volatile private var flagCodeCache: String? = null
     @Volatile private var flagForId = ""
+    @Volatile private var flagVersion = 0
     @Volatile private var flagBusy = false
 
     /** Country code for the notification flag, by the same rule as the list ([Flags]). Null = unknown, shown as the plain globe. */
@@ -1253,7 +1254,8 @@ class TunService : VpnService() {
         val sh = shown(); val prof = sh.p; val n = sh.n
         Geo.codeFromName(n?.name)?.let { return it }
         if (prof == null || n == null || n.locked || Lock.isLockedLink(prof.link)) return null
-        if (flagForId == prof.id) flagCodeCache?.let { return it }
+        if (flagForId == prof.id && flagVersion == Geo.version) flagCodeCache?.let { return it }
+        flagVersion = Geo.version
         val host = n.frontAddr.trim(); if (host.isEmpty()) return null
         val cached = Store.geoCache(this, host)
         if (cached?.code != null || Geo.isCloudflare(host)) return Flags(this) { Store.profiles(this) }.code(prof, n).also { flagForId = prof.id; flagCodeCache = it }

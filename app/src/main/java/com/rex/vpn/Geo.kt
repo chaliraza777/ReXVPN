@@ -20,7 +20,7 @@ object Geo {
     /** In place of a country: the address belongs to Cloudflare's CDN. It says nothing about where the server behind it is. */
     const val CDN = "~"
     const val CLOUD = "☁️"
-    private const val OK_TTL = 30L * 86_400_000L        // a server rarely moves country
+    private const val OK_TTL = 86_400_000L              // asked again with a ping after a day: addresses move, and the service corrects its answers
     private const val MISS_TTL = 6L * 3_600_000L        // retry a failed lookup later, not on every row draw
 
     private val iso: Set<String> = Locale.getISOCountries().toSet() + setOf("EU", "XK")
@@ -189,8 +189,12 @@ object Geo {
             .digest(host.trim().lowercase(Locale.ROOT).toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(java.util.Locale.ROOT, it) }
 
-    /** "US2": looked up since Cloudflare's addresses are known. An older "US" can be such an address and is asked again. */
-    fun encodeCache(code: String?, now: Long): String = (if (code == CDN) CDN else normCode(code)?.let { if (it == "US") "US2" else it } ?: "-") + "@" + now
+    /** "DE3": written since answers last a day. One without the 3 was kept for 30 days: it is shown, but asked again with the next ping.
+     *  An old "US" is not even shown, it can be Cloudflare's. */
+    fun encodeCache(code: String?, now: Long): String = (if (code == CDN) CDN else normCode(code)?.let { it + "3" } ?: "-") + "@" + now
+
+    /** Counts up with every new answer, so that the notification reads its flag again. */
+    @Volatile var version = 0
 
     /** Null = nothing cached. A fresh miss (code null) means "asked recently, still unknown". */
     fun parseCache(raw: String?, now: Long): Cached? {
@@ -199,9 +203,9 @@ object Geo {
         val ts = raw.substring(at + 1).toLongOrNull() ?: return null
         val word = raw.substring(0, at)
         if (word == "US") return null
-        val code = if (word == CDN) CDN else if (word == "US2") "US" else normCode(word)
+        val code = if (word == CDN) CDN else if (word == "US2") "US" else normCode(word.removeSuffix("3"))
         val ttl = if (code != null) OK_TTL else MISS_TTL
-        return Cached(code, now - ts in 0..ttl)
+        return Cached(code, now - ts in 0..ttl && (code == null || code == CDN || word.endsWith("3")))
     }
 
     // ---- IP lookup (blocking: call off the UI thread) ----
