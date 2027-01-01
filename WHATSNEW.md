@@ -4,6 +4,7 @@
 - **Lower ping during an upload** through VayDNS and the Fast engine
 - **Parallel DNS tunnels**: when one of them breaks, the others go on and it comes back by itself, without a reconnect
 - **DNS resolvers**: when the first one is blocked or stops answering, the next one of your list is used
+- **OpenVPN over TCP**: small packets (games, calls, chats) go out at once, for a much lower ping
 - **V2Ray**: quiet connections (chats, notifications) stay open for 10 minutes, not 5
 - **UDP Custom**: the download speed is 20 Mbps when you have not set your own
 - **New V2Ray + DNS configs** start with the normal engine. The Fast engine uses query length 200 when you have not chosen one. Saved configs keep their engine

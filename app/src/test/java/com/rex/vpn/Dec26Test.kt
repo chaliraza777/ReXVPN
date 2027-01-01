@@ -187,4 +187,9 @@ class Dec31Test {
         assertTrue(Multi.free(UdpCustom.freePort()))
         assertEquals("b", DnsSsh.nextResolver(listOf("a", "b"), "a")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "b")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "gone"))
     }
+
+    @Test fun ovpnOverTcp() {
+        for (x in listOf("client\nproto tcp\nremote a.b 443", "proto tcp-client", "remote a.b 443 tcp", "  proto   tcp4")) assertTrue(x, Ovpn.overTcp(x))
+        for (x in listOf("proto udp\nremote a.b 1194", "remote a.b 1194 udp", "remote tcp.a.b 1194", "proto tcp\nsocket-flags TCP_NODELAY", "")) assertFalse(x, Ovpn.overTcp(x))
+    }
 }
