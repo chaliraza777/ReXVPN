@@ -63,7 +63,7 @@ internal object DnsWay {
         val to = res.map { InetSocketAddress(InetAddress.getByName(it.substringBeforeLast(':').trim('[', ']')), it.substringAfterLast(':').toInt()) }
         try { DatagramSocket(port).use { s ->
             val t0 = System.nanoTime(); fun now() = (System.nanoTime() - t0) / 1_000_000
-            val step = lens.size * ROUNDS + 1; val base = (1..30000).random(); var sent = 0; var end = ms; val seen = HashSet<Int>()
+            val step = lens.size * ROUNDS + 1; val base = java.security.SecureRandom().nextInt(65000 - step * res.size) + 1; val asked = HashMap<Int, ByteArray>(); var sent = 0; var end = ms; val seen = HashSet<Int>()
             // the longest names first, then the common one, then the shorter ones, 20 ms apart: many at once look like too many to a resolver with a low limit
             val order = (0 until ROUNDS) + (step - 1) + (ROUNDS until step - 1)
             while (now() < end) {
@@ -71,7 +71,7 @@ internal object DnsWay {
                 if (sent < 2 * step && t >= sent % step * GAP) {
                     val k = order[sent % step]; val again = sent >= step; sent++
                     for ((i, a) in to.withIndex()) if (!said[i].done && !(again && (base + i * step + k).let { it - base in seen })) {
-                        val q = if (k < step - 1) ask(base + i * step + k, name(domain, lens[k / ROUNDS]), type) else ask(base + i * step + k, "www.google.com", 1)
+                        val q = asked.getOrPut(i * step + k) { if (k < step - 1) ask(base + i * step + k, name(domain, lens[k / ROUNDS]), type) else ask(base + i * step + k, "www.google.com", 1) }   // the second round repeats it: a late answer counts too
                         try { s.send(DatagramPacket(q, q.size, a)) } catch (e: java.io.IOException) { }
                     }
                 }
@@ -82,6 +82,8 @@ internal object DnsWay {
                 if (p.length < 12 || p.data[2].toInt() and 0x80 == 0) continue
                 val id = ((p.data[0].toInt() and 255 shl 8) or (p.data[1].toInt() and 255)) - base
                 if (id < 0 || id >= step * res.size) continue
+                // only from the resolver that was asked, and with the question that it got (a random name)
+                if (p.port != to[id / step].port || p.address != to[id / step].address || !answers(asked[id], p.data, p.length)) continue
                 val x = said[id / step]; val k = id % step; x.any = true
                 if (seen.add(id) && k < step - 1) x.hits[k / ROUNDS]++
                 if (said.all { it.done }) break
@@ -89,6 +91,15 @@ internal object DnsWay {
             }
         } } catch (e: java.io.IOException) { }   // the port is taken, or there is no network
         return said
+    }
+
+    /** Does the packet [a] repeat the question of [q]? One without any question (some errors) passes: its sender and number were right. */
+    internal fun answers(q: ByteArray?, a: ByteArray, len: Int): Boolean {
+        if (q == null) return false
+        if (a[4].toInt() == 0 && a[5].toInt() == 0) return true
+        if (len < q.size) return false
+        fun low(b: Byte) = if (b in 65..90) b + 32 else b.toInt()   // some resolvers change capital letters
+        return (12 until q.size).all { low(q[it]) == low(a[it]) }
     }
 
     /** The query length for a group: the longest one that two or more resolvers carry, else the longest of all; 0 = none. */

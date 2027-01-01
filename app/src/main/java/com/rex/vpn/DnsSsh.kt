@@ -10,7 +10,8 @@ import java.net.InetAddress
  * SSH over a DNS tunnel: the tunnel client (dnstt, VayDNS or Slipstream, run as a small program) gives a local TCP port
  * that reaches the server's SSH; we log in over it and give Xray a local SOCKS5 port (TCP; DNS goes over TCP).
  */
-class DnsSsh(private val c: Context, private val n: Node, private val resOne: String? = null, private val quiet: Boolean = false, private val tag: String = "", private val wantPort: Int = 0) : Helper {
+class DnsSsh(private val c: Context, private val n: Node, private val resOne: String? = null, private val quiet: Boolean = false, private val tag: String = "", private val wantPort: Int = 0,
+             /** Called right before the local port is opened. */ private val beforeListen: () -> Unit = {}) : Helper {
     private val nm = Node.TUNNELS[n.type] ?: n.type
     private val ssh = n.type != "v2dns"   // V2Ray + DNS: Xray talks VLESS straight into the tunnel
     private var proc: Process? = null
@@ -101,7 +102,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
 
     override fun start() {
-        try { begin(); solo.remove(turnKey) } catch (e: Exception) { if (!stopped && !AuthFail.isAuth(e.message)) { lineDead(); if (!quiet && !solo.remove(turnKey)) solo.add(turnKey) }; throw e }
+        try { begin(); solo.remove(turnKey) } catch (e: Exception) { if (!stopped && !AuthFail.isAuth(e.message)) { lineDead(); if (!quiet && single && n.resList.size > 1 && !solo.remove(turnKey)) solo.add(turnKey) }; throw e }
     }
 
     /**
@@ -113,13 +114,14 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         val lens = if (n.type == "slip") listOf(60) else if (n.qlen > 0) listOf(n.qlen) else DnsWay.LENS
         val kept = DnsWay.port(c, tag); var port = kept
         /** The ones of [l] to use, empty = nobody answers. */
+        var deaf = listOf<String>()   // these answer, but not for the tunnel's own domain
         fun test(l: List<String>): List<String> {
             val said = l.zip(DnsWay.probe(l, port, n.ns, lens, if (n.type == "slip") 1 else 16))
             val len = if (many) DnsWay.length(said.map { it.second.len }) else said.firstOrNull { it.second.len > 0 }?.second?.len ?: 0
             if (len == 0) {
                 val some = said.filter { it.second.any }.map { it.first }
-                if (some.isNotEmpty()) say("$nm$tag: " + some.joinToString(", ") + " answers, but not for the tunnel's own domain: the server is off, or a filter in this network")
-                return some
+                if (some.isNotEmpty()) { say("$nm$tag: " + some.joinToString(", ") + " answers, but not for the tunnel's own domain: the server is off, or a filter in this network"); if (deaf.isEmpty()) deaf = some }
+                return listOf()
             }
             if (lens.size > 1) { autoLen = len; if (len < lens[0]) say("$nm$tag: queries have up to $len characters, " + if (said.any { it.second.len > len }) "so that more than one resolver can carry them" else "longer ones get no answer in this network") }
             val good = said.filter { it.second.len >= len }.map { it.first }
@@ -132,12 +134,14 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         fun take(l: List<String>): Pair<List<String>, Int> { if (port != kept) DnsWay.keep(c, tag, port); return l to port }
         test(res).let { if (it.isNotEmpty()) return take(it) }
         if (dead) return res to port
-        port = DnsWay.newPort()
-        test(res).let { if (it.isNotEmpty()) { say("$nm$tag: the old port got no answer, a new one is used"); return take(it) } }
-        say("$nm$tag: no answer from " + res.joinToString(", ") + " in this network")
+        if (deaf.isEmpty()) {
+            port = DnsWay.newPort()
+            test(res).let { if (it.isNotEmpty()) { say("$nm$tag: the old port got no answer, a new one is used"); return take(it) } }
+            if (deaf.isEmpty()) say("$nm$tag: no answer from " + res.joinToString(", ") + " in this network")
+        }
         val more = DnsWay.more(if (resOne == null) n.resList else listOf(resOne))
         if (more.isNotEmpty() && !dead) test(more).let { if (it.isNotEmpty()) { say("$nm$tag: uses " + it.joinToString(", ")); return take(it) } }
-        return take(res)
+        return take(deaf.ifEmpty { res })
     }
     private var autoLen = Node.DEFAULT_QLEN
 
@@ -149,14 +153,15 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         val first = turn[turnKey]?.takeIf { it in n.resList }
         val raws = if (resOne != null) listOf(resOne) else if (n.type == "slip" || n.dnsMode == "udp" && !quiet) listOfNotNull(first) + (n.resList - setOfNotNull(first)) else listOf(first ?: n.resList[0])
         mode = n.dnsMode   // exactly as set in the config (UDP 53 unless DoT / DoH was chosen)
-        var res = raws.mapNotNull { r -> try { resolve(r) } catch (e: Exception) { if (raws.size == 1) throw e; say("$nm$tag: $r: " + (e.message ?: "no address")); null } }.distinct()
+        val names = HashMap<String, String>()   // address -> as written in the config
+        var res = raws.mapNotNull { r -> try { resolve(r).also { names.putIfAbsent(it, r) } } catch (e: Exception) { if (raws.size == 1) throw e; say("$nm$tag: $r: " + (e.message ?: "no address")); null } }.distinct()
         if (res.isEmpty()) throw Exception("No DNS resolver has an address")
         if (alone && first != null) res = res.take(1)   // together they did not connect: this try with one only
         res = res.take(MANY)
         var udpPort = 0
         if (!quiet && (mode == "udp" || n.type == "slip")) { val w = way(res, n.type == "slip" || n.type == "vay" || n.fast); res = w.first; udpPort = w.second }
         if (dead) throw Exception("stopped")
-        used = raws[0]
+        used = names[res[0]] ?: raws[0]
         val local = if (wantPort > 0 && !ssh) wantPort else UdpCustom.freePort()
         say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (n.fast && n.type != "vay") " (fast engine)" else "")
         val pb = ProcessBuilder(cmd(bin.absolutePath, res, raws[0], local)).redirectErrorStream(true)
@@ -165,6 +170,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         // the engines are Go programs and have no DNS of their own on Android: a resolver written as a name gets its address from here
         if (n.type != "slip" && mode != "udp") { val h = (if (raws[0].startsWith("https://")) raws[0].removePrefix("https://").substringBefore('/') else raws[0]).let { if (it.count { c -> c == ':' } == 1) it.substringBefore(':') else it }
             if (!Core.isIp(h.trim('[', ']'))) pb.environment()["REX_HOSTS"] = h + "=" + res[0].substringBeforeLast(':').trim('[', ']') }
+        if (!ssh) beforeListen()
         val p = Procs.add(pb.start())
         proc = p
         if (dead) { Procs.stop(p); throw Exception("stopped") }
@@ -207,6 +213,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             throw Exception(AuthFail.clearOrNull("SSH over " + nm, e.message) ?: ("SSH login over " + nm + ": " + (e.message ?: "failed"))) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         say("SSH login OK$tag · $user (" + nm + ")")
+        beforeListen()
         val ss = SshSocks({ session }, wantPort = wantPort)
         ss.start()
         socks = ss

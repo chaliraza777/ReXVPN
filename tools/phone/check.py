@@ -197,6 +197,8 @@ for k, name, port in (("udpc", "UDP Custom", 20011),):
 ok, why = connect("vay"); time.sleep(3); drop(5301, 25); s = page(30); step("VayDNS with any server: back soon after 25 s without signal", ok and s is not None, f"{why}, page after {s} s"); off()
 link("v2dns", "v2dn", lambda l: l.replace("&fe=1", "")); ok, why = connect("v2dn", 30); step("V2Ray + DNS with the normal engine", ok and any("libdnstt" in l or "tunnel ready" in l for l in LOG), why); off()
 link("v2dns", "v2dp", lambda l: l.replace("&fe=1", "&fe=1&par=3")); ok, why = connect("v2dp", 30); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'")
+logged("starts again", n, 10); time.sleep(0.5); got = sh("for i in 1 2 3 4 5 6 7 8 9; do (printf 'GET /generate_204 HTTP/1.0\\r\\nHost: connectivitycheck.gstatic.com\\r\\n\\r\\n'; sleep 2) | timeout 4 nc -4 -w 3 connectivitycheck.gstatic.com 80 2>/dev/null | head -1 & done; wait", 20).count(" 204")
+step("3 parallel DNS tunnels, one is down: new connections still all open", got == 9, f"{got} of 9")
 back = logged("tunnel ready", n, 20); s = page(20); a = again(n); step("3 parallel DNS tunnels: one is killed, it comes back alone and the VPN goes on", ok and logged("starts again", n, 1) and back and s is not None and not a, f"{why}, {[l[6:120] for l in LOG[n:]][:6]}"); off()
 link("vay", "vayr", lambda l: l.replace("5301", "5399,10.0.2.2:5301", 1)); n = len(LOG); ok, why = connect("vayr", 25)
 step("the first of two DNS resolvers is dead: the other one is used at once", ok and logged("goes on with 10.0.2.2:5301", n, 1), f"{why}, {[l[6:120] for l in LOG[n:]][:8]}"); off()

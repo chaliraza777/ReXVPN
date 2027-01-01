@@ -32,6 +32,35 @@ interface Helper {
     }
 }
 
+/**
+ * Takes the place of a broken parallel tunnel: Xray goes on giving it its share of the connections, so they are passed on to a tunnel that
+ * lives ([target] = its local port, 0 = none). Connections it has passed on stay open when it closes.
+ */
+internal class StandIn(private val port: Int, private val target: () -> Int) {
+    @Volatile private var server: java.net.ServerSocket? = null
+    fun open() {
+        val s = try { java.net.ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress("127.0.0.1", port), 128) } } catch (e: java.io.IOException) { return }
+        server = s
+        thread { try { while (true) { val a = s.accept(); thread { pass(a) } } } catch (e: Exception) { } }
+    }
+    private fun pass(a: java.net.Socket) {
+        val b = java.net.Socket()
+        try {
+            val to = target(); if (to == 0) throw java.io.IOException("no tunnel")
+            a.tcpNoDelay = true; b.tcpNoDelay = true; b.connect(java.net.InetSocketAddress("127.0.0.1", to), 3000)
+            val up = thread { copy(a, b) }
+            copy(b, a); up.join()
+        } catch (e: Exception) { } finally { try { a.close() } catch (e: Exception) { }; try { b.close() } catch (e: Exception) { } }
+    }
+    /** One direction; its end is passed on alone, the other one may still have data. */
+    private fun copy(from: java.net.Socket, to: java.net.Socket) {
+        try { from.getInputStream().copyTo(to.getOutputStream(), 16384); to.shutdownOutput() }
+        catch (e: Exception) { try { from.close() } catch (x: Exception) { }; try { to.close() } catch (x: Exception) { } }
+    }
+    private fun thread(f: () -> Unit) = Thread(f, "stand-in").apply { isDaemon = true; start() }
+    fun close() { try { server?.close() } catch (e: Exception) { }; server = null }
+}
+
 /** Parallel DNS tunnels: N engines (resolvers taken in turn), Xray spreads the connections over their ports. */
 class Multi(private val c: android.content.Context, private val n: Node) : Helper {
     private val list = java.util.concurrent.CopyOnWriteArrayList<DnsSsh>()
@@ -71,14 +100,17 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
                 if (ended || list.getOrNull(i)?.alive != false) { continue }
                 if (fails == 0) Core.log("Tunnel #" + (i + 1) + " ended, the others go on: it starts again")
                 try { list[i].stop() } catch (e: Exception) { }
+                val stand = StandIn(port) { list.filterIndexed { k, t -> k != i && t.alive }.randomOrNull()?.port ?: 0 }
+                if (free(port)) stand.open()
                 val until = System.currentTimeMillis() + again(fails)
                 while (!ended && System.currentTimeMillis() < until) Thread.sleep(200)
-                if (ended) break
-                if (!free(port)) { Core.log("Tunnel #" + (i + 1) + ": its local port is taken"); lost = true; break }
-                val rs = n.resList; val h = DnsSsh(c, n, rs[at % rs.size], tag = " #" + (i + 1), wantPort = port); all.add(h)
-                if (ended) { h.stop(); break }
+                if (ended) { stand.close(); break }
+                stand.close(); val ok = free(port); if (ok) stand.open()
+                if (!ok) { Core.log("Tunnel #" + (i + 1) + ": its local port is taken"); lost = true; break }
+                val rs = n.resList; val h = DnsSsh(c, n, rs[at % rs.size], tag = " #" + (i + 1), wantPort = port, beforeListen = { stand.close(); free(port) }); all.add(h)
+                if (ended) { stand.close(); h.stop(); break }
                 try { h.start(); all.remove(list[i]); list[i] = h; fails = 0 }
-                catch (e: Exception) { h.stop(); all.remove(h); fails++; at++; if (!ended) Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed")) }
+                catch (e: Exception) { stand.close(); h.stop(); all.remove(h); fails++; at++; if (!ended) Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed")) }
             }
         }.apply { isDaemon = true; name = "tunnel-" + (i + 1) }.start()
     }
