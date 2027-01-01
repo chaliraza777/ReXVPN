@@ -196,6 +196,7 @@ class Dec31Test {
         val all = listOf(250, 160, 20, 0).map { server(it) }; val at = all.map { "127.0.0.1:" + it.localPort }
         val said = DnsWay.probe(at, free, "t.a.b", ms = 600); assertEquals(listOf(200, 150, 0, 0), said.map { it.len })
         assertEquals(listOf(DnsWay.Reply.TUNNEL, DnsWay.Reply.TUNNEL, DnsWay.Reply.RESOLVER, DnsWay.Reply.NONE), said.map { it.reply })
+        assertEquals(listOf(200, 200, 150, 150, 101, 0), listOf(listOf(200), listOf(200, 200, 150), listOf(200, 150), listOf(0, 200, 150, 150), listOf(101, 101), listOf(0, 0)).map { DnsWay.length(it) })
         val t = System.currentTimeMillis(); assertEquals(200, DnsWay.probe(at.take(1), free, "t.a.b")[0].len); assertTrue(System.currentTimeMillis() - t < 1000)   // no waiting when it answers
         assertEquals(setOf(free), seen.toSet()); all.forEach { it.close() }
         java.net.DatagramSocket(free).use { assertEquals(DnsWay.Reply.NONE, DnsWay.probe(listOf("127.0.0.1:9"), free, "t.a.b", ms = 200)[0].reply) }   // the port is taken: not a crash

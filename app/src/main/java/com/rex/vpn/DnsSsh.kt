@@ -115,16 +115,18 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         /** The ones of [l] to use, empty = nobody answers. */
         fun test(l: List<String>): List<String> {
             val said = l.zip(DnsWay.probe(l, port, n.ns, lens, if (n.type == "slip") 1 else 16))
-            val len = said.maxOfOrNull { it.second.len } ?: 0
+            val len = if (many) DnsWay.length(said.map { it.second.len }) else said.firstOrNull { it.second.len > 0 }?.second?.len ?: 0
             if (len == 0) {
                 val some = said.filter { it.second.any }.map { it.first }
                 if (some.isNotEmpty()) say("$nm$tag: " + some.joinToString(", ") + " answers, but not for the tunnel's own domain: the server is off, or a filter in this network")
                 return some
             }
-            if (lens.size > 1) { autoLen = len; if (len < lens[0]) say("$nm$tag: this network takes DNS names up to $len characters, so shorter queries are used") }
-            val good = said.filter { it.second.len == len }.map { it.first }; val bad = l - good.toSet()
+            if (lens.size > 1) { autoLen = len; if (len < lens[0]) say("$nm$tag: queries have up to $len characters, " + if (said.any { it.second.len > len }) "so that more than one resolver can carry them" else "longer ones get no answer in this network") }
+            val good = said.filter { it.second.len >= len }.map { it.first }
             if (!many) return good.take(1)
-            if (bad.isNotEmpty()) say("$nm$tag: no answer from " + bad.joinToString(", ") + ", goes on with " + good.joinToString(", "))
+            val short = said.filter { it.second.len in 1 until len }; val none = said.filter { it.second.len == 0 }.map { it.first }
+            if (short.isNotEmpty()) say("$nm$tag: left out, they take shorter names only: " + short.joinToString(", ") { it.first + " (" + it.second.len + ")" })
+            if (none.isNotEmpty()) say("$nm$tag: no answer from " + none.joinToString(", ") + ", goes on with " + good.joinToString(", "))
             return good
         }
         fun take(l: List<String>): Pair<List<String>, Int> { if (port != kept) DnsWay.keep(c, tag, port); return l to port }
