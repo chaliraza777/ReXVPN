@@ -162,6 +162,21 @@ sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("c
 step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")
 n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step("the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
 
+# DNS tunnels and UDP Custom: a moment without signal, a broken tunnel, a blocked resolver
+def link(k, i, change):
+    l = change(open(f"/tmp/srv/{k}.link").read().strip()); do("add", id=i, b64=base64.b64encode(l.encode()).decode())
+def drop(port, s):
+    host(f"sudo iptables -I INPUT -p udp --dport {port} -j DROP"); time.sleep(s); host(f"sudo iptables -D INPUT -p udp --dport {port} -j DROP")
+def again(n): return [l[6:120] for l in LOG[n:] if "econnect" in l or "SSH login OK" in l or "server lost" in l]
+for k, name, port in (("vay", "VayDNS", 5301), ("udpc", "UDP Custom", 20011)):
+    ok, why = connect(k); time.sleep(3); n = len(LOG); drop(port, 25); s = page(25); a = again(n); step(name + ": 25 s without signal, the same connection goes on", ok and s is not None and not a, f"{why}, page after {s} s, {a[:3]}"); off()
+link("v2dns", "v2dn", lambda l: l.replace("&fe=1", "")); ok, why = connect("v2dn", 30); step("V2Ray + DNS with the normal engine", ok and any("libdnstt" in l or "tunnel ready" in l for l in LOG), why); off()
+link("v2dns", "v2dp", lambda l: l.replace("&fe=1", "&fe=1&par=3")); ok, why = connect("v2dp", 30); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'")
+back = logged("tunnel ready", n, 20); s = page(20); a = again(n); step("3 parallel DNS tunnels: one is killed, it comes back alone and the VPN goes on", ok and logged("starts again", n, 1) and back and s is not None and not a, f"{why}, {[l[6:120] for l in LOG[n:]][:6]}"); off()
+link("vay", "vayr", lambda l: l.replace("5301", "5399,10.0.2.2:5301", 1)); n = len(LOG); do("go", id="vayr"); up = logged(": Connected", n, 100); s = page(25) if up else None
+step("the first DNS resolver is dead: the second one is used", up and s is not None and logged("next try uses the DNS resolver", n, 1), f"page after {s} s, {[l[6:120] for l in LOG[n:]][:8]}"); off()
+n = len(LOG); ok, why = connect("vayr", 25); step("and the next connection starts with the one that works", ok and not logged("next try", n, 1), why); off()
+
 connect("dnstt")   # slow on purpose: the download must still run when the app is swiped away
 swipe_away(); a = update_window(); gone = swipe_away(); time.sleep(4); p1 = part(); time.sleep(4); p2 = part()
 step("update window: app swiped away, its download ends (the VPN stays on)", bool(a) and gone and tunnel() and p1.get(a) == p2.get(a), f"{a}: {p1.get(a)} -> {p2.get(a)} bytes")
