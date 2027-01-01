@@ -76,9 +76,11 @@ class Ovpn(
             val lf = File(c.filesDir, "ovpn-local.txt"); lf.writeText(LocalLogin.user + "\n" + LocalLogin.pass + "\n")
             cfg.writeText(Node.ovpnThrough(conf, w.port, lf.absolutePath))
         } else cfg.writeText(conf)
+        // small packets go out at once (games, calls, chats): without this TCP holds them back until the last one is confirmed
+        val now = if (overTcp(conf)) listOf("--socket-flags", "TCP_NODELAY") else listOf()
         val ms = File(c.filesDir, "ovpn.sock"); ms.delete()
         val p = Procs.add(ProcessBuilder(bin.absolutePath, "--config", cfg.absolutePath, "--management", ms.absolutePath, "unix",
-            "--management-hold", "--management-query-passwords", "--ifconfig-nowarn", "--verb", "3")
+            "--management-hold", "--management-query-passwords", "--ifconfig-nowarn", "--verb", "3", *now.toTypedArray())
             .directory(c.filesDir).redirectErrorStream(true).start())
         proc = p
         if (dead) { Procs.stop(p); throw Exception("stopped") }
@@ -283,6 +285,12 @@ class Ovpn(
             "allow-recursive-routing", "register-dns", "http-proxy-retry", "http-proxy-timeout",
         )
         private val INLINE_OK = setOf("ca", "cert", "key", "tls-auth", "tls-crypt", "tls-crypt-v2", "extra-certs", "dh", "auth-user-pass")
+
+        /** Does this file connect over TCP (and does not set the socket itself)? Pure, unit-tested. */
+        internal fun overTcp(conf: String): Boolean {
+            val l = conf.lines().map { it.trim().lowercase() }
+            return l.none { it.startsWith("socket-flags") } && l.any { Regex("^(proto\\s+tcp|remote\\s+\\S+\\s+\\d+\\s+tcp)").containsMatchIn(it) }
+        }
 
         fun clean(t: String): String {
             val out = StringBuilder()
