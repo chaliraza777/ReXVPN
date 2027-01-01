@@ -129,6 +129,11 @@ def finish():
 
 # An hour is too long: GitHub gives every part its own phone, all at the same time (PART = 1, 2 or 3; without it everything runs here)
 PART = os.environ.get("PART", "")
+# A beta that only changes the DNS tunnels ("[quick]" in the commit message): those steps alone. A public release always runs everything.
+if os.environ.get("QUICK") == "true":
+    if PART not in ("", "1"): say("quick: part 1 does it"); finish()
+    for k in ("vay", "v2dns", "dnstt", "ssh", "v2"): ok, why = connect(k, 30); step("quick: " + k, ok, why); off()
+    src = open(__file__, encoding="utf-8").read(); a = src.index("\n# DNS tunnels and UDP Custom: a moment"); exec(src[a:src.index('ok, why = connect("dnstt")   # slow on purpose', a)].rsplit("\n", 1)[0]); finish()
 if PART:
     src = open(__file__, encoding="utf-8").read(); cut = re.split(r"(?m)^# >>> part \d.*$", src); at = sum(len(c.split("\n")) - 1 for c in cut[:int(PART)])
     say(f"part {PART} of {len(cut) - 1}"); exec(compile("\n" * at + cut[int(PART)], __file__, "exec")); finish()
