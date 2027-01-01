@@ -58,7 +58,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             res.flatMap { listOf(if (n.authMode) "--authoritative" else "--resolver", it) } +
             listOf("--domain", n.ns, "--keep-alive-interval", n.keep.coerceIn(100, 65000).toString(), "--congestion-control", n.cc.ifEmpty { "bbr" }) +
             (if (n.gso) listOf("--gso") else listOf())
-        n.type == "vay" || n.fast -> listOf(bin) + transport(res[0], raw) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
+        n.type == "vay" || n.fast -> listOf(bin) + (if (mode == "udp") res.flatMap { listOf("-udp", it) } else transport(res[0], raw)) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
             (if (n.type == "vay") listOf("-record-type", n.rtype) else listOf("-dnstt-compat")) +
             listOf("-max-qname-len", (if (n.qlen > 0) n.qlen else autoLen).toString()) +
             (if (n.rps > 0) listOf("-rps", n.rps.toString()) else listOf()) + (if (mode == "udp") vayTune else listOf())
@@ -67,7 +67,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
     /** Engine lines that say nothing useful. The certificate one: SSH runs inside this tunnel with its
      *  own encryption and a pinned host key, so the outer certificate does not have to be checked. */
-    private fun noise(s: String) = STREAM.containsMatchIn(s) || s.contains("debug", true) || s.contains("certificate pinning is disabled", true) || s.contains("initial_max_streams", true)
+    private fun noise(s: String) = STREAM.containsMatchIn(s) || s.contains("debug", true) || s.contains("is deprecated", true) || s.contains("certificate pinning is disabled", true) || s.contains("initial_max_streams", true)
 
     private fun say(t: String) { if (!quiet) Core.log(t) }
 
@@ -85,7 +85,11 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         say("$nm: the next try uses the DNS resolver $next")
     }
 
+    private val alone get() = turnKey in solo
     companion object {
+        private const val MANY = 4
+        /** Configs whose resolvers did not connect together: the next try takes one alone, the one after that all again. */
+        private val solo = java.util.Collections.synchronizedSet(HashSet<String>())
         /** Which resolver of a config works: kept until the app ends, the config itself is not changed. */
         private val turn = java.util.concurrent.ConcurrentHashMap<String, String>()
         internal fun nextResolver(l: List<String>, used: String) = l[(l.indexOf(used) + 1) % l.size]
@@ -97,15 +101,15 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
 
     override fun start() {
-        try { begin() } catch (e: Exception) { if (!stopped && !AuthFail.isAuth(e.message)) lineDead(); throw e }
+        try { begin(); solo.remove(turnKey) } catch (e: Exception) { if (!stopped && !AuthFail.isAuth(e.message)) { lineDead(); if (!quiet && !solo.remove(turnKey)) solo.add(turnKey) }; throw e }
     }
 
     /**
-     * Which resolvers and which UDP port this start uses. All resolvers of the config that answer carry the tunnel together. First the port
+     * Which resolvers and which UDP port this start uses. VayDNS, the Fast engine and Slipstream use all resolvers of the config that answer together ([MANY] at most), the others the first one. First the port
      * of the last connection; if nobody answers there, a new one; then well known resolvers. If nothing answers at all, the config is tried
      * as it is. With "automatic" query length the longest one that gets through is taken.
      */
-    private fun way(res: List<String>): Pair<List<String>, Int> {
+    private fun way(res: List<String>, many: Boolean): Pair<List<String>, Int> {
         val lens = if (n.type == "slip") listOf(60) else if (n.qlen > 0) listOf(n.qlen) else DnsWay.LENS
         val kept = DnsWay.port(c, tag); var port = kept
         /** The ones of [l] to use, empty = nobody answers. */
@@ -119,6 +123,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             }
             if (lens.size > 1) { autoLen = len; if (len < lens[0]) say("$nm$tag: this network takes DNS names up to $len characters, so shorter queries are used") }
             val good = said.filter { it.second.len == len }.map { it.first }; val bad = l - good.toSet()
+            if (!many) return good.take(1)
             if (bad.isNotEmpty()) say("$nm$tag: no answer from " + bad.joinToString(", ") + ", goes on with " + good.joinToString(", "))
             return good
         }
@@ -144,15 +149,16 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         mode = n.dnsMode   // exactly as set in the config (UDP 53 unless DoT / DoH was chosen)
         var res = raws.mapNotNull { r -> try { resolve(r) } catch (e: Exception) { if (raws.size == 1) throw e; say("$nm$tag: $r: " + (e.message ?: "no address")); null } }.distinct()
         if (res.isEmpty()) throw Exception("No DNS resolver has an address")
+        if (alone && first != null) res = res.take(1)   // together they did not connect: this try with one only
+        res = res.take(MANY)
         var udpPort = 0
-        if (!quiet && (mode == "udp" || n.type == "slip")) { val w = way(res); res = w.first; udpPort = w.second }
+        if (!quiet && (mode == "udp" || n.type == "slip")) { val w = way(res, n.type == "slip" || n.type == "vay" || n.fast); res = w.first; udpPort = w.second }
         if (dead) throw Exception("stopped")
         used = raws[0]
         val local = if (wantPort > 0 && !ssh) wantPort else UdpCustom.freePort()
         say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (n.fast && n.type != "vay") " (fast engine)" else "")
         val pb = ProcessBuilder(cmd(bin.absolutePath, res, raws[0], local)).redirectErrorStream(true)
         if (udpPort > 0) pb.environment()["REX_PORT"] = udpPort.toString()
-        if (n.type != "slip" && mode == "udp" && res.size > 1) pb.environment()["REX_RES"] = res.joinToString(",")
         pb.environment()["SSL_CERT_DIR"] = "/system/etc/security/cacerts"   // DoH / DoT: trust the same certificates as the phone
         // the engines are Go programs and have no DNS of their own on Android: a resolver written as a name gets its address from here
         if (n.type != "slip" && mode != "udp") { val h = (if (raws[0].startsWith("https://")) raws[0].removePrefix("https://").substringBefore('/') else raws[0]).let { if (it.count { c -> c == ':' } == 1) it.substringBefore(':') else it }

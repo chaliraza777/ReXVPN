@@ -1,18 +1,45 @@
-"""The DNS tunnel clients send over one fixed UDP port that the app chooses (REX_PORT): a new connection goes out over the same port as
-the one before. With a new port (or hundreds of them) each time, the port table of a mobile network fills up, and then no DNS tunnel
-connects there until the phone gets a new address (airplane mode). VayDNS and dnstt also take several resolvers at once: rexport.go.
-Usage: dns_port.py vay|dnstt|slip <source dir>"""
-import os, re, sys
+"""DNS tunnels use one fixed UDP port that the app chooses (REX_PORT): a new connection goes out over the same port as the one before.
+With a new port (or hundreds of them) each time, the port table of a mobile network fills up, and then no DNS tunnel connects there
+until the phone gets a new address (airplane mode). VayDNS takes several resolvers: each gets a port of its own, the next ones. Usage: dns_port.py vay|dnstt|slip <source dir>"""
+import re, sys
 kind, d = sys.argv[1:3]
-GO = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "rexport.go")).read()
+GO = '''package main
+
+import (
+	"errors"
+	"net"
+	"os"
+	"strconv"
+)
+
+// rexListen opens the port the app asks for; if it is taken, any other.
+func rexListen() (net.PacketConn, error) {
+	port, _ := strconv.Atoi(os.Getenv("REX_PORT"))
+	c, err := net.ListenUDP("udp", &net.UDPAddr{Port: port})
+	if err != nil && port != 0 {
+		c, err = net.ListenUDP("udp", nil)
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.SetReadBuffer(4 << 20)
+	return rexConn{c}, nil
+}
+
+// rexConn: a query that could not be sent (no signal for a moment) is a lost packet, not the end of the tunnel.
+type rexConn struct{ *net.UDPConn }
+
+func (c rexConn) WriteTo(p []byte, a net.Addr) (int, error) {
+	n, err := c.UDPConn.WriteTo(p, a)
+	if err != nil && !errors.Is(err, net.ErrClosed) {
+		return len(p), nil
+	}
+	return n, err
+}
+'''
 def change(path, pattern, new):
     s = open(path).read(); s, n = re.subn(pattern, lambda m: new, s); assert n == 1, (path, pattern, n); open(path, "w").write(s)
 if kind == "vay":
-    open(d + "/client/rexport.go", "w").write(GO)
-    change(d + "/client/client.go", r'lc := net\.ListenConfig\{Control: r\.DialerControl\}\n\s*conn, err := lc\.ListenPacket\(context\.Background\(\), "udp", ":0"\)', "conn, err := rexListen()")
-    f = d + "/client/client.go"; s = open(f).read(); old = "conn.SetWindowSize(t.effectiveKCPWindowSize(), t.effectiveKCPWindowSize())"
-    assert s.count(old) == 2; open(f, "w").write(s.replace(old, "rexWatch(conn, t.effectiveKCPWindowSize())"))
-elif kind == "vay4":
     change(d + "/client/dial.go", r'return func\(ctx context\.Context\) \(net\.PacketConn, error\) \{\n\t\treturn lc\.ListenPacket\(ctx, "udp", ""\)', """return func(ctx context.Context) (net.PacketConn, error) {
 		if port, _ := strconv.Atoi(os.Getenv("REX_PORT")); port > 0 { // ReX VPN: the same port for every connection, one more for each further resolver
 			for i := range 8 {
@@ -25,7 +52,7 @@ elif kind == "vay4":
     f = d + "/client/dial.go"; s = open(f).read(); add = "".join('\t"%s"\n' % m for m in ("os", "strconv") if '\t"%s"\n' % m not in s)
     open(f, "w").write(s.replace("import (\n", "import (\n" + add, 1))
 elif kind == "dnstt":
-    open(d + "/dnstt-client/rexport.go", "w").write(GO.replace("package client", "package main", 1))
+    open(d + "/dnstt-client/rexport.go", "w").write(GO)
     change(d + "/dnstt-client/main.go", r'net\.(ListenUDP\("udp", nil\)|ListenPacket\("udp", ":?0?"\))', "rexListen()")
 else:
     change(d + "/crates/slipstream-client/src/runtime/setup.rs", r'pub\(crate\) async fn bind_udp_socket\(\) -> Result<TokioUdpSocket, ClientError> \{\n', '''pub(crate) async fn bind_udp_socket() -> Result<TokioUdpSocket, ClientError> {
