@@ -13,15 +13,16 @@ permissions:
 
 jobs:
   phone:
-    name: Android ${{ matrix.api }}
+    name: Android ${{ matrix.api }}, part ${{ matrix.part }}
     runs-on: ubuntu-26.04
-    timeout-minutes: 98
+    timeout-minutes: 60
     # trying things on the test branch: a red step is only read there, it is not a failed build (no mail)
     continue-on-error: ${{ startsWith(github.ref, 'refs/heads/test/') }}
     strategy:
       fail-fast: false
       matrix:
         api: [34, 36]
+        part: [1, 2, 3]   # three phones at the same time, or it takes an hour
     env:
       NDK_VERSION: 30.0.16248370
     steps:
@@ -122,12 +123,13 @@ jobs:
           for i in $(seq 100); do [ "$(timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; pgrep -f qemu > /dev/null || [ $i -lt 5 ] || { cat /tmp/out/emu.log; exit 1; }; sleep 3; done
           sleep 15
       - name: The steps
-        timeout-minutes: 78
+        timeout-minutes: 42
         env:
           API: ${{ matrix.api }}
+          PART: ${{ matrix.part }}
         run: python3 tools/phone/check.py
       - name: Pictures
         if: always() && startsWith(github.ref, 'refs/heads/test/')
         continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4 (pinned)
-        with: { name: "pictures-${{ matrix.api }}", path: /tmp/out/*.png, retention-days: 3 }
+        with: { name: "pictures-${{ matrix.api }}-${{ matrix.part }}", path: /tmp/out/*.png, retention-days: 3 }
