@@ -169,4 +169,22 @@ class Dec31Test {
         assertEquals("TLSv1.3  в этом Android его нет\nTLSv1.2  да", ru.tr("TLSv1.3  this Android does not have it\nTLSv1.2  yes"))
         assertTrue(ru.tr("Good (through the VPN, port 443)").endsWith("(через VPN, порт 443)"))
     }
+
+    private fun line(l: String) = DnsSsh(android.content.ContextWrapper(null), Node.parse(l)!!).cmd("x", listOf("1.1.1.1:53"), "1.1.1.1:53", 5000).joinToString(" ")
+    @Test fun dnsEngineSwitches() {
+        val vay = line("rexdns://vay/u:p@y.a.b?ns=y.a.b&res=1.1.1.1:53&pubkey=ab")
+        for (x in listOf("-idle-timeout 60s", "-keepalive 5s", "-kcp-window-size 128", "-max-qname-len 200")) assertTrue(x, x in vay)
+        val fast = line("rexdns://v2dns/u@v.a.b?ns=v.a.b&res=1.1.1.1:53&pubkey=ab&fe=1")
+        assertTrue("-max-qname-len 200" in fast && "-kcp-window-size 128" in fast && "-dnstt-compat" in fast); assertFalse("-idle-timeout" in fast)
+        val plain = line("rexdns://v2dns/u@v.a.b?ns=v.a.b&res=1.1.1.1:53&pubkey=ab")
+        for (x in listOf("-idle-timeout", "-keepalive", "-kcp-window-size", "-max-qname-len")) assertFalse(x, x in plain)
+        assertFalse(Node().fast); assertTrue(line("rexdns://v2dns/u@v.a.b?ns=v.a.b&res=1.1.1.1:53&pubkey=ab&fe=1&ql=101").contains("-max-qname-len 101"))
+    }
+
+    @Test fun tunnelsComeBack() {
+        assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) })
+        java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { assertFalse(Multi.free(it.localPort)) }
+        assertTrue(Multi.free(UdpCustom.freePort()))
+        assertEquals("b", DnsSsh.nextResolver(listOf("a", "b"), "a")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "b")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "gone"))
+    }
 }

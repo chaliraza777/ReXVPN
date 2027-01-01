@@ -11,6 +11,8 @@ interface Helper {
     val alive: Boolean
     fun start()
     fun stop()
+    /** The line went dead, or nothing answers through it: the next start may take another way. */
+    fun lineDead() { }
     /** Real UDP-support probe (udpgw round-trip) returning the INFO log line, or null
      *  when this helper has no UDP path to probe (caller logs the static line). */
     fun probeUdp(): String? = null
@@ -32,11 +34,13 @@ interface Helper {
 
 /** Parallel DNS tunnels: N engines (resolvers taken in turn), Xray spreads the connections over their ports. */
 class Multi(private val c: android.content.Context, private val n: Node) : Helper {
-    private val list = mutableListOf<DnsSsh>()
+    private val list = java.util.concurrent.CopyOnWriteArrayList<DnsSsh>()
+    @Volatile private var ended = false
+    @Volatile private var lost = false   // a local port could not be had again: only a full restart helps
     private val all = java.util.Collections.synchronizedList(mutableListOf<DnsSsh>())   // every engine started, so stop() can end them even mid-start
     override val port: Int get() = list.firstOrNull()?.port ?: 0
     override val ports: List<Int> get() = list.map { it.port }
-    override val alive: Boolean get() = list.isNotEmpty() && list.all { it.alive }
+    override val alive: Boolean get() = !lost && list.any { it.alive }   // the broken ones come back by themselves, see watch()
 
     override fun start() {
         val rs = n.resList
@@ -55,9 +59,41 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
             throw Exception(errors.firstOrNull { AuthFail.isAuth(it) } ?: "No tunnel started") }
         if (list.size < ts.size) Core.log("Using " + list.size + " of " + ts.size + " tunnels")
         ts.map { it.second }.filter { !it.alive }.forEach { it.stop() }
+        if (list.size > 1) watch()
     }
 
-    override fun stop() { all.toList().forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); list.clear() }
+    /** One broken tunnel must not cut the others: it is started again on its own local port, the one Xray knows. */
+    private fun watch() {
+        for (i in list.indices) Thread {
+            val port = list[i].port; var fails = 0; var at = i
+            while (!ended) {
+                Thread.sleep(1000)
+                if (ended || list.getOrNull(i)?.alive != false) { continue }
+                if (fails == 0) Core.log("Tunnel #" + (i + 1) + " ended, the others go on: it starts again")
+                try { list[i].stop() } catch (e: Exception) { }
+                val until = System.currentTimeMillis() + again(fails)
+                while (!ended && System.currentTimeMillis() < until) Thread.sleep(200)
+                if (ended) break
+                if (!free(port)) { Core.log("Tunnel #" + (i + 1) + ": its local port is taken"); lost = true; break }
+                val rs = n.resList; val h = DnsSsh(c, n, rs[at % rs.size], tag = " #" + (i + 1), wantPort = port); all.add(h)
+                if (ended) { h.stop(); break }
+                try { h.start(); all.remove(list[i]); list[i] = h; fails = 0 }
+                catch (e: Exception) { h.stop(); all.remove(h); fails++; at++; if (!ended) Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed")) }
+            }
+        }.apply { isDaemon = true; name = "tunnel-" + (i + 1) }.start()
+    }
+
+    companion object {
+        /** The pause before the next try: 3, 10, then 30 seconds. */
+        internal fun again(fails: Int) = when (fails) { 0 -> 3_000L; 1 -> 10_000L; else -> 30_000L }
+        /** Can a program listen on this local port again? Connections that just ended may hold it for a moment. */
+        internal fun free(port: Int): Boolean {
+            repeat(10) { try { java.net.ServerSocket().use { s -> s.reuseAddress = true; s.bind(java.net.InetSocketAddress("127.0.0.1", port)) }; return true } catch (e: java.io.IOException) { Thread.sleep(300) } }
+            return false
+        }
+    }
+
+    override fun stop() { ended = true; all.toList().forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); list.clear() }
 }
 
 /**
