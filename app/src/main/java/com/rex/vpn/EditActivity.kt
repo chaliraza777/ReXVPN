@@ -447,6 +447,7 @@ class EditActivity : Base() {
             if (it == "ss" && n.method in setOf("", "auto", "none")) n.method = "2022-blake3-aes-128-gcm"
             if (it == "vmess" && n.method !in setOf("auto", "aes-128-gcm", "chacha20-poly1305", "none")) n.method = "auto"
             if (it == "trojan" && prev != "trojan" && n.sec == "none") n.sec = "tls"
+            if (it == "v2dns" && prev != "v2dns") n.fast = true   // about 3 times faster downloads, with the same server
         }
     }
 
