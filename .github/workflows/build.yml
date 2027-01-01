@@ -82,7 +82,7 @@ jobs:
           export GOPATH=/tmp/gp GOFLAGS=-mod=mod
           # the pinned version, checked by Go's own checksum list; hosts.go gives it the address of a DoH / DoT resolver
           SRC=$(go mod download -json www.bamsoftware.com/git/dnstt.git@v1.20240513.0 | python3 -c 'import sys,json; print(json.load(sys.stdin)["Dir"])')
-          cp -r "$SRC" /tmp/dnstt && chmod -R u+w /tmp/dnstt && cp "$GITHUB_WORKSPACE/tools/hosts.go" /tmp/dnstt/dnstt-client/
+          cp -r "$SRC" /tmp/dnstt && chmod -R u+w /tmp/dnstt && cp "$GITHUB_WORKSPACE/tools/hosts.go" /tmp/dnstt/dnstt-client/ && python3 "$GITHUB_WORKSPACE/tools/dns_port.py" dnstt /tmp/dnstt
           for a in arm64:arm64-v8a; do
             g=${a%%:*}; d=$GITHUB_WORKSPACE/app/src/main/jniLibs/${a#*:}
             mkdir -p $d
@@ -92,7 +92,7 @@ jobs:
           cp "$GITHUB_WORKSPACE/tools/qpin.go" /tmp/vay/vaydns-client/   # reads a Hysteria2 server's certificate fingerprint
           cp "$GITHUB_WORKSPACE/tools/hosts.go" /tmp/vay/vaydns-client/
           sh "$GITHUB_WORKSPACE/tools/vay_window.sh" /tmp/vay
-          python3 "$GITHUB_WORKSPACE/tools/vay_udp.py" /tmp/vay
+          python3 "$GITHUB_WORKSPACE/tools/dns_port.py" vay /tmp/vay
           cd /tmp/vay
           go build -o /tmp/qpin-host ./vaydns-client && { /tmp/qpin-host qpin 127.0.0.1:9 test h3 || true; } | grep -q '^ERR'   # the reader is really in it
           for a in arm64:arm64-v8a; do
@@ -142,6 +142,7 @@ jobs:
           git init -q /tmp/ssr && git -C /tmp/ssr remote add origin https://github.com/Mygod/slipstream-rust
           git -C /tmp/ssr fetch -q --depth 1 origin 7de506b222c83ae97a19a618e33fe26899af1bd5 && git -C /tmp/ssr checkout -q FETCH_HEAD   # pinned commit
           git -C /tmp/ssr submodule update -q --init --recursive --depth 1
+          python3 tools/dns_port.py slip /tmp/ssr
           rustup target add aarch64-linux-android
           cargo install cargo-ndk --version 4.1.2 --locked
           export ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME ANDROID_PLATFORM=26

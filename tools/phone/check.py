@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The steps every ReX VPN build must pass on a real Android (emulator) before it is released. About 4 minutes.
 Each step says PASS or FAIL; one FAIL = no release. The list for people is in docs/RELEASE-STEPS.md."""
-import base64, hashlib, os, re, ssl as _ssl, subprocess, sys, threading, time, urllib.parse
+import base64, hashlib, os, re, socket, ssl as _ssl, subprocess, sys, threading, time, urllib.parse
 
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
@@ -199,8 +199,27 @@ link("v2dns", "v2dn", lambda l: l.replace("&fe=1", "")); ok, why = connect("v2dn
 link("v2dns", "v2dp", lambda l: l.replace("&fe=1", "&fe=1&par=3")); ok, why = connect("v2dp", 30); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'")
 back = logged("tunnel ready", n, 20); s = page(20); a = again(n); step("3 parallel DNS tunnels: one is killed, it comes back alone and the VPN goes on", ok and logged("starts again", n, 1) and back and s is not None and not a, f"{why}, {[l[6:120] for l in LOG[n:]][:6]}"); off()
 link("vay", "vayr", lambda l: l.replace("5301", "5399,10.0.2.2:5301", 1)); n = len(LOG); do("go", id="vayr"); up = logged(": Connected", n, 100); s = page(25) if up else None
-step("the first DNS resolver is dead: the second one is used", up and s is not None and logged("next try uses the DNS resolver", n, 1), f"page after {s} s, {[l[6:120] for l in LOG[n:]][:8]}"); off()
-n = len(LOG); ok, why = connect("vayr", 25); step("and the next connection starts with the one that works", ok and not logged("next try", n, 1), why); off()
+step("the first DNS resolver is dead: the second one is used", up and s is not None and logged("uses the DNS resolver", n, 1), f"page after {s} s, {[l[6:120] for l in LOG[n:]][:8]}"); off()
+n = len(LOG); ok, why = connect("vayr", 25); step("and the next connection starts with the one that works", ok and not logged("no answer from", n, 1), why); off()
+
+# a mobile network has room for a few UDP ports of this phone only: the same port must be used again, or the third connection finds no way out
+def nat(listen, to, room):
+    l = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); l.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20); l.bind(("127.0.0.1", listen)); m = {}
+    def back(s, a):
+        while True:
+            try: l.sendto(s.recv(65536), a)
+            except OSError: time.sleep(0.01)
+    while True:
+        d, a = l.recvfrom(65536)
+        if a not in m:
+            if len(m) >= room: continue
+            m[a] = s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("127.0.0.1", to)); threading.Thread(target=back, args=(s, a), daemon=True).start()
+        try: m[a].send(d)
+        except OSError: pass
+for k, name, p in (("dnstt", "SlowDNS", 5300), ("vay", "VayDNS", 5301), ("v2dns", "V2Ray + DNS", 5302)):
+    threading.Thread(target=nat, args=(p + 200, p, 2), daemon=True).start(); link(k, k + "n", lambda l: l.replace(str(p), str(p + 200))); r = []
+    for i in range(5): r.append(connect(k + "n", 20)); off()
+    step(name + ": connects 5 times in a network with room for 2 ports", all(x[0] for x in r), "; ".join(x[1] for x in r))
 
 connect("dnstt")   # slow on purpose: the download must still run when the app is swiped away
 swipe_away(); a = update_window(); gone = swipe_away(); time.sleep(4); p1 = part(); time.sleep(4); p2 = part()

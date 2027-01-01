@@ -181,6 +181,23 @@ class Dec31Test {
         assertFalse(Node().fast); assertTrue(line("rexdns://v2dns/u@v.a.b?ns=v.a.b&res=1.1.1.1:53&pubkey=ab&fe=1&ql=101").contains("-max-qname-len 101"))
     }
 
+    @Test fun dnsWay() {
+        assertTrue("-udp-shared-socket" in line("rexdns://vay/u:p@y.a.b?ns=y.a.b&res=1.1.1.1:53&pubkey=ab"))
+        assertEquals(listOf("1.1.1.1:53", "9.9.9.9:53"), DnsWay.more(listOf("8.8.8.8:53"))); assertEquals(listOf("9.9.9.9:53"), DnsWay.more(listOf("8.8.8.8", "1.1.1.1:53")))
+        for (x in listOf("45.1.2.3:53", "8.8.8.8:5353", "dns.google:53", "[2001:4860:4860::8888]:53")) assertEquals(x, listOf<String>(), DnsWay.more(listOf(x)))
+        assertEquals(listOf<String>(), DnsWay.more(listOf("8.8.8.8:53", "45.1.2.3:53")))
+        // a server that answers all, only the common name, or nothing; the question leaves over the given port
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        fun server(mode: Int) = java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1")).also { s -> Thread { try { while (true) {
+            val p = java.net.DatagramPacket(ByteArray(600), 600); s.receive(p); seen.add(p.port); val common = String(p.data, 0, p.length, Charsets.ISO_8859_1).contains("google")
+            if (mode == 2 || mode == 1 && common) { p.data[2] = 0x81.toByte(); s.send(p) } } } catch (e: Exception) { } }.apply { isDaemon = true }.start() }
+        val free = java.net.DatagramSocket(0).use { it.localPort }
+        for ((m, want) in listOf(2 to DnsWay.Reply.TUNNEL, 1 to DnsWay.Reply.RESOLVER, 0 to DnsWay.Reply.NONE)) server(m).use { s ->
+            val t = System.currentTimeMillis(); assertEquals(want, DnsWay.probe("127.0.0.1:" + s.localPort, free, "t.a.b", 400)); assertTrue(System.currentTimeMillis() - t < 1500) }
+        assertEquals(setOf(free), seen.toSet())
+        java.net.DatagramSocket(free).use { assertEquals(DnsWay.Reply.NONE, DnsWay.probe("127.0.0.1:9", free, "t.a.b", 200)) }   // the port is taken: not a crash
+    }
+
     @Test fun tunnelsComeBack() {
         assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) })
         java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { assertFalse(Multi.free(it.localPort)) }
