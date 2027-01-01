@@ -15,7 +15,7 @@
 ## 1. Done by GitHub, every time
 
 Every `[beta]` and `[release]` build must pass these on Android 14 and Android 16. One ❌ and the build is **not** published.
-They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-check.yml), [`tools/phone/check.py`](../tools/phone/check.py)).
+Three phones share the steps, so it takes about half an hour. They run next to the APK build ([`phone-check.yml`](../.github/workflows/phone-check.yml), [`tools/phone/check.py`](../tools/phone/check.py)).
 
 | | Step |
 |---|---|

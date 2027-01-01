@@ -859,7 +859,7 @@ class TunService : VpnService() {
             if (o != null && o.alive && !o.connected && ovDownAt > 0 && Core.state == Core.ON &&
                 System.currentTimeMillis() - maxOf(ovDownAt, netAt) > QUIET_MS) goIf(g, Core.CONNECTING, "Reconnecting…")
             if (engineLost || (h != null && !h.alive) || (o != null && !o.alive)) {
-                if (Core.auto(this)) { if (!again("Connection lost, reconnecting…")) return }
+                if (Core.auto(this)) { h?.lineDead(); if (!again("Connection lost, reconnecting…")) return }
                 else { shutdown("Connection lost and auto reconnect is off: disconnected"); return }
                 fails = 0; continue
             }
@@ -876,7 +876,7 @@ class TunService : VpnService() {
                 else {
                     fails++
                     if (fails >= 2 && hasNet && Core.sessRx - rxSeen < 2_000L && alive(g)) noReply(true)
-                    if (deadLine(fails, Core.sessRx - rxSeen) && hasNet && Core.auto(this)) { if (!again("No reply from the server, reconnecting…")) return; fails = 0 }
+                    if (deadLine(fails, Core.sessRx - rxSeen) && hasNet && Core.auto(this)) { h?.lineDead(); if (!again("No reply from the server, reconnecting…")) return; fails = 0 }
                 }
                 rxSeen = Core.sessRx
             }

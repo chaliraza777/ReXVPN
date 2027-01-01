@@ -414,7 +414,7 @@ class SettingsActivity : Base() {
             }
         }
         txt("udp_up", "50", "UDP Custom upload", true, range = 1..10000, sub = "Speed hint for the engine", unit = " Mbps")
-        txt("udp_down", "10", "UDP Custom download", true, range = 1..10000, sub = "HTTP Custom uses 10. Set your real speed (e.g. 100) for faster downloads", unit = " Mbps")
+        txt("udp_down", "20", "UDP Custom download", true, range = 1..10000, sub = "How fast the server may send to you. 20 Mbps = 2.5 MB/s. Set your real speed for faster downloads; higher than your real speed makes the ping jump", unit = " Mbps")
         tog("udp_pmtu", false, "Disable Path MTU discovery", "Only if UDP Custom stalls on some networks: more stable, can be slower")
 
         sec("Xray", "cross", C.accent)

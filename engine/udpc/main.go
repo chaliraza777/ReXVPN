@@ -59,14 +59,14 @@ func main() {
 	if err = json.Unmarshal(b, &c); err != nil {
 		fatal("Failed to parse client configuration:", err)
 	}
-	const idle = 20 * time.Second
+	const idle = 40 * time.Second // a lift, a tunnel, Wi-Fi to mobile data: the same connection goes on (the server allows 60)
 	q := &quic.Config{
 		InitialStreamReceiveWindow:     16 << 20,
 		MaxStreamReceiveWindow:         16 << 20,
 		InitialConnectionReceiveWindow: 40 << 20,
 		MaxConnectionReceiveWindow:     40 << 20,
 		MaxIdleTimeout:                 idle,
-		KeepAlivePeriod:                idle * 2 / 5,
+		KeepAlivePeriod:                10 * time.Second,
 		DisablePathMTUDiscovery:        c.NoMTU,
 		EnableDatagrams:                true,
 	}

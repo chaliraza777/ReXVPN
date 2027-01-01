@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The steps every ReX VPN build must pass on a real Android (emulator) before it is released. About 4 minutes.
 Each step says PASS or FAIL; one FAIL = no release. The list for people is in docs/RELEASE-STEPS.md."""
-import base64, os, re, subprocess, sys, threading, time
+import base64, hashlib, os, re, ssl as _ssl, subprocess, sys, threading, time, urllib.parse
 
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
@@ -115,6 +115,25 @@ connect("v2", 20); time.sleep(3); off(); before = do("list")
 step("the new version installs over the last public one", install("/tmp/new.apk"))
 after = do("list"); step("configs, data used and the chosen config are kept", before == after and all(k + ":" in after for k, _ in KINDS), "" if before == after else f"{before} -> {after}")
 
+COVER = [l.split("|", 1) for l in open("/tmp/srv/cover.txt").read().strip().split("\n")]
+for a, link in COVER: do("add", id=a[:3], b64=base64.b64encode(link.encode()).decode())
+tj = "trojan://trpass@10.0.2.2:443?security=tls&type=tcp&sni=web&allowInsecure=1&proxy=10.0.2.2%3A20447"; PC_ = "CONNECT 127.0.0.1:443 HTTP/1.1[crlf]Host: 127.0.0.1:443[crlf][crlf]"; OWN = "GET /mine HTTP/1.1[crlf]Host: x.com[crlf][crlf]"; CP_ = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"
+for k, l in (("ppx1", tj + "&payload=" + urllib.parse.quote(PC_, safe="")), ("ppx2", tj + "&payload=" + urllib.parse.quote(CP_, safe="")), ("ppx3", tj.replace("proxy=10.0.2.2%3A20447", "proxy=10.0.2.9%3A3128") + "&payload=" + urllib.parse.quote(OWN, safe=""))): do("add", id=k, b64=base64.b64encode((l + "#" + k).encode()).decode())
+
+def finish():
+    step("no crash", not any("FATAL EXCEPTION" in l for l in LOG))
+    say(f"===== {len(DONE) - len(BAD)} of {len(DONE)} steps passed" + (". FAILED: " + "; ".join(BAD) if BAD else ""))
+    f = os.environ.get("GITHUB_STEP_SUMMARY")
+    if f: open(f, "a").write("### Phone check, Android " + os.environ.get("API", "?") + "\n" + "\n".join(("- ❌ " if d in BAD else "- ✅ ") + d for d in DONE) + "\n")
+    sys.stdout.flush(); os._exit(1 if BAD else 0)
+
+# An hour is too long: GitHub gives every part its own phone, all at the same time (PART = 1, 2 or 3; without it everything runs here)
+PART = os.environ.get("PART", "")
+if PART:
+    src = open(__file__, encoding="utf-8").read(); cut = re.split(r"(?m)^# >>> part \d.*$", src); at = sum(len(c.split("\n")) - 1 for c in cut[:int(PART)])
+    say(f"part {PART} of {len(cut) - 1}"); exec(compile("\n" * at + cut[int(PART)], __file__, "exec")); finish()
+
+# >>> part 1
 say("--- 2. every protocol: connect, a page opens, the update check answers")
 for k, name in KINDS:
     n0 = len(LOG); ok, why = connect(k)
@@ -162,6 +181,22 @@ sh("cmd connectivity airplane-mode enable"); time.sleep(12); t = tunnel(); sh("c
 step("airplane mode: the VPN stays on and comes back by itself", t and s is not None, f"after {s:.0f} s" if s is not None else "does not come back")
 n = len(LOG); host("sudo pkill -x sshd-session"); s = page(45); step("the server drops the connection: reconnects by itself", logged("Reconnected", n, 20) and s is not None)
 
+# DNS tunnels and UDP Custom: a moment without signal, a broken tunnel, a blocked resolver
+def link(k, i, change):
+    l = change(open(f"/tmp/srv/{k}.link").read().strip()); do("add", id=i, b64=base64.b64encode(l.encode()).decode())
+def drop(port, s):
+    host(f"sudo iptables -I INPUT -p udp --dport {port} -j DROP"); time.sleep(s); host(f"sudo iptables -D INPUT -p udp --dport {port} -j DROP")
+def again(n): return [l[6:120] for l in LOG[n:] if "econnect" in l or "SSH login OK" in l or "server lost" in l]
+for k, name, port in (("udpc", "UDP Custom", 20011),):
+    ok, why = connect(k); time.sleep(3); n = len(LOG); drop(port, 25); s = page(60); a = again(n); step(name + ": 25 s without signal, the same connection goes on", ok and s is not None and not a, f"{why}, page after {s} s, {a[:3]}"); off()
+ok, why = connect("vay"); time.sleep(3); drop(5301, 25); s = page(30); step("VayDNS with any server: back soon after 25 s without signal", ok and s is not None, f"{why}, page after {s} s"); off()
+link("v2dns", "v2dn", lambda l: l.replace("&fe=1", "")); ok, why = connect("v2dn", 30); step("V2Ray + DNS with the normal engine", ok and any("libdnstt" in l or "tunnel ready" in l for l in LOG), why); off()
+link("v2dns", "v2dp", lambda l: l.replace("&fe=1", "&fe=1&par=3")); ok, why = connect("v2dp", 30); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'")
+back = logged("tunnel ready", n, 20); s = page(20); a = again(n); step("3 parallel DNS tunnels: one is killed, it comes back alone and the VPN goes on", ok and logged("starts again", n, 1) and back and s is not None and not a, f"{why}, {[l[6:120] for l in LOG[n:]][:6]}"); off()
+link("vay", "vayr", lambda l: l.replace("5301", "5399,10.0.2.2:5301", 1)); n = len(LOG); do("go", id="vayr"); up = logged(": Connected", n, 100); s = page(25) if up else None
+step("the first DNS resolver is dead: the second one is used", up and s is not None and logged("next try uses the DNS resolver", n, 1), f"page after {s} s, {[l[6:120] for l in LOG[n:]][:8]}"); off()
+n = len(LOG); ok, why = connect("vayr", 25); step("and the next connection starts with the one that works", ok and not logged("next try", n, 1), why); off()
+
 connect("dnstt")   # slow on purpose: the download must still run when the app is swiped away
 swipe_away(); a = update_window(); gone = swipe_away(); time.sleep(4); p1 = part(); time.sleep(4); p2 = part()
 step("update window: app swiped away, its download ends (the VPN stays on)", bool(a) and gone and tunnel() and p1.get(a) == p2.get(a), f"{a}: {p1.get(a)} -> {p2.get(a)} bytes")
@@ -177,8 +212,6 @@ step("OpenVPN SSL: 80 silent connections of another app at once, the VPN goes on
 # UDP goes through SSH, QUIC (UDP 443) too; only the switch in Settings turns QUIC off, and games go on then
 def quic(): return any("pong" in sh("(echo hi; sleep 1) | timeout 3 nc -4 -u -w 1 44.128.0.7 443", 8) for _ in range(3))
 # VLESS, VMess and Trojan through an HTTP proxy and after a payload; the server is out of reach without them
-COVER = [l.split("|", 1) for l in open("/tmp/srv/cover.txt").read().strip().split("\n")]
-for a, link in COVER: do("add", id=a[:3], b64=base64.b64encode(link.encode()).decode())
 for a, _ in COVER[:-1]:
     ok, why = connect(a[:3]); d, r = data(); u = udp() if a[:3] in ("cv1", "cv4", "cv5", "cv6") else True
     step(a[4:] + ": a page, every byte right" + (", UDP" if a[:3] in ("cv1", "cv4", "cv5", "cv6") else ""), ok and d and u, f"{why}, {r}" + ("" if u else ", no UDP"))
@@ -218,6 +251,7 @@ for i, w in enumerate((0, .1, .2, .3, .4, .5, .6, .8, 1, 1.3, 1.7, 2.2)):
 step("Stop at any moment (connecting, switching): it stays off", not left, "; ".join(left))
 do("go", id="ssh"); time.sleep(3); do("stop"); ok, why = connect("v2"); step("Stop, then Start at once: connects", ok, why)
 
+# >>> part 2
 say("--- 5. off means off")
 r = do("check", 40); off(); time.sleep(2)
 step("stop: the VPN is gone", not tunnel()); r = do("check", 40)
@@ -226,7 +260,6 @@ for _ in range(3):   # GitHub refuses a busy test machine for a moment (HTTP 429
     say("        " + " ".join(l[6:200] for l in LOG[-12:] if "Update check" in l)); time.sleep(30); r = do("check", 40)
 step("update check with the VPN off", r.startswith("ok"), r)
 # Every payload type of OpenVPN, as the app has them, in WebSocket + SSL
-import urllib.parse
 H_ = "[crlf]Host: [host][crlf]Upgrade: websocket[crlf]"; G_ = "GET /ovpn HTTP/1.1" + H_; U_ = "Connection: Upgrade[crlf]"
 for name, p in (("Simple", G_ + "[crlf]"), ("Connection upgrade", G_ + U_ + "[crlf]"), ("Browser", G_ + U_ + "User-Agent: [ua][crlf][crlf]"),
                 ("Full WebSocket", G_ + U_ + "Sec-WebSocket-Version: 13[crlf]Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==[crlf][crlf]"), ("Full address", "GET ws://[host]/ovpn HTTP/1.1" + H_ + U_ + "[crlf]")):
@@ -334,7 +367,6 @@ x = paygen("sshws", "CDN"); step("Payload generator: the CDN payload works", "It
 x = paygen("sshws", "CDN", "2 requests"); step("Payload generator: the CDN payload with 2 requests works", "It works" in x and "cdn-cgi/trace" in x, x[-600:])
 ok = usein(); time.sleep(3); x = screen(); step("Payload generator: puts it into the config's form", ok and "Edit config" in x and "Sec-WebSocket-Key" in x and "CDN, 2 requests" in x, f"{ok} " + re.sub(r"<[^>]*?text=\"([^\"]*)\"[^>]*>", r"\1 | ", x)[-500:]); sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2)
 # The panel took inbounds away: one tap on Update takes the new list, the chosen config stays chosen
-import hashlib, ssl as _ssl
 def sublist(n):
     good = open("/tmp/srv/v2.link").read().strip().split("#")[0]
     l = [f"vless://11111111-2222-3333-4444-{i:012d}@10.9.0.{i}:443?encryption=none&security=none&type=tcp#Sub{i}" for i in range(1, n + 1)]
@@ -353,8 +385,6 @@ sublist(0); ok = subpage() and tapd("Update"); time.sleep(4); b = subs(); step("
 sublist(1); ok = subpage() and tap("Update all", 5); time.sleep(5); b = subs(); step("Subscription: Update all takes the new list too", ok and b[0] == 1, f"{ok} {b[0]}")
 off()
 # The panel's own HTTP proxy: only 127.0.0.1:443
-tj = "trojan://trpass@10.0.2.2:443?security=tls&type=tcp&sni=web&allowInsecure=1&proxy=10.0.2.2%3A20447"; PC_ = "CONNECT 127.0.0.1:443 HTTP/1.1[crlf]Host: 127.0.0.1:443[crlf][crlf]"; OWN = "GET /mine HTTP/1.1[crlf]Host: x.com[crlf][crlf]"; CP_ = "CONNECT [host_port] HTTP/1.1[crlf]Host: [host_port][crlf][crlf]"
-for k, l in (("ppx1", tj + "&payload=" + urllib.parse.quote(PC_, safe="")), ("ppx2", tj + "&payload=" + urllib.parse.quote(CP_, safe="")), ("ppx3", tj.replace("proxy=10.0.2.2%3A20447", "proxy=10.0.2.9%3A3128") + "&payload=" + urllib.parse.quote(OWN, safe=""))): do("add", id=k, b64=base64.b64encode((l + "#" + k).encode()).decode())
 c, why = connect("ppx1"); step("Trojan TLS through the panel's own proxy with its CONNECT type", c, why); off()
 x = paygen("ppx1"); step("Payload generator: the panel's own proxy is seen by its address and works", "It works" in x and "CONNECT 127.0.0.1:443" in x and "port 3128" in x, x[-700:])
 do("edit", id="ppx1"); time.sleep(3); x = screen(); shot("panel-form"); step("Panel proxy: the form shows its type and the note", "CONNECT (ReXUI panel proxy)" in x and "port 3128" in x and "OpenVPN must be on" in x)
@@ -411,6 +441,7 @@ step("Own tab: hold and let go shows its menu, its configs can move to Default",
 sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(2); ok = tapd("Menu"); x = screen()
 for _ in range(3): sh("input swipe 300 1500 300 500 300")
 time.sleep(1); y = screen(); shot("side-end"); step("Side bar: the support group is there, no line under the list", ok and "Support group" in y and "own servers only" not in x + y); sh("input keyevent 4"); sh("am force-stop com.rex.vpn"); do("list")
+# >>> part 3
 # Side bar -> Network test, on the real network (the VPN is off, then on)
 def nettest(tool, wait=60, **boxes):
     """Open the page, choose the tool, fill the boxes, start; gives back the screen when it is done."""
@@ -496,8 +527,4 @@ for lang, (off_, subs_) in WORD.items():
     do("edit"); time.sleep(3); shot(f"lang-{lang}-form"); x = texts(screen()); sh("input keyevent 4"); time.sleep(1); step(f"Language {lang}: the form", not {"Address", "Port", "Password", "Security", "Save"} & set(x), str(x)[:300])
 do("set", k="lang", v="ar"); do("go", id="ssh"); time.sleep(8); x = see("lang-ar-on"); step("Language ar: connected, in words of the language", "متصل" in x and do("state").startswith("on"), " | ".join(texts(x))[:300]); off()
 do("set", k="lang", v=""); sh("am force-stop com.rex.vpn")
-step("no crash", not any("FATAL EXCEPTION" in l for l in LOG))
-say(f"===== {len(DONE) - len(BAD)} of {len(DONE)} steps passed" + (". FAILED: " + "; ".join(BAD) if BAD else ""))
-f = os.environ.get("GITHUB_STEP_SUMMARY")
-if f: open(f, "a").write("### Phone check, Android " + os.environ.get("API", "?") + "\n" + "\n".join(("- ❌ " if d in BAD else "- ✅ ") + d for d in DONE) + "\n")
-sys.stdout.flush(); os._exit(1 if BAD else 0)
+finish()

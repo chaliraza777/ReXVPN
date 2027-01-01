@@ -376,7 +376,7 @@ object Core {
         o.put("log", JSONObject().put("loglevel", Store.str(c, "loglevel", "warning")))
         o.put("stats", JSONObject())
         o.put("policy", JSONObject()
-            .put("levels", JSONObject().put("8", JSONObject().put("handshake", 4).put("connIdle", 300).put("uplinkOnly", 1).put("downlinkOnly", 1)))
+            .put("levels", JSONObject().put("8", JSONObject().put("handshake", 4).put("connIdle", 600).put("uplinkOnly", 1).put("downlinkOnly", 1)))
             .put("system", JSONObject().put("statsOutboundUplink", true).put("statsOutboundDownlink", true)))
         val sniff = sniffing(Store.flag(c, "sniff", true))
         val ins = JSONArray()

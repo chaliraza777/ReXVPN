@@ -27,7 +27,7 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
         val ip = InetAddress.getByName(n.addr).hostAddress ?: throw Exception("Could not find " + n.addr)
         port = freePort()
         val up = Store.str(c, "udp_up", "50").toIntOrNull() ?: 50
-        val down = Store.str(c, "udp_down", "10").toIntOrNull() ?: 10
+        val down = Store.str(c, "udp_down", "20").toIntOrNull() ?: 20
         val cfg = configJson(n, ip, port, up, down, Store.flag(c, "udp_pmtu", false))
         // own file per engine: with one shared file, "Ping all" over several UDP Custom configs mixed them up
         val f = File(c.filesDir, "hy1-$port.json").also { cfgFile = it }

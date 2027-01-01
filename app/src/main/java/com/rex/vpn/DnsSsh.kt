@@ -10,7 +10,7 @@ import java.net.InetAddress
  * SSH over a DNS tunnel: the tunnel client (dnstt, VayDNS or Slipstream, run as a small program) gives a local TCP port
  * that reaches the server's SSH; we log in over it and give Xray a local SOCKS5 port (TCP; DNS goes over TCP).
  */
-class DnsSsh(private val c: Context, private val n: Node, private val resOne: String? = null, private val quiet: Boolean = false, private val tag: String = "") : Helper {
+class DnsSsh(private val c: Context, private val n: Node, private val resOne: String? = null, private val quiet: Boolean = false, private val tag: String = "", private val wantPort: Int = 0) : Helper {
     private val nm = Node.TUNNELS[n.type] ?: n.type
     private val ssh = n.type != "v2dns"   // V2Ray + DNS: Xray talks VLESS straight into the tunnel
     private var proc: Process? = null
@@ -50,14 +50,18 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
     /** VayDNS tuning for slow, far resolvers: longer per-query wait, more workers, bigger queues (fewer drops = faster). */
     private val vayTune = listOf("-udp-timeout", "1500ms", "-udp-workers", "200", "-queue-size", "1024")
 
-    private fun cmd(bin: String, res: List<String>, raw: String, local: Int): List<String> = when {
+    /** At most this many packets wait in line: with the engine's 512 an upload pushed the ping to seconds. */
+    private val window = listOf("-kcp-window-size", "128")
+    // VayDNS keeps its own 10 s without signal: with 60 s the line stayed dead for up to a minute after the signal was back, with 10 s it is there again in 1 to 2
+
+    internal fun cmd(bin: String, res: List<String>, raw: String, local: Int): List<String> = when {
         n.type == "slip" -> listOf(bin, "--tcp-listen-port", local.toString(), "--tcp-listen-host", "127.0.0.1") +
             res.flatMap { listOf(if (n.authMode) "--authoritative" else "--resolver", it) } +
             listOf("--domain", n.ns, "--keep-alive-interval", n.keep.coerceIn(100, 65000).toString(), "--congestion-control", n.cc.ifEmpty { "bbr" }) +
             (if (n.gso) listOf("--gso") else listOf())
         n.type == "vay" || n.fast -> listOf(bin) + transport(res[0], raw) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
             (if (n.type == "vay") listOf("-record-type", n.rtype) else listOf("-dnstt-compat")) +
-            (if (n.qlen > 0 || n.type == "vay") listOf("-max-qname-len", (if (n.qlen > 0) n.qlen else Node.DEFAULT_QLEN).toString()) else listOf()) +
+            listOf("-max-qname-len", (if (n.qlen > 0) n.qlen else Node.DEFAULT_QLEN).toString()) + window +
             (if (n.rps > 0) listOf("-rps", n.rps.toString()) else listOf()) + (if (mode == "udp") vayTune else listOf())
         else -> listOf(bin) + transport(res[0], raw) + (if (mode != "udp") listOf("-utls", "Chrome") else listOf()) + listOf("-pubkey", n.pbk, n.ns, "127.0.0.1:$local")
     }
@@ -68,7 +72,24 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
     private fun say(t: String) { if (!quiet) Core.log(t) }
 
+    /** Only one resolver is used at a time here (Slipstream takes all, parallel tunnels share them out). */
+    private val single = n.type != "slip" && resOne == null
+    private var used = ""
+    private val turnKey = n.type + "|" + n.ns + "|" + n.res
+
+    /** This resolver did not work, or the line over it died: the next start takes the next one of the list. */
+    override fun lineDead() {
+        val l = n.resList
+        if (quiet || !single || l.size < 2 || used.isEmpty()) return
+        val next = nextResolver(l, used)
+        turn[turnKey] = next; used = ""
+        say("$nm: the next try uses the DNS resolver $next")
+    }
+
     companion object {
+        /** Which resolver of a config works: kept until the app ends, the config itself is not changed. */
+        private val turn = java.util.concurrent.ConcurrentHashMap<String, String>()
+        internal fun nextResolver(l: List<String>, used: String) = l[(l.indexOf(used) + 1) % l.size]
         /** One line for every website connection that opens, ends or is cut by its app: normal, and it fills the log. */
         internal val STREAM = Regex("""\b(begin|end) stream [0-9a-f]+:\d+|\bstream [0-9a-f]+:\d+ (copy|handle)""")
     }
@@ -77,14 +98,19 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
 
     override fun start() {
+        try { begin() } catch (e: Exception) { if (!stopped && !AuthFail.isAuth(e.message)) lineDead(); throw e }
+    }
+
+    private fun begin() {
         val lib = when { n.type == "slip" -> "libslipstream.so"; n.type == "vay" || n.fast -> "libvaydns.so"; else -> "libdnstt.so" }
         val bin = File(c.applicationInfo.nativeLibraryDir, lib)
         if (!bin.exists()) throw Exception(nm + " engine is missing in this build")
         if (n.type != "slip" && n.pbk.isEmpty()) throw Exception("The public key is missing")
-        val raws = if (n.type == "slip") n.resList else listOf(resOne ?: n.resList[0])
+        val raws = if (n.type == "slip") n.resList else listOf(resOne ?: turn[turnKey]?.takeIf { it in n.resList } ?: n.resList[0])
+        used = raws[0]
         val res = raws.map { resolve(it) }
         mode = n.dnsMode   // exactly as set in the config (UDP 53 unless DoT / DoH was chosen)
-        val local = UdpCustom.freePort()
+        val local = if (wantPort > 0 && !ssh) wantPort else UdpCustom.freePort()
         say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (n.fast && n.type != "vay") " (fast engine)" else "")
         val pb = ProcessBuilder(cmd(bin.absolutePath, res, raws[0], local)).redirectErrorStream(true)
         pb.environment()["SSL_CERT_DIR"] = "/system/etc/security/cacerts"   // DoH / DoT: trust the same certificates as the phone
@@ -97,8 +123,8 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         Thread { try { p.inputStream.bufferedReader().forEachLine { l -> val s = Core.plain(l).trim(); if (s.isNotEmpty() && !noise(s)) say(nm + tag + ": " + s.take(160)) } } catch (e: Exception) { } }.start()
         val t0 = System.currentTimeMillis()
         while (!UdpCustom.open(local)) {
-            if (!p.isAlive) { stop(); throw Exception(nm + " stopped") }
-            if (System.currentTimeMillis() - t0 > 10000) { stop(); throw Exception(nm + " did not start") }
+            if (!p.isAlive) { end(); throw Exception(nm + " stopped") }
+            if (System.currentTimeMillis() - t0 > 10000) { end(); throw Exception(nm + " did not start") }
             Thread.sleep(200)
         }
         if (!ssh) {   // V2Ray + DNS: Xray connects VLESS to this port itself
@@ -113,7 +139,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
     private fun startSsh(local: Int) {
         if (dead) throw Exception("stopped")
         val user = n.id.substringBefore(':'); val pw = n.id.substringAfter(':', "")
-        if (user.isEmpty() || pw.isEmpty()) { stop(); throw Exception("SSH username:password is missing") }
+        if (user.isEmpty() || pw.isEmpty()) { end(); throw Exception("SSH username:password is missing") }
         val jsch = JSch()
         jsch.hostKeyRepository = PinningHostKeyRepository(c, n.ns + ":" + user, n.hostKey, quiet)
         val ses = jsch.getSession(user, "127.0.0.1", local)
@@ -129,18 +155,21 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         ses.setServerAliveInterval(30000)   // battery: fewer radio wake-ups, still well inside NAT timeouts
         ses.setServerAliveCountMax(3)
         session = ses   // before connect, so stop() can interrupt a login still in progress
-        try { ses.connect(45000) } catch (e: Exception) { session = null; stop()
+        try { ses.connect(45000) } catch (e: Exception) { session = null; end()
             throw Exception(AuthFail.clearOrNull("SSH over " + nm, e.message) ?: ("SSH login over " + nm + ": " + (e.message ?: "failed"))) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         say("SSH login OK$tag · $user (" + nm + ")")
-        val ss = SshSocks({ session })
+        val ss = SshSocks({ session }, wantPort = wantPort)
         ss.start()
         socks = ss
         port = ss.port
         running = true
     }
 
-    override fun stop() {
+    @Volatile private var stopped = false
+    override fun stop() { stopped = true; end() }
+
+    private fun end() {
         dead = true
         running = false
         try { socks?.stop() } catch (e: Exception) { }

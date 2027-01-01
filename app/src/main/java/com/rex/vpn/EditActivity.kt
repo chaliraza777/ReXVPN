@@ -447,7 +447,6 @@ class EditActivity : Base() {
             if (it == "ss" && n.method in setOf("", "auto", "none")) n.method = "2022-blake3-aes-128-gcm"
             if (it == "vmess" && n.method !in setOf("auto", "aes-128-gcm", "chacha20-poly1305", "none")) n.method = "auto"
             if (it == "trojan" && prev != "trojan" && n.sec == "none") n.sec = "tls"
-            if (it == "v2dns" && prev != "v2dns") n.fast = true   // about 3 times faster downloads, with the same server
         }
     }
 
@@ -669,7 +668,7 @@ class EditActivity : Base() {
             }
             if (n.type == "dnstt" || n.type == "v2dns") {
                 toggle("Fast engine", "Often much faster, works with the same server. If it does not connect, turn it off.", n.fast) { n.fast = it; draw() }
-                if (n.fast) choice("Query length", listOf("0" to "Default (101)", "60" to "60 · strict networks", "101" to "101 · balanced", "150" to "150", "200" to "200", "253" to "253 · maximum"), n.qlen.toString()) { n.qlen = it.toInt() }
+                if (n.fast) choice("Query length", listOf("0" to "Default (200)", "60" to "60 · strict networks", "101" to "101 · balanced", "150" to "150", "200" to "200", "253" to "253 · maximum"), n.qlen.toString()) { n.qlen = it.toInt() }
             }
             when (n.type) {
                 "vay" -> {
