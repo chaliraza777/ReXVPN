@@ -1,5 +1,6 @@
 # ReX VPN v1.0.38
 
+- **DNS tunnels stay usable on mobile data and Wi-Fi**: VayDNS and the Fast engine opened a new port for every DNS query, until the network or the router had none left and no DNS tunnel connected any more. Now they use the same few ports
 - **UDP Custom** lives through a moment without signal (a lift, a tunnel, Wi-Fi to mobile data): the same connection goes on
 - **Lower ping during an upload** through VayDNS and the Fast engine
 - **Parallel DNS tunnels**: when one of them breaks, the others go on and it comes back by itself, without a reconnect
