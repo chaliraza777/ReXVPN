@@ -52,8 +52,9 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
 
     /** At most this many packets wait in line: with the engine's 512 an upload pushed the ping to seconds. */
     private val window = listOf("-kcp-window-size", "128")
-    /** VayDNS gives up after 10 s without signal on its own; the dnstt-compatible mode waits 2 minutes already. */
-    private val patient = listOf("-idle-timeout", "60s", "-keepalive", "5s")
+    /** VayDNS gives up after 10 s without signal. Longer only when the link says that the server waits too: with a server that
+     *  closes after 10 s the phone would hold a dead line for a minute (measured: 54 s without internet, in place of 2 to 9). */
+    private val patient = if (n.idle > 0) listOf("-idle-timeout", n.idle.toString() + "s", "-keepalive", "5s") else listOf()
 
     internal fun cmd(bin: String, res: List<String>, raw: String, local: Int): List<String> = when {
         n.type == "slip" -> listOf(bin, "--tcp-listen-port", local.toString(), "--tcp-listen-host", "127.0.0.1") +

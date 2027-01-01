@@ -1,6 +1,6 @@
 # ReX VPN v1.0.38
 
-- **VayDNS and UDP Custom** live through a moment without signal (a lift, a tunnel, Wi-Fi to mobile data): the same connection goes on
+- **UDP Custom** lives through a moment without signal (a lift, a tunnel, Wi-Fi to mobile data): the same connection goes on. VayDNS does it too when the server supports it
 - **Lower ping during an upload** through VayDNS and the Fast engine
 - **Parallel DNS tunnels**: when one of them breaks, the others go on and it comes back by itself, without a reconnect
 - **DNS resolvers**: when the first one is blocked or stops answering, the next one of your list is used

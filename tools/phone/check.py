@@ -187,8 +187,10 @@ def link(k, i, change):
 def drop(port, s):
     host(f"sudo iptables -I INPUT -p udp --dport {port} -j DROP"); time.sleep(s); host(f"sudo iptables -D INPUT -p udp --dport {port} -j DROP")
 def again(n): return [l[6:120] for l in LOG[n:] if "econnect" in l or "SSH login OK" in l or "server lost" in l]
-for k, name, port in (("vay", "VayDNS", 5301), ("udpc", "UDP Custom", 20011)):
-    ok, why = connect(k); time.sleep(3); n = len(LOG); drop(port, 25); s = page(25); a = again(n); step(name + ": 25 s without signal, the same connection goes on", ok and s is not None and not a, f"{why}, page after {s} s, {a[:3]}"); off()
+link("vay", "vay60", lambda l: l.replace("5301", "5303").replace("#", "&idle=60#", 1))
+for k, name, port in (("vay60", "VayDNS, the server waits 60 s", 5303), ("udpc", "UDP Custom", 20011)):
+    ok, why = connect(k); time.sleep(3); n = len(LOG); drop(port, 25); s = page(60); a = again(n); step(name + ": 25 s without signal, the same connection goes on", ok and s is not None and not a, f"{why}, page after {s} s, {a[:3]}"); off()
+ok, why = connect("vay"); time.sleep(3); drop(5301, 25); s = page(30); step("VayDNS with any server: back soon after 25 s without signal", ok and s is not None, f"{why}, page after {s} s"); off()
 link("v2dns", "v2dn", lambda l: l.replace("&fe=1", "")); ok, why = connect("v2dn", 30); step("V2Ray + DNS with the normal engine", ok and any("libdnstt" in l or "tunnel ready" in l for l in LOG), why); off()
 link("v2dns", "v2dp", lambda l: l.replace("&fe=1", "&fe=1&par=3")); ok, why = connect("v2dp", 30); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'")
 back = logged("tunnel ready", n, 20); s = page(20); a = again(n); step("3 parallel DNS tunnels: one is killed, it comes back alone and the VPN goes on", ok and logged("starts again", n, 1) and back and s is not None and not a, f"{why}, {[l[6:120] for l in LOG[n:]][:6]}"); off()
