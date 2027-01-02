@@ -275,7 +275,7 @@ class Node {
     private fun hostPart() = if (addr.contains(':') && !addr.startsWith("[")) "[$addr]" else addr
 
     /** The link for somebody else. Parallel tunnels of UDP Custom stay here: an app before 1.0.38 would take "?par=" for a part of the password. */
-    fun linkToShare(): String = if (type != "udp" || par == 1) toLink() else { val was = par; par = 1; try { toLink() } finally { par = was } }
+    fun linkToShare(): String = toLink().let { if (type == "udp") it.replaceFirst("?par=$par#", "#") else it }
 
     /** Xray outbound (tag "proxy"). localPort > 0: a local helper (SSH over a DNS tunnel, UDP Custom) gives SOCKS there. */
     fun outbound(mux: Boolean, fragment: Boolean, localPort: Int = 0): JSONObject {

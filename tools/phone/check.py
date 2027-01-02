@@ -270,10 +270,11 @@ for _ in range(3):
     host(f"adb shell su 0 kill -9 {v}"); old.discard(v); time.sleep(7); now = set(sh("su 0 pidof libhy1.so").split()); v = next(iter(now - old), "1"); old = now
 ok = logged("is cut again and again", n, 5); time.sleep(8); now = len(sh("su 0 pidof libhy1.so").split()); s = page(20)
 step("a tunnel that the server cuts three times stays off, the others go on", ok and now == 4 and s is not None and not again(n), f"{now} tunnels, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:6]}"); off()
-# the second of two DNS resolvers is dead: connected at once through the first one, the other tunnel joins later through it too
-link("dnstt", "dnsttd", lambda l: l.replace("5300", "5300%2C10.0.2.2%3A5399", 1).replace("#", "&par=2#")); n = len(LOG); t = time.time(); ok, why = connect("dnsttd", 15); up = [l[6:14] for l in LOG[n:] if "TEST go" in l or ": Connected" in l]
-late = logged("SSH login OK #2", n, 130); s = page(20)
-step("2 parallel tunnels, the resolver of one is dead: no waiting for it, and it joins later", ok and late and s is not None, f"{why}, go and connected {up}, joined {late} after {time.time() - t:.0f} s, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:5]}"); off()
+# the second of two DNS resolvers is dead: connected at once through the first one, the other tunnel joins soon through it too, and no website waits for it
+for k, name, p, up in (("dnstt", "SlowDNS", "5300", "SSH login OK #2"), ("v2dns", "V2Ray + DNS", "5302", "#2 tunnel ready")):
+    link(k, k + "d", lambda l: l.replace(p, p + "%2C10.0.2.2%3A5399", 1).replace("#", "&par=2#")); n = len(LOG); ok, why = connect(k + "d", 15); t = time.time()
+    got = [page(5) for _ in range(12)]; late = logged(up, n, 60); t = time.time() - t; s = page(20)
+    step(name + ": 2 parallel tunnels, the resolver of one is dead: no waiting for it, and it joins soon", ok and late and t < 45 and None not in got and s is not None, f"{why}, joined {late} after {t:.0f} s, 12 pages: {max(x or 99 for x in got):.1f} s at most, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:5]}"); off()
 # a UDP Custom server that allows fewer logins later on: the refused tunnels stay off, websites open all the time
 import http.server   # only here
 ALLOW = [99]
@@ -289,6 +290,8 @@ link("udpc", "udpc5l", lambda l: l.replace("20011", "20013").replace("#", "?par=
 while time.time() - t < 110 and sum("stays off" in l for l in LOG[n:]) < 3: bad += page(20) is None; time.sleep(1)
 now = len(sh("su 0 pidof libhy1.so").split()); s = page(20)
 step("UDP Custom, 5 tunnels and the server allows 2 later on: the others stay off, websites go on", ok and had == 5 and now == 2 and first is not None and bad <= 1 and s is not None, f"{why}, {had} then {now} tunnels, first page after {first} s, {bad} pages did not open, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:9]}"); off()
+ALLOW[0] = 2; n = len(LOG); ok, why = connect("udpc5l", 20); x = [l[32:150] for l in LOG[n:] if "unnel" in l]
+step("UDP Custom, 5 tunnels and the server allows 2 from the start: not a word about a wrong password", ok and any("one more login" in l for l in x) and not any("wrong username" in l for l in LOG[n:]), f"{why}, {x}"); off()
 # OpenVPN: addresses that the file keeps out of the VPN
 cf = open("/tmp/srv/c.ovpn").read() + "\nroute 44.128.9.0 255.255.255.0 net_gateway\n"
 do("add", id="ovgw", b64=base64.b64encode(("ovpn://" + base64.urlsafe_b64encode(cf.encode()).decode().rstrip("=") + "#GW").encode()).decode()); ok, why = connect("ovgw", 20); r = {x: sh(f"ip route get {x} uid 2000") for x in ("44.128.9.5", "44.128.8.255", "44.128.10.1", "9.9.9.9")}

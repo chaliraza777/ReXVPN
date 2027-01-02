@@ -10,7 +10,7 @@ import java.net.InetAddress
  * SSH over a DNS tunnel: the tunnel client (dnstt, VayDNS or Slipstream, run as a small program) gives a local TCP port
  * that reaches the server's SSH; we log in over it and give Xray a local SOCKS5 port (TCP; DNS goes over TCP).
  */
-class DnsSsh(private val c: Context, private val n: Node, private val resOne: String? = null, private val quiet: Boolean = false, private val tag: String = "") : Helper {
+class DnsSsh(private val c: Context, private val n: Node, private val resOne: String? = null, private val quiet: Boolean = false, private val tag: String = "", private val others: () -> Boolean = { false }) : Helper {
     private val nm = Node.TUNNELS[n.type] ?: n.type
     private val ssh = n.type != "v2dns"   // V2Ray + DNS: Xray talks VLESS straight into the tunnel
     private var proc: Process? = null
@@ -19,6 +19,9 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
     @Volatile private var running = false
     /** When the engine last said that good DNS answers come in (tools/dns_port.py), 0 = it never did (DoH and DoT do not say it). */
     @Volatile var heardAt = 0L
+        private set
+    /** A resolver gave an answer for the tunnel's own domain before this start. */
+    @Volatile var answered = false
         private set
     @Volatile private var dead = false   // stop() was called: a start still in progress must not leave anything running
     override var port = 0
@@ -143,15 +146,16 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             return good
         }
         fun take(l: List<String>): Pair<List<String>, Int> { if (port != kept && !quiet) DnsWay.keep(c, tag, port); return l to port }
-        test(res).let { if (it.isNotEmpty()) return take(it) }
+        test(res).let { if (it.isNotEmpty()) { answered = true; return take(it) } }
         if (dead) return res to port
         if (deaf.isEmpty() && !quiet) {
             port = DnsWay.newPort()
-            test(res).let { if (it.isNotEmpty()) { say("$nm$tag: the old port got no answer, a new one is used"); return take(it) } }
+            test(res).let { if (it.isNotEmpty()) { say("$nm$tag: the old port got no answer, a new one is used"); answered = true; return take(it) } }
             if (deaf.isEmpty()) say("$nm$tag: no answer from " + res.joinToString(", ") + " in this network")
         }
         val more = DnsWay.more(if (resOne == null) n.resList else listOf(resOne))
-        if (more.isNotEmpty() && !dead) test(more).let { if (it.isNotEmpty()) { say("$nm$tag: uses " + it.joinToString(", ")); return take(it) } }
+        if (more.isNotEmpty() && !dead) test(more).let { if (it.isNotEmpty()) { say("$nm$tag: uses " + it.joinToString(", ")); answered = true; return take(it) } }
+        if (others()) throw Exception("no answer from its DNS resolver")
         return take(deaf.ifEmpty { res })
     }
     private var marked = false   // this engine uses the conversation numbers of [PhoneId]

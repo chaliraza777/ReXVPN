@@ -341,6 +341,11 @@ class Dec31Test {
         for (base in listOf(listOf("0.0.0.0" to 0), listOf("0.0.0.0" to 1, "128.0.0.0" to 1))) { val w = Ovpn.without(base, listOf("192.168.5.0" to 24, "9.9.9.9" to 32))
             for (ip in listOf("192.168.5.0", "192.168.5.255", "9.9.9.9")) assertEquals(ip, 0, hit(w, ip))
             for (ip in listOf("192.168.4.255", "192.168.6.0", "9.9.9.8", "9.9.9.10", "0.0.0.1", "255.255.255.254", "10.0.0.1", "127.0.0.1", "128.0.0.1")) assertEquals(ip, 1, hit(w, ip)) }
+        val some = (0 until 200).map { "9.$it.0.0" to 24 }; val all = listOf("0.0.0.0" to 0)
+        assertEquals(1, Ovpn.around(all, listOf("128.0.0.0" to 1)).size); assertEquals(0, hit(Ovpn.around(all, some), "9.77.0.5")); assertEquals(1, hit(Ovpn.around(all, some), "9.77.1.5"))
+        assertEquals(all, Ovpn.around(all, (0 until 5000).map { "9.${it / 256}.${it % 256}.0" to 24 })); assertEquals(all, Ovpn.around(all, listOf("0.0.0.0" to 1, "128.0.0.0" to 1)))   // too many, and nothing left
+        fun much(vararg r: Pair<String, Int>) = Ovpn.muchBeside(Ovpn.Spec().also { it.beside.addAll(r) })
+        assertTrue(much("0.0.0.0" to 1)); assertTrue(much("9.0.0.0" to 8)); assertFalse(much("192.168.0.0" to 16, "10.0.0.0" to 8, "172.16.0.0" to 12)); assertFalse(much("8.8.8.8" to 32)); assertFalse(much())
         assertEquals(listOf("10.0.0.0" to 8), Ovpn.without(listOf("10.0.0.0" to 8, "9.9.9.9" to 32), listOf("9.9.9.0" to 24)))
     }
 }

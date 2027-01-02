@@ -72,27 +72,32 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         @Volatile var h: Helper = make(i, i)
         /** Why its first start failed. */
         @Volatile var error: String? = null
-        val first = Thread({ try { h.start() } catch (e: Exception) { (e.message ?: "failed").let { error = it; failed(i, it) } } }, "tunnel-" + (i + 1))
+        val first = Thread({ try { h.start() } catch (e: Exception) { failed(i, e.message ?: "failed"); error = e.message ?: "failed" } }, "tunnel-" + (i + 1))
         val stand = StandIn { (h.takeIf { it.alive } ?: slots.map { it.h }.filter { it.alive }.randomOrNull())?.port ?: 0 }
     }
-    @Volatile private var slots = listOf<Slot>()
+    @Volatile private var slots = listOf<Slot>()     // the ones that Xray knows
+    @Volatile private var started = false
     @Volatile private var ended = false
     private val all = java.util.Collections.synchronizedList(mutableListOf<Helper>())   // every engine started, so stop() can end them even mid-start
-    private val told = java.util.Collections.synchronizedSet(HashSet<String>())
     override val port: Int get() = slots.firstOrNull()?.stand?.port ?: 0
     override val ports: List<Int> get() = slots.map { it.stand.port }
     override val alive: Boolean get() = slots.any { it.h.alive }   // the broken ones come back by themselves, see watch()
 
     /** Tunnel [i]. The DNS resolvers are taken in turn ([at]); Slipstream uses all of them itself in every tunnel (multipath). */
     private fun make(i: Int, at: Int): Helper = (" #" + (i + 1)).let { tag ->
-        if (n.type == "udp") UdpCustom(c, n, tag = tag) else DnsSsh(c, n, if (n.type == "slip") null else n.resList.let { it[at % it.size] }, tag = tag) }
+        if (n.type == "udp") UdpCustom(c, n, tag = tag) else DnsSsh(c, n, if (n.type == "slip") null else n.resList.let { it[at % it.size] }, tag = tag) {
+            // a resolver that says nothing, while another tunnel heard an answer from its own: this one is not worth a start
+            running.any { it.i != i && (it.h as? DnsSsh)?.answered == true } } }
+    @Volatile private var running = listOf<Slot>()
 
-    /** A wrong password is the same for all tunnels that start together: said once. */
-    private fun failed(i: Int, why: String) { if (!ended && (told.add(why) || !AuthFail.isAuth(why))) Core.log("Tunnel #" + (i + 1) + ": " + why) }
+    /** A refused login is told when all have started: only then it is clear if the password is wrong or the user has enough connections. */
+    private fun failed(i: Int, why: String) { val no = AuthFail.isAuth(why)
+        if (!ended && (!no || started)) Core.log("Tunnel #" + (i + 1) + ": " + if (no) NO_MORE else why) }
 
     /** Ready as soon as one tunnel is, and the others have had [GRACE] more: one with a dead resolver needs almost a minute to give up, and joins later. */
     override fun start() {
         val ts = (0 until n.par.coerceIn(1, Node.MOST_PAR)).map { Slot(it).also { s -> all.add(s.h) } }
+        running = ts
         ts.forEach { it.first.start() }
         fun now() = System.currentTimeMillis()
         val t0 = now(); var ready = 0L
@@ -104,10 +109,12 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         val up = ts.count { it.h.alive }
         // one that failed for another reason than its login tries again beside the others
         slots = ts.filter { it.h.alive || it.first.isAlive || !AuthFail.isAuth(it.error) }
-        (ts - slots.toSet()).forEach { it.h.stop(); it.stand.close() }
+        started = true
+        val off = ts - slots.toSet(); off.forEach { it.h.stop(); it.stand.close() }
         val cancelled = ended
-        if (cancelled || up == 0) { stop(); throw Exception(if (cancelled) "stopped" else ts.mapNotNull { it.error }.firstOrNull { AuthFail.isAuth(it) } ?: "No tunnel started") }
-        told.clear()
+        if (cancelled || up == 0) { stop(); val why = ts.mapNotNull { it.error }; throw Exception(if (cancelled) "stopped" else why.firstOrNull { AuthFail.isAuth(it) } ?: why.firstOrNull() ?: "No tunnel started") }
+        running = slots
+        if (off.isNotEmpty()) Core.log(off.joinToString(", ", "Tunnel ") { "#" + (it.i + 1) } + ": " + NO_MORE)
         if (up < ts.size) Core.log("Using " + up + " of " + ts.size + " tunnels" + if (slots.size > up) ", the others may follow" else "")
         if (slots.size > 1) slots.forEach { watch(it) }
     }
@@ -144,7 +151,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
             catch (e: Exception) { h.stop(); all.remove(h); fails++; at++;
                 // the password was right a moment ago, so it is not what is wrong
                 val no = AuthFail.isAuth(e.message); if (no) refused++
-                if (!ended && (!no || refused == 1)) Core.log(name + ": " + if (no) "the server does not take one more login of this user now" else e.message ?: "failed") }
+                if (!ended && (!no || refused == 1)) Core.log(name + ": " + if (no) NO_MORE else e.message ?: "failed") }
         }
     }.apply { isDaemon = true; name = "tunnel-" + (s.i + 1) }.start()
 
@@ -161,6 +168,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         private const val LOOK_MS = 45_000L
         private const val SHORT_MS = 90_000L
         private const val GRACE = 3_000L
+        private const val NO_MORE = "the server does not take one more login of this user now"
         /** Ask for a small page through the local tunnel port [port], as VLESS user [id]. True = something came back. An id that is no UUID cannot be asked: true. */
         internal fun answers(port: Int, id: String, ms: Int = 15_000): Boolean {
             val u = try { java.util.UUID.fromString(id.trim()) } catch (e: Exception) { return true }
@@ -177,7 +185,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         internal fun again(fails: Int) = when (fails) { 0 -> 3_000L; 1 -> 10_000L; in 2..5 -> 30_000L; else -> 120_000L }
     }
 
-    override fun stop() { ended = true; slots.forEach { it.stand.close() }; all.toList().forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); slots = listOf() }
+    override fun stop() { ended = true; slots.forEach { it.stand.close() }; all.toList().forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); slots = listOf(); running = slots }
 }
 
 /**
