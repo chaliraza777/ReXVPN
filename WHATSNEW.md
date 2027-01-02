@@ -12,3 +12,8 @@
 - **UDP Custom**: the download speed is 20 Mbps when you have not set your own
 - **V2Ray + DNS**: the Fast engine uses query length 200 when you have not chosen one
 - **Flags** are asked again with a ping after a day, no longer after 30: a wrong or old country corrects itself
+- **Networks that drop long DNS names**: the query length is now found for links with 200 in them too, and the normal engine changes to the Fast engine there. 60 works with long domains as well (as short as the domain allows)
+- **Ping of a DNS tunnel** looks at all resolvers and lengths, like a connection: no more "failed" for one that connects
+- **Parallel tunnels with V2Ray + DNS**: one whose resolver falls silent is noticed and moves to the next resolver
+- **IPv6 address** in a config: it can be saved again without brackets
+- **Ping** of the connected OpenVPN UDP config no longer marks it as failed, and a wrong "Ping test URL" no longer restarts a working VPN when the phone wakes up

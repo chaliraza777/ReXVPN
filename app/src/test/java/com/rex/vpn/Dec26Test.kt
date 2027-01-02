@@ -232,6 +232,32 @@ class Dec31Test {
                 assertEquals("$codes", want, DnsWay.probe(listOf("127.0.0.1:" + s.localPort), free, "t.a.b", ms = 400)[0].reply) }
     }
 
+    @Test fun addressWithPort() {
+        for (a in listOf("2001:db8::1", "::1", "fe80::1:2", "1.2.3.4", "vpn.example.com", "[2001:db8::1]")) assertNull(a, Node.splitPort(a))
+        assertEquals("vpn.example.com" to 443, Node.splitPort("vpn.example.com:443")); assertEquals("2001:db8::1" to 8443, Node.splitPort("[2001:db8::1]:8443")); assertEquals("1.2.3.4" to 80, Node.splitPort("1.2.3.4:80"))
+        for (a in listOf("vpn.example.com:", "vpn.example.com:abc", "1.2.3.4:123456")) assertEquals(a, 0, Node.splitPort(a)!!.second)
+    }
+
+    @Test fun flagWordsOfEnglish() {
+        for (s in listOf("MY VPN", "MY SERVER", "NO TLS", "NO CDN", "IT team", "VLESS IN 443", "IS FAST")) assertNull(s, Geo.codeFromName(s))
+        assertEquals("IN", Geo.codeFromName("[IN] 1")); assertEquals("IN", Geo.codeFromName("IN2 fast")); assertEquals("NO", Geo.codeFromName("no-oslo")); assertEquals("MY", Geo.codeFromName("MY")); assertEquals("IT", Geo.codeFromName("IT Milan"))
+    }
+
+    @Test fun queryLengths() {
+        assertEquals(DnsWay.LENS, DnsWay.lengths("t4.example.org", true, 0)); assertEquals(DnsWay.LENS, DnsWay.lengths("t4.example.org", false, 200))   // 200 from a panel's link
+        assertEquals(listOf(150), DnsWay.lengths("t4.example.org", false, 150)); assertEquals(listOf(253), DnsWay.lengths("t4.example.org", true, 253))
+        assertEquals(listOf(60), DnsWay.lengths("v.abcdef.io", false, 60)); assertEquals(listOf(68), DnsWay.lengths("v.abcdefghijklmnop.io", false, 60))   // 11 characters fit, 21 do not
+        assertEquals(listOf(200, 150, 105), DnsWay.lengths("a".repeat(30) + ".bcdefgh.org", true, 0))   // a domain of 42 characters
+    }
+
+    @Test fun silentTunnelIsSeen() {
+        val lo = java.net.InetAddress.getByName("127.0.0.1"); val id = "11111111-2222-3333-4444-555555555555"; var got = byteArrayOf()
+        java.net.ServerSocket(0, 5, lo).use { s -> Thread { try { s.accept().use { c -> val b = ByteArray(300); val k = c.getInputStream().read(b); got = b.copyOf(k); c.getOutputStream().write(byteArrayOf(0, 0, 72)) } } catch (e: Exception) { } }.start(); assertTrue(Multi.answers(s.localPort, id, 2000)) }
+        assertEquals(0, got[0].toInt()); assertEquals(0x11, got[1].toInt()); assertEquals(80, got[20].toInt()); assertEquals(29, got[22].toInt())
+        java.net.ServerSocket(0, 5, lo).use { s -> assertFalse(Multi.answers(s.localPort, id, 300)) }   // it listens and says nothing
+        assertTrue(Multi.answers(1, "no uuid"))
+    }
+
     @Test fun standInPassesOn() {
         val lo = java.net.InetAddress.getByName("127.0.0.1")
         java.net.ServerSocket(0, 50, lo).use { live ->

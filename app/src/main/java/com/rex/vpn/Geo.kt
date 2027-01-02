@@ -146,6 +146,8 @@ object Geo {
      */
     /** Words of config names that only look like a country: WS is WebSocket, TLS not Timor, 50 GB no flag. */
     private val TECH = setOf("WS", "SS", "CF", "AI", "TV", "PM", "TG", "MB", "KB", "TB", "IP", "SH", "MS", "CC", "TLS", "SSL", "TCP", "UDP", "SSH", "VPN", "CDN", "SNI", "DNS", "VIP", "PRO", "GPT", "NEW", "MAX")
+    /** Codes that are also English words: "MY VPN", "NO TLS", "VLESS IN 443", "IT team". Alone in capitals they say nothing; "[IN]", "in-1" and "IN2" still do. */
+    private val ENGLISH = setOf("AD", "AM", "AS", "AT", "BE", "BY", "DO", "ID", "IN", "IS", "IT", "LA", "ME", "MY", "NO", "SO", "TO")
     private val SIZE = Regex("""(?i)\b\d+(?:[.,]\d+)?\s*[kmgt]b\b""")
 
     fun codeFromName(name0: String?): String? {
@@ -171,7 +173,7 @@ object Geo {
         }
         for (tok in n.split(Regex("[^A-Za-z0-9]+"))) {
             if (tok.isEmpty()) continue
-            if (tok.length == 2 && tok.all { it in 'A'..'Z' }) normCode(tok)?.let { return it }
+            if (tok.length == 2 && tok.all { it in 'A'..'Z' } && (tok !in ENGLISH || tok == n)) normCode(tok)?.let { return it }
             if (tok.length == 3 && tok !in TECH && tok.all { it in 'A'..'Z' }) iso3[tok]?.let { return it }
             Regex("""^([A-Za-z]{2})\d+$""").find(tok)?.let { m -> normCode(m.groupValues[1])?.let { return it } }
             Regex("""^\d+([A-Za-z]{2})$""").find(tok)?.let { m -> normCode(m.groupValues[1])?.let { return it } }

@@ -100,9 +100,14 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
     /** One broken tunnel must not cut the others: it is started again alone, and [StandIn] passes its share on meanwhile. */
     private fun watch() {
         for (i in list.indices) Thread {
-            var fails = 0; var at = i; var stand: StandIn? = null
+            var fails = 0; var at = i; var stand: StandIn? = null; var looked = System.currentTimeMillis()
             while (!ended) {
                 Thread.sleep(1000)
+                // V2Ray + DNS has no SSH session that would notice it: an engine can run on while its resolver says nothing any more
+                if (!ended && n.type == "v2dns" && list.getOrNull(i)?.alive == true && System.currentTimeMillis() - looked > LOOK_MS) {
+                    if (awake() && silent(i)) { Core.log("Tunnel #" + (i + 1) + " gets no answer, the others do"); at++; try { list[i].stop() } catch (e: Exception) { } }
+                    looked = System.currentTimeMillis()
+                }
                 if (ended || list.getOrNull(i)?.alive != false) { continue }
                 if (fails == 0) Core.log("Tunnel #" + (i + 1) + " ended, the others go on: it starts again")
                 try { list[i].stop() } catch (e: Exception) { }
@@ -122,7 +127,27 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         }.apply { isDaemon = true; name = "tunnel-" + (i + 1) }.start()
     }
 
+    private fun awake() = (c.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
+    /** Tunnel [i] says nothing, twice, while another one answers in the same time. Without internet, or on a full line, all are silent: then nothing is done. */
+    private fun silent(i: Int): Boolean {
+        repeat(2) { if (ended || answers(list[i].port, n.id)) return false }
+        return !ended && list.withIndex().any { (k, t) -> k != i && t.alive && answers(t.port, n.id) }
+    }
+
     companion object {
+        private const val LOOK_MS = 45_000L
+        /** Ask for a small page through the local tunnel port [port], as VLESS user [id]. True = something came back. An id that is no UUID cannot be asked: true. */
+        internal fun answers(port: Int, id: String, ms: Int = 10_000): Boolean {
+            val u = try { java.util.UUID.fromString(id.trim()) } catch (e: Exception) { return true }
+            val host = "connectivitycheck.gstatic.com".toByteArray()
+            return try { java.net.Socket().use { s ->
+                s.connect(java.net.InetSocketAddress("127.0.0.1", port), 3000); s.soTimeout = ms
+                val b = java.nio.ByteBuffer.allocate(256).put(0).putLong(u.mostSignificantBits).putLong(u.leastSignificantBits).put(0).put(1).putShort(80).put(2).put(host.size.toByte()).put(host)
+                    .put("HEAD /generate_204 HTTP/1.1\r\nHost: connectivitycheck.gstatic.com\r\nConnection: close\r\n\r\n".toByteArray())
+                s.getOutputStream().write(b.array(), 0, b.position()); s.getOutputStream().flush()
+                s.getInputStream().read() >= 0
+            } } catch (e: java.io.IOException) { false }
+        }
         /** The pause before the next try: 3, 10, then 30 seconds. */
         internal fun again(fails: Int) = when (fails) { 0 -> 3_000L; 1 -> 10_000L; else -> 30_000L }
         /** Can a program listen on this local port again? Connections that just ended may hold it for a moment. */

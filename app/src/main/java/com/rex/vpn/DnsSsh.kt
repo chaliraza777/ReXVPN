@@ -58,9 +58,9 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             res.flatMap { listOf(if (n.authMode) "--authoritative" else "--resolver", it) } +
             listOf("--domain", n.ns, "--keep-alive-interval", n.keep.coerceIn(100, 65000).toString(), "--congestion-control", n.cc.ifEmpty { "bbr" }) +
             (if (n.gso) listOf("--gso") else listOf())
-        n.type == "vay" || n.fast -> listOf(bin) + (if (mode == "udp") res.flatMap { listOf("-udp", it) } else transport(res[0], raw)) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
+        vay -> listOf(bin) + (if (mode == "udp") res.flatMap { listOf("-udp", it) } else transport(res[0], raw)) + listOf("-pubkey", n.pbk, "-domain", n.ns, "-listen", "127.0.0.1:$local", "-log-level", "warning") +
             (if (n.type == "vay") listOf("-record-type", n.rtype) else listOf("-dnstt-compat")) +
-            listOf("-max-qname-len", (if (n.qlen > 0) n.qlen else autoLen).toString()) +
+            listOf("-max-qname-len", autoLen.toString()) +
             (if (n.rps > 0) listOf("-rps", n.rps.toString()) else listOf()) + (if (mode == "udp") vayTune else listOf())
         else -> listOf(bin) + transport(res[0], raw) + (if (mode != "udp") listOf("-utls", "Chrome") else listOf()) + listOf("-pubkey", n.pbk, n.ns, "127.0.0.1:$local")
     }
@@ -110,8 +110,11 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
      * as it is. With "automatic" query length the longest one that gets through is taken.
      */
     private fun way(res: List<String>, many: Boolean): Pair<List<String>, Int> {
-        val lens = if (n.type == "slip") listOf(60) else if (n.qlen > 0) listOf(n.qlen) else DnsWay.LENS
-        val kept = DnsWay.port(c, tag); var port = kept
+        val old = n.type != "slip" && !vay   // the dnstt engine: full length only
+        val lens = if (n.type == "slip") listOf(60) else if (old) listOf(DnsWay.FULL) + DnsWay.lengths(n.ns, true, 0) else DnsWay.lengths(n.ns, n.type != "vay", n.qlen)
+        if (vay && n.qlen in 1 until lens[0]) say("$nm$tag: query length ${n.qlen} is too short for this domain, ${lens[0]} is the shortest that works")
+        // a ping has a port of its own, so it takes nothing from a running tunnel
+        val kept = DnsWay.port(c, if (quiet) " ping" else tag); var port = if (quiet && !DnsWay.isFree(kept)) DnsWay.newPort() else kept
         /** The ones of [l] to use, empty = nobody answers. */
         var deaf = listOf<String>()   // these answer, but not for the tunnel's own domain
         fun test(l: List<String>): List<String> {
@@ -122,7 +125,13 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
                 if (some.isNotEmpty()) { say("$nm$tag: " + some.joinToString(", ") + " answers, but not for the tunnel's own domain: the server is off, or a filter in this network"); if (deaf.isEmpty()) deaf = some }
                 return listOf()
             }
-            if (lens.size > 1) { autoLen = len; if (len < lens[0]) say("$nm$tag: queries have up to $len characters, " + if (said.any { it.second.len > len }) "so that more than one resolver can carry them" else "longer ones get no answer in this network") }
+            if (old) {
+                val f = said.first { it.second.len > 0 }
+                if (f.second.hits[0] == 0) { vay = true; autoLen = len; say("$nm$tag: this network drops the long queries of the normal engine, so the Fast engine is used, with up to $len characters") }
+                return listOf(f.first)
+            }
+            autoLen = len
+            if (lens.size > 1) { if (len < lens[0]) say("$nm$tag: queries have up to $len characters, " + if (said.any { it.second.len > len }) "so that more than one resolver can carry them" else "longer ones get no answer in this network") }
             val good = said.filter { it.second.len >= len }.map { it.first }
             if (!many) return good.take(1)
             val short = said.filter { it.second.len in 1 until len }; val none = said.filter { it.second.len == 0 }.map { it.first }
@@ -130,10 +139,10 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             if (none.isNotEmpty()) say("$nm$tag: no answer from " + none.joinToString(", ") + ", goes on with " + good.joinToString(", "))
             return good
         }
-        fun take(l: List<String>): Pair<List<String>, Int> { if (port != kept) DnsWay.keep(c, tag, port); return l to port }
+        fun take(l: List<String>): Pair<List<String>, Int> { if (port != kept && !quiet) DnsWay.keep(c, tag, port); return l to port }
         test(res).let { if (it.isNotEmpty()) return take(it) }
         if (dead) return res to port
-        if (deaf.isEmpty()) {
+        if (deaf.isEmpty() && !quiet) {
             port = DnsWay.newPort()
             test(res).let { if (it.isNotEmpty()) { say("$nm$tag: the old port got no answer, a new one is used"); return take(it) } }
             if (deaf.isEmpty()) say("$nm$tag: no answer from " + res.joinToString(", ") + " in this network")
@@ -142,15 +151,15 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (more.isNotEmpty() && !dead) test(more).let { if (it.isNotEmpty()) { say("$nm$tag: uses " + it.joinToString(", ")); return take(it) } }
         return take(deaf.ifEmpty { res })
     }
-    private var autoLen = Node.DEFAULT_QLEN
+    private var autoLen = DnsWay.lengths(n.ns, n.type != "vay", n.qlen)[0]
+    /** This start uses the VayDNS engine (also the "Fast engine" for dnstt servers). */
+    private var vay = n.type == "vay" || n.fast
 
     private fun begin() {
-        val lib = when { n.type == "slip" -> "libslipstream.so"; n.type == "vay" || n.fast -> "libvaydns.so"; else -> "libdnstt.so" }
-        val bin = File(c.applicationInfo.nativeLibraryDir, lib)
-        if (!bin.exists()) throw Exception(nm + " engine is missing in this build")
+        vay = n.type == "vay" || n.fast
         if (n.type != "slip" && n.pbk.isEmpty()) throw Exception("The public key is missing")
         val first = turn[turnKey]?.takeIf { it in n.resList }
-        val raws = if (resOne != null) listOf(resOne) else if (n.type == "slip" || n.dnsMode == "udp" && !quiet) listOfNotNull(first) + (n.resList - setOfNotNull(first)) else listOf(first ?: n.resList[0])
+        val raws = if (resOne != null) listOf(resOne) else if (n.type == "slip" || n.dnsMode == "udp") listOfNotNull(first) + (n.resList - setOfNotNull(first)) else listOf(first ?: n.resList[0])
         mode = n.dnsMode   // exactly as set in the config (UDP 53 unless DoT / DoH was chosen)
         val names = HashMap<String, String>()   // address -> as written in the config
         var res = raws.mapNotNull { r -> try { resolve(r).also { names.putIfAbsent(it, r) } } catch (e: Exception) { if (raws.size == 1) throw e; say("$nm$tag: $r: " + (e.message ?: "no address")); null } }.distinct()
@@ -158,11 +167,13 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (alone && first != null) res = res.take(1)   // together they did not connect: this try with one only
         res = res.take(MANY)
         var udpPort = 0
-        if (!quiet && (mode == "udp" || n.type == "slip")) { val w = way(res, n.type == "slip" || n.type == "vay" || n.fast); res = w.first; udpPort = w.second }
+        if (mode == "udp" || n.type == "slip") { val w = way(res, n.type == "slip" || vay); res = w.first; udpPort = w.second }
         if (dead) throw Exception("stopped")
         used = names[res[0]] ?: raws[0]
+        val bin = File(c.applicationInfo.nativeLibraryDir, when { n.type == "slip" -> "libslipstream.so"; vay -> "libvaydns.so"; else -> "libdnstt.so" })
+        if (!bin.exists()) throw Exception(nm + " engine is missing in this build")
         val local = UdpCustom.freePort()
-        say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (n.fast && n.type != "vay") " (fast engine)" else "")
+        say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (vay && n.type != "vay") " (fast engine)" else "")
         val pb = ProcessBuilder(cmd(bin.absolutePath, res, raws[0], local)).redirectErrorStream(true)
         if (udpPort > 0) pb.environment()["REX_PORT"] = udpPort.toString()
         pb.environment()["SSL_CERT_DIR"] = "/system/etc/security/cacerts"   // DoH / DoT: trust the same certificates as the phone

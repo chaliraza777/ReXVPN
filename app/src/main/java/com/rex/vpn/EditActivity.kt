@@ -901,10 +901,9 @@ class EditActivity : Base() {
 
     /** "server.com:443" pasted into the address box: the port goes where it belongs. Returns what is wrong, or null. */
     private fun splitAddr(): String? {
-        val m = Regex("^([^:\\[\\]]+|\\[[0-9a-fA-F:.]+\\]):(.*)$").find(n.addr) ?: return null
-        val p = m.groupValues[2].takeIf { it.length in 1..5 && it.all { c -> c in '0'..'9' } }?.toInt() ?: 0
+        val (h, p) = Node.splitPort(n.addr) ?: return null
         if (p !in 1..65535) return "Port must be 1 to 65535"
-        n.addr = m.groupValues[1].trim('[', ']'); n.port = p; portBad = false
+        n.addr = h; n.port = p; portBad = false
         return null
     }
 

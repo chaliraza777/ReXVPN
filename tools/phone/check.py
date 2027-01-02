@@ -221,6 +221,28 @@ for k, name, p in (("vay", "VayDNS", 5301), ("v2dns", "V2Ray + DNS", 5302)):
     connect(k, 25); alone = one(); off(); ok, why = connect(k + "3", 25); r = one(); d = r.startswith("ok"); why += ", one good resolver alone: " + alone
     step(name + ": 3 resolvers together, one loses half of its queries: every byte right", ok and d, f"{why}, {r}"); off()
 
+# a network that drops long DNS names, and a resolver that falls silent while the tunnel runs
+SILENT = set()
+def strict(listen, to, most):
+    l = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); l.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20); l.bind(("127.0.0.1", listen)); m = {}
+    def back(s, a):
+        while True:
+            try:
+                d = s.recv(65536)
+                if listen not in SILENT: l.sendto(d, a)
+            except OSError: time.sleep(0.01)
+    while True:
+        d, a = l.recvfrom(65536); e = d.find(b"\0", 12)
+        if listen in SILENT or e - 12 > most: continue
+        if a not in m: m[a] = s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("127.0.0.1", to)); threading.Thread(target=back, args=(s, a), daemon=True).start()
+        try: m[a].send(d)
+        except OSError: pass
+for k, name, p, c in (("vay", "VayDNS with 200 in its link", 5301, lambda l: re.sub("&ql=[0-9]+", "", l).replace("#", "&ql=200#")), ("dnstt", "SlowDNS, normal engine", 5300, lambda l: l.replace("&fe=1", "")), ("v2dns", "V2Ray + DNS", 5302, lambda l: l)):
+    threading.Thread(target=strict, args=(p + 300, p, 125), daemon=True).start(); link(k, k + "s", lambda l: c(l).replace(str(p), str(p + 300))); n = len(LOG); ok, why = connect(k + "s", 30); off(); ms = do("ping", 60, id=k + "s")
+    step(name + ": a network that drops long names", ok and re.match("[1-9]", ms) is not None, f"{why}, ping {ms}, {[l[32:190] for l in LOG[n:] if 'characters' in l][:3]}")
+link("v2dns", "v2dz", lambda l: l.replace("5302", "5302,10.0.2.2:5333", 1).replace("&fe=1", "&fe=1&par=2")); threading.Thread(target=strict, args=(5333, 5302, 255), daemon=True).start()
+sh("input keyevent KEYCODE_WAKEUP"); ok, why = connect("v2dz", 30); n = len(LOG); SILENT.add(5333); seen = logged("gets no answer, the others do", n, 150); back = logged("tunnel ready", n, 40); s = page(20)
+step("2 parallel tunnels, the resolver of one falls silent: it moves to the other resolver", ok and seen and back and s is not None, f"{why}, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:6]}"); off()
 step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not for the tunnel's own domain" in l], str([l[6:160] for l in LOG if "not for the tunnel's own domain" in l][:3]))
 # a mobile network has room for a few UDP ports of this phone only: the same port must be used again, or the third connection finds no way out
 def nat(listen, to, room):

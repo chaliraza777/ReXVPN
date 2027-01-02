@@ -1847,9 +1847,9 @@ class MainActivity : Base() {
             // The connected config is pinged through the running tunnel, exactly like the log's
             // "Ping … ms", so the card and the log always show the same number.
             val busy = Core.state == Core.ON && Core.runningId == p.id && n != null && (n.type == "ovpn" || Core.running != null)
-            val (ms, why) = if (n == null) -1 to "bad link" else if (busy) (if (n.type == "ovpn") Core.tcpPing(n).first else Core.tunnelPing(this)).let { it to (if (it > 0) "" else "timeout") } else Core.pingWhy(this, n)
+            val (ms, why) = if (n == null) -1 to "bad link" else if (busy) (if (n.type == "ovpn") Core.tcpPing(n) else Core.tunnelPing(this).let { it to (if (it > 0) "" else "timeout") }) else Core.pingWhy(this, n)
             if (busy && ms > 0) Core.tunnelPingNews = p.id to ms
-            if (busy) Core.log(if (ms > 0) "Ping $ms ms" else "Ping test failed (the server may still work)")
+            if (busy) Core.log(if (ms > 0) "Ping $ms ms" else if (why == Core.UDP_SILENT) why + ", the VPN is connected" else "Ping test failed (the server may still work)")
             val v = if (ms > 0) ms else if (why == Core.UDP_SILENT) -1 else 0   // 0 = failed (kept), -1 = not tested
             // saved here, in the background: on the main thread every finished ping froze the list for a moment
             Store.editProfiles(this) { all -> all.firstOrNull { it.id == p.id }?.ping = v }
