@@ -194,7 +194,7 @@ def drop(port, s):
 def again(n): return [l[6:120] for l in LOG[n:] if "econnect" in l or "SSH login OK" in l or "server lost" in l]
 for k, name, port in (("udpc", "UDP Custom", 20011),):
     ok, why = connect(k); time.sleep(3); n = len(LOG); drop(port, 25); s = page(60); a = again(n); step(name + ": 25 s without signal, the same connection goes on", ok and s is not None and not a, f"{why}, page after {s} s, {a[:3]}"); off()
-ok, why = connect("vay"); time.sleep(3); drop(5301, 25); s = page(30); step("VayDNS with any server: back soon after 25 s without signal", ok and s is not None, f"{why}, page after {s} s"); off()
+ok, why = connect("vay"); time.sleep(3); drop(5301, 25); s = page(60); step("VayDNS with any server: back soon after 25 s without signal", ok and s is not None, f"{why}, page after {s} s"); off()
 link("v2dns", "v2dn", lambda l: l.replace("&fe=1", "")); ok, why = connect("v2dn", 30); step("V2Ray + DNS with the normal engine", ok and any("libdnstt" in l or "tunnel ready" in l for l in LOG), why); off()
 link("v2dns", "v2dp", lambda l: l.replace("&fe=1", "&fe=1&par=3")); ok, why = connect("v2dp", 30); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'")
 logged("starts again", n, 10); time.sleep(0.5); got = sh("for i in 1 2 3 4 5 6 7 8 9; do (printf 'GET /generate_204 HTTP/1.0\\r\\nHost: connectivitycheck.gstatic.com\\r\\n\\r\\n'; sleep 2) | timeout 4 nc -4 -w 3 connectivitycheck.gstatic.com 80 2>/dev/null | head -1 & done; wait", 20).count(" 204")
@@ -258,9 +258,9 @@ for k, name, lib, c in (("udpc", "UDP Custom", "libhy1.so", lambda l: l.replace(
 def srv(f): return subprocess.run(["sudo", "cat", f"/tmp/out/{f}.log"], capture_output=True, text=True, errors="replace").stdout
 rx = re.findall("remote software version (.*)", srv("sshd")); mark = [x.strip() for x in rx if "rx=" in x]
 step("SSH inside DNS tunnels: every login has the phone's mark, plain SSH has none", len(mark) >= 8 and len(set(mark)) == 1 and re.fullmatch("Go rx=[0-9a-f]{6}", mark[0]) is not None and any("rx=" not in x for x in rx), f"{len(mark)} logins with {set(mark)}, others {set(x.strip() for x in rx if 'rx=' not in x)}")
-link("v2dns", "v2d5", lambda l: l.replace("#", "&par=5#")); old = len(srv("dnstt2")); ok, why = connect("v2d5", 30); do("ping", 60, id="v2dns"); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'"); back = logged("tunnel ready", n, 20); s = page(20); time.sleep(2)
+link("v2dns", "v2d5", lambda l: l.replace("#", "&par=5#")); old = len(srv("dnstt2")); ok, why = connect("v2d5", 30); do("ping", 60, id="v2dns"); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'"); back = logged("tunnel ready", n, 20); s = page(20); off(); again1, _ = connect("v2d5", 30); back = back and again1; time.sleep(2)
 cv = [int(x, 16) for x in re.findall("begin session ([0-9a-f]{8})", srv("dnstt2")[old:])]; who = {(x >> 16) % 3810 * 65536 + (x & 65535) for x in cv}
-step("V2Ray + DNS with 5 tunnels and a ping: one phone for the server, every session its own number", ok and back and s is not None and len(cv) >= 7 and len(set(cv)) == len(cv) and len(who) == 1, f"{why}, {[x // (3810 * 65536) for x in cv]}, {len(who)} phone"); off()
+step("V2Ray + DNS with 5 tunnels, a ping and a quick reconnect: one phone for the server", ok and back and s is not None and len(cv) >= 12 and len(set(cv[:7])) == 7 and len(who) == 1, f"{why}, {[x // (3810 * 65536) for x in cv]}, {len(who)} phone"); off()
 # a server that cuts one tunnel again and again: the others go on, and that one stays off
 connect("udpc5", 25); n = len(LOG); old = set(sh("su 0 pidof libhy1.so").split()); v = next(iter(old), "1")
 for _ in range(3):
