@@ -221,6 +221,7 @@ for k, name, p in (("vay", "VayDNS", 5301), ("v2dns", "V2Ray + DNS", 5302)):
     connect(k, 25); alone = one(); off(); ok, why = connect(k + "3", 25); r = one(); d = r.startswith("ok"); why += ", one good resolver alone: " + alone
     step(name + ": 3 resolvers together, one loses half of its queries: every byte right", ok and d, f"{why}, {r}"); off()
 
+step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not for the tunnel's own domain" in l], str([l[6:160] for l in LOG if "not for the tunnel's own domain" in l][:3]))
 # a mobile network has room for a few UDP ports of this phone only: the same port must be used again, or the third connection finds no way out
 def nat(listen, to, room):
     l = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); l.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20); l.bind(("127.0.0.1", listen)); m = {}
@@ -569,6 +570,10 @@ WORD = {"ar": ("غير متصل", "الاشتراكات"), "fa": ("متصل نی
 for lang, (off_, subs_) in WORD.items():
     do("set", k="lang", v=lang); sh("am force-stop com.rex.vpn"); x = see(f"lang-{lang}-main", wait=6); y = see(f"lang-{lang}-menu", menu=MENU[lang], wait=1); sh("input keyevent 4"); step(f"Language {lang}: main screen and menu", off_ in x and subs_ in y and "Not Connected" not in x, " | ".join(texts(x) + texts(y))[:300])
     do("edit"); time.sleep(3); shot(f"lang-{lang}-form"); x = texts(screen()); sh("input keyevent 4"); time.sleep(1); step(f"Language {lang}: the form", not {"Address", "Port", "Password", "Security", "Save"} & set(x), str(x)[:300])
-do("set", k="lang", v="ar"); do("go", id="ssh"); time.sleep(8); x = see("lang-ar-on"); step("Language ar: connected, in words of the language", "متصل" in x and do("state").startswith("on"), " | ".join(texts(x))[:300]); off()
+do("set", k="lang", v="ar"); do("go", id="ssh"); time.sleep(8); x = see("lang-ar-on")
+for _ in range(4):   # the numbers on the screen change every second, and then Android's tool may read nothing at all
+    if texts(x): break
+    time.sleep(2); x = screen()
+step("Language ar: connected, in words of the language", "متصل" in x and do("state").startswith("on"), " | ".join(texts(x))[:300]); off()
 do("set", k="lang", v=""); sh("am force-stop com.rex.vpn")
 finish()

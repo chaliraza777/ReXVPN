@@ -1113,7 +1113,6 @@ class SshSocks(
     private val session: () -> Session?,
     private val openTcp: ((String, Int) -> TcpConn)? = null,
     val relay: UdpRelay? = null,
-    private val wantPort: Int = 0,   // 0 = any free one
 ) {
     private var server: ServerSocket? = null
     private val busy = java.util.concurrent.atomic.AtomicInteger()
@@ -1123,7 +1122,7 @@ class SshSocks(
         private set
 
     fun start() {
-        val ss = ServerSocket(wantPort, 64, InetAddress.getByName("127.0.0.1"))
+        val ss = ServerSocket(0, 64, InetAddress.getByName("127.0.0.1"))
         server = ss
         port = ss.localPort
         running = true

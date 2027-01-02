@@ -34,14 +34,17 @@ interface Helper {
 
 /**
  * Takes the place of a broken parallel tunnel: Xray goes on giving it its share of the connections, so they are passed on to a tunnel that
- * lives ([target] = its local port, 0 = none). Connections it has passed on stay open when it closes.
+ * lives ([target] = its local port, 0 = none). Connections it has passed on stay open when it closes. [MOST] at once, like [SshSocks].
  */
 internal class StandIn(private val port: Int, private val target: () -> Int) {
     @Volatile private var server: java.net.ServerSocket? = null
-    fun open() {
-        val s = try { java.net.ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress("127.0.0.1", port), 128) } } catch (e: java.io.IOException) { return }
+    private val busy = java.util.concurrent.atomic.AtomicInteger()
+    /** False = the port is taken. */
+    fun open(): Boolean {
+        val s = try { java.net.ServerSocket().apply { reuseAddress = true; bind(java.net.InetSocketAddress("127.0.0.1", port), 128) } } catch (e: java.io.IOException) { return false }
         server = s
-        thread { try { while (true) { val a = s.accept(); thread { pass(a) } } } catch (e: Exception) { } }
+        thread { try { while (true) { val a = s.accept(); if (busy.get() >= MOST) a.close() else { busy.incrementAndGet(); try { thread { try { pass(a) } finally { busy.decrementAndGet() } } } catch (e: OutOfMemoryError) { busy.decrementAndGet(); a.close() } } } } catch (e: Exception) { } }
+        return true
     }
     private fun pass(a: java.net.Socket) {
         val b = java.net.Socket()
@@ -59,6 +62,7 @@ internal class StandIn(private val port: Int, private val target: () -> Int) {
     }
     private fun thread(f: () -> Unit) = Thread(f, "stand-in").apply { isDaemon = true; start() }
     fun close() { try { server?.close() } catch (e: Exception) { }; server = null }
+    companion object { internal const val MOST = 800 }
 }
 
 /** Parallel DNS tunnels: N engines (resolvers taken in turn), Xray spreads the connections over their ports. */
@@ -67,8 +71,10 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
     @Volatile private var ended = false
     @Volatile private var lost = false   // a local port could not be had again: only a full restart helps
     private val all = java.util.Collections.synchronizedList(mutableListOf<DnsSsh>())   // every engine started, so stop() can end them even mid-start
-    override val port: Int get() = list.firstOrNull()?.port ?: 0
-    override val ports: List<Int> get() = list.map { it.port }
+    private val stands = java.util.concurrent.CopyOnWriteArrayList<StandIn>()
+    private var doors = listOf<Int>()    // the local ports that Xray knows: they stay when a tunnel starts again on another one
+    override val port: Int get() = doors.firstOrNull() ?: 0
+    override val ports: List<Int> get() = doors
     override val alive: Boolean get() = !lost && list.any { it.alive }   // the broken ones come back by themselves, see watch()
 
     override fun start() {
@@ -83,7 +89,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         }
         ts.forEach { it.first.start() }
         ts.forEach { it.first.join(70000) }
-        list.clear(); list.addAll(ts.map { it.second }.filter { it.alive })
+        list.clear(); list.addAll(ts.map { it.second }.filter { it.alive }); doors = list.map { it.port }
         if (list.isEmpty()) { stop()
             throw Exception(errors.firstOrNull { AuthFail.isAuth(it) } ?: "No tunnel started") }
         if (list.size < ts.size) Core.log("Using " + list.size + " of " + ts.size + " tunnels")
@@ -91,26 +97,27 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         if (list.size > 1) watch()
     }
 
-    /** One broken tunnel must not cut the others: it is started again on its own local port, the one Xray knows. */
+    /** One broken tunnel must not cut the others: it is started again alone, and [StandIn] passes its share on meanwhile. */
     private fun watch() {
         for (i in list.indices) Thread {
-            val port = list[i].port; var fails = 0; var at = i
+            var fails = 0; var at = i; var stand: StandIn? = null
             while (!ended) {
                 Thread.sleep(1000)
                 if (ended || list.getOrNull(i)?.alive != false) { continue }
                 if (fails == 0) Core.log("Tunnel #" + (i + 1) + " ended, the others go on: it starts again")
                 try { list[i].stop() } catch (e: Exception) { }
-                val stand = StandIn(port) { list.filterIndexed { k, t -> k != i && t.alive }.randomOrNull()?.port ?: 0 }
-                if (free(port)) stand.open()
+                if (stand == null) {   // from now on it answers on the port that Xray knows: for the tunnel itself when it lives, else for another one
+                    val s = StandIn(doors[i]) { (list.getOrNull(i)?.takeIf { it.alive } ?: list.filter { it.alive }.randomOrNull())?.port ?: 0 }
+                    if (!free(doors[i]) || !s.open()) { Core.log("Tunnel #" + (i + 1) + ": its local port is taken"); lost = true; break }
+                    stand = s; stands.add(s); if (ended) { s.close(); break }
+                }
                 val until = System.currentTimeMillis() + again(fails)
                 while (!ended && System.currentTimeMillis() < until) Thread.sleep(200)
-                if (ended) { stand.close(); break }
-                stand.close(); val ok = free(port); if (ok) stand.open()
-                if (!ok) { Core.log("Tunnel #" + (i + 1) + ": its local port is taken"); lost = true; break }
-                val rs = n.resList; val h = DnsSsh(c, n, rs[at % rs.size], tag = " #" + (i + 1), wantPort = port, beforeListen = { stand.close(); free(port) }); all.add(h)
-                if (ended) { stand.close(); h.stop(); break }
+                if (ended) break
+                val rs = n.resList; val h = DnsSsh(c, n, rs[at % rs.size], tag = " #" + (i + 1)); all.add(h)
+                if (ended) { h.stop(); break }
                 try { h.start(); all.remove(list[i]); list[i] = h; fails = 0 }
-                catch (e: Exception) { stand.close(); h.stop(); all.remove(h); fails++; at++; if (!ended) Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed")) }
+                catch (e: Exception) { h.stop(); all.remove(h); fails++; at++; if (!ended) Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed")) }
             }
         }.apply { isDaemon = true; name = "tunnel-" + (i + 1) }.start()
     }
@@ -125,7 +132,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         }
     }
 
-    override fun stop() { ended = true; all.toList().forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); list.clear() }
+    override fun stop() { ended = true; stands.forEach { it.close() }; all.toList().forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); list.clear() }
 }
 
 /**

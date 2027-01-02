@@ -217,9 +217,19 @@ class Dec31Test {
         val lo = java.net.InetAddress.getByName("127.0.0.1")
         for (wrongName in listOf(false, true)) java.net.DatagramSocket(0, lo).use { s -> java.net.DatagramSocket(0, lo).use { other ->
             Thread { try { while (true) { val p = java.net.DatagramPacket(ByteArray(600), 600); s.receive(p); p.data[2] = 0x81.toByte()
-                if (wrongName) { p.data[14] = 'z'.code.toByte(); p.data[15] = 'z'.code.toByte(); s.send(p) } else other.send(p) } } catch (e: Exception) { } }.apply { isDaemon = true }.start()
+                if (wrongName) { p.data[14] = '-'.code.toByte(); s.send(p) } else other.send(p) } } catch (e: Exception) { } }.apply { isDaemon = true }.start()
             val free = java.net.DatagramSocket(0).use { it.localPort }
             assertEquals(DnsWay.Reply.NONE, DnsWay.probe(listOf("127.0.0.1:" + s.localPort), free, "t.a.b", ms = 300)[0].reply) } }
+    }
+
+    @Test fun dnsErrorsAreNoTunnel() {
+        // what the resolver says to the tunnel's names / to the common one: 3 = no such name (a healthy tunnel server), 2 = failed, 5 = refused
+        for ((codes, want) in listOf((3 to 0) to DnsWay.Reply.TUNNEL, (0 to 0) to DnsWay.Reply.TUNNEL, (2 to 0) to DnsWay.Reply.RESOLVER, (5 to 0) to DnsWay.Reply.RESOLVER, (5 to 5) to DnsWay.Reply.NONE))
+            java.net.DatagramSocket(0, java.net.InetAddress.getByName("127.0.0.1")).use { s ->
+                Thread { try { while (true) { val p = java.net.DatagramPacket(ByteArray(600), 600); s.receive(p); val common = String(p.data, 0, p.length, Charsets.ISO_8859_1).contains("google")
+                    p.data[2] = 0x81.toByte(); p.data[3] = (if (common) codes.second else codes.first).toByte(); s.send(p) } } catch (e: Exception) { } }.apply { isDaemon = true }.start()
+                val free = java.net.DatagramSocket(0).use { it.localPort }
+                assertEquals("$codes", want, DnsWay.probe(listOf("127.0.0.1:" + s.localPort), free, "t.a.b", ms = 400)[0].reply) }
     }
 
     @Test fun standInPassesOn() {
