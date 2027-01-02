@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The steps every ReX VPN build must pass on a real Android (emulator) before it is released. About 4 minutes.
 Each step says PASS or FAIL; one FAIL = no release. The list for people is in docs/RELEASE-STEPS.md."""
-import base64, hashlib, os, re, socket, ssl as _ssl, subprocess, sys, threading, time, urllib.parse
+import base64, hashlib, json, os, re, socket, ssl as _ssl, subprocess, sys, threading, time, urllib.parse
 
 T0 = time.time(); LOG = []; BAD = []; DONE = []
 APK = os.environ["APK_URL"]
@@ -272,7 +272,7 @@ link("dnstt", "dnsttd", lambda l: l.replace("5300", "5300%2C10.0.2.2%3A5399", 1)
 late = logged("SSH login OK #2", n, 130); s = page(20)
 step("2 parallel tunnels, the resolver of one is dead: no waiting for it, and it joins later", ok and late and s is not None, f"{why}, go and connected {up}, joined {late} after {time.time() - t:.0f} s, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:5]}"); off()
 # a UDP Custom server that allows fewer logins later on: the refused tunnels stay off, websites open all the time
-import http.server
+import http.server   # only here
 ALLOW = [99]
 class Auth(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
