@@ -263,9 +263,9 @@ class Ovpn(
             return l.map { text(it.first) to it.second }
         }
 
-        /** The same for a file's own list. Some files name thousands of networks (a whole country): Android can not take that many routes, then all stays in the VPN. */
-        internal fun around(routes: List<Pair<String, Int>>, out: List<Pair<String, Int>>): List<Pair<String, Int>> =
-            if (out.isEmpty() || out.size > 300) routes else without(routes, out).takeIf { it.size in 1..2000 } ?: routes
+        /** The same for a file's own list. Some files name thousands of networks (a whole country): Android can not take that many routes. null = too much, all stays in the VPN. */
+        internal fun around(routes: List<Pair<String, Int>>, out: List<Pair<String, Int>>): List<Pair<String, Int>>? =
+            if (out.isEmpty()) routes else if (out.size > 300) null else without(routes, out).takeIf { it.size in 1..2000 }
         /** Does a file keep a real part of the internet out of the VPN (one /8 or more, not counting private networks)? */
         internal fun muchBeside(s: Spec) = s.beside.any { it.second < 8 } || s.beside.filter { !Core.inside(it.first) }.sumOf { 1L shl (32 - it.second) } >= 1L shl 24
 

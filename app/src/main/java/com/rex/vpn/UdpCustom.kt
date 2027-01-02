@@ -55,7 +55,7 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
 
     @Volatile private var connected = false
     @Volatile private var authFailed = false
-    private var said = ""; private var saidAt = 0L
+    private var said = ""; private var saidAt = 0L; private var refusedAt = 0L
 
     /** Hysteria's log: keep the useful lines, mark when it is connected. */
     private fun line(l: String) {
@@ -64,13 +64,14 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
         if (s.contains("Connected", true) && !s.contains("Disconnected", true)) connected = true
         val msg = Regex("msg=\"?([^\"]+)\"?").find(s)?.groupValues?.get(1) ?: s
         // once connected the engine also repeats what websites' servers said ("connect: permission denied"): only its own refusal counts then
+        val now = System.currentTimeMillis()
         if (refused(s, connected)) { authFailed = true
             // the engine runs on and is refused again for every website: a parallel tunnel ends here, and the others take its connections
             if (connected && tag.isNotEmpty()) Procs.stop(proc)
-            if (!quiet && tag.isEmpty()) Core.log(AuthFail.message("UDP Custom")) }   // parallel tunnels: [Multi] says it once
+            if (!quiet && tag.isEmpty() && now - refusedAt > 30_000) { refusedAt = now; Core.log(AuthFail.message("UDP Custom")) } }   // parallel tunnels: [Multi] says it once
         else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) {
             // one broken line gives the same words for every open connection: said once in ten seconds
-            val now = System.currentTimeMillis(); if (msg == said && now - saidAt < 10_000) return
+            if (msg == said && now - saidAt < 10_000) return
             said = msg; saidAt = now
             if (!quiet) Core.log("UDP Custom$tag: " + msg.take(160)) }
     }
