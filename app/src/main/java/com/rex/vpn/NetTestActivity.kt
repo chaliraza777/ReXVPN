@@ -34,6 +34,7 @@ class NetTestActivity : Base() {
     /** The user's choice on this page. */
     private var useVpn = true
     private var shownThrough = false
+    private var shownNet = ""
     /** These look at the phone's own line: the way of the packets, their size, and the DNS servers a tunnel would use. */
     private val lineOnly = setOf("route", "mtu", "dnstt")
     private fun through(which: String = tool) = useVpn && vpnThere() && which !in lineOnly
@@ -94,7 +95,7 @@ class NetTestActivity : Base() {
     private fun draw() {
         test?.cancel(); test = null; shownThrough = through()
         pane.removeAllViews(); f.clear(); found = listOf()
-        val (net, name) = network()
+        val (net, name) = network(); shownNet = name
         val strip = LinearLayout(this); strip.gravity = Gravity.CENTER_VERTICAL; strip.background = box(C.row, dp(13).toFloat()); strip.setPaddingRelative(dp(12), dp(9), dp(12), dp(9))
         strip.addView(iconBox(if (net == null) "cross" else "globe", if (net == null) C.red else C.green, 30))
         val c = LinearLayout(this); c.orientation = LinearLayout.VERTICAL; c.setPaddingRelative(dp(10), 0, 0, 0)
@@ -199,7 +200,7 @@ class NetTestActivity : Base() {
     // ---------------------------------------------------------------- running
 
     private fun run() {
-        keep(); if (through() != shownThrough) draw()   // the VPN went on or off meanwhile
+        keep(); if (through() != shownThrough || network().second != shownNet) draw()   // the VPN went on or off meanwhile, or Wi-Fi
         (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(pane.windowToken, 0)
         val (net, name) = network()
         if (net == null) { toast("No network: turn on Wi-Fi or mobile data"); return }

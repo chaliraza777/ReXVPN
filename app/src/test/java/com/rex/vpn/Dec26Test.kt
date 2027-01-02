@@ -354,4 +354,11 @@ class Dec31Test {
         for (x in listOf("SOCKS5 TCP error: dial tcp 10.0.0.255:80: connect: permission denied", "SOCKS5 UDP error: connection rejected: unauthorized", "SOCKS5 TCP error: timeout: no recent network activity", "Connected"))
             assertFalse(x, UdpCustom.refused(x, true))   // a website's trouble is not the login's
     }
+
+    @Test fun twoResolversInNewConfigs() {
+        assertEquals(listOf("1.1.1.1:53", "9.9.9.9:53"), Node().resList)
+        val n = Node.parse("rexdns://dnstt/u:p@t.a.b?ns=t.a.b&res=8.8.8.8%3A53&pubkey=ab#D")!!; assertEquals(listOf("8.8.8.8:53"), n.resList)   // a config keeps its own
+        assertEquals(listOf("1.1.1.1:53"), Node.parse("rexdns://dnstt/u:p@t.a.b?ns=t.a.b&pubkey=ab#D")!!.resList)
+        val x = Node().also { it.type = "dnstt"; it.ns = "t.a.b"; it.id = "u:p"; it.pbk = "ab"; it.addr = "t.a.b" }; assertEquals(x.resList, Node.parse(x.toLink())!!.resList)
+    }
 }

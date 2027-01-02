@@ -598,6 +598,11 @@ x = nettest("Test all", 90, Host="10.0.2.2", Port="20001"); step("Network test, 
 x = nettest("Port", Host="10.0.2.2", Ports="20999"); step("Network test, port: a closed one is told, with the reason", "nothing listens on port 20999" in x, x[-400:])
 x = nettest("SNI / TLS", Host="10.0.2.2", Port="20444", SNI="web"); step("Network test, TLS: handshake and certificate", "TLSv1.3" in x and "Certificate" in x, x[-500:])
 x = nettest("Host", Host="www.google.com", Port="443"); step("Network test, host: HTTP and HTTPS answer", "HTTPS" in x and "200" in x, x[-400:])
+if "wlan" in sh("ip route get 1.1.1.1"):   # the page stays open while the network changes
+    a = screen(); sh("svc wifi disable"); t = time.time()
+    while time.time() - t < 25 and ("wlan" in sh("ip route get 1.1.1.1") or " dev " not in sh("ip route get 1.1.1.1")): time.sleep(1)
+    time.sleep(3); tap("Test again", 5); time.sleep(5); b = screen(); sh("svc wifi enable"); time.sleep(15)
+    step("Network test: the card shows the new network after a change", '"Wi-Fi"' in a and "Mobile data" in b and '"Wi-Fi"' not in b, str(re.findall('text="(Wi-Fi|Mobile data[^"]*|No network|Network)"', a + " " + b)))
 x = nettest("DNS"); step("Network test, DNS: times, and the fastest can be used", "fastest" in x and " in the app" in x, x[-500:])
 connect("ssh"); x = nettest("DNSTT", 90, Tunnel_domain="t.test.lan", Resolvers="10.0.2.2:5300"); step("Network test, DNSTT: the tunnel answers, also with the VPN on", "DNSTT works on this network" in x, x[-400:]); off()
 connect("v2"); x = nettest("Port", Host="44.128.0.7", Ports="20457,20999"); step("Network test with the VPN on: goes through it, open and closed are told right", "go through the VPN" in x and "1 of 2 open: 20457" in x, x[-600:])
