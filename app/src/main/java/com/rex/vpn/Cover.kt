@@ -42,7 +42,7 @@ internal class CoverHelper(private val c: Context, private val n: Node, private 
     override fun stop() {
         dead = true
         close2(srv)
-        live.toList().forEach { try { it() } catch (e: Exception) { } }
+        live.forEach { try { it() } catch (e: Exception) { } }
         pool.shutdown()
     }
     private fun close2(s: ServerSocket) { try { s.close() } catch (e: Exception) { } }

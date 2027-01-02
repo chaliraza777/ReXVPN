@@ -266,7 +266,7 @@ class UdpRelay(private val idleMs: Long = 30_000, private val openClient: () -> 
 
     fun stop() {
         stopped = true
-        sockets.toList().forEach { try { it.close() } catch (e: Exception) {} }
+        sockets.forEach { try { it.close() } catch (e: Exception) {} }
         sockets.clear()
         val c = client; client = null
         // closing writes to the server: on a dead connection that waits for minutes, and the reconnect with it

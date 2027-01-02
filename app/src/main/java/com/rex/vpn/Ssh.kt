@@ -874,7 +874,7 @@ class LayeredSocketFactory(private val n: Node, private val quiet: Boolean = fal
             }
             return finish(raw, inp, out, useWs, payloadSent = payloadSent)
         } catch (e: Exception) {
-            refused.toList().forEach { log(it) }; refused.clear()
+            synchronized(refused) { refused.toList().also { refused.clear() } }.forEach { log(it) }
             try { raw.close() } catch (x: Exception) {}
             if (e is java.net.SocketTimeoutException) throw IOException("No answer from " + (if (viaProxy) "the proxy" else "the server") + " within 15 s")
             if (viaProxy && Regex("HTTP/1\\.[01] 407\\b").containsMatchIn(e.message ?: "")) throw IOException(AuthFail.message("HTTP proxy"))

@@ -39,7 +39,7 @@ internal class LocalConnectProxy(private val socksPort: Int, private val user: S
         stopped = true
         try { server?.close() } catch (e: Exception) { }
         server = null
-        for (s in open.toList()) try { s.close() } catch (e: Exception) { }
+        for (s in open) try { s.close() } catch (e: Exception) { }
         open.clear()
         pool.shutdownNow()
     }
