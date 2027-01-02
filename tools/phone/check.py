@@ -573,6 +573,7 @@ for _ in range(3): sh("input swipe 300 1500 300 500 300")
 time.sleep(1); y = screen(); shot("side-end"); step("Side bar: the support group is there, no line under the list", ok and "Support group" in y and "own servers only" not in x + y); sh("input keyevent 4"); sh("am force-stop com.rex.vpn"); do("list")
 # >>> part 3
 # Side bar -> Network test, on the real network (the VPN is off, then on)
+def texts(x): return [t for t in re.findall(r'text="([^"]+)"', x) if t.strip()]
 def nettest(tool, wait=60, **boxes):
     """Open the page, choose the tool, fill the boxes, start; gives back the screen when it is done."""
     sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(3)
@@ -598,11 +599,12 @@ x = nettest("Test all", 90, Host="10.0.2.2", Port="20001"); step("Network test, 
 x = nettest("Port", Host="10.0.2.2", Ports="20999"); step("Network test, port: a closed one is told, with the reason", "nothing listens on port 20999" in x, x[-400:])
 x = nettest("SNI / TLS", Host="10.0.2.2", Port="20444", SNI="web"); step("Network test, TLS: handshake and certificate", "TLSv1.3" in x and "Certificate" in x, x[-500:])
 x = nettest("Host", Host="www.google.com", Port="443"); step("Network test, host: HTTP and HTTPS answer", "HTTPS" in x and "200" in x, x[-400:])
-if "wlan" in sh("ip route get 1.1.1.1"):   # the page stays open while the network changes
-    a = screen(); sh("svc wifi disable"); t = time.time()
+if "wlan" in sh("ip route get 1.1.1.1"):   # the page stays open while the network changes; its card is at the top
+    def top(): [sh("input swipe 500 700 500 1900 200") for _ in range(3)]; time.sleep(1); return texts(screen())
+    a = top(); sh("svc wifi disable"); t = time.time()
     while time.time() - t < 25 and ("wlan" in sh("ip route get 1.1.1.1") or " dev " not in sh("ip route get 1.1.1.1")): time.sleep(1)
-    time.sleep(3); tap("Test again", 5); time.sleep(5); b = screen(); sh("svc wifi enable"); time.sleep(15)
-    step("Network test: the card shows the new network after a change", '"Wi-Fi"' in a and "Mobile data" in b and '"Wi-Fi"' not in b, str(re.findall('text="(Wi-Fi|Mobile data[^"]*|No network|Network)"', a + " " + b)))
+    time.sleep(3); tap("Test again", 5); time.sleep(6); b = top(); sh("svc wifi enable"); time.sleep(15); net = lambda l: [x for x in l if x == "Wi-Fi" or x.startswith("Mobile data")]
+    step("Network test: the card shows the new network after a change", net(a) == ["Wi-Fi"] and len(net(b)) == 1 and net(b)[0].startswith("Mobile data"), f"{net(a)} then {net(b)}, {b[:8]}")
 x = nettest("DNS"); step("Network test, DNS: times, and the fastest can be used", "fastest" in x and " in the app" in x, x[-500:])
 connect("ssh"); x = nettest("DNSTT", 90, Tunnel_domain="t.test.lan", Resolvers="10.0.2.2:5300"); step("Network test, DNSTT: the tunnel answers, also with the VPN on", "DNSTT works on this network" in x, x[-400:]); off()
 connect("v2"); x = nettest("Port", Host="44.128.0.7", Ports="20457,20999"); step("Network test with the VPN on: goes through it, open and closed are told right", "go through the VPN" in x and "1 of 2 open: 20457" in x, x[-600:])
@@ -650,7 +652,6 @@ for k, name in (("ssh", "SSH"), ("sshwst", "SSH WebSocket + TLS"), ("v2", "VLESS
 off(); do("edit", id="ppx1"); time.sleep(4); x = screen(); shot("panel-arabic"); step("Arabic phone: the new words are in Arabic", "لبروكسي" in x and "3128" in x)
 sh("cmd locale set-app-locales com.rex.vpn --locales ''")
 # The languages of the app: every screen, and back to English
-def texts(x): return [t for t in re.findall(r'text="([^"]+)"', x) if t.strip()]
 def see(name, act="MainActivity", menu=False, wait=3):
     sh("am start -n com.rex.vpn/.MainActivity --activity-clear-top"); time.sleep(wait)
     if act != "MainActivity": do("open", act=act); time.sleep(3)
