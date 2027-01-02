@@ -670,6 +670,7 @@ class EditActivity : Base() {
             note("IP or domain (host:port). Tap to add / remove: several resolvers, comma separated" + if (n.type == "slip") " — Slipstream uses them all at once (multipath)." else " — parallel tunnels use them in turn.")
             parallel(if (n.type == "v2dns") "More tunnels at once = more speed for browsing and downloads (Xray spreads the connections)."
                 else "Each tunnel is one more SSH login: your user's connection limit must allow it.")
+            note("Each tunnel sends its own DNS queries, and a resolver may block too many. Start with 1 or 2.")
             if (n.type == "dnstt" || n.type == "v2dns") {
                 toggle("Fast engine", "Often much faster, works with the same server. If it does not connect, turn it off.", n.fast) { n.fast = it; draw() }
                 if (n.fast) choice("Query length", listOf("0" to "Default (200)", "60" to "60 · strict networks", "101" to "101 · balanced", "150" to "150", "200" to "200", "253" to "253 · maximum"), n.qlen.toString()) { n.qlen = it.toInt() }

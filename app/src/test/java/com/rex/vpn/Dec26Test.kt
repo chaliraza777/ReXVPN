@@ -303,4 +303,14 @@ class Dec31Test {
         val out = Store.mergeGroup(listOf(Profile("7", "s", mine, 55)), "s", listOf(new), { Node.parse(it)!!.addr }, { "9" })
         assertEquals("7", out[0].id); assertEquals(mine, out[0].link); assertEquals(55, out[0].ping)
     }
+
+    @Test fun onePhoneForTheServer() {
+        val top = 3809L * 65536 + 65535
+        for (b in listOf(1L, 250_000_000L % top, top)) { val l = (0..16).map { PhoneId.conv(b, it) }
+            assertEquals(17, l.toSet().size); assertTrue(l.all { it in 1..0xffffffffL }); assertEquals(1, l.map { (it shr 16) % 3810 to (it and 0xffff) }.toSet().size) }   // the same phone for the server
+        val run = (0..4).flatMap { PhoneId.turns(it, 0) + PhoneId.turns(it, 1) }
+        assertEquals((0..9).toSet(), run.toSet())
+        for (t in 0..4) { assertEquals(t, PhoneId.turns(t, 0)[0]); assertEquals(t + 5, PhoneId.turns(t, 1)[0]); assertEquals(PhoneId.turns(t, 0).toSet(), PhoneId.turns(t, 7).toSet()) }   // never one of another tunnel
+        for (s in listOf(0, 1, 6, 7, -1, Int.MAX_VALUE, Int.MIN_VALUE)) { val p = PhoneId.turns(-1, s); assertEquals(2, p.toSet().size); assertTrue(p.all { it in 10..16 }); PhoneId.turns(4, s) }
+    }
 }
