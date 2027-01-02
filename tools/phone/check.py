@@ -217,12 +217,12 @@ def lossy(listen, to, part):
         except OSError: pass
 for p, t, x in ((5311, 5301, 0), (5321, 5301, 0.5), (5312, 5302, 0), (5322, 5302, 0.5)): threading.Thread(target=lossy, args=(p, t, x), daemon=True).start()
 for k, name, p in (("vay", "VayDNS", 5301), ("v2dns", "V2Ray + DNS", 5302)):
-    link(k, k + "3", lambda l: l.replace(str(p), f"{p},10.0.2.2:{p + 10},10.0.2.2:{p + 20}", 1)); one = lambda: sh("/data/local/tmp/lat 44.128.0.7:5556 1", 40)
+    link(k, k + "3", lambda l: l.replace(str(p), f"{p},10.0.2.2:{p + 10},10.0.2.2:{p + 20}", 1)); one = lambda: sh("/data/local/tmp/lat 44.128.0.7:5556 1 60", 70)
     connect(k, 25); alone = one(); off(); ok, why = connect(k + "3", 25); r = one(); d = r.startswith("ok"); why += ", one good resolver alone: " + alone
     step(name + ": 3 resolvers together, one loses half of its queries: every byte right", ok and d, f"{why}, {r}"); off()
 
 # a network that drops long DNS names, and a resolver that falls silent while the tunnel runs
-SILENT = set()
+SILENT = set(); RATE = {}
 def strict(listen, to, most):
     l = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); l.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20); l.bind(("127.0.0.1", listen)); m = {}
     def back(s, a):
@@ -230,6 +230,7 @@ def strict(listen, to, most):
             try:
                 d = s.recv(65536)
                 if listen not in SILENT: l.sendto(d, a)
+                if listen in RATE: time.sleep(len(d) / RATE[listen])
             except OSError: time.sleep(0.01)
     while True:
         d, a = l.recvfrom(65536); e = d.find(b"\0", 12)
@@ -243,6 +244,18 @@ for k, name, p, c in (("vay", "VayDNS with 200 in its link", 5301, lambda l: re.
 link("v2dns", "v2dz", lambda l: l.replace("5302", "5302,10.0.2.2:5333", 1).replace("&fe=1", "&fe=1&par=2")); threading.Thread(target=strict, args=(5333, 5302, 255), daemon=True).start()
 sh("input keyevent KEYCODE_WAKEUP"); ok, why = connect("v2dz", 30); n = len(LOG); SILENT.add(5333); seen = logged("gets no answer, the others do", n, 150); back = logged("tunnel ready", n, 40); s = page(20)
 step("2 parallel tunnels, the resolver of one falls silent: it moves to the other resolver", ok and seen and back and s is not None, f"{why}, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:6]}"); off()
+for p in (5343, 5363): RATE[p] = 12000; threading.Thread(target=strict, args=(p, 5302, 255), daemon=True).start()
+link("v2dns", "v2dw", lambda l: l.replace("5302", "5343,10.0.2.2:5363", 1).replace("&fe=1", "&fe=1&par=2")); ok, why = connect("v2dw", 40); n = len(LOG)
+t = time.time(); r = sh("for i in 1 2 3 4 5 6; do /data/local/tmp/lat 44.128.0.7:5556 1 150 & done; wait", 170); t = time.time() - t; bad = [l[32:150] for l in LOG[n:] if "gets no answer" in l or "ended, the others" in l]
+step("2 parallel tunnels on a very slow line full of downloads: none is taken for dead", ok and not bad and t > 120, f"{why}, {t:.0f} s, {bad[:4]}"); off()
+# five tunnels: UDP Custom (each has the speed of the settings, 20 Mbps down) and SSH over DNS; one that breaks comes back alone, a wrong password is said once
+def fast(k): return sh("/data/local/tmp/lat 44.128.0.7:5556 " + ("4 20" if k == "udpc" else "1 60"), 70)
+for k, name, lib, c in (("udpc", "UDP Custom", "libhy1.so", lambda l: l.replace("#", "?par=5#")), ("dnstt", "SlowDNS with SSH", "libvaydns.so libdnstt.so", lambda l: l.replace("#", "&par=5#"))):
+    connect(k, 25); one = fast(k); off(); link(k, k + "5", c); ok, why = connect(k + "5", 40); up = sh(f"su 0 pidof {lib}").split(); five = fast(k); u = k != "udpc" or udp(); n = len(LOG)
+    host(f"adb shell su 0 kill -9 {up[0] if up else 1}"); gone = logged("ended, the others go on", n, 15); time.sleep(8 if k == "udpc" else 20); now = len(sh(f"su 0 pidof {lib}").split()); s = page(20); a = again(n) if k == "udpc" else []
+    step(f"{name}: 5 parallel tunnels, one is killed and comes back alone", ok and len(up) == 5 and five.startswith("ok") and u and gone and now == 5 and s is not None and not a, f"{why}, {len(up)} tunnels, one: {one}, five: {five}, after the kill {now}, {[l[6:110] for l in LOG[n:]][:5]}"); off()
+link("udpbad", "udpbad5", lambda l: l.replace("#", "?par=5#")); n = len(LOG); do("go", id="udpbad5"); ok = logged("wrong username or password", n, 35); time.sleep(3); bad = [l[6:120] for l in LOG[n:] if "wrong username" in l]
+step("UDP Custom with 5 tunnels: a wrong password is told once, not five times", ok and len(bad) <= 2 and not tunnel(), str(bad)); off()
 step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not for the tunnel's own domain" in l], str([l[6:160] for l in LOG if "not for the tunnel's own domain" in l][:3]))
 # a mobile network has room for a few UDP ports of this phone only: the same port must be used again, or the third connection finds no way out
 def nat(listen, to, room):

@@ -425,6 +425,14 @@ object Store {
         { l -> Node.parse(l)?.let { n -> if (n.name.isEmpty()) null else n.type + "|" + n.name } },
         { l -> Node.parse(l)?.let { n -> n.type + "|" + n.addr + ":" + n.port + "|" + n.id } })
 
+    /** "Parallel tunnels" is the user's own choice: a link of the panel that says nothing about it keeps what was chosen. */
+    internal fun keepPar(was: String, now: String): String {
+        if (was == now || "par=" !in was || "par=" in now) return now
+        val a = Node.parse(was) ?: return now; val b = Node.parse(now) ?: return now
+        if (a.par < 2 || a.type != b.type || b.locked) return now
+        b.par = a.par; return b.toLink()
+    }
+
     /**
      * Pure merge behind [replaceGroup] (unit-tested). Two passes: every unchanged link keeps its
      * own config first, only then do changed links find theirs by key — so configs of the same
@@ -462,8 +470,8 @@ object Store {
             val now = links.indices.filter { match[it] == null }.groupBy { k(links[it]) }
             for ((x, l) in now) { val o = was[x]; if (x != null && l.size == 1 && o?.size == 1) { match[l[0]] = o[0]; taken.add(o[0].id) } }
         }
-        val made = links.mapIndexed { i, link ->
-            val p = match[i]
+        val made = links.mapIndexed { i, new ->
+            val p = match[i]; val link = if (p == null) new else keepPar(p.link, new)
             if (p == null) Profile(newId(), group, link)
             else Profile(p.id, group, link, if (p.link == link) p.ping else -1, p.used, p.usedUp, p.usedDown)
         }

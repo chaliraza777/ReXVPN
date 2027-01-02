@@ -204,7 +204,7 @@ class Node {
         }
         if (type == "udp") {
             val ui = id.split(':').joinToString(":") { enc(it) }
-            return "udpcustom://${hostPart()}:$port@$ui#$nm"   // same order as the panel line: host:port@user:pass
+            return "udpcustom://${hostPart()}:$port@$ui" + (if (par > 1) "?par=$par" else "") + "#$nm"   // same order as the panel line: host:port@user:pass
         }
         if (type == "wg") {
             val q = LinkedHashMap<String, String>()
@@ -491,7 +491,8 @@ class Node {
                         ?: Node().also { it.type = "locked"; it.lockBlob = link.substringBefore('#'); it.name = dec(link.substringAfter('#', "")); it.lockWhy = Lock.LEGACY_WHY }
                     low.startsWith("socks://") || low.startsWith("socks5://") || low.startsWith("socks5h://") ||
                         low.startsWith("http://") || low.startsWith("https://") -> proxy(link)
-                    low.startsWith("udpcustom://") -> udpLine(link.substringAfter("://").substringBefore('#'), dec(link.substringAfter('#', "")))
+                    low.startsWith("udpcustom://") -> { val l = link.substringAfter("://").substringBefore('#'); val m = UDP_PAR.find(l)   // a "?" of the password is written as %3F
+                        udpLine(l.substring(0, m?.range?.first ?: l.length), dec(link.substringAfter('#', "")))?.also { u -> m?.let { u.par = (it.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, MOST_PAR) } } }
                     !link.contains("://") && link.contains('@') -> udpLine(link, "")
                     else -> null
                 }
@@ -822,10 +823,14 @@ class Node {
             n.keep = g("ka").toIntOrNull()?.takeIf { it > 0 } ?: 400
             n.cc = g("cc").lowercase().let { if (it == "dcubic") it else "bbr" }
             n.authMode = truthy(q["auth"]); n.gso = truthy(q["gso"])
-            n.fast = truthy(q["fe"]); n.par = (g("par").toIntOrNull() ?: 1).coerceIn(1, 4)
+            n.fast = truthy(q["fe"]); n.par = (g("par").toIntOrNull() ?: 1).coerceIn(1, MOST_PAR)
             n.port = g("port").toIntOrNull()?.takeIf { it in 1..65535 } ?: 443
             return if (n.ns.isEmpty() || n.id.isEmpty()) null else n
         }
+
+        /** The most parallel tunnels of one config. */
+        const val MOST_PAR = 5
+        private val UDP_PAR = Regex("""\?par=(\d{1,3})$""")
 
         /** UDP Custom (HTTP Custom format): host:1-65535@user:pass, or host:36712@user:pass. */
         fun udpLine(line: String, name: String): Node? {

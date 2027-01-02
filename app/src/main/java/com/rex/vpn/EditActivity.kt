@@ -645,6 +645,11 @@ class EditActivity : Base() {
     }
 
     /** Hysteria2 and WireGuard (UDP, run by Xray). */
+    private fun parallel(about: String) {
+        choice("Parallel tunnels", (1..Node.MOST_PAR).map { it.toString() to "$it" + (if (it == 1) " (normal)" else if (it == Node.MOST_PAR) " · fastest" else " · faster") }, n.par.toString()) { n.par = it.toInt() }
+        note(about)
+    }
+
     private fun drawUdp() {
         if (n.type == "hy2") {
             field("sni", "SNI (any host, empty = address)", n.sni)
@@ -654,6 +659,7 @@ class EditActivity : Base() {
             toggle("Skip TLS verification", "For a self-signed server certificate: its fingerprint is fetched and pinned on first connect.", n.insecure) { n.insecure = it }
         } else if (n.type == "udp") {
             note("Paste the whole UDP Custom line from your panel — server, ports and login all in one. Speed is in Settings → UDP Custom.")
+            parallel("Each tunnel is one more login: your user's connection limit must allow it. The speed in Settings → UDP Custom counts for each tunnel.")
         } else if (n.type in Node.TUNNELS) {
             field("ns", "Tunnel domain", n.ns, hint = "t.example.com")
             note(Node.TUNNELS[n.type] + " domain (the NS record of your server)")
@@ -662,11 +668,8 @@ class EditActivity : Base() {
             field("res", "DNS resolver(s)", n.res, hint = "1.1.1.1:53, 8.8.8.8:53")
             picks("res", if (n.dnsMode == "doh") listOf("https://cloudflare-dns.com/dns-query", "https://dns.google/dns-query") else listOf("1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53", "208.67.222.222:53", "1.0.0.1:53", "8.8.4.4:53"), true)
             note("IP or domain (host:port). Tap to add / remove: several resolvers, comma separated" + if (n.type == "slip") " — Slipstream uses them all at once (multipath)." else " — parallel tunnels use them in turn.")
-            if (n.type != "slip") {
-                choice("Parallel tunnels", listOf("1" to "1 (normal)", "2" to "2 · faster", "3" to "3 · faster", "4" to "4 · fastest"), n.par.toString()) { n.par = it.toInt() }
-                note(if (n.type == "v2dns") "More tunnels at once = more speed for browsing and downloads (Xray spreads the connections)."
-                    else "Each tunnel is one more SSH login: your user's connection limit must allow it.")
-            }
+            parallel(if (n.type == "v2dns") "More tunnels at once = more speed for browsing and downloads (Xray spreads the connections)."
+                else "Each tunnel is one more SSH login: your user's connection limit must allow it.")
             if (n.type == "dnstt" || n.type == "v2dns") {
                 toggle("Fast engine", "Often much faster, works with the same server. If it does not connect, turn it off.", n.fast) { n.fast = it; draw() }
                 if (n.fast) choice("Query length", listOf("0" to "Default (200)", "60" to "60 · strict networks", "101" to "101 · balanced", "150" to "150", "200" to "200", "253" to "253 · maximum"), n.qlen.toString()) { n.qlen = it.toInt() }

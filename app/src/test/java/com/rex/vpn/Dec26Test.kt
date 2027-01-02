@@ -239,7 +239,7 @@ class Dec31Test {
     }
 
     @Test fun flagWordsOfEnglish() {
-        for (s in listOf("MY VPN", "MY SERVER", "NO TLS", "NO CDN", "IT team", "VLESS IN 443", "IS FAST")) assertNull(s, Geo.codeFromName(s))
+        for (s in listOf("MY VPN", "MY SERVER", "NO TLS", "NO CDN", "IT team", "VLESS IN 443", "IS FAST", "ARM VPS", "TUN mode", "FREE AND FAST")) assertNull(s, Geo.codeFromName(s))
         assertEquals("IN", Geo.codeFromName("[IN] 1")); assertEquals("IN", Geo.codeFromName("IN2 fast")); assertEquals("NO", Geo.codeFromName("no-oslo")); assertEquals("MY", Geo.codeFromName("MY")); assertEquals("IT", Geo.codeFromName("IT Milan"))
     }
 
@@ -262,26 +262,45 @@ class Dec31Test {
         val lo = java.net.InetAddress.getByName("127.0.0.1")
         java.net.ServerSocket(0, 50, lo).use { live ->
             Thread { try { while (true) { val c = live.accept(); Thread { c.use { val b = it.getInputStream().readBytes(); it.getOutputStream().write(b) } }.start() } } catch (e: Exception) { } }.apply { isDaemon = true }.start()
-            val port = java.net.ServerSocket(0, 50, lo).use { it.localPort }; var to = live.localPort
-            val st = StandIn(port) { to }; st.open()
+            var to = live.localPort; val st = StandIn { to }
             fun echo(s: java.net.Socket, n: Int): Int { s.soTimeout = 5000; s.getOutputStream().write(ByteArray(n)); s.shutdownOutput(); return s.getInputStream().readBytes().size }
-            repeat(5) { java.net.Socket(lo, port).use { assertEquals(300_000, echo(it, 300_000)) } }
-            val open = java.net.Socket(lo, port); Thread.sleep(200); st.close()
-            assertTrue(Multi.free(port))   // the tunnel can have its port back while a connection still runs
-            assertEquals(5000, echo(open, 5000)); open.close()
-            st.open(); to = 0; java.net.Socket(lo, port).use { it.soTimeout = 3000; assertEquals(-1, try { it.getInputStream().read() } catch (e: java.io.IOException) { -1 }) }; st.close()
+            repeat(5) { java.net.Socket(lo, st.port).use { assertEquals(300_000, echo(it, 300_000)) } }
+            assertEquals(1_500_000L, st.came.get())   // what came out of the tunnel is counted: a slow one that brings data is not dead
+            to = 0; java.net.Socket(lo, st.port).use { it.soTimeout = 3000; assertEquals(-1, try { it.getInputStream().read() } catch (e: java.io.IOException) { -1 }) }
+            to = live.localPort; val open = java.net.Socket(lo, st.port); Thread.sleep(200); st.close()
+            assertEquals(5000, echo(open, 5000)); open.close()   // a connection that runs is not cut
         }
     }
 
     @Test fun tunnelsComeBack() {
         assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) })
-        java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { assertFalse(Multi.free(it.localPort)) }
-        assertTrue(Multi.free(UdpCustom.freePort()))
         assertEquals("b", DnsSsh.nextResolver(listOf("a", "b"), "a")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "b")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "gone"))
     }
 
     @Test fun ovpnOverTcp() {
         for (x in listOf("client\nproto tcp\nremote a.b 443", "proto tcp-client", "remote a.b 443 tcp", "  proto   tcp4")) assertTrue(x, Ovpn.overTcp(x))
         for (x in listOf("proto udp\nremote a.b 1194", "remote a.b 1194 udp", "remote tcp.a.b 1194", "proto tcp\nsocket-flags TCP_NODELAY", "")) assertFalse(x, Ovpn.overTcp(x))
+    }
+
+    @Test fun parallelInLinks() {
+        val one = "udpcustom://a.example:36712@u:p#X"; val n = Node.parse(one)!!
+        assertEquals(1, n.par); assertEquals(one, n.toLink())   // one tunnel: the link is the same as ever
+        n.par = 5; assertEquals("udpcustom://a.example:36712@u:p?par=5#X", n.toLink()); assertEquals(5, Node.parse(n.toLink())!!.par); assertEquals("u:p", Node.parse(n.toLink())!!.id)
+        assertEquals(5, Node.parse(one.replace("#", "?par=99#"))!!.par); assertEquals(1, Node.parse(one.replace("#", "?par=0#"))!!.par)
+        n.id = "u:a?par=3"; Node.parse(n.toLink())!!.let { assertEquals("u:a?par=3", it.id); assertEquals(5, it.par) }   // a password that looks like it
+        assertEquals("u:a?par=3", Node.parse("a.example:36712@u:a?par=3")!!.id)   // the panel's own line is taken as it is
+        val slip = Node.parse("rexdns://slip/u:p@a.example?ns=t.a.example&res=1.1.1.1%3A53&par=5#S")!!
+        assertEquals(5, slip.par); assertEquals(5, Node.parse(slip.toLink())!!.par)
+    }
+
+    @Test fun updateKeepsParallel() {
+        val new = "udpcustom://a.example:36712@u:p#X"; val mine = Node.parse(new)!!.also { it.par = 4 }.toLink()
+        assertEquals(mine, Store.keepPar(mine, new)); assertEquals(new, Store.keepPar(new, new))
+        assertEquals("udpcustom://a.example:36712@u:q?par=4#X", Store.keepPar(mine, new.replace(":p#", ":q#")))   // a new password of the panel, and my tunnels
+        val dns = "rexdns://dnstt/u:p@a.example?ns=t.a.example&res=1.1.1.1%3A53&pubkey=ab"
+        assertEquals("$dns&par=2#D", Store.keepPar("$dns&par=5#D", "$dns&par=2#D"))   // the panel says how many: the panel counts
+        assertEquals("vless://x@a.example:1#X", Store.keepPar(mine, "vless://x@a.example:1#X")); assertEquals("???", Store.keepPar(mine, "???"))
+        val out = Store.mergeGroup(listOf(Profile("7", "s", mine, 55)), "s", listOf(new), { Node.parse(it)!!.addr }, { "9" })
+        assertEquals("7", out[0].id); assertEquals(mine, out[0].link); assertEquals(55, out[0].ping)
     }
 }

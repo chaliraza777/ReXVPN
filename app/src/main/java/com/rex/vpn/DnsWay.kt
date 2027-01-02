@@ -117,8 +117,15 @@ internal object DnsWay {
     fun lengths(domain: String, compat: Boolean, chosen: Int): List<Int> =
         (if (chosen > 0 && chosen != Node.DEFAULT_QLEN) listOf(chosen) else LENS).map { maxOf(it, least(domain, compat)) }.distinct()
 
+    private val lent = HashSet<Int>()
+    /** A port for one ping: one of four that stay the same, each for one ping at a time. Give it back with [giveBack]. */
+    @Synchronized fun lend(c: android.content.Context): Int {
+        for (k in 0..3) { val p = port(c, " ping$k"); if (p !in lent && isFree(p)) { lent.add(p); return p } }
+        return newPort()
+    }
+    @Synchronized fun giveBack(port: Int) { lent.remove(port) }
     /** Nobody listens on this UDP port now. */
-    fun isFree(port: Int) = try { DatagramSocket(port).close(); true } catch (e: java.io.IOException) { false }
+    private fun isFree(port: Int) = try { DatagramSocket(port).close(); true } catch (e: java.io.IOException) { false }
 
     /** The dnstt engine always sends names of full length. */
     const val FULL = 253

@@ -1,5 +1,5 @@
 // For the phone check, runs on the phone: lat HOST:PORT = round trips on one open connection through the VPN;
-// lat HOST:PORT MB = 3 connections at once send that much each to an echo server and compare what comes back.
+// lat HOST:PORT MB [SECONDS, 30] = 3 connections at once send that much each to an echo server and compare what comes back.
 package main
 
 import (
@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func load(to string, mb int) {
+func load(to string, mb int, limit time.Duration) {
 	t0 := time.Now()
 	res := make(chan error)
 	for i := 0; i < 3; i++ {
@@ -25,7 +25,7 @@ func load(to string, mb int) {
 					return err
 				}
 				defer c.Close()
-				c.SetDeadline(time.Now().Add(30 * time.Second))
+				c.SetDeadline(time.Now().Add(limit))
 				out := make([]byte, mb<<20)
 				rand.New(rand.NewSource(int64(i))).Read(out)
 				go c.Write(out)
@@ -52,7 +52,11 @@ func load(to string, mb int) {
 func main() {
 	if len(os.Args) > 2 {
 		mb, _ := strconv.Atoi(os.Args[2])
-		load(os.Args[1], mb)
+		limit := 30
+		if len(os.Args) > 3 {
+			limit, _ = strconv.Atoi(os.Args[3])
+		}
+		load(os.Args[1], mb, time.Duration(limit)*time.Second)
 		return
 	}
 	c, err := net.DialTimeout("tcp", os.Args[1], 8*time.Second)

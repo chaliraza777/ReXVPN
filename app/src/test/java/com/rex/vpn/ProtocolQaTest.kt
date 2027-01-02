@@ -362,7 +362,7 @@ class ProtocolQaTest {
         // nonsense values fall back instead of reaching the engine
         val bad = Node.parse("rexdns://vay/user:pass@server.example?ns=t.example.com&mode=bogus&rt=bogus&cc=bogus&par=99&ql=-5#Bad")!!
         assertEquals("udp", bad.dnsMode); assertEquals("txt", bad.rtype); assertEquals("bbr", bad.cc)
-        assertEquals(4, bad.par); assertEquals(0, bad.qlen)
+        assertEquals(5, bad.par); assertEquals(0, bad.qlen)
         assertNull(Node.parse("rexdns://bogus/user:pass@server.example?ns=t.example.com#X"))
         assertNull(Node.parse("rexdns://dnstt/user:pass@server.example#NoNs"))
         assertTrue(Helper.needs(dnstt)); assertTrue(Helper.needs(v2))

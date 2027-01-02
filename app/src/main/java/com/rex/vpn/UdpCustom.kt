@@ -12,7 +12,7 @@ import java.net.Socket
  * UDP Custom: the Hysteria v1 client (libhy1.so, built from apernet/hysteria v1.3.5 with HTTP Custom's login format)
  * runs as a small program and gives a SOCKS5 port (TCP + UDP) on 127.0.0.1. It is not in the VPN (this app is left out).
  */
-class UdpCustom(private val c: Context, private val n: Node, private val quiet: Boolean = false) : Helper {
+class UdpCustom(private val c: Context, private val n: Node, private val quiet: Boolean = false, private val tag: String = "") : Helper {
     private var proc: Process? = null
     @Volatile private var dead = false
     private var cfgFile: File? = null
@@ -62,8 +62,8 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
         if (s.isEmpty()) return
         if (s.contains("Connected", true) && !s.contains("Disconnected", true)) connected = true
         val msg = Regex("msg=\"?([^\"]+)\"?").find(s)?.groupValues?.get(1) ?: s
-        if (AuthFail.isAuth(s)) { authFailed = true; if (!quiet) Core.log(AuthFail.message("UDP Custom")) }
-        else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) if (!quiet) Core.log("UDP Custom: " + msg.take(160))
+        if (AuthFail.isAuth(s)) { authFailed = true; if (!quiet && tag.isEmpty()) Core.log(AuthFail.message("UDP Custom")) }   // parallel tunnels: [Multi] says it once
+        else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) if (!quiet) Core.log("UDP Custom$tag: " + msg.take(160))
     }
 
     override fun stop() {
