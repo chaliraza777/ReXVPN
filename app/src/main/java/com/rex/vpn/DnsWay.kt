@@ -45,6 +45,8 @@ internal object DnsWay {
         val reply get() = if (len > 0) Reply.TUNNEL else if (any) Reply.RESOLVER else Reply.NONE
     }
     private const val GAP = 20L
+    private const val NO_NAME = 3
+    private const val REFUSED = 5
     private const val ROUNDS = 3   // each length is asked so often: packets get lost
 
     /** A random name of [len] characters under [domain] that is no tunnel data (0 and 1 are not in its alphabet): the server answers at once. */
@@ -84,7 +86,10 @@ internal object DnsWay {
                 if (id < 0 || id >= step * res.size) continue
                 // only from the resolver that was asked, and with the question that it got (a random name)
                 if (p.port != to[id / step].port || p.address != to[id / step].address || !answers(asked[id], p.data, p.length)) continue
-                val x = said[id / step]; val k = id % step; x.any = true
+                val x = said[id / step]; val k = id % step; val code = p.data[3].toInt() and 15
+                if (code != REFUSED) x.any = true
+                // "no such name" is what a healthy tunnel server says to these names; "failed" or "refused" comes from a resolver that does not get there
+                if (k < step - 1 && code != 0 && code != NO_NAME) continue
                 if (seen.add(id) && k < step - 1) x.hits[k / ROUNDS]++
                 if (said.all { it.done }) break
                 if (x.done) end = minOf(end, now() + grace)
@@ -93,10 +98,9 @@ internal object DnsWay {
         return said
     }
 
-    /** Does the packet [a] repeat the question of [q]? One without any question (some errors) passes: its sender and number were right. */
+    /** Does the packet [a] repeat the question of [q]? */
     internal fun answers(q: ByteArray?, a: ByteArray, len: Int): Boolean {
         if (q == null) return false
-        if (a[4].toInt() == 0 && a[5].toInt() == 0) return true
         if (len < q.size) return false
         fun low(b: Byte) = if (b in 65..90) b + 32 else b.toInt()   // some resolvers change capital letters
         return (12 until q.size).all { low(q[it]) == low(a[it]) }

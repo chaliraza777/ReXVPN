@@ -221,6 +221,7 @@ for k, name, p in (("vay", "VayDNS", 5301), ("v2dns", "V2Ray + DNS", 5302)):
     connect(k, 25); alone = one(); off(); ok, why = connect(k + "3", 25); r = one(); d = r.startswith("ok"); why += ", one good resolver alone: " + alone
     step(name + ": 3 resolvers together, one loses half of its queries: every byte right", ok and d, f"{why}, {r}"); off()
 
+step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not for the tunnel's own domain" in l], str([l[6:160] for l in LOG if "not for the tunnel's own domain" in l][:3]))
 # a mobile network has room for a few UDP ports of this phone only: the same port must be used again, or the third connection finds no way out
 def nat(listen, to, room):
     l = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); l.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20); l.bind(("127.0.0.1", listen)); m = {}

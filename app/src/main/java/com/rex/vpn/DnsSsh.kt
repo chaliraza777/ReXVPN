@@ -10,8 +10,7 @@ import java.net.InetAddress
  * SSH over a DNS tunnel: the tunnel client (dnstt, VayDNS or Slipstream, run as a small program) gives a local TCP port
  * that reaches the server's SSH; we log in over it and give Xray a local SOCKS5 port (TCP; DNS goes over TCP).
  */
-class DnsSsh(private val c: Context, private val n: Node, private val resOne: String? = null, private val quiet: Boolean = false, private val tag: String = "", private val wantPort: Int = 0,
-             /** Called right before the local port is opened. */ private val beforeListen: () -> Unit = {}) : Helper {
+class DnsSsh(private val c: Context, private val n: Node, private val resOne: String? = null, private val quiet: Boolean = false, private val tag: String = "") : Helper {
     private val nm = Node.TUNNELS[n.type] ?: n.type
     private val ssh = n.type != "v2dns"   // V2Ray + DNS: Xray talks VLESS straight into the tunnel
     private var proc: Process? = null
@@ -162,7 +161,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (!quiet && (mode == "udp" || n.type == "slip")) { val w = way(res, n.type == "slip" || n.type == "vay" || n.fast); res = w.first; udpPort = w.second }
         if (dead) throw Exception("stopped")
         used = names[res[0]] ?: raws[0]
-        val local = if (wantPort > 0 && !ssh) wantPort else UdpCustom.freePort()
+        val local = UdpCustom.freePort()
         say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (n.fast && n.type != "vay") " (fast engine)" else "")
         val pb = ProcessBuilder(cmd(bin.absolutePath, res, raws[0], local)).redirectErrorStream(true)
         if (udpPort > 0) pb.environment()["REX_PORT"] = udpPort.toString()
@@ -170,7 +169,6 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         // the engines are Go programs and have no DNS of their own on Android: a resolver written as a name gets its address from here
         if (n.type != "slip" && mode != "udp") { val h = (if (raws[0].startsWith("https://")) raws[0].removePrefix("https://").substringBefore('/') else raws[0]).let { if (it.count { c -> c == ':' } == 1) it.substringBefore(':') else it }
             if (!Core.isIp(h.trim('[', ']'))) pb.environment()["REX_HOSTS"] = h + "=" + res[0].substringBeforeLast(':').trim('[', ']') }
-        if (!ssh) beforeListen()
         val p = Procs.add(pb.start())
         proc = p
         if (dead) { Procs.stop(p); throw Exception("stopped") }
@@ -213,8 +211,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             throw Exception(AuthFail.clearOrNull("SSH over " + nm, e.message) ?: ("SSH login over " + nm + ": " + (e.message ?: "failed"))) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         say("SSH login OK$tag · $user (" + nm + ")")
-        beforeListen()
-        val ss = SshSocks({ session }, wantPort = wantPort)
+        val ss = SshSocks({ session })
         ss.start()
         socks = ss
         port = ss.port
