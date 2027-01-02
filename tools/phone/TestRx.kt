@@ -43,6 +43,7 @@ class TestRx : BroadcastReceiver() {
             "edit" -> { c.startActivity(android.content.Intent(c, EditActivity::class.java).putExtra("id", x("id").ifEmpty { null }).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)); say("edit") }
             "link" -> say("link " + Store.profiles(c).firstOrNull { it.id == x("id") }?.node?.let { it.extra.lines().lastOrNull { l -> l.startsWith("# cover") } })
             "full" -> say("full " + Store.profiles(c).firstOrNull { it.id == x("id") }?.link)
+            "ping" -> Thread { val p = Store.profiles(c).firstOrNull { it.id == i.getStringExtra("id") }?.node; say("ping " + if (p == null) "no config" else Core.pingWhy(c, p).let { "" + it.first + " " + it.second }) }.start() // new
             "state" -> say("state " + (if (Core.state == Core.OFF) "off" else "on") + " was_on=" + Store.flag(c, "was_on", false))
             "part" -> say("part " + (c.cacheDir.listFiles()?.filter { it.name.contains(".apk.") }?.joinToString(",") { it.name + "=" + it.length() } ?: ""))
             "check" -> Update.check(c) { u -> say("check " + (if (u == null) "NO ANSWER" else "ok " + u.latest)) }

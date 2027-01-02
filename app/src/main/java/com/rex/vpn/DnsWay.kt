@@ -109,6 +109,20 @@ internal object DnsWay {
     /** The query length for a group: the longest one that two or more resolvers carry, else the longest of all; 0 = none. */
     fun length(l: List<Int>): Int = l.filter { it > 0 }.sortedDescending().let { it.getOrNull(1) ?: it.firstOrNull() ?: 0 }
 
+    /** The shortest query length with which the engine starts: 25 bytes of data, its own header, and the domain must fit. [compat] = the dnstt format. */
+    fun least(domain: String, compat: Boolean) = minOf(253, domain.trim('.').length + 1 + if (compat) 62 else 46)
+
+    /** The lengths to try for a tunnel. 200 is the usual one (panels write it into their links): as long as it gets through it is used, so it
+     *  counts as "automatic" too. Any other one the user chose stays alone. Never shorter than the engine can work with. */
+    fun lengths(domain: String, compat: Boolean, chosen: Int): List<Int> =
+        (if (chosen > 0 && chosen != Node.DEFAULT_QLEN) listOf(chosen) else LENS).map { maxOf(it, least(domain, compat)) }.distinct()
+
+    /** Nobody listens on this UDP port now. */
+    fun isFree(port: Int) = try { DatagramSocket(port).close(); true } catch (e: java.io.IOException) { false }
+
+    /** The dnstt engine always sends names of full length. */
+    const val FULL = 253
+
     /** Query lengths, longest first: 200 is the fastest, some networks and resolvers drop long names. */
     val LENS = listOf(200, 150, 101)
 }

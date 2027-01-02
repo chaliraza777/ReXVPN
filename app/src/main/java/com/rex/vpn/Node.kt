@@ -667,6 +667,13 @@ class Node {
         val TUNNELS = LinkedHashMap(DNS).also { it["v2dns"] = "V2Ray + DNS" }
         /** VayDNS query length when the config does not set one: the longest a DNS name may be (fastest). */
         const val DEFAULT_QLEN = 200
+
+        /** "host:443" or "[2001:db8::1]:443" to address and port (0 = not a port). Null = no port in it: a name, an IPv4 or a bare IPv6 address. */
+        internal fun splitPort(a: String): Pair<String, Int>? {
+            if (a.count { it == ':' } > 1 && Core.isIp(a)) return null
+            val m = Regex("^([^:\\[\\]]+|\\[[0-9a-fA-F:.]+\\]):(.*)$").find(a) ?: return null
+            return m.groupValues[1].trim('[', ']') to (m.groupValues[2].takeIf { it.length in 1..5 && it.all { c -> c in '0'..'9' } }?.toInt() ?: 0)
+        }
         /** SlipNet writes its own app default (5000 ms) in every link; the engine's default is 400 ms. */
         private const val SLIPNET_KEEP = 5000
         val RTYPES = listOf("txt", "cname", "a", "aaaa", "mx", "ns", "srv", "caa", "null")

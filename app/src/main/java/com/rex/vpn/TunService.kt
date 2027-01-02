@@ -865,7 +865,7 @@ class TunService : VpnService() {
             }
             // Shown as "Connecting…" (network blip / waiting for internet) while traffic flows
             // again or the server answers: show Connected, not a stuck Connecting.
-            if (Core.state == Core.CONNECTING && hasNet && alive(g) && (Core.rxSpeed > 0 || (o == null && Core.tunnelPingBounded(this, 5000) > 0) || (o != null && o.connected))) {
+            if (Core.state == Core.CONNECTING && hasNet && alive(g) && (Core.rxSpeed > 0 || (o == null && Core.tunnelUp(this, 5000)) || (o != null && o.connected))) {
                 answered = true; worked = true; deadRounds = 0
                 goIf(g, Core.ON, "Connected"); QuickTile.refresh(this); RexWidget.refresh(this)
                 continue
@@ -985,7 +985,7 @@ class TunService : VpnService() {
     private fun answers(g: Int, ms: Long): Boolean {
         val t0 = android.os.SystemClock.elapsedRealtime()
         while (alive(g) && hasNet && android.os.SystemClock.elapsedRealtime() - t0 < ms) {
-            if (Core.tunnelPingBounded(this, 3000) > 0) return alive(g)
+            if (Core.tunnelUp(this, 5000)) return alive(g)   // the other page too: a wrong "Ping test URL" is no dead tunnel
             Thread.sleep(300)
         }
         return false
