@@ -282,10 +282,10 @@ class Auth(http.server.BaseHTTPRequestHandler):
 threading.Thread(target=http.server.HTTPServer(("127.0.0.1", 8899), Auth).serve_forever, daemon=True).start()
 cf = json.load(open("/tmp/srv/hy1.json")); cf["listen"] = ":20013"; cf["auth"] = {"mode": "external", "config": {"http": "http://127.0.0.1:8899/"}}; json.dump(cf, open("/tmp/out/hy1c.json", "w"))
 subprocess.Popen("cd /tmp/srv; exec /tmp/engines/hy1-server -c /tmp/out/hy1c.json server > /tmp/out/hy1c.log 2>&1", shell=True); time.sleep(2)
-link("udpc", "udpc5l", lambda l: l.replace("20011", "20013").replace("#", "?par=5#")); ok, why = connect("udpc5l", 20); had = len(sh("su 0 pidof libhy1.so").split()); n = len(LOG); ALLOW[0] = 2; drop(20013, 50); bad = 0; t = time.time()
-while time.time() - t < 110 and sum("stays off" in l for l in LOG[n:]) < 3: bad += page(8) is None; time.sleep(1)
+link("udpc", "udpc5l", lambda l: l.replace("20011", "20013").replace("#", "?par=5#")); ok, why = connect("udpc5l", 20); had = len(sh("su 0 pidof libhy1.so").split()); n = len(LOG); ALLOW[0] = 2; drop(20013, 50); first = page(40); bad = 0; t = time.time()
+while time.time() - t < 110 and sum("stays off" in l for l in LOG[n:]) < 3: bad += page(20) is None; time.sleep(1)
 now = len(sh("su 0 pidof libhy1.so").split()); s = page(20)
-step("UDP Custom, 5 tunnels and the server allows 2 later on: the others stay off, websites go on", ok and had == 5 and now == 2 and bad <= 1 and s is not None and not again(n), f"{why}, {had} then {now} tunnels, {bad} pages did not open, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:9]}"); off()
+step("UDP Custom, 5 tunnels and the server allows 2 later on: the others stay off, websites go on", ok and had == 5 and now == 2 and first is not None and bad <= 1 and s is not None and not again(n), f"{why}, {had} then {now} tunnels, first page after {first} s, {bad} pages did not open, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:9]}"); off()
 # OpenVPN: addresses that the file keeps out of the VPN
 cf = open("/tmp/srv/c.ovpn").read() + "\nroute 44.128.9.0 255.255.255.0 net_gateway\n"
 do("add", id="ovgw", b64=base64.b64encode(("ovpn://" + base64.urlsafe_b64encode(cf.encode()).decode().rstrip("=") + "#GW").encode()).decode()); ok, why = connect("ovgw", 20); r = {x: sh(f"ip route get {x} uid 2000") for x in ("44.128.9.5", "44.128.8.255", "44.128.10.1", "9.9.9.9")}

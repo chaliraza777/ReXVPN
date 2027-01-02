@@ -104,7 +104,8 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         val up = ts.count { it.h.alive }
         slots = ts.filter { it.h.alive || it.first.isAlive }
         (ts - slots.toSet()).forEach { it.h.stop(); it.stand.close() }
-        if (ended || up == 0) { stop(); throw Exception(if (ended) "stopped" else ts.mapNotNull { it.error }.firstOrNull { AuthFail.isAuth(it) } ?: "No tunnel started") }
+        val cancelled = ended
+        if (cancelled || up == 0) { stop(); throw Exception(if (cancelled) "stopped" else ts.mapNotNull { it.error }.firstOrNull { AuthFail.isAuth(it) } ?: "No tunnel started") }
         told.clear()
         if (up < ts.size) Core.log("Using " + up + " of " + ts.size + " tunnels" + if (slots.size > up) ", the others may follow" else "")
         if (slots.size > 1) slots.forEach { watch(it) }
@@ -139,7 +140,10 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
             val h = make(s.i, at); all.add(h)
             if (ended) { h.stop(); break }
             try { h.start(); all.remove(s.h); s.h = h; fails = 0; refused = 0; since = System.currentTimeMillis() }
-            catch (e: Exception) { h.stop(); all.remove(h); fails++; at++; if (AuthFail.isAuth(e.message)) refused++; if (!ended) Core.log(name + ": " + (e.message ?: "failed")) }
+            catch (e: Exception) { h.stop(); all.remove(h); fails++; at++;
+                // the password was right a moment ago, so it is not what is wrong
+                val no = AuthFail.isAuth(e.message); if (no) refused++
+                if (!ended && (!no || refused == 1)) Core.log(name + ": " + if (no) "the server does not take one more login of this user now" else e.message ?: "failed") }
         }
     }.apply { isDaemon = true; name = "tunnel-" + (s.i + 1) }.start()
 
