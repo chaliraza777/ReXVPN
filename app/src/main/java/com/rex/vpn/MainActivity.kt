@@ -625,7 +625,7 @@ class MainActivity : Base() {
         add("add", "New tab", C.gold) { newTab() }
         add("log", "Import from file", C.blue) { openFile.launch(arrayOf("*/*")) }
         add("share", "Export this tab to file", C.blue) {
-            val lines = list.filter { it.node?.locked != true && !Lock.isLockedLink(it.link) }.mapNotNull { it.node?.toLink() ?: it.link }   // locked configs are never exported (by node or by raw link)
+            val lines = list.filter { it.node?.locked != true && !Lock.isLockedLink(it.link) }.mapNotNull { it.node?.linkToShare() ?: it.link }   // locked configs are never exported (by node or by raw link)
             if (lines.isEmpty()) toast("Nothing to export here") else saveText(Store.groups(this).firstOrNull { it.id == Store.tab }?.name ?: "configs", lines.joinToString("\n"))
         }
         add("trash", "Delete configs that failed", C.red) { deleteFailed() }
@@ -1886,7 +1886,7 @@ class MainActivity : Base() {
         val n = p.node
         if (n?.locked == true) { lockInfo(n); return }   // a locked config is never shareable or copyable
         if (Lock.isLockedLink(p.link)) { toast("Locked config: it can't be shared from this build"); return }   // blob that doesn't open here
-        val link = n?.toLink() ?: p.link
+        val link = n?.linkToShare() ?: p.link
         if (n?.type == "ovpn") {   // OpenVPN: the .ovpn file itself
             // Ali: the saved login goes with the export (many .ovpn files need it); none saved = plain file
             val bare = n.extra
@@ -1988,7 +1988,7 @@ class MainActivity : Base() {
                 if (exB.isChecked && (days.text.toString().toIntOrNull() ?: 0) <= 0) { toast("Write the expiry in days (1 or more), or untick Set expiry"); return@ask false }
                 val n = Node.parse(n0.toLink()) ?: return@ask true
                 n.name = nm.text.toString().trim().ifEmpty { n0.name }
-                val o = org.json.JSONObject().put("l", n.toLink())   // Lock.seal stamps app + format version
+                val o = org.json.JSONObject().put("l", n.linkToShare())   // Lock.seal stamps app + format version
                 if (root.isChecked) o.put("root", true)
                 if (snf.isChecked) o.put("snf", true)
                 if (vm.isChecked) o.put("vm", true)

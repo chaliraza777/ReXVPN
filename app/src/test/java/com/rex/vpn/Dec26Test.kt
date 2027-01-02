@@ -326,4 +326,21 @@ class Dec31Test {
         t += 25 * 60 * min; b = app(); assertEquals(104, b.take()); b.done()   // ended in the middle of it, the next day
         t -= 999 * min; assertEquals(105, b.take())   // the clock was set back
     }
+
+    @Test fun sharedUdpCustomLink() {
+        val n = Node.parse("udpcustom://a.example:36712@u:p?par=5#X")!!
+        assertEquals("udpcustom://a.example:36712@u:p#X", n.linkToShare()); assertEquals(5, n.par); assertEquals("udpcustom://a.example:36712@u:p?par=5#X", n.toLink())
+        val d = Node.parse("rexdns://dnstt/u:p@a.example?ns=t.a.example&res=1.1.1.1%3A53&pubkey=ab&par=3#D")!!; assertEquals(d.toLink(), d.linkToShare())   // older apps know it there
+    }
+
+    @Test fun routesBesideOpenVpn() {
+        val conf = "client\nroute 192.168.5.77 255.255.255.0 net_gateway\n  route 9.9.9.9 255.255.255.255 net_gateway 5\nroute 8.8.8.8 default net_gateway\nroute 10.1.0.0 255.255.0.0\nroute 10.2.0.0 255.255.0.0 vpn_gateway\n" +
+            "#route 1.0.0.0 255.0.0.0 net_gateway\nroute a.example 255.255.255.255 net_gateway\nroute 0.0.0.0 0.0.0.0 net_gateway"
+        assertEquals(setOf("192.168.5.0" to 24, "9.9.9.9" to 32, "8.8.8.8" to 32), Ovpn.besideOf(conf)); assertTrue(Ovpn.besideOf("client\nremote a 1194").isEmpty())
+        fun hit(l: List<Pair<String, Int>>, ip: String) = l.count { Ovpn.network(ip, it.second) == it.first }
+        for (base in listOf(listOf("0.0.0.0" to 0), listOf("0.0.0.0" to 1, "128.0.0.0" to 1))) { val w = Ovpn.without(base, listOf("192.168.5.0" to 24, "9.9.9.9" to 32))
+            for (ip in listOf("192.168.5.0", "192.168.5.255", "9.9.9.9")) assertEquals(ip, 0, hit(w, ip))
+            for (ip in listOf("192.168.4.255", "192.168.6.0", "9.9.9.8", "9.9.9.10", "0.0.0.1", "255.255.255.254", "10.0.0.1", "127.0.0.1", "128.0.0.1")) assertEquals(ip, 1, hit(w, ip)) }
+        assertEquals(listOf("10.0.0.0" to 8), Ovpn.without(listOf("10.0.0.0" to 8, "9.9.9.9" to 32), listOf("9.9.9.0" to 24)))
+    }
 }
