@@ -570,6 +570,10 @@ WORD = {"ar": ("غير متصل", "الاشتراكات"), "fa": ("متصل نی
 for lang, (off_, subs_) in WORD.items():
     do("set", k="lang", v=lang); sh("am force-stop com.rex.vpn"); x = see(f"lang-{lang}-main", wait=6); y = see(f"lang-{lang}-menu", menu=MENU[lang], wait=1); sh("input keyevent 4"); step(f"Language {lang}: main screen and menu", off_ in x and subs_ in y and "Not Connected" not in x, " | ".join(texts(x) + texts(y))[:300])
     do("edit"); time.sleep(3); shot(f"lang-{lang}-form"); x = texts(screen()); sh("input keyevent 4"); time.sleep(1); step(f"Language {lang}: the form", not {"Address", "Port", "Password", "Security", "Save"} & set(x), str(x)[:300])
-do("set", k="lang", v="ar"); do("go", id="ssh"); time.sleep(8); x = see("lang-ar-on"); step("Language ar: connected, in words of the language", "متصل" in x and do("state").startswith("on"), " | ".join(texts(x))[:300]); off()
+do("set", k="lang", v="ar"); do("go", id="ssh"); time.sleep(8); x = see("lang-ar-on")
+for _ in range(4):   # the numbers on the screen change every second, and then Android's tool may read nothing at all
+    if texts(x): break
+    time.sleep(2); x = screen()
+step("Language ar: connected, in words of the language", "متصل" in x and do("state").startswith("on"), " | ".join(texts(x))[:300]); off()
 do("set", k="lang", v=""); sh("am force-stop com.rex.vpn")
 finish()
