@@ -38,15 +38,15 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
   <img src="docs/screenshots/settings.jpg" width="19%" alt="Settings">
 </p>
 
-## 🆕 What's new in v1.0.37
+## 🆕 What's new in v1.0.38
 
-- 🗂️ **Own tabs** — make them from ⋮, paste configs into them, hold a tab to move, rename or delete it
-- 🟠 **"No internet" is told** — connected but nothing answers? The screen, the notification and the log say so
-- 🔄 **Subscriptions update through the VPN** — your normal internet only when the VPN does not reach the panel
-- 🔀 **Switching without a gap** — the VPN stays in place until the new config is ready, and one try is one connection
-- 📡 **Better network test** — through the VPN or your own network, with every redirect shown
-- ☁️ **Right flags** — configs behind Cloudflare and DNS tunnels show the country of the server, not the USA or a globe
-- 🎨 **Clearer look** — borders you can see on a dim screen, tidy windows, look settings first
+- 📶 **DNS tunnels connect again and again** — on mobile data and Wi-Fi, without airplane mode in between
+- 🚀 **Parallel tunnels** — now for UDP Custom and Slipstream too, up to 5: more speed, and when one breaks the others go on
+- 🔎 **A check before the connection** — finds which DNS resolvers of your config answer, and the query length your network lets through
+- 🧩 **Several resolvers together** — VayDNS and the Fast engine use all resolvers of a config at once
+- 🎮 **Lower ping** — in OpenVPN over TCP, and in DNS tunnels during an upload
+- 🛗 **UDP Custom** lives through a moment without signal
+- 🏳️ **Flags** that were wrong or old correct themselves
 
 Everything in this version: [release notes](https://github.com/chaliraza777/ReXVPN/releases/latest)
 
@@ -59,6 +59,7 @@ Everything in this version: [release notes](https://github.com/chaliraza777/ReXV
 - **Locked configs** for providers, bound to the original app signature and format version
 - **Fast SSH** — its own engine that follows the speed of your line, fast ciphers first, and one slow app never holds up the others
 - **UDP over SSH/SOCKS (UDPGW)** for games and calls, with a configurable port in Settings
+- **Parallel tunnels** for DNS tunnels and UDP Custom: up to 5 at once, one that breaks comes back by itself
 - **Game mode**, per-app proxy, proxy tethering, rules, home screen toggles, Quick Settings tile, Switch popup
 - **IP + DNS leak test**, **network test** and **payload generator** built in
 - **Five languages**: English, Arabic, Persian, Russian and Chinese

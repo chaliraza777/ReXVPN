@@ -183,9 +183,9 @@ class Dec31Test {
 
     @Test fun dnsWay() {
         assertTrue("-udp-shared-socket" in line("rexdns://vay/u:p@y.a.b?ns=y.a.b&res=1.1.1.1:53&pubkey=ab"))
-        assertEquals(listOf("1.1.1.1:53", "9.9.9.9:53"), DnsWay.more(listOf("8.8.8.8:53"))); assertEquals(listOf("9.9.9.9:53"), DnsWay.more(listOf("8.8.8.8", "1.1.1.1:53")))
-        for (x in listOf("45.1.2.3:53", "8.8.8.8:5353", "dns.google:53", "[2001:4860:4860::8888]:53")) assertEquals(x, listOf<String>(), DnsWay.more(listOf(x)))
-        assertEquals(listOf<String>(), DnsWay.more(listOf("8.8.8.8:53", "45.1.2.3:53")))
+        assertEquals("8.8.8.8 does not answer in this network. Write another DNS resolver in the config.", DnsWay.silent(listOf("8.8.8.8:53"), false))
+        assertEquals("8.8.8.8, 45.1.2.3:5353 do not answer in this network. Write another DNS resolver in the config.", DnsWay.silent(listOf("8.8.8.8:53", "45.1.2.3:5353"), false))
+        assertTrue(DnsWay.silent(listOf("8.8.8.8:53"), true).startsWith("8.8.8.8 answers, but does not take this tunnel's domain now")); assertFalse(AuthFail.isAuth(DnsWay.silent(listOf("8.8.8.8:53"), true)))
         for (d in listOf("t.a.b", "tunnel.some-longer-name.example.org")) for (l in DnsWay.LENS) { val x = DnsWay.name(d, l); assertTrue(x, x.length in l - 4..l - 2 && x.endsWith(".$d") && x.split('.').all { it.length in 1..63 }) }
         // a server that answers names up to a length, or only the common name, or nothing; the questions leave over the given port
         val seen = java.util.concurrent.CopyOnWriteArrayList<Int>()

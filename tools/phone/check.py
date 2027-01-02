@@ -298,7 +298,15 @@ do("add", id="ovgw", b64=base64.b64encode(("ovpn://" + base64.urlsafe_b64encode(
 step("OpenVPN: route ... net_gateway in the file goes beside the VPN, everything else through it", ok and "tun" not in r["44.128.9.5"] and " dev " in r["44.128.9.5"] and all("tun" in v for k, v in r.items() if k != "44.128.9.5"), f"{why}, {r}"); off()
 link("udpbad", "udpbad5", lambda l: l.replace("#", "?par=5#")); n = len(LOG); do("go", id="udpbad5"); ok = logged("wrong username or password", n, 35); time.sleep(3); bad = [l[6:120] for l in LOG[n:] if "wrong username" in l]
 step("UDP Custom with 5 tunnels: a wrong password is told once, not five times", ok and len(bad) <= 2 and not tunnel(), str(bad)); off()
-step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not for the tunnel's own domain" in l], str([l[6:160] for l in LOG if "not for the tunnel's own domain" in l][:3]))
+step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not take this tunnel's domain" in l], str([l[6:160] for l in LOG if "not take this tunnel's domain" in l][:3]))
+# only the resolvers that are written in the config: a silent one and one that refuses are told, and nobody else is asked
+def no(listen):
+    l = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); l.bind(("127.0.0.1", listen))
+    while True: d, a = l.recvfrom(4096); l.sendto(d[:2] + b"\x81\x82" + d[4:], a)
+threading.Thread(target=no, args=(5398,), daemon=True).start()
+for p, say1 in (("5399", "10.0.2.2:5399 does not answer in this network. Write another DNS resolver"), ("5398", "10.0.2.2:5398 answers, but does not take this tunnel's domain now")):
+    link("dnstt", "dnso", lambda l: l.replace("5300", p, 1).replace("#", "&par=3#")); n = len(LOG); do("go", id="dnso"); ok = logged(say1, n, 30); time.sleep(6); x = [l[32:230] for l in LOG[n:] if "SlowDNS" in l and "TEST" not in l]
+    step("DNS resolver " + ("that is silent" if p == "5399" else "that refuses the domain") + ": told once, and no other one is used", ok and sum(say1[:20] in l and "onfig" in l for l in LOG[n:]) == 1 and not any(" via " in l and p not in l for l in x) and not any(r in l for r in ("1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53") for l in x), str(x[:6])); off()
 # a mobile network has room for a few UDP ports of this phone only: the same port must be used again, or the third connection finds no way out
 def nat(listen, to, room):
     l = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); l.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 << 20); l.bind(("127.0.0.1", listen)); m = {}
