@@ -191,18 +191,31 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (dead) { Procs.stop(p); throw Exception("stopped") }
         Thread { try { p.inputStream.bufferedReader().forEachLine { l -> val s = Core.plain(l).trim(); if (s == "REX-HEARD") heardAt = System.currentTimeMillis() else if (s.isNotEmpty() && !noise(s)) say(nm + tag + ": " + s.take(160)) } } catch (e: Exception) { } }.start()
         val t0 = System.currentTimeMillis()
-        while (!UdpCustom.open(local)) {
+        while (!knock(local)) {
             if (!p.isAlive) { end(); throw Exception(nm + " stopped") }
             if (System.currentTimeMillis() - t0 > 10000) { end(); throw Exception(nm + " did not start") }
             Thread.sleep(200)
         }
         if (!ssh) {   // V2Ray + DNS: Xray connects VLESS to this port itself
+            knocked?.close()
             port = local
             running = true
             say("$nm$tag tunnel ready")
             return
         }
         startSsh(local)
+    }
+
+    /** The first connection to the engine, when it is ready. SSH uses this same one: a second one only to look would be one more login that the
+     *  server waits for, and an SSH server throws some away when ten wait at once (MaxStartups), five tunnels were enough for that. */
+    @Volatile private var knocked: java.net.Socket? = null
+    private fun knock(local: Int): Boolean {
+        val s = java.net.Socket()
+        try { s.connect(java.net.InetSocketAddress("127.0.0.1", local), 300)
+            if (s.localPort != local) { knocked = s; return true }   // else: nobody listens there yet, and the socket has reached itself
+        } catch (e: java.io.IOException) { }
+        try { s.close() } catch (e: java.io.IOException) { }
+        return false
     }
 
     private fun startSsh(local: Int) {
@@ -213,6 +226,11 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         jsch.hostKeyRepository = PinningHostKeyRepository(c, n.ns + ":" + user, n.hostKey, quiet)
         val ses = jsch.getSession(user, "127.0.0.1", local)
         ses.clientVersion = PhoneId.ssh(c)
+        ses.setSocketFactory(object : com.jcraft.jsch.SocketFactory {
+            override fun createSocket(host: String, port: Int) = knocked ?: throw java.io.IOException("stopped")
+            override fun getInputStream(s: java.net.Socket): java.io.InputStream = s.getInputStream()
+            override fun getOutputStream(s: java.net.Socket): java.io.OutputStream = s.getOutputStream()
+        })
         ses.setPassword(pw)
         ses.userInfo = PasswordUserInfo(pw)
         ses.setConfig("StrictHostKeyChecking", "yes")
@@ -247,6 +265,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (s != null) atMost(500) { s.disconnect() }   // never wait for a tunnel that does not answer; the engine ends next
         val p = proc; proc = null
         Procs.stop(p)
+        knocked?.let { knocked = null; try { it.close() } catch (e: java.io.IOException) { } }
         if (lent > 0) { DnsWay.giveBack(lent); lent = 0 }
         synchronized(this) { if (marked) { marked = false; PhoneId.done(c) } }
     }
