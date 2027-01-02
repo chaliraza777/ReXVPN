@@ -94,6 +94,9 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
     private val alone get() = turnKey in solo
     companion object {
         private const val MANY = 4
+        private val told = HashMap<String, Long>()
+        /** Parallel tunnels find out the same at the same time: said once. */
+        private fun once(s: String) = synchronized(told) { val now = System.currentTimeMillis(); (now - (told[s] ?: 0L) !in 0..10_000).also { if (it) { told.clear(); told[s] = now } } }
         /** Configs whose resolvers did not connect together: the next try takes one alone, the one after that all again. */
         private val solo = java.util.Collections.synchronizedSet(HashSet<String>())
         /** Which resolver of a config works: kept until the app ends, the config itself is not changed. */
@@ -111,8 +114,8 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
     }
 
     /**
-     * Which resolvers and which UDP port this start uses. VayDNS, the Fast engine and Slipstream use all resolvers of the config that answer together ([MANY] at most), the others the first one. First the port
-     * of the last connection; if nobody answers there, a new one; then well known resolvers. If nothing answers at all, the config is tried
+     * Which resolvers and which UDP port this start uses. VayDNS, the Fast engine and Slipstream use all resolvers of the config that answer together ([MANY] at most), the others the first one. Never one that is not written there. First the port
+     * of the last connection; if nobody answers there, a new one. If nothing answers at all, the log says so and the config is tried
      * as it is. With "automatic" query length the longest one that gets through is taken.
      */
     private fun way(res: List<String>, many: Boolean): Pair<List<String>, Int> {
@@ -128,7 +131,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
             val len = if (many) DnsWay.length(said.map { it.second.len }) else said.firstOrNull { it.second.len > 0 }?.second?.len ?: 0
             if (len == 0) {
                 val some = said.filter { it.second.any }.map { it.first }
-                if (some.isNotEmpty()) { say("$nm$tag: " + some.joinToString(", ") + " answers, but not for the tunnel's own domain: the server is off, or a filter in this network"); if (deaf.isEmpty()) deaf = some }
+                if (some.isNotEmpty()) deaf = some
                 return listOf()
             }
             if (old) {
@@ -151,13 +154,14 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (deaf.isEmpty() && !quiet) {
             port = DnsWay.newPort()
             test(res).let { if (it.isNotEmpty()) { say("$nm$tag: the old port got no answer, a new one is used"); answered = true; return take(it) } }
-            if (deaf.isEmpty()) say("$nm$tag: no answer from " + res.joinToString(", ") + " in this network")
         }
-        val more = DnsWay.more(if (resOne == null) n.resList else listOf(resOne))
-        if (more.isNotEmpty() && !dead) test(more).let { if (it.isNotEmpty()) { say("$nm$tag: uses " + it.joinToString(", ")); answered = true; return take(it) } }
-        if (others()) throw Exception("no answer from its DNS resolver")
+        val why = DnsWay.silent(deaf.ifEmpty { res }, deaf.isNotEmpty()); mute = why
+        if (others()) throw Exception(why)
+        if (!dead && once(why)) say("$nm: $why")
         return take(deaf.ifEmpty { res })
     }
+    /** None of the resolvers answered the check before this start. */
+    private var mute: String? = null
     private var marked = false   // this engine uses the conversation numbers of [PhoneId]
     @Volatile private var lent = 0   // the port of a ping, until it ends
     private var autoLen = DnsWay.lengths(n.ns, n.type != "vay", n.qlen)[0]
@@ -248,7 +252,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         ses.setServerAliveCountMax(3)
         session = ses   // before connect, so stop() can interrupt a login still in progress
         try { ses.connect(45000) } catch (e: Exception) { session = null; end()
-            throw Exception(AuthFail.clearOrNull("SSH over " + nm, e.message) ?: ("SSH login over " + nm + ": " + (e.message ?: "failed"))) }
+            throw Exception(AuthFail.clearOrNull("SSH over " + nm, e.message) ?: mute ?: ("SSH login over " + nm + ": " + (e.message ?: "failed"))) }
         if (dead) { ses.disconnect(); throw Exception("stopped") }
         say("SSH login OK$tag · $user (" + nm + ")")
         val ss = SshSocks({ session })

@@ -12,17 +12,11 @@ import java.net.InetSocketAddress
  */
 internal object DnsWay {
     enum class Reply { TUNNEL, RESOLVER, NONE }
-    /** Well known resolvers, tried when none of a config's own (also well known) ones answers. */
-    private val PUBLIC = listOf("1.1.1.1", "8.8.8.8", "9.9.9.9")
-    private val KNOWN = PUBLIC.toSet() + setOf("1.0.0.1", "8.8.4.4", "149.112.112.112", "208.67.222.222", "208.67.220.220")
 
-    private fun host(r: String) = if (r.count { it == ':' } == 1) r.substringBefore(':') else r.substringBefore("]:").trim('[', ']')
-
-    /** More resolvers to try for this list: only if it holds well known ones on port 53 (never for a server's own address). */
-    fun more(l: List<String>): List<String> {
-        if (l.isEmpty() || l.any { host(it) !in KNOWN || (it.contains(':') && it.substringAfterLast(':') != "53") }) return listOf()
-        return PUBLIC.filter { p -> l.none { host(it) == p } }.map { "$it:53" }
-    }
+    /** What the log says when none of the resolvers of a config works: only the ones written there are ever used. [refused] = they answer, but not for the tunnel's domain. Pure, tested. */
+    fun silent(l: List<String>, refused: Boolean): String { val who = l.joinToString(", ") { it.removeSuffix(":53") }; val one = l.size == 1
+        return if (refused) who + (if (one) " answers, but does" else " answer, but do") + " not take this tunnel's domain now: too many queries, or the server is off. Wait a little, or write another DNS resolver in the config."
+            else who + (if (one) " does" else " do") + " not answer in this network. Write another DNS resolver in the config." }
 
     fun newPort(): Int = (20000..59999).random()
     fun port(c: android.content.Context, tag: String): Int = Store.str(c, "dnsport$tag", "").toIntOrNull()?.takeIf { it in 1024..65535 } ?: newPort().also { keep(c, tag, it) }

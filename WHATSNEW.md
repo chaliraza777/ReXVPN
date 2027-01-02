@@ -3,7 +3,7 @@
 **DNS tunnels (SlowDNS, VayDNS, Slipstream, V2Ray + DNS)**
 
 - **They connect again and again**, on mobile data and Wi-Fi. Before, the network had no room left after one or two connections, and only airplane mode helped
-- **A short check before the connection** finds the DNS resolvers that answer and how long a query may be in your network. If none of yours answers, another well known one is used, and the log says so
+- **A short check before the connection** finds which DNS resolvers of your config answer and how long a query may be in your network. Only the ones written in the config are used; when none of them answers, the log says so
 - **Several resolvers at once**: VayDNS and the Fast engine send through all resolvers of your config together (4 at most), and leave out one that stops answering
 - **Networks that drop long DNS names**: a length that gets through is found by itself
 - **Lower ping during an upload**, and pages open sooner (new VayDNS engine 0.4.1)

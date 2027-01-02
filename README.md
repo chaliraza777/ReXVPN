@@ -42,7 +42,7 @@ Get the latest signed APK from the [**Releases**](https://github.com/chaliraza77
 
 - 📶 **DNS tunnels connect again and again** — on mobile data and Wi-Fi, without airplane mode in between
 - 🚀 **Parallel tunnels** — now for UDP Custom and Slipstream too, up to 5: more speed, and when one breaks the others go on
-- 🔎 **The right DNS resolver by itself** — a short check finds the ones that answer and the query length your network lets through
+- 🔎 **A check before the connection** — finds which DNS resolvers of your config answer, and the query length your network lets through
 - 🧩 **Several resolvers together** — VayDNS and the Fast engine use all resolvers of a config at once
 - 🎮 **Lower ping** — in OpenVPN over TCP, and in DNS tunnels during an upload
 - 🛗 **UDP Custom** lives through a moment without signal
