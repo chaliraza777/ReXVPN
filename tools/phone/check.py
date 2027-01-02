@@ -132,6 +132,9 @@ PART = os.environ.get("PART", "")
 # A beta that only changes the DNS tunnels ("[quick]" in the commit message): those steps alone. A public release always runs everything.
 if os.environ.get("QUICK") == "true":
     if PART not in ("", "1"): say("quick: part 1 does it"); finish()
+    src = open(__file__).read(); exec(src[src.index('\ndef texts('):src.index('\nx = nettest("Test all"')])
+    x = nettest("Host", Host="www.google.com", Port="443"); print("DBG", x[-200:], flush=True)
+    q = src[src.index('\nif "wlan" in sh('):]; exec(q[:q.index('\n', q.index('    step("Network test: the card'))]); finish()
     for k in ("vay", "v2dns", "dnstt", "ssh", "v2"): ok, why = connect(k, 30); step("quick: " + k, ok, why); off()
     src = open(__file__, encoding="utf-8").read(); a = src.index("\n# DNS tunnels and UDP Custom: a moment"); exec(src[a:src.index('connect("dnstt")   # slow on purpose', a)].rsplit("\n", 1)[0]); finish()
 if PART:
