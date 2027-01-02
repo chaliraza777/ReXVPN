@@ -38,7 +38,7 @@ class Node {
     var psk = ""                // wg: preshared key
     var mtu = 1420              // wg
     var ns = ""                 // dns tunnels: the tunnel domain (NS)
-    var res = "1.1.1.1:53"      // dns tunnels: the DNS resolver
+    var res = NEW_RES           // dns tunnels: the DNS resolver(s)
     var dnsMode = "udp"         // dns tunnels: udp | dot | doh (how the queries reach the resolver)
     var rtype = "txt"           // VayDNS: record type (must match the server)
     var qlen = 0                // VayDNS: max query name length, 0 = default (200, see DEFAULT_QLEN)
@@ -831,6 +831,8 @@ class Node {
             return if (n.ns.isEmpty() || n.id.isEmpty()) null else n
         }
 
+        /** The DNS resolvers of a new config: two, so that one may refuse. Links without any keep 1.1.1.1. */
+        const val NEW_RES = "1.1.1.1:53, 9.9.9.9:53"
         /** The most parallel tunnels of one config. */
         const val MOST_PAR = 5
         private val UDP_PAR = Regex("""\?par=(\d{1,3})$""")

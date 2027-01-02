@@ -4,6 +4,7 @@
 
 - **They connect again and again**, on mobile data and Wi-Fi. Before, the network had no room left after one or two connections, and only airplane mode helped
 - **A short check before the connection** finds which DNS resolvers of your config answer and how long a query may be in your network. Only the ones written in the config are used; when none of them answers, the log says so
+- **New DNS configs** start with two resolvers, 1.1.1.1 and 9.9.9.9. Your saved configs keep their own
 - **Several resolvers at once**: VayDNS and the Fast engine send through all resolvers of your config together (4 at most), and leave out one that stops answering
 - **Networks that drop long DNS names**: a length that gets through is found by itself
 - **Lower ping during an upload**, and pages open sooner (new VayDNS engine 0.4.1)
@@ -26,5 +27,6 @@
 - **V2Ray**: quiet connections (chats, notifications) stay open for 10 minutes, not 5
 - **Flags**: a wrong or old country corrects itself after a day
 - **IPv6 address** in a config can be saved again without brackets
+- **Network test** shows the right network after a change between Wi-Fi and mobile data
 - **Ping** of the connected OpenVPN config no longer marks it as failed
 - Everything else is the same as in v1.0.37. Your configs and settings stay

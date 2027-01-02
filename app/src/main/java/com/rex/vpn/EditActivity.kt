@@ -128,7 +128,7 @@ class EditActivity : Base() {
         g("psk")?.let { n.psk = it }
         num("mtu", "MTU")?.let { n.mtu = it }
         g("ns")?.let { n.ns = it }
-        g("res")?.let { n.res = it.ifEmpty { "1.1.1.1:53" } }
+        g("res")?.let { n.res = it.ifEmpty { Node.NEW_RES } }
         num("ql", "Query length")?.let { n.qlen = if (it < 30) 0 else minOf(it, 253) }
         num("rps", "Query rate limit")?.let { n.rps = it }
         num("keep", "Keep-alive interval")?.let { n.keep = it }
@@ -665,7 +665,7 @@ class EditActivity : Base() {
             note(Node.TUNNELS[n.type] + " domain (the NS record of your server)")
             if (n.type != "slip") { field("pbk", "Public key", n.pbk, hint = "hex"); note("The server's public key (your panel: Settings → DNS)") }
             if (n.type != "slip") choice("DNS transport", listOf("udp" to "UDP", "dot" to "DoT (DNS over TLS)", "doh" to "DoH (DNS over HTTPS)"), n.dnsMode) { n.dnsMode = it }
-            field("res", "DNS resolver(s)", n.res, hint = "1.1.1.1:53, 8.8.8.8:53")
+            field("res", "DNS resolver(s)", n.res, hint = Node.NEW_RES)
             picks("res", if (n.dnsMode == "doh") listOf("https://cloudflare-dns.com/dns-query", "https://dns.google/dns-query") else listOf("1.1.1.1:53", "8.8.8.8:53", "9.9.9.9:53", "208.67.222.222:53", "1.0.0.1:53", "8.8.4.4:53"), true)
             note("IP or domain (host:port). Tap to add / remove: several resolvers, comma separated" + if (n.type == "slip") " — Slipstream uses them all at once (multipath)." else " — parallel tunnels use them in turn.")
             parallel(if (n.type == "v2dns") "More tunnels at once = more speed for browsing and downloads (Xray spreads the connections)."
