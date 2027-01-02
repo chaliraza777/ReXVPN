@@ -154,6 +154,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (more.isNotEmpty() && !dead) test(more).let { if (it.isNotEmpty()) { say("$nm$tag: uses " + it.joinToString(", ")); return take(it) } }
         return take(deaf.ifEmpty { res })
     }
+    private var marked = false   // this engine uses the conversation numbers of [PhoneId]
     @Volatile private var lent = 0   // the port of a ping, until it ends
     private var autoLen = DnsWay.lengths(n.ns, n.type != "vay", n.qlen)[0]
     /** This start uses the VayDNS engine (also the "Fast engine" for dnstt servers). */
@@ -180,7 +181,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         say(nm + tag + " · " + n.ns + " via " + res.joinToString(", ") + if (vay && n.type != "vay") " (fast engine)" else "")
         val pb = ProcessBuilder(cmd(bin.absolutePath, res, raws[0], local)).redirectErrorStream(true)
         if (udpPort > 0) pb.environment()["REX_PORT"] = udpPort.toString()
-        if (!ssh) pb.environment()["REX_CONV"] = PhoneId.convs(c, if (quiet) -1 else (tag.removePrefix(" #").toIntOrNull() ?: 1) - 1)
+        if (!ssh) synchronized(this) { if (dead) throw Exception("stopped"); marked = true; pb.environment()["REX_CONV"] = PhoneId.convs(c, if (quiet) -1 else (tag.removePrefix(" #").toIntOrNull() ?: 1) - 1) }
         pb.environment()["SSL_CERT_DIR"] = "/system/etc/security/cacerts"   // DoH / DoT: trust the same certificates as the phone
         // the engines are Go programs and have no DNS of their own on Android: a resolver written as a name gets its address from here
         if (n.type != "slip" && mode != "udp") { val h = (if (raws[0].startsWith("https://")) raws[0].removePrefix("https://").substringBefore('/') else raws[0]).let { if (it.count { c -> c == ':' } == 1) it.substringBefore(':') else it }
@@ -247,6 +248,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         val p = proc; proc = null
         Procs.stop(p)
         if (lent > 0) { DnsWay.giveBack(lent); lent = 0 }
+        synchronized(this) { if (marked) { marked = false; PhoneId.done(c) } }
     }
 
 }

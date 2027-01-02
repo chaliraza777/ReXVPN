@@ -313,4 +313,17 @@ class Dec31Test {
         for (t in 0..4) { assertEquals(t, PhoneId.turns(t, 0)[0]); assertEquals(t + 5, PhoneId.turns(t, 1)[0]); assertEquals(PhoneId.turns(t, 0).toSet(), PhoneId.turns(t, 7).toSet()) }   // never one of another tunnel
         for (s in listOf(0, 1, 6, 7, -1, Int.MAX_VALUE, Int.MIN_VALUE)) { val p = PhoneId.turns(-1, s); assertEquals(2, p.toSet().size); assertTrue(p.all { it in 10..16 }); PhoneId.turns(4, s) }
     }
+
+    @Test fun newNumberForEveryConnection() {
+        var t = 1_000_000_000L; var disk = "77"; var k = 100L; val min = 60_000L   // "77" = what beta 169 saved: not taken over
+        fun app() = PhoneId.Base({ disk }, { disk = it }, { t }, { ++k })
+        var b = app(); val one = b.take(); assertEquals(101, one)
+        t += 300 * min; repeat(4) { assertEquals(one, b.take()) }; b.done(); t += 60 * min; assertEquals(one, b.take())   // five tunnels, hours later one starts again
+        repeat(5) { b.done() }; t += 9 * min; assertEquals(one, b.take()); b.done()   // a quick reconnect, or a ping before it
+        t += 11 * min; val two = b.take(); assertEquals(102, two)   // a later connection
+        t += 120 * min; b = app(); assertEquals(two, b.take()); b.done(); b.done()   // the phone ended the app in the middle of it and it starts again
+        t += 9 * min; b = app(); assertEquals(two, b.take()); b.done(); t += 11 * min; b = app(); assertEquals(103, b.take())
+        t += 25 * 60 * min; b = app(); assertEquals(104, b.take()); b.done()   // ended in the middle of it, the next day
+        t -= 999 * min; assertEquals(105, b.take())   // the clock was set back
+    }
 }
