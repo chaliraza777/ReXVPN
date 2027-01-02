@@ -739,11 +739,13 @@ class TunService : VpnService() {
             b.addAddress(s.ip, s.prefix)
             if (s.ip6.isNotEmpty()) try { b.addAddress(s.ip6, s.prefix6) } catch (e: Exception) { }
             else try { b.addAddress("fd66:6:6::1", 126); b.addRoute("::", 0) } catch (e: Exception) { }   // no IPv6 from the server: block it, do not leak it
-            val ways = s.routes.ifEmpty { listOf("0.0.0.0" to 0) }.let { if (s.beside.isEmpty()) it else Ovpn.without(it, s.beside) }
-            if (s.beside.isNotEmpty() && !first) Core.log("These addresses go out beside the VPN, as the config says: " + s.beside.joinToString(", ") { it.first + "/" + it.second })
+            val whole = s.routes.ifEmpty { listOf("0.0.0.0" to 0) }
+            val ways = Ovpn.around(whole, s.beside)
+            if (s.beside.isNotEmpty() && !first) Core.log(if (ways == whole) "The config keeps too much out of the VPN (" + s.beside.size + " routes): all of it stays in the VPN"
+                else "These addresses go out beside the VPN, as the config says: " + s.beside.take(5).joinToString(", ") { it.first + "/" + it.second } + if (s.beside.size > 5) " and " + (s.beside.size - 5) + " more" else "")
             for ((a, p) in ways) try { b.addRoute(a, p) } catch (e: Exception) { Core.log("OpenVPN: route $a/$p skipped") }
             for ((a, p) in s.routes6) try { b.addRoute(a, p) } catch (e: Exception) { }
-            val all = Ovpn.allTraffic(s); if (!first) Core.partly = !all
+            val all = Ovpn.allTraffic(s); if (!first) Core.partly = !all || ways != whole && Ovpn.muchBeside(s)
             if (all && s.ip6.isNotEmpty()) try { b.addRoute("::", 0) } catch (e: Exception) { }   // an IPv6 address but no way for all IPv6: it stays in the VPN, never beside it
             if (!all && !first) {
                 Core.log("Note: this OpenVPN server takes only some addresses into the VPN. Everything else goes out directly")

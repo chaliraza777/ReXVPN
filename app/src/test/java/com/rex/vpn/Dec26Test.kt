@@ -273,7 +273,7 @@ class Dec31Test {
     }
 
     @Test fun tunnelsComeBack() {
-        assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) })
+        assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) }); assertEquals(120000L, Multi.again(9))
         assertEquals("b", DnsSsh.nextResolver(listOf("a", "b"), "a")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "b")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "gone"))
     }
 
@@ -341,6 +341,17 @@ class Dec31Test {
         for (base in listOf(listOf("0.0.0.0" to 0), listOf("0.0.0.0" to 1, "128.0.0.0" to 1))) { val w = Ovpn.without(base, listOf("192.168.5.0" to 24, "9.9.9.9" to 32))
             for (ip in listOf("192.168.5.0", "192.168.5.255", "9.9.9.9")) assertEquals(ip, 0, hit(w, ip))
             for (ip in listOf("192.168.4.255", "192.168.6.0", "9.9.9.8", "9.9.9.10", "0.0.0.1", "255.255.255.254", "10.0.0.1", "127.0.0.1", "128.0.0.1")) assertEquals(ip, 1, hit(w, ip)) }
+        val some = (0 until 200).map { "9.$it.0.0" to 24 }; val all = listOf("0.0.0.0" to 0)
+        assertEquals(1, Ovpn.around(all, listOf("128.0.0.0" to 1)).size); assertEquals(0, hit(Ovpn.around(all, some), "9.77.0.5")); assertEquals(1, hit(Ovpn.around(all, some), "9.77.1.5"))
+        assertEquals(all, Ovpn.around(all, (0 until 5000).map { "9.${it / 256}.${it % 256}.0" to 24 })); assertEquals(all, Ovpn.around(all, listOf("0.0.0.0" to 1, "128.0.0.0" to 1)))   // too many, and nothing left
+        fun much(vararg r: Pair<String, Int>) = Ovpn.muchBeside(Ovpn.Spec().also { it.beside.addAll(r) })
+        assertTrue(much("0.0.0.0" to 1)); assertTrue(much("9.0.0.0" to 8)); assertFalse(much("192.168.0.0" to 16, "10.0.0.0" to 8, "172.16.0.0" to 12)); assertFalse(much("8.8.8.8" to 32)); assertFalse(much())
         assertEquals(listOf("10.0.0.0" to 8), Ovpn.without(listOf("10.0.0.0" to 8, "9.9.9.9" to 32), listOf("9.9.9.0" to 24)))
+    }
+
+    @Test fun udpCustomRefused() {
+        for (x in listOf("SOCKS5 TCP error: Application error 0x2 (remote): auth error", "SOCKS5 TCP error: auth error: too many", "Failed to initialize client: auth error: Wrong password")) for (c in listOf(true, false)) assertTrue(x, UdpCustom.refused(x, c))
+        for (x in listOf("SOCKS5 TCP error: dial tcp 10.0.0.255:80: connect: permission denied", "SOCKS5 UDP error: connection rejected: unauthorized", "SOCKS5 TCP error: timeout: no recent network activity", "Connected"))
+            assertFalse(x, UdpCustom.refused(x, true))   // a website's trouble is not the login's
     }
 }

@@ -18,5 +18,6 @@
 - **Ping of a DNS tunnel** looks at all resolvers and lengths, like a connection: no more "failed" for one that connects
 - **Parallel tunnels with V2Ray + DNS**: one whose resolver falls silent is noticed and moves to the next resolver
 - **IPv6 address** in a config: it can be saved again without brackets
+- **SSH over DNS** opens one connection at the server for each tunnel, not two: a busy server refuses fewer logins
 - **OpenVPN**: "route ... net_gateway" lines in a file are followed, these addresses go beside the VPN
 - **Ping** of the connected OpenVPN UDP config no longer marks it as failed, and a wrong "Ping test URL" no longer restarts a working VPN when the phone wakes up

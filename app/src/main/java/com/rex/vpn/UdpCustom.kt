@@ -55,6 +55,7 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
 
     @Volatile private var connected = false
     @Volatile private var authFailed = false
+    private var said = ""; private var saidAt = 0L
 
     /** Hysteria's log: keep the useful lines, mark when it is connected. */
     private fun line(l: String) {
@@ -62,11 +63,16 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
         if (s.isEmpty()) return
         if (s.contains("Connected", true) && !s.contains("Disconnected", true)) connected = true
         val msg = Regex("msg=\"?([^\"]+)\"?").find(s)?.groupValues?.get(1) ?: s
-        if (AuthFail.isAuth(s)) { authFailed = true
+        // once connected the engine also repeats what websites' servers said ("connect: permission denied"): only its own refusal counts then
+        if (refused(s, connected)) { authFailed = true
             // the engine runs on and is refused again for every website: a parallel tunnel ends here, and the others take its connections
             if (connected && tag.isNotEmpty()) Procs.stop(proc)
             if (!quiet && tag.isEmpty()) Core.log(AuthFail.message("UDP Custom")) }   // parallel tunnels: [Multi] says it once
-        else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) if (!quiet) Core.log("UDP Custom$tag: " + msg.take(160))
+        else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) {
+            // one broken line gives the same words for every open connection: said once in ten seconds
+            val now = System.currentTimeMillis(); if (msg == said && now - saidAt < 10_000) return
+            said = msg; saidAt = now
+            if (!quiet) Core.log("UDP Custom$tag: " + msg.take(160)) }
     }
 
     override fun stop() {
@@ -77,6 +83,8 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
     }
 
     companion object {
+        /** Does this line of the engine say that the server refuses the login? It writes "auth error: why" or "Application error 0x2 (remote): auth error". */
+        internal fun refused(line: String, connected: Boolean) = if (connected) line.contains("auth error", true) else AuthFail.isAuth(line)
         /** The Hysteria v1 client config. Speeds are clamped: 0 or negative makes the engine refuse to start. */
         fun configJson(n: Node, ip: String, port: Int, up: Int, down: Int, pmtu: Boolean): JSONObject = JSONObject()
             .put("server", (if (ip.contains(':')) "[$ip]" else ip) + ":" + n.port)
