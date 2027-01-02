@@ -36,7 +36,7 @@ internal class OvpnWay(private val c: Context, private val n: Node) {
     fun stop() {
         dead = true
         try { srv.close() } catch (e: Exception) { }
-        live.toList().forEach { try { it() } catch (e: Exception) { } }
+        live.forEach { try { it() } catch (e: Exception) { } }
     }
 
     private fun carry(s: Socket) {

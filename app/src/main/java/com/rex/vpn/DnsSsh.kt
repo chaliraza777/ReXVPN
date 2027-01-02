@@ -96,6 +96,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         private const val MANY = 4
         private val told = HashMap<String, Long>()
         /** Parallel tunnels find out the same at the same time: said once. */
+        internal fun told(s: String) = synchronized(told) { System.currentTimeMillis() - (told[s] ?: 0L) in 0..60_000 }
         private fun once(s: String) = synchronized(told) { val now = System.currentTimeMillis(); (now - (told[s] ?: 0L) !in 0..10_000).also { if (it) { told.clear(); told[s] = now } } }
         /** Configs whose resolvers did not connect together: the next try takes one alone, the one after that all again. */
         private val solo = java.util.Collections.synchronizedSet(HashSet<String>())

@@ -361,4 +361,19 @@ class Dec31Test {
         assertEquals(listOf("1.1.1.1:53"), Node.parse("rexdns://dnstt/u:p@t.a.b?ns=t.a.b&pubkey=ab#D")!!.resList)
         val x = Node().also { it.type = "dnstt"; it.ns = "t.a.b"; it.id = "u:p"; it.pbk = "ab"; it.addr = "t.a.b" }; assertEquals(x.resList, Node.parse(x.toLink())!!.resList)
     }
+
+    /** Stop goes through the engines while others start and end: it crashed the app (a list that changed while it was read). */
+    @Test fun stopWhileEnginesStart() {
+        val bad = java.util.concurrent.atomic.AtomicReference<Throwable?>(); val end = System.currentTimeMillis() + 2500; val made = java.util.concurrent.atomic.AtomicInteger()
+        class P : Process() { @Volatile var on = true
+            override fun destroy() { on = false }
+            override fun exitValue() = if (on) throw IllegalThreadStateException() else 0
+            override fun waitFor() = 0
+            override fun getInputStream(): java.io.InputStream = java.io.ByteArrayInputStream(ByteArray(0))
+            override fun getErrorStream() = getInputStream()
+            override fun getOutputStream(): java.io.OutputStream = java.io.ByteArrayOutputStream() }
+        val ts = (0..3).map { Thread { try { while (System.currentTimeMillis() < end) { val p = Procs.add(P()); made.incrementAndGet(); Procs.stop(p) } } catch (e: Throwable) { bad.set(e) } } } +
+            (0..3).map { Thread { try { while (System.currentTimeMillis() < end) Procs.stopAll() } catch (e: Throwable) { bad.set(e) } } }
+        ts.forEach { it.start() }; ts.forEach { it.join() }; assertNull(bad.get()?.toString(), bad.get()); assertTrue(made.get() > 1000)
+    }
 }

@@ -9,7 +9,9 @@ import java.util.concurrent.TimeUnit
  * their own, so they must never outlive a disconnect: stop() asks politely, then kills.
  */
 object Procs {
-    private val live = java.util.Collections.synchronizedSet(HashSet<Process>())
+    /** Engines start and end while Stop goes through them: a list that may change meanwhile. Go through it directly, never with toList(), which takes the only
+     *  one of a list of one after it has looked at the size. */
+    private val live = java.util.concurrent.ConcurrentHashMap.newKeySet<Process>()
 
     fun add(p: Process): Process { live.add(p); return p }
 
@@ -24,7 +26,7 @@ object Procs {
     }
 
     /** Disconnect: every engine of this app process. */
-    fun stopAll() { live.toList().forEach { stop(it, 600) } }
+    fun stopAll() { for (p in live) stop(p, 600) }
 
     /**
      * Engines left from an earlier app process (a crash, or the system restarting the app): they are not in [live],

@@ -27,6 +27,7 @@
 - **V2Ray**: quiet connections (chats, notifications) stay open for 10 minutes, not 5
 - **Flags**: a wrong or old country corrects itself after a day
 - **IPv6 address** in a config can be saved again without brackets
+- **Stop while it is still connecting** could close the app in rare cases. Not any more
 - **Network test** shows the right network after a change between Wi-Fi and mobile data
 - **Ping** of the connected OpenVPN config no longer marks it as failed
 - Everything else is the same as in v1.0.37. Your configs and settings stay

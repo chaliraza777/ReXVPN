@@ -78,7 +78,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
     @Volatile private var slots = listOf<Slot>()     // the ones that Xray knows
     @Volatile private var started = false
     @Volatile private var ended = false
-    private val all = java.util.Collections.synchronizedList(mutableListOf<Helper>())   // every engine started, so stop() can end them even mid-start
+    private val all = java.util.concurrent.CopyOnWriteArrayList<Helper>()   // every engine started, so stop() can end them even mid-start
     override val port: Int get() = slots.firstOrNull()?.stand?.port ?: 0
     override val ports: List<Int> get() = slots.map { it.stand.port }
     override val alive: Boolean get() = slots.any { it.h.alive }   // the broken ones come back by themselves, see watch()
@@ -92,7 +92,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
 
     /** A refused login is told when all have started: only then it is clear if the password is wrong or the user has enough connections. */
     private fun failed(i: Int, why: String) { val no = AuthFail.isAuth(why)
-        if (!ended && (!no || started)) Core.log("Tunnel #" + (i + 1) + ": " + if (no) NO_MORE else why) }
+        if (!ended && (!no || started) && !DnsSsh.told(why)) Core.log("Tunnel #" + (i + 1) + ": " + if (no) NO_MORE else why) }
 
     /** Ready as soon as one tunnel is, and the others have had [GRACE] more: one with a dead resolver needs almost a minute to give up, and joins later. */
     override fun start() {
@@ -185,7 +185,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
         internal fun again(fails: Int) = when (fails) { 0 -> 3_000L; 1 -> 10_000L; in 2..5 -> 30_000L; else -> 120_000L }
     }
 
-    override fun stop() { ended = true; slots.forEach { it.stand.close() }; all.toList().forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); slots = listOf(); running = slots }
+    override fun stop() { ended = true; slots.forEach { it.stand.close() }; all.forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); slots = listOf(); running = slots }
 }
 
 /**
