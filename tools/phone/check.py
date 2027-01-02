@@ -217,7 +217,7 @@ def lossy(listen, to, part):
         except OSError: pass
 for p, t, x in ((5311, 5301, 0), (5321, 5301, 0.5), (5312, 5302, 0), (5322, 5302, 0.5)): threading.Thread(target=lossy, args=(p, t, x), daemon=True).start()
 for k, name, p in (("vay", "VayDNS", 5301), ("v2dns", "V2Ray + DNS", 5302)):
-    link(k, k + "3", lambda l: l.replace(str(p), f"{p},10.0.2.2:{p + 10},10.0.2.2:{p + 20}", 1)); one = lambda: sh("/data/local/tmp/lat 44.128.0.7:5556 1", 40)
+    link(k, k + "3", lambda l: l.replace(str(p), f"{p},10.0.2.2:{p + 10},10.0.2.2:{p + 20}", 1)); one = lambda: sh("/data/local/tmp/lat 44.128.0.7:5556 1 60", 70)
     connect(k, 25); alone = one(); off(); ok, why = connect(k + "3", 25); r = one(); d = r.startswith("ok"); why += ", one good resolver alone: " + alone
     step(name + ": 3 resolvers together, one loses half of its queries: every byte right", ok and d, f"{why}, {r}"); off()
 
@@ -246,8 +246,8 @@ sh("input keyevent KEYCODE_WAKEUP"); ok, why = connect("v2dz", 30); n = len(LOG)
 step("2 parallel tunnels, the resolver of one falls silent: it moves to the other resolver", ok and seen and back and s is not None, f"{why}, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:6]}"); off()
 for p in (5343, 5353): RATE[p] = 12000; threading.Thread(target=strict, args=(p, 5302, 255), daemon=True).start()
 link("v2dns", "v2dw", lambda l: l.replace("5302", "5343,10.0.2.2:5353", 1).replace("&fe=1", "&fe=1&par=2")); ok, why = connect("v2dw", 40); n = len(LOG)
-r = sh("for i in 1 2 3 4 5 6 7 8; do timeout 110 /data/local/tmp/lat 44.128.0.7:5556 1 & done; wait", 130); bad = [l[32:150] for l in LOG[n:] if "gets no answer" in l or "ended, the others" in l]
-step("2 parallel tunnels on a very slow line full of downloads: none is taken for dead", ok and not bad, f"{why}, {bad[:4]}"); off()
+t = time.time(); r = sh("for i in 1 2 3 4 5 6; do /data/local/tmp/lat 44.128.0.7:5556 1 150 & done; wait", 170); t = time.time() - t; bad = [l[32:150] for l in LOG[n:] if "gets no answer" in l or "ended, the others" in l]
+step("2 parallel tunnels on a very slow line full of downloads: none is taken for dead", ok and not bad and t > 120, f"{why}, {t:.0f} s, {bad[:4]}"); off()
 step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not for the tunnel's own domain" in l], str([l[6:160] for l in LOG if "not for the tunnel's own domain" in l][:3]))
 # a mobile network has room for a few UDP ports of this phone only: the same port must be used again, or the third connection finds no way out
 def nat(listen, to, room):
