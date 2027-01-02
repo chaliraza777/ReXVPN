@@ -254,6 +254,19 @@ for k, name, lib, c in (("udpc", "UDP Custom", "libhy1.so", lambda l: l.replace(
     connect(k, 25); one = fast(k); off(); link(k, k + "5", c); ok, why = connect(k + "5", 40); up = sh(f"su 0 pidof {lib}").split(); five = fast(k); u = k != "udpc" or udp(); n = len(LOG)
     host(f"adb shell su 0 kill -9 {up[0] if up else 1}"); gone = logged("ended, the others go on", n, 15); time.sleep(8 if k == "udpc" else 20); now = len(sh(f"su 0 pidof {lib}").split()); s = page(20); a = again(n) if k == "udpc" else []
     step(f"{name}: 5 parallel tunnels, one is killed and comes back alone", ok and len(up) == 5 and five.startswith("ok") and u and gone and now == 5 and s is not None and not a, f"{why}, {len(up)} tunnels, one: {one}, five: {five}, after the kill {now}, {[l[6:110] for l in LOG[n:]][:5]}"); off()
+# the server sees one phone: the same mark in every SSH login inside a DNS tunnel, and related conversation numbers of V2Ray + DNS; a plain SSH login has no mark
+def srv(f): return subprocess.run(["sudo", "cat", f"/tmp/out/{f}.log"], capture_output=True, text=True, errors="replace").stdout
+rx = re.findall("remote software version (.*)", srv("sshd")); mark = [x.strip() for x in rx if "rx=" in x]
+step("SSH inside DNS tunnels: every login has the phone's mark, plain SSH has none", len(mark) >= 8 and len(set(mark)) == 1 and re.fullmatch("Go rx=[0-9a-f]{6}", mark[0]) is not None and any("rx=" not in x for x in rx), f"{len(mark)} logins with {set(mark)}, others {set(x.strip() for x in rx if 'rx=' not in x)}")
+link("v2dns", "v2d5", lambda l: l.replace("#", "&par=5#")); old = len(srv("dnstt2")); ok, why = connect("v2d5", 30); do("ping", 60, id="v2dns"); n = len(LOG); host("adb shell su 0 'kill -9 $(pidof libvaydns.so | cut -d\" \" -f1)'"); back = logged("tunnel ready", n, 20); s = page(20); time.sleep(2)
+cv = [int(x, 16) for x in re.findall("begin session ([0-9a-f]{8})", srv("dnstt2")[old:])]; who = {(x >> 16) % 3810 * 65536 + (x & 65535) for x in cv}
+step("V2Ray + DNS with 5 tunnels and a ping: one phone for the server, every session its own number", ok and back and s is not None and len(cv) >= 7 and len(set(cv)) == len(cv) and len(who) == 1, f"{why}, {[x // (3810 * 65536) for x in cv]}, {len(who)} phone"); off()
+# a server that cuts one tunnel again and again: the others go on, and that one stays off
+connect("udpc5", 25); n = len(LOG); old = set(sh("su 0 pidof libhy1.so").split()); v = next(iter(old), "1")
+for _ in range(3):
+    host(f"adb shell su 0 kill -9 {v}"); old.discard(v); time.sleep(7); now = set(sh("su 0 pidof libhy1.so").split()); v = next(iter(now - old), "1"); old = now
+ok = logged("is cut again and again", n, 5); time.sleep(8); now = len(sh("su 0 pidof libhy1.so").split()); s = page(20)
+step("a tunnel that the server cuts three times stays off, the others go on", ok and now == 4 and s is not None and not again(n), f"{now} tunnels, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:6]}"); off()
 link("udpbad", "udpbad5", lambda l: l.replace("#", "?par=5#")); n = len(LOG); do("go", id="udpbad5"); ok = logged("wrong username or password", n, 35); time.sleep(3); bad = [l[6:120] for l in LOG[n:] if "wrong username" in l]
 step("UDP Custom with 5 tunnels: a wrong password is told once, not five times", ok and len(bad) <= 2 and not tunnel(), str(bad)); off()
 step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not for the tunnel's own domain" in l], str([l[6:160] for l in LOG if "not for the tunnel's own domain" in l][:3]))

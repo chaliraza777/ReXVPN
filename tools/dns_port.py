@@ -64,10 +64,36 @@ func (c rexConn) WriteTo(p []byte, a net.Addr) (int, error) {
 	return n, err
 }
 '''
+# V2Ray + DNS: the app chooses the KCP conversation number (REX_CONV), so that a server sees one phone and not five. Several, with commas:
+# every further session of this engine takes the next one, because a server mixes up two sessions with the same number.
+CONV = '''package PACKAGE
+
+import (
+	"net"
+	"os"
+	"strconv"
+	"strings"
+	"sync/atomic"
+
+	"github.com/xtaci/kcp-go/v5"
+)
+
+var rexSessions atomic.Uint32
+
+func rexKCP(a net.Addr, c net.PacketConn) (*kcp.UDPSession, error) {
+	l := strings.Split(os.Getenv("REX_CONV"), ",")
+	if n, err := strconv.ParseUint(l[int(rexSessions.Add(1)-1)%len(l)], 10, 32); err == nil {
+		return kcp.NewConn3(uint32(n), a, nil, 0, 0, c)
+	}
+	return kcp.NewConn2(a, nil, 0, 0, c)
+}
+'''
 def change(path, pattern, new):
     s = open(path).read(); s, n = re.subn(pattern, lambda m: new, s); assert n == 1, (path, pattern, n); open(path, "w").write(s)
 if kind == "vay":
     open(d + "/client/rexheard.go", "w").write(HEARD.replace("PACKAGE", "client"))
+    open(d + "/client/rexconv.go", "w").write(CONV.replace("PACKAGE", "client"))
+    change(d + "/client/client.go", r'kcp\.NewConn2\(tr\.remoteAddr, nil, 0, 0, ', "rexKCP(tr.remoteAddr, ")
     change(d + "/client/dial.go", r'return func\(ctx context\.Context\) \(net\.PacketConn, error\) \{\n\t\treturn lc\.ListenPacket\(ctx, "udp", ""\)', """return func(ctx context.Context) (net.PacketConn, error) {
 		if port, _ := strconv.Atoi(os.Getenv("REX_PORT")); port > 0 { // ReX VPN: the same port for every connection, one more for each further resolver
 			for i := range 8 {
@@ -82,6 +108,8 @@ if kind == "vay":
 elif kind == "dnstt":
     open(d + "/dnstt-client/rexheard.go", "w").write(HEARD.replace("PACKAGE", "main"))
     open(d + "/dnstt-client/rexport.go", "w").write(GO)
+    open(d + "/dnstt-client/rexconv.go", "w").write(CONV.replace("PACKAGE", "main"))
+    change(d + "/dnstt-client/main.go", r'kcp\.NewConn2\(remoteAddr, nil, 0, 0, ', "rexKCP(remoteAddr, ")
     change(d + "/dnstt-client/main.go", r'net\.(ListenUDP\("udp", nil\)|ListenPacket\("udp", ":?0?"\))', "rexListen()")
 else:
     change(d + "/crates/slipstream-client/src/runtime/setup.rs", r'pub\(crate\) async fn bind_udp_socket\(\) -> Result<TokioUdpSocket, ClientError> \{\n', '''pub(crate) async fn bind_udp_socket() -> Result<TokioUdpSocket, ClientError> {

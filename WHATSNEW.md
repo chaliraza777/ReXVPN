@@ -3,7 +3,7 @@
 - **DNS tunnels stay usable on mobile data and Wi-Fi**: every connection uses one UDP port, and the next one uses the same port again. Before, many ports were opened, until the network or the router had none left and no DNS tunnel connected until airplane mode
 - **UDP Custom** lives through a moment without signal (a lift, a tunnel, Wi-Fi to mobile data): the same connection goes on
 - **Lower ping during an upload** through VayDNS and the Fast engine
-- **Parallel tunnels for UDP Custom and Slipstream** too, and up to 5 in every protocol that has them. Each one is one more login, so the user's connection limit must allow it. Your choice stays when a subscription is updated
+- **Parallel tunnels for UDP Custom and Slipstream** too, and up to 5 in every protocol that has them. Your choice stays when a subscription is updated. Tunnels of one phone carry the same random mark, so a panel that knows it counts one device; other panels count each one as a login
 - **Parallel tunnels**: when one of them breaks, the others take over its connections and it comes back by itself, without a reconnect
 - **Several DNS resolvers at once**: VayDNS and the Fast engine now send through all resolvers of your config together (4 at most), more through the better ones, and leave out one that stops answering. When a resolver allows only so many queries, two or three carry much more
 - **A short check before the connection** shows which resolvers answer and how long a query may be in this network. If none of yours answers, another well known one is used, and the log says so

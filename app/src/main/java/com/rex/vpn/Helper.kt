@@ -104,7 +104,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
     /** One broken tunnel must not cut the others: it is started again alone, and its [StandIn] passes its share on meanwhile. */
     private fun watch() {
         for (i in list.indices) Thread {
-            var fails = 0; var at = i; var looked = System.currentTimeMillis()
+            var fails = 0; var at = i; var looked = System.currentTimeMillis(); var since = looked; var cut = 0
             while (!ended) {
                 Thread.sleep(1000)
                 // V2Ray + DNS has no SSH session that would notice it: an engine can run on while its resolver says nothing any more
@@ -113,6 +113,12 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
                     looked = System.currentTimeMillis()
                 }
                 if (ended || list.getOrNull(i)?.alive != false) { continue }
+                if (fails == 0 && n.type != "v2dns") {
+                    // cut soon after its login while others go on: this server allows fewer logins, or its DNS resolver is no good
+                    cut = if (System.currentTimeMillis() - since < SHORT_MS && list.any { it.alive }) cut + 1 else 0
+                    if (cut > 0) at++
+                    if (cut >= 3) { Core.log("Tunnel #" + (i + 1) + " is cut again and again, so it stays off: the server may allow fewer connections for this user"); try { list[i].stop() } catch (e: Exception) { }; break }
+                }
                 if (fails == 0) Core.log("Tunnel #" + (i + 1) + " ended, the others go on: it starts again")
                 try { list[i].stop() } catch (e: Exception) { }
                 val until = System.currentTimeMillis() + again(fails)
@@ -120,7 +126,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
                 if (ended) break
                 val h = make(i, at); all.add(h)
                 if (ended) { h.stop(); break }
-                try { h.start(); all.remove(list[i]); list[i] = h; fails = 0 }
+                try { h.start(); all.remove(list[i]); list[i] = h; fails = 0; since = System.currentTimeMillis() }
                 catch (e: Exception) { h.stop(); all.remove(h); fails++; at++; if (!ended) Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed")) }
             }
         }.apply { isDaemon = true; name = "tunnel-" + (i + 1) }.start()
@@ -137,6 +143,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
 
     companion object {
         private const val LOOK_MS = 45_000L
+        private const val SHORT_MS = 90_000L
         /** Ask for a small page through the local tunnel port [port], as VLESS user [id]. True = something came back. An id that is no UUID cannot be asked: true. */
         internal fun answers(port: Int, id: String, ms: Int = 15_000): Boolean {
             val u = try { java.util.UUID.fromString(id.trim()) } catch (e: Exception) { return true }
