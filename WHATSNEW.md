@@ -4,6 +4,7 @@
 - **UDP Custom** lives through a moment without signal (a lift, a tunnel, Wi-Fi to mobile data): the same connection goes on
 - **Lower ping during an upload** through VayDNS and the Fast engine
 - **Parallel tunnels for UDP Custom and Slipstream** too, and up to 5 in every protocol that has them. Your choice stays when a subscription is updated. Tunnels of one phone carry the same random mark, so a panel that knows it counts one device; other panels count each one as a login
+- **Connecting with parallel tunnels** no longer waits for one with a dead DNS resolver (up to 50 seconds before): it starts with those that are ready, the others join. One that the server refuses stays off, the others go on
 - **Parallel tunnels**: when one of them breaks, the others take over its connections and it comes back by itself, without a reconnect
 - **Several DNS resolvers at once**: VayDNS and the Fast engine now send through all resolvers of your config together (4 at most), more through the better ones, and leave out one that stops answering. When a resolver allows only so many queries, two or three carry much more
 - **A short check before the connection** shows which resolvers answer and how long a query may be in this network. If none of yours answers, another well known one is used, and the log says so
@@ -17,4 +18,5 @@
 - **Ping of a DNS tunnel** looks at all resolvers and lengths, like a connection: no more "failed" for one that connects
 - **Parallel tunnels with V2Ray + DNS**: one whose resolver falls silent is noticed and moves to the next resolver
 - **IPv6 address** in a config: it can be saved again without brackets
+- **OpenVPN**: "route ... net_gateway" lines in a file are followed, these addresses go beside the VPN
 - **Ping** of the connected OpenVPN UDP config no longer marks it as failed, and a wrong "Ping test URL" no longer restarts a working VPN when the phone wakes up

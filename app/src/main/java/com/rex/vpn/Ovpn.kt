@@ -24,8 +24,10 @@ class Ovpn(
         var ip = ""; var prefix = 32; var mtu = 1500; var ip6 = ""; var prefix6 = 128; var domain = ""
         val routes = mutableListOf<Pair<String, Int>>()
         val routes6 = mutableListOf<Pair<String, Int>>()
+        /** IPv4 addresses that the file itself keeps out of the VPN ("route … net_gateway"). */
+        val beside = mutableListOf<Pair<String, Int>>()
         val dns = mutableListOf<String>()
-        fun sig() = listOf(ip, prefix, mtu, ip6, prefix6, domain, routes, routes6, dns).toString()
+        fun sig() = listOf(ip, prefix, mtu, ip6, prefix6, domain, routes, routes6, dns, beside).toString()
     }
 
     @Volatile var rx = 0L; private set
@@ -42,6 +44,7 @@ class Ovpn(
     private var haveTun = false
     private val out = Any()
     private var creds: Pair<String, String>? = null
+    private var beside = setOf<Pair<String, Int>>()
     /** Wrong login seen: never send the same password again or release the hold (that looped forever). */
     @Volatile private var authBad = false
 
@@ -68,6 +71,7 @@ class Ovpn(
         // The login is answered over management (never a file directive): every auth-user-pass
         // line is replaced by one bare "auth-user-pass" when the file wants a login.
         val conf = clean(Node.ovpnForEngine(n.extra))
+        beside = besideOf(conf)
         if (n.way.isNotEmpty()) {
             Core.log("OpenVPN " + Node.OVPN_WAYS[n.way] + " · " + (if (n.locked) "•••" else n.addr + ":" + n.port))
             if (Node.ovpnOwnProxy(n.extra)) Core.log("OpenVPN: the proxy in this file is not used, SSL / WebSocket goes to the server directly")
@@ -167,7 +171,9 @@ class Ovpn(
                     cur.prefix = if (f.getOrNull(3) == "subnet") prefix(f[1]) else 32
                 }
                 "IFCONFIG6" -> { cur.ip6 = v.substringBefore('/'); cur.prefix6 = v.substringAfter('/', "128").substringBefore(' ').toIntOrNull() ?: 128 }
-                "ROUTE" -> if (!f[0].startsWith("127.")) { val p = prefix(f[1]); cur.routes.add(network(f[0], p) to p) }
+                "ROUTE" -> if (!f[0].startsWith("127.")) { val p = prefix(f[1]); val r = network(f[0], p) to p
+                    // OpenVPN on Android writes the phone's own gateway as 127.100.103.119
+                    if (r in beside && f.getOrNull(2)?.startsWith("127.") == true) cur.beside.add(r) else cur.routes.add(r) }
                 "ROUTE6" -> { val a = f[0]; cur.routes6.add(a.substringBefore('/') to (a.substringAfter('/', "128").toIntOrNull() ?: 128)) }
                 "DNSSERVER", "DNS6SERVER" -> cur.dns.add(f[0])
                 "DNSDOMAIN" -> cur.domain = f[0]
@@ -237,6 +243,25 @@ class Ovpn(
         /** Does this server take all IPv4 traffic (no split tunnel)? Pure, tested. */
         internal fun allTraffic(s: Spec): Boolean = s.routes.isEmpty() || s.routes.any { it.second == 0 } ||
             (s.routes.contains("0.0.0.0" to 1) && s.routes.contains("128.0.0.0" to 1))
+
+        /** "route 192.168.5.0 255.255.255.0 net_gateway" lines of a file: these addresses go beside the VPN. Only the file may say so; a server
+         *  that sends such a route can not pull anything out of the VPN. "Everything" is not taken. Pure, tested. */
+        internal fun besideOf(conf: String): Set<Pair<String, Int>> = conf.lines().map { it.trim().split(Regex("\\s+")) }
+            .filter { it.size >= 4 && it[0] == "route" && it[3] == "net_gateway" && IP4.matches(it[1]) && (it[2] == "default" || IP4.matches(it[2])) }
+            .map { val p = if (it[2] == "default") 32 else prefix(it[2]); network(it[1], p) to p }.filter { it.second > 0 }.toSet()
+        private val IP4 = Regex("""\d{1,3}(\.\d{1,3}){3}""")
+
+        /** [routes] without [out]: Android takes only what goes into the VPN, so a route around a hole becomes several smaller ones. Pure, tested. */
+        internal fun without(routes: List<Pair<String, Int>>, out: List<Pair<String, Int>>): List<Pair<String, Int>> {
+            fun num(a: String) = a.split('.').fold(0L) { x, y -> x * 256 + y.toLong() }
+            fun text(x: Long) = listOf(24, 16, 8, 0).joinToString(".") { (x shr it and 255).toString() }
+            fun inside(x: Long, a: Long, p: Int) = p == 0 || x shr (32 - p) == a shr (32 - p)
+            var l = routes.map { num(it.first) to it.second }
+            for ((a0, p) in out) { val a = num(a0)
+                l = l.flatMap { (b, q) -> if (q >= p && inside(b, a, p)) listOf() else if (q < p && inside(a, b, q))
+                    ((q + 1)..p).map { bit -> val m = 1L shl (32 - bit); ((a xor m) shr (32 - bit) shl (32 - bit)) to bit } else listOf(b to q) } }
+            return l.map { text(it.first) to it.second }
+        }
 
         /** A connection step from OpenVPN's state news as one clear log line, null = nothing to say. Pure, tested. */
         internal fun step(state: String, detail: String, ip: String): String? = when (state) {

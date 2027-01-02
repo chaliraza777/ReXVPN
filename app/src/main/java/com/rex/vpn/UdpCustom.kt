@@ -62,7 +62,10 @@ class UdpCustom(private val c: Context, private val n: Node, private val quiet: 
         if (s.isEmpty()) return
         if (s.contains("Connected", true) && !s.contains("Disconnected", true)) connected = true
         val msg = Regex("msg=\"?([^\"]+)\"?").find(s)?.groupValues?.get(1) ?: s
-        if (AuthFail.isAuth(s)) { authFailed = true; if (!quiet && tag.isEmpty()) Core.log(AuthFail.message("UDP Custom")) }   // parallel tunnels: [Multi] says it once
+        if (AuthFail.isAuth(s)) { authFailed = true
+            // the engine runs on and is refused again for every website: a parallel tunnel ends here, and the others take its connections
+            if (connected && tag.isNotEmpty()) Procs.stop(proc)
+            if (!quiet && tag.isEmpty()) Core.log(AuthFail.message("UDP Custom")) }   // parallel tunnels: [Multi] says it once
         else if (s.contains("Failed", true) || s.contains("error", true) || s.contains("Connected", true)) if (!quiet) Core.log("UDP Custom$tag: " + msg.take(160))
     }
 

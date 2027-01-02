@@ -267,6 +267,29 @@ for _ in range(3):
     host(f"adb shell su 0 kill -9 {v}"); old.discard(v); time.sleep(7); now = set(sh("su 0 pidof libhy1.so").split()); v = next(iter(now - old), "1"); old = now
 ok = logged("is cut again and again", n, 5); time.sleep(8); now = len(sh("su 0 pidof libhy1.so").split()); s = page(20)
 step("a tunnel that the server cuts three times stays off, the others go on", ok and now == 4 and s is not None and not again(n), f"{now} tunnels, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:6]}"); off()
+# the second of two DNS resolvers is dead: connected at once through the first one, the other tunnel joins later through it too
+link("dnstt", "dnsttd", lambda l: l.replace("5300", "5300%2C10.0.2.2%3A5399", 1).replace("#", "&par=2#")); n = len(LOG); t = time.time(); ok, why = connect("dnsttd", 15); up = [l[6:14] for l in LOG[n:] if "TEST go" in l or ": Connected" in l]
+late = logged("SSH login OK #2", n, 130); s = page(20)
+step("2 parallel tunnels, the resolver of one is dead: no waiting for it, and it joins later", ok and late and s is not None, f"{why}, go and connected {up}, joined {late} after {time.time() - t:.0f} s, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:5]}"); off()
+# a UDP Custom server that allows fewer logins later on: the refused tunnels stay off, websites open all the time
+import http.server
+ALLOW = [99]
+class Auth(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0)); ok = ALLOW[0] > 0; ALLOW[0] -= 1; b = json.dumps({"ok": ok, "msg": "" if ok else "too many"}).encode()
+        self.send_response(200); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def log_message(self, *a): pass
+threading.Thread(target=http.server.HTTPServer(("127.0.0.1", 8899), Auth).serve_forever, daemon=True).start()
+cf = json.load(open("/tmp/srv/hy1.json")); cf["listen"] = ":20013"; cf["auth"] = {"mode": "external", "config": {"http": "http://127.0.0.1:8899/"}}; json.dump(cf, open("/tmp/out/hy1c.json", "w"))
+subprocess.Popen("cd /tmp/srv; exec /tmp/engines/hy1-server -c /tmp/out/hy1c.json server > /tmp/out/hy1c.log 2>&1", shell=True); time.sleep(2)
+link("udpc", "udpc5l", lambda l: l.replace("20011", "20013").replace("#", "?par=5#")); ok, why = connect("udpc5l", 20); had = len(sh("su 0 pidof libhy1.so").split()); n = len(LOG); ALLOW[0] = 2; drop(20013, 50); bad = 0; t = time.time()
+while time.time() - t < 110 and sum("stays off" in l for l in LOG[n:]) < 3: bad += page(8) is None; time.sleep(1)
+now = len(sh("su 0 pidof libhy1.so").split()); s = page(20)
+step("UDP Custom, 5 tunnels and the server allows 2 later on: the others stay off, websites go on", ok and had == 5 and now == 2 and bad <= 1 and s is not None and not again(n), f"{why}, {had} then {now} tunnels, {bad} pages did not open, {[l[32:150] for l in LOG[n:] if 'unnel' in l][:9]}"); off()
+# OpenVPN: addresses that the file keeps out of the VPN
+cf = open("/tmp/srv/c.ovpn").read() + "\nroute 44.128.9.0 255.255.255.0 net_gateway\n"
+do("add", id="ovgw", b64=base64.b64encode(("ovpn://" + base64.urlsafe_b64encode(cf.encode()).decode().rstrip("=") + "#GW").encode()).decode()); ok, why = connect("ovgw", 20); r = {x: sh(f"ip route get {x} uid 2000") for x in ("44.128.9.5", "44.128.8.255", "44.128.10.1", "9.9.9.9")}
+step("OpenVPN: route ... net_gateway in the file goes beside the VPN, everything else through it", ok and "tun" not in r["44.128.9.5"] and " dev " in r["44.128.9.5"] and all("tun" in v for k, v in r.items() if k != "44.128.9.5"), f"{why}, {r}"); off()
 link("udpbad", "udpbad5", lambda l: l.replace("#", "?par=5#")); n = len(LOG); do("go", id="udpbad5"); ok = logged("wrong username or password", n, 35); time.sleep(3); bad = [l[6:120] for l in LOG[n:] if "wrong username" in l]
 step("UDP Custom with 5 tunnels: a wrong password is told once, not five times", ok and len(bad) <= 2 and not tunnel(), str(bad)); off()
 step("the DNS check hears every tunnel server itself", not [l for l in LOG if "not for the tunnel's own domain" in l], str([l[6:160] for l in LOG if "not for the tunnel's own domain" in l][:3]))
