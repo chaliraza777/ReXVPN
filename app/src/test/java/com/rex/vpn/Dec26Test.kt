@@ -239,7 +239,7 @@ class Dec31Test {
     }
 
     @Test fun flagWordsOfEnglish() {
-        for (s in listOf("MY VPN", "MY SERVER", "NO TLS", "NO CDN", "IT team", "VLESS IN 443", "IS FAST")) assertNull(s, Geo.codeFromName(s))
+        for (s in listOf("MY VPN", "MY SERVER", "NO TLS", "NO CDN", "IT team", "VLESS IN 443", "IS FAST", "ARM VPS", "TUN mode", "FREE AND FAST")) assertNull(s, Geo.codeFromName(s))
         assertEquals("IN", Geo.codeFromName("[IN] 1")); assertEquals("IN", Geo.codeFromName("IN2 fast")); assertEquals("NO", Geo.codeFromName("no-oslo")); assertEquals("MY", Geo.codeFromName("MY")); assertEquals("IT", Geo.codeFromName("IT Milan"))
     }
 
@@ -262,21 +262,18 @@ class Dec31Test {
         val lo = java.net.InetAddress.getByName("127.0.0.1")
         java.net.ServerSocket(0, 50, lo).use { live ->
             Thread { try { while (true) { val c = live.accept(); Thread { c.use { val b = it.getInputStream().readBytes(); it.getOutputStream().write(b) } }.start() } } catch (e: Exception) { } }.apply { isDaemon = true }.start()
-            val port = java.net.ServerSocket(0, 50, lo).use { it.localPort }; var to = live.localPort
-            val st = StandIn(port) { to }; st.open()
+            var to = live.localPort; val st = StandIn { to }
             fun echo(s: java.net.Socket, n: Int): Int { s.soTimeout = 5000; s.getOutputStream().write(ByteArray(n)); s.shutdownOutput(); return s.getInputStream().readBytes().size }
-            repeat(5) { java.net.Socket(lo, port).use { assertEquals(300_000, echo(it, 300_000)) } }
-            val open = java.net.Socket(lo, port); Thread.sleep(200); st.close()
-            assertTrue(Multi.free(port))   // the tunnel can have its port back while a connection still runs
-            assertEquals(5000, echo(open, 5000)); open.close()
-            st.open(); to = 0; java.net.Socket(lo, port).use { it.soTimeout = 3000; assertEquals(-1, try { it.getInputStream().read() } catch (e: java.io.IOException) { -1 }) }; st.close()
+            repeat(5) { java.net.Socket(lo, st.port).use { assertEquals(300_000, echo(it, 300_000)) } }
+            assertEquals(1_500_000L, st.came.get())   // what came out of the tunnel is counted: a slow one that brings data is not dead
+            to = 0; java.net.Socket(lo, st.port).use { it.soTimeout = 3000; assertEquals(-1, try { it.getInputStream().read() } catch (e: java.io.IOException) { -1 }) }
+            to = live.localPort; val open = java.net.Socket(lo, st.port); Thread.sleep(200); st.close()
+            assertEquals(5000, echo(open, 5000)); open.close()   // a connection that runs is not cut
         }
     }
 
     @Test fun tunnelsComeBack() {
         assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) })
-        java.net.ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { assertFalse(Multi.free(it.localPort)) }
-        assertTrue(Multi.free(UdpCustom.freePort()))
         assertEquals("b", DnsSsh.nextResolver(listOf("a", "b"), "a")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "b")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "gone"))
     }
 

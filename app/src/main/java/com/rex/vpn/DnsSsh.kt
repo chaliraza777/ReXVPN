@@ -114,7 +114,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         val lens = if (n.type == "slip") listOf(60) else if (old) listOf(DnsWay.FULL) + DnsWay.lengths(n.ns, true, 0) else DnsWay.lengths(n.ns, n.type != "vay", n.qlen)
         if (vay && n.qlen in 1 until lens[0]) say("$nm$tag: query length ${n.qlen} is too short for this domain, ${lens[0]} is the shortest that works")
         // a ping has a port of its own, so it takes nothing from a running tunnel
-        val kept = DnsWay.port(c, if (quiet) " ping" else tag); var port = if (quiet && !DnsWay.isFree(kept)) DnsWay.newPort() else kept
+        val kept = if (quiet) DnsWay.lend(c).also { lent = it } else DnsWay.port(c, tag); var port = kept
         /** The ones of [l] to use, empty = nobody answers. */
         var deaf = listOf<String>()   // these answer, but not for the tunnel's own domain
         fun test(l: List<String>): List<String> {
@@ -151,6 +151,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (more.isNotEmpty() && !dead) test(more).let { if (it.isNotEmpty()) { say("$nm$tag: uses " + it.joinToString(", ")); return take(it) } }
         return take(deaf.ifEmpty { res })
     }
+    @Volatile private var lent = 0   // the port of a ping, until it ends
     private var autoLen = DnsWay.lengths(n.ns, n.type != "vay", n.qlen)[0]
     /** This start uses the VayDNS engine (also the "Fast engine" for dnstt servers). */
     private var vay = n.type == "vay" || n.fast
@@ -240,6 +241,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         if (s != null) atMost(500) { s.disconnect() }   // never wait for a tunnel that does not answer; the engine ends next
         val p = proc; proc = null
         Procs.stop(p)
+        if (lent > 0) { DnsWay.giveBack(lent); lent = 0 }
     }
 
 }
