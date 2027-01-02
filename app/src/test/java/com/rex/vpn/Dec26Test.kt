@@ -281,4 +281,26 @@ class Dec31Test {
         for (x in listOf("client\nproto tcp\nremote a.b 443", "proto tcp-client", "remote a.b 443 tcp", "  proto   tcp4")) assertTrue(x, Ovpn.overTcp(x))
         for (x in listOf("proto udp\nremote a.b 1194", "remote a.b 1194 udp", "remote tcp.a.b 1194", "proto tcp\nsocket-flags TCP_NODELAY", "")) assertFalse(x, Ovpn.overTcp(x))
     }
+
+    @Test fun parallelInLinks() {
+        val one = "udpcustom://a.example:36712@u:p#X"; val n = Node.parse(one)!!
+        assertEquals(1, n.par); assertEquals(one, n.toLink())   // one tunnel: the link is the same as ever
+        n.par = 5; assertEquals("udpcustom://a.example:36712@u:p?par=5#X", n.toLink()); assertEquals(5, Node.parse(n.toLink())!!.par); assertEquals("u:p", Node.parse(n.toLink())!!.id)
+        assertEquals(5, Node.parse(one.replace("#", "?par=99#"))!!.par); assertEquals(1, Node.parse(one.replace("#", "?par=0#"))!!.par)
+        n.id = "u:a?par=3"; Node.parse(n.toLink())!!.let { assertEquals("u:a?par=3", it.id); assertEquals(5, it.par) }   // a password that looks like it
+        assertEquals("u:a?par=3", Node.parse("a.example:36712@u:a?par=3")!!.id)   // the panel's own line is taken as it is
+        val slip = Node.parse("rexdns://slip/u:p@a.example?ns=t.a.example&res=1.1.1.1%3A53&par=5#S")!!
+        assertEquals(5, slip.par); assertEquals(5, Node.parse(slip.toLink())!!.par)
+    }
+
+    @Test fun updateKeepsParallel() {
+        val new = "udpcustom://a.example:36712@u:p#X"; val mine = Node.parse(new)!!.also { it.par = 4 }.toLink()
+        assertEquals(mine, Store.keepPar(mine, new)); assertEquals(new, Store.keepPar(new, new))
+        assertEquals("udpcustom://a.example:36712@u:q?par=4#X", Store.keepPar(mine, new.replace(":p#", ":q#")))   // a new password of the panel, and my tunnels
+        val dns = "rexdns://dnstt/u:p@a.example?ns=t.a.example&res=1.1.1.1%3A53&pubkey=ab"
+        assertEquals("$dns&par=2#D", Store.keepPar("$dns&par=5#D", "$dns&par=2#D"))   // the panel says how many: the panel counts
+        assertEquals("vless://x@a.example:1#X", Store.keepPar(mine, "vless://x@a.example:1#X")); assertEquals("???", Store.keepPar(mine, "???"))
+        val out = Store.mergeGroup(listOf(Profile("7", "s", mine, 55)), "s", listOf(new), { Node.parse(it)!!.addr }, { "9" })
+        assertEquals("7", out[0].id); assertEquals(mine, out[0].link); assertEquals(55, out[0].ping)
+    }
 }

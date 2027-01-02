@@ -20,13 +20,11 @@ interface Helper {
     companion object {
         fun needs(n: Node) = n.type == "udp" || n.type == "ssh" || n.type in Node.TUNNELS || (n.type in setOf("socks", "http") && n.sec != "tls") || n.covered
         fun of(c: android.content.Context, n: Node, quiet: Boolean = false): Helper? = when (n.type) {
-            "udp" -> UdpCustom(c, n, quiet)
+            "udp", "slip", "dnstt", "vay", "v2dns" -> if (n.par > 1 && !quiet) Multi(c, n) else if (n.type == "udp") UdpCustom(c, n, quiet) else DnsSsh(c, n, quiet = quiet)
             "socks" -> SocksHelper(c, n, quiet)
             "http" -> HttpHelper(n, quiet)
             "ssh" -> SshHelper(c, n, quiet)
-            "slip" -> DnsSsh(c, n, quiet = quiet)          // Slipstream uses all resolvers itself (multipath)
             "vless", "vmess", "trojan" -> if (n.covered) CoverHelper(c, n, quiet) else null
-            "dnstt", "vay", "v2dns" -> if (n.par > 1 && !quiet) Multi(c, n) else DnsSsh(c, n, quiet = quiet)
             else -> null
         }
     }
@@ -67,24 +65,28 @@ internal class StandIn(private val target: () -> Int) {
     companion object { internal const val MOST = 800 }
 }
 
-/** Parallel DNS tunnels: N engines (resolvers taken in turn), Xray spreads the connections over their ports. */
+/** Parallel tunnels (DNS tunnels and UDP Custom): N engines, Xray spreads the connections over their ports. */
 class Multi(private val c: android.content.Context, private val n: Node) : Helper {
-    private val list = java.util.concurrent.CopyOnWriteArrayList<DnsSsh>()
+    private val list = java.util.concurrent.CopyOnWriteArrayList<Helper>()
     @Volatile private var ended = false
-    private val all = java.util.Collections.synchronizedList(mutableListOf<DnsSsh>())   // every engine started, so stop() can end them even mid-start
+    private val all = java.util.Collections.synchronizedList(mutableListOf<Helper>())   // every engine started, so stop() can end them even mid-start
     private val stands = java.util.concurrent.CopyOnWriteArrayList<StandIn>()   // their ports are the ones Xray knows: they stay when a tunnel starts again on another one
     override val port: Int get() = stands.firstOrNull()?.port ?: 0
     override val ports: List<Int> get() = stands.map { it.port }
     override val alive: Boolean get() = list.any { it.alive }   // the broken ones come back by themselves, see watch()
 
+    /** Tunnel [i]. The DNS resolvers are taken in turn ([at]); Slipstream uses all of them itself in every tunnel (multipath). */
+    private fun make(i: Int, at: Int): Helper = (" #" + (i + 1)).let { tag ->
+        if (n.type == "udp") UdpCustom(c, n, tag = tag) else DnsSsh(c, n, if (n.type == "slip") null else n.resList.let { it[at % it.size] }, tag = tag) }
+
     override fun start() {
-        val rs = n.resList
         val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
-        val ts = (0 until n.par.coerceIn(1, 4)).map { i ->
-            val h = DnsSsh(c, n, rs[i % rs.size], tag = " #" + (i + 1)).also { all.add(it) }
+        val ts = (0 until n.par.coerceIn(1, Node.MOST_PAR)).map { i ->
+            val h = make(i, i).also { all.add(it) }
             Thread { try { h.start() } catch (e: Exception) {
-                errors.add(e.message ?: "failed")
-                Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed"))
+                val m = e.message ?: "failed"
+                // a wrong password is the same for all: said once
+                if (synchronized(errors) { (m in errors && AuthFail.isAuth(m)).also { errors.add(m) } }.not()) Core.log("Tunnel #" + (i + 1) + ": " + m)
             } } to h
         }
         ts.forEach { it.first.start() }
@@ -116,7 +118,7 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
                 val until = System.currentTimeMillis() + again(fails)
                 while (!ended && System.currentTimeMillis() < until) Thread.sleep(200)
                 if (ended) break
-                val rs = n.resList; val h = DnsSsh(c, n, rs[at % rs.size], tag = " #" + (i + 1)); all.add(h)
+                val h = make(i, at); all.add(h)
                 if (ended) { h.stop(); break }
                 try { h.start(); all.remove(list[i]); list[i] = h; fails = 0 }
                 catch (e: Exception) { h.stop(); all.remove(h); fails++; at++; if (!ended) Core.log("Tunnel #" + (i + 1) + ": " + (e.message ?: "failed")) }
@@ -128,8 +130,8 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
     /** Tunnel [i] says nothing, twice, while another one answers in the same time. Without internet all are silent: then nothing is done.
      *  One whose resolver answers lives: on a slow line full of downloads a new page, and all data, can wait longer than we do. */
     private fun silent(i: Int): Boolean {
-        val before = stands[i].came.get(); val t0 = System.currentTimeMillis(); val h = list[i]
-        repeat(2) { if (ended || answers(list[i].port, n.id) || stands[i].came.get() != before || h.heardAt > t0) return false }
+        val before = stands[i].came.get(); val t0 = System.currentTimeMillis(); val h = list[i] as? DnsSsh
+        repeat(2) { if (ended || answers(list[i].port, n.id) || stands[i].came.get() != before || (h?.heardAt ?: 0L) > t0) return false }
         return !ended && list.withIndex().any { (k, t) -> k != i && t.alive && answers(t.port, n.id) }
     }
 
