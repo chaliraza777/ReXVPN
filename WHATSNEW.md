@@ -1,23 +1,30 @@
 # ReX VPN v1.0.38
 
-- **DNS tunnels stay usable on mobile data and Wi-Fi**: every connection uses one UDP port, and the next one uses the same port again. Before, many ports were opened, until the network or the router had none left and no DNS tunnel connected until airplane mode
-- **UDP Custom** lives through a moment without signal (a lift, a tunnel, Wi-Fi to mobile data): the same connection goes on
-- **Lower ping during an upload** through VayDNS and the Fast engine
-- **Parallel tunnels for UDP Custom and Slipstream** too, and up to 5 in every protocol that has them. Your choice stays when a subscription is updated. Tunnels of one phone carry the same random mark, so a panel that knows it counts one device; other panels count each one as a login
-- **Connecting with parallel tunnels** no longer waits for one with a dead DNS resolver (up to 50 seconds before): it starts with those that are ready, the others join. One that the server refuses stays off, the others go on
-- **Parallel tunnels**: when one of them breaks, the others take over its connections and it comes back by itself, without a reconnect
-- **Several DNS resolvers at once**: VayDNS and the Fast engine now send through all resolvers of your config together (4 at most), more through the better ones, and leave out one that stops answering. When a resolver allows only so many queries, two or three carry much more
-- **A short check before the connection** shows which resolvers answer and how long a query may be in this network. If none of yours answers, another well known one is used, and the log says so
-- **VayDNS 0.4.1** is the new engine for VayDNS and the Fast engine: pages open sooner during an upload
-- **OpenVPN over TCP**: small packets (games, calls, chats) go out at once, for a much lower ping
+**DNS tunnels (SlowDNS, VayDNS, Slipstream, V2Ray + DNS)**
+
+- **They connect again and again**, on mobile data and Wi-Fi. Before, the network had no room left after one or two connections, and only airplane mode helped
+- **A short check before the connection** finds the DNS resolvers that answer and how long a query may be in your network. If none of yours answers, another well known one is used, and the log says so
+- **Several resolvers at once**: VayDNS and the Fast engine send through all resolvers of your config together (4 at most), and leave out one that stops answering
+- **Networks that drop long DNS names**: a length that gets through is found by itself
+- **Lower ping during an upload**, and pages open sooner (new VayDNS engine 0.4.1)
+- **Ping** checks the same way as a connection: no more "failed" for a config that connects
+- One connection at the server for each tunnel, not two: a busy server refuses fewer logins
+
+**Parallel tunnels**
+
+- New for **UDP Custom** and **Slipstream**, and up to **5** in every protocol that has them (in the config, "Parallel tunnels"). The normal number stays 1
+- When one tunnel breaks, the others take over and it comes back by itself, without a reconnect
+- Connecting no longer waits for a tunnel with a dead resolver (up to 50 seconds before)
+- A tunnel that the server refuses stays off, the others go on, and the log says that the user has no more connections left
+- Your choice stays when a subscription is updated
+- Panels that know it count all tunnels of a phone as one device. Other panels count each tunnel as a login
+
+**Also better**
+
+- **UDP Custom** lives through a moment without signal (a lift, a tunnel, Wi-Fi to mobile data). The download speed is 20 Mbps when you have not set your own
+- **OpenVPN over TCP**: much lower ping in games and calls. "route ... net_gateway" lines of a file are followed
 - **V2Ray**: quiet connections (chats, notifications) stay open for 10 minutes, not 5
-- **UDP Custom**: the download speed is 20 Mbps when you have not set your own
-- **V2Ray + DNS**: the Fast engine uses query length 200 when you have not chosen one
-- **Flags** are asked again with a ping after a day, no longer after 30: a wrong or old country corrects itself
-- **Networks that drop long DNS names**: the query length is now found for links with 200 in them too, and the normal engine changes to the Fast engine there. 60 works with long domains as well (as short as the domain allows)
-- **Ping of a DNS tunnel** looks at all resolvers and lengths, like a connection: no more "failed" for one that connects
-- **Parallel tunnels with V2Ray + DNS**: one whose resolver falls silent is noticed and moves to the next resolver
-- **IPv6 address** in a config: it can be saved again without brackets
-- **SSH over DNS** opens one connection at the server for each tunnel, not two: a busy server refuses fewer logins
-- **OpenVPN**: "route ... net_gateway" lines in a file are followed, these addresses go beside the VPN
-- **Ping** of the connected OpenVPN UDP config no longer marks it as failed, and a wrong "Ping test URL" no longer restarts a working VPN when the phone wakes up
+- **Flags**: a wrong or old country corrects itself after a day
+- **IPv6 address** in a config can be saved again without brackets
+- **Ping** of the connected OpenVPN config no longer marks it as failed
+- Everything else is the same as in v1.0.37. Your configs and settings stay
