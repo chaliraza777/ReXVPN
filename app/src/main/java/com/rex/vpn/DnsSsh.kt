@@ -17,6 +17,9 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
     private var session: Session? = null
     private var socks: SshSocks? = null
     @Volatile private var running = false
+    /** When the engine last said that good DNS answers come in (tools/dns_port.py), 0 = it never did (DoH and DoT do not say it). */
+    @Volatile var heardAt = 0L
+        private set
     @Volatile private var dead = false   // stop() was called: a start still in progress must not leave anything running
     override var port = 0
         private set
@@ -184,7 +187,7 @@ class DnsSsh(private val c: Context, private val n: Node, private val resOne: St
         val p = Procs.add(pb.start())
         proc = p
         if (dead) { Procs.stop(p); throw Exception("stopped") }
-        Thread { try { p.inputStream.bufferedReader().forEachLine { l -> val s = Core.plain(l).trim(); if (s.isNotEmpty() && !noise(s)) say(nm + tag + ": " + s.take(160)) } } catch (e: Exception) { } }.start()
+        Thread { try { p.inputStream.bufferedReader().forEachLine { l -> val s = Core.plain(l).trim(); if (s == "REX-HEARD") heardAt = System.currentTimeMillis() else if (s.isNotEmpty() && !noise(s)) say(nm + tag + ": " + s.take(160)) } } catch (e: Exception) { } }.start()
         val t0 = System.currentTimeMillis()
         while (!UdpCustom.open(local)) {
             if (!p.isAlive) { end(); throw Exception(nm + " stopped") }

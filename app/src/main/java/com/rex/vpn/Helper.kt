@@ -126,10 +126,10 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
 
     private fun awake() = (c.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager).isInteractive
     /** Tunnel [i] says nothing, twice, while another one answers in the same time. Without internet all are silent: then nothing is done.
-     *  One that still brings data to anybody lives: on a slow line full of downloads a new page can wait longer than we do. */
+     *  One whose resolver answers lives: on a slow line full of downloads a new page, and all data, can wait longer than we do. */
     private fun silent(i: Int): Boolean {
-        val before = stands[i].came.get()
-        repeat(2) { if (ended || answers(list[i].port, n.id) || stands[i].came.get() != before) return false }
+        val before = stands[i].came.get(); val t0 = System.currentTimeMillis(); val h = list[i]
+        repeat(2) { if (ended || answers(list[i].port, n.id) || stands[i].came.get() != before || h.heardAt > t0) return false }
         return !ended && list.withIndex().any { (k, t) -> k != i && t.alive && answers(t.port, n.id) }
     }
 

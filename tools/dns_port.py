@@ -3,6 +3,33 @@ With a new port (or hundreds of them) each time, the port table of a mobile netw
 until the phone gets a new address (airplane mode). VayDNS takes several resolvers: each gets a port of its own, the next ones. Usage: dns_port.py vay|dnstt|slip <source dir>"""
 import re, sys
 kind, d = sys.argv[1:3]
+# The app cannot see if the resolver still answers: on a slow line full of downloads the tunnel can bring nothing for half a minute and yet live.
+# So the engine writes REX-HEARD when good answers come in, every 5 seconds at most.
+HEARD = '''package PACKAGE
+
+import (
+	"fmt"
+	"net"
+	"sync/atomic"
+	"time"
+)
+
+var rexLast atomic.Int64
+
+// rexHeard tells the app about good DNS answers.
+type rexHeard struct{ net.PacketConn }
+
+func (c rexHeard) ReadFrom(p []byte) (int, net.Addr, error) {
+	n, a, err := c.PacketConn.ReadFrom(p)
+	if err == nil && n > 12 && p[2]&0x80 != 0 && p[3]&15 == 0 {
+		now, last := time.Now().Unix(), rexLast.Load()
+		if now-last >= 5 && rexLast.CompareAndSwap(last, now) {
+			fmt.Println("REX-HEARD")
+		}
+	}
+	return n, a, err
+}
+'''
 GO = '''package main
 
 import (
@@ -23,7 +50,7 @@ func rexListen() (net.PacketConn, error) {
 		return nil, err
 	}
 	c.SetReadBuffer(4 << 20)
-	return rexConn{c}, nil
+	return rexHeard{rexConn{c}}, nil
 }
 
 // rexConn: a query that could not be sent (no signal for a moment) is a lost packet, not the end of the tunnel.
@@ -40,11 +67,12 @@ func (c rexConn) WriteTo(p []byte, a net.Addr) (int, error) {
 def change(path, pattern, new):
     s = open(path).read(); s, n = re.subn(pattern, lambda m: new, s); assert n == 1, (path, pattern, n); open(path, "w").write(s)
 if kind == "vay":
+    open(d + "/client/rexheard.go", "w").write(HEARD.replace("PACKAGE", "client"))
     change(d + "/client/dial.go", r'return func\(ctx context\.Context\) \(net\.PacketConn, error\) \{\n\t\treturn lc\.ListenPacket\(ctx, "udp", ""\)', """return func(ctx context.Context) (net.PacketConn, error) {
 		if port, _ := strconv.Atoi(os.Getenv("REX_PORT")); port > 0 { // ReX VPN: the same port for every connection, one more for each further resolver
 			for i := range 8 {
 				if c, err := lc.ListenPacket(ctx, "udp", ":"+strconv.Itoa(port+i)); err == nil {
-					return c, nil
+					return rexHeard{c}, nil
 				}
 			}
 		}
@@ -52,6 +80,7 @@ if kind == "vay":
     f = d + "/client/dial.go"; s = open(f).read(); add = "".join('\t"%s"\n' % m for m in ("os", "strconv") if '\t"%s"\n' % m not in s)
     open(f, "w").write(s.replace("import (\n", "import (\n" + add, 1))
 elif kind == "dnstt":
+    open(d + "/dnstt-client/rexheard.go", "w").write(HEARD.replace("PACKAGE", "main"))
     open(d + "/dnstt-client/rexport.go", "w").write(GO)
     change(d + "/dnstt-client/main.go", r'net\.(ListenUDP\("udp", nil\)|ListenPacket\("udp", ":?0?"\))', "rexListen()")
 else:
