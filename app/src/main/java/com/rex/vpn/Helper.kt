@@ -102,7 +102,8 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
             Thread.sleep(50)
         }
         val up = ts.count { it.h.alive }
-        slots = ts.filter { it.h.alive || it.first.isAlive }
+        // one that failed for another reason than its login tries again beside the others
+        slots = ts.filter { it.h.alive || it.first.isAlive || !AuthFail.isAuth(it.error) }
         (ts - slots.toSet()).forEach { it.h.stop(); it.stand.close() }
         val cancelled = ended
         if (cancelled || up == 0) { stop(); throw Exception(if (cancelled) "stopped" else ts.mapNotNull { it.error }.firstOrNull { AuthFail.isAuth(it) } ?: "No tunnel started") }
@@ -172,8 +173,8 @@ class Multi(private val c: android.content.Context, private val n: Node) : Helpe
                 s.getInputStream().read() >= 0
             } } catch (e: java.io.IOException) { false }
         }
-        /** The pause before the next try: 3, 10, then 30 seconds. */
-        internal fun again(fails: Int) = when (fails) { 0 -> 3_000L; 1 -> 10_000L; else -> 30_000L }
+        /** The pause before the next try: 3, 10, 30 seconds, and 2 minutes for one that never works. */
+        internal fun again(fails: Int) = when (fails) { 0 -> 3_000L; 1 -> 10_000L; in 2..5 -> 30_000L; else -> 120_000L }
     }
 
     override fun stop() { ended = true; slots.forEach { it.stand.close() }; all.toList().forEach { try { it.stop() } catch (e: Exception) { } }; all.clear(); slots = listOf() }

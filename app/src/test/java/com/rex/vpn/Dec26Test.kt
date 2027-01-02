@@ -273,7 +273,7 @@ class Dec31Test {
     }
 
     @Test fun tunnelsComeBack() {
-        assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) })
+        assertEquals(listOf(3000L, 10000L, 30000L, 30000L), (0..3).map { Multi.again(it) }); assertEquals(120000L, Multi.again(9))
         assertEquals("b", DnsSsh.nextResolver(listOf("a", "b"), "a")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "b")); assertEquals("a", DnsSsh.nextResolver(listOf("a", "b"), "gone"))
     }
 
