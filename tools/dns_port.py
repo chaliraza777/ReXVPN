@@ -110,6 +110,7 @@ elif kind == "dnstt":
     open(d + "/dnstt-client/rexport.go", "w").write(GO)
     open(d + "/dnstt-client/rexconv.go", "w").write(CONV.replace("PACKAGE", "main"))
     change(d + "/dnstt-client/main.go", r'kcp\.NewConn2\(remoteAddr, nil, 0, 0, ', "rexKCP(remoteAddr, ")
+    open(d + "/dnstt-client/main.go", "a").write("\nvar _ = kcp.NewConn2 // the import is still needed\n")
     change(d + "/dnstt-client/main.go", r'net\.(ListenUDP\("udp", nil\)|ListenPacket\("udp", ":?0?"\))', "rexListen()")
 else:
     change(d + "/crates/slipstream-client/src/runtime/setup.rs", r'pub\(crate\) async fn bind_udp_socket\(\) -> Result<TokioUdpSocket, ClientError> \{\n', '''pub(crate) async fn bind_udp_socket() -> Result<TokioUdpSocket, ClientError> {
