@@ -348,4 +348,10 @@ class Dec31Test {
         assertTrue(much("0.0.0.0" to 1)); assertTrue(much("9.0.0.0" to 8)); assertFalse(much("192.168.0.0" to 16, "10.0.0.0" to 8, "172.16.0.0" to 12)); assertFalse(much("8.8.8.8" to 32)); assertFalse(much())
         assertEquals(listOf("10.0.0.0" to 8), Ovpn.without(listOf("10.0.0.0" to 8, "9.9.9.9" to 32), listOf("9.9.9.0" to 24)))
     }
+
+    @Test fun udpCustomRefused() {
+        for (x in listOf("SOCKS5 TCP error: Application error 0x2 (remote): auth error", "SOCKS5 TCP error: auth error: too many", "Failed to initialize client: auth error: Wrong password")) for (c in listOf(true, false)) assertTrue(x, UdpCustom.refused(x, c))
+        for (x in listOf("SOCKS5 TCP error: dial tcp 10.0.0.255:80: connect: permission denied", "SOCKS5 UDP error: connection rejected: unauthorized", "SOCKS5 TCP error: timeout: no recent network activity", "Connected"))
+            assertFalse(x, UdpCustom.refused(x, true))   // a website's trouble is not the login's
+    }
 }
